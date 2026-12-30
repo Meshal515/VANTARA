@@ -29,7 +29,7 @@ async function mount(section = 'cinema') {
 
 it('كل صف في رئيسية القسم موجود، وكتالوجات الإضافة معروضة للإضافة لا مفروضة', async () => {
   const m = await mount();
-  expect(m.names('.hs-item')).toEqual(['أكمل المشاهدة', 'أتابعها', 'آخر التحديثات', 'أفلام رائجة الآن', 'مسلسلات يتابعها الجميع', 'أعلى الأفلام تقييمًا', `جديد ${new Date().getFullYear()}`, 'أعلى المسلسلات تقييمًا', 'حسب النوع']);
+  expect(m.names('.hs-item')).toEqual(['أكمل المشاهدة', 'أتابعها', 'آخر التحديثات', 'أفلام رائجة الآن', 'اختيار اليوم من الأعلى تقييمًا', 'مسلسلات يتابعها الجميع', 'أعلى الأفلام تقييمًا', `جديد ${new Date().getFullYear()}`, 'أعلى المسلسلات تقييمًا', 'التصنيفات']);
   expect(m.names('.hs-offer')).toHaveLength(14);
   expect(readAddonRows('me', storage)).toEqual([]);
   expect(m.body.querySelectorAll('iframe')).toHaveLength(1);
@@ -67,7 +67,7 @@ it('رفض الجهاز يُقال ولا يظهر محفوظًا، والحد 1
   refuse = true;
   m.body.querySelector('.hs-offer').onclick();
   expect(m.toast).toHaveBeenCalledWith(expect.stringContaining('رفض الحفظ'));
-  expect(m.names('.hs-item')).toHaveLength(9);
+  expect(m.names('.hs-item')).toHaveLength(10);
   refuse = false;
   for (let i = 0; i < 13; i++) m.body.querySelector('.hs-offer').onclick();
   expect(readAddonRows('me', storage)).toHaveLength(12);

@@ -21,7 +21,7 @@ import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
 import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable, quickEyesAvailable } from '../lib/translation-native.js';
-import { hiddenIn, layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
+import { hiddenIn, layerOf, markText, paintLayer, removeLayer, unmark, warmLetters } from './reader-bubbles.js';
 import { askedLang, isForeignRow, learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
 
@@ -393,32 +393,40 @@ export function createReaderTranslation(deps) {
   }
 
   /**
-   * ضغطة مطوّلة: ما تحت الإصبع يُترجم حالًا، أيًا كان. بلا زر على الشاشة: دائرة صغيرة عند الإصبع حتى يصل الجواب، وكلمة إن لم
-   * يكن هناك ما يُترجم.
+   * ضغطة مطوّلة (`tap-gesture.js`): `look` يُعرف ما تحت الإصبع، `show` يُحدَّد نصه، `done` يُترجم ويبقى التحديد حتى يحل العربي
+   * محله، `drop` كأن شيئًا لم يكن. لا نص أجنبي تحت الإصبع = لا تحديد ولا نداء، ولا رسالة في أي حال.
    */
-  async function touch(seg, index, x, y) {
-    const frame = seg?.slots[index]?.frame;
-    const img = frame?.querySelector(':scope > img');
-    if (stopped || !seg?.tl || !img?.naturalWidth || !isOn() || !quickEyesAvailable() || frame.querySelector(':scope > .rd-tl-press')) return;
-    if (disabledReason) return void toast(TRANSLATE_ERRORS[disabledReason]);
-    // الصورة داخل إطارها بقاعدة الاحتواء: في الصفحات قد يكون على جانبيها فراغ
-    const box = img.getBoundingClientRect();
-    const k = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
-    const at = [((x - box.left - box.width / 2) / k) / img.naturalWidth + 0.5, ((y - box.top - box.height / 2) / k) / img.naturalHeight + 0.5];
-    if (at.some((v) => !(v >= 0 && v < 1))) return;
-    globalThis.navigator?.vibrate?.(12);
-    const mark = el('i', 'rd-spinner rd-spinner--sm rd-tl-press');
-    const page = frame.getBoundingClientRect();
-    mark.style.left = `${x - page.left}px`;
-    mark.style.top = `${y - page.top}px`;
-    frame.append(mark);
-    const out = await line.touch(specOf(seg, index), at);
-    // نص فوق رسم لا تكتبه الطبقة: الدائرة تبقى حتى تصل صورته
-    if (out.found && !out.known && out.flat === false) { const end = Date.now() + 15_000; while (!stopped && mark.isConnected && !seg.tl.results.get(index)?.regions?.some((r) => r.arabic === out.arabic) && Date.now() < end) await new Promise((r) => setTimeout(r, 120)); }
-    mark.remove();
-    if (stopped || seg.tl.left) return;
-    if (out.known) toast(out.arabic);
-    else if (!out.found) toast(TRANSLATE_ERRORS[out.code] ?? 'ما لقيت كلام هنا');
+  let held = null;
+  function hold(step, on = null) {
+    if (step === 'look') {
+      const img = on.seg?.slots[on.index]?.frame.querySelector(':scope > img');
+      if (stopped || !on.seg?.tl || !img?.naturalWidth || !isOn() || disabledReason || !quickEyesAvailable()) return;
+      // الصورة داخل إطارها بقاعدة الاحتواء: في الصفحات قد يكون على جانبيها فراغ
+      const [box, size] = [img.getBoundingClientRect(), { width: img.naturalWidth, height: img.naturalHeight }];
+      const k = Math.min(box.width / size.width, box.height / size.height);
+      const at = [(on.x - box.left - box.width / 2) / k / size.width + 0.5, (on.y - box.top - box.height / 2) / k / size.height + 0.5];
+      if (at.some((v) => !(v >= 0 && v < 1))) return;
+      const mine = { ...on, at, frame: img.parentElement, mark: null };
+      held = mine;
+      mine.found = line.find(specOf(on.seg, on.index), at, size).catch(() => null);
+      return;
+    }
+    const mine = held;
+    if (!mine) return;
+    if (step === 'show') void mine.found.then((found) => { if (found && held === mine && !stopped) mine.mark = markText(mine.frame, found); });
+    else held = null;
+    if (step === 'drop') unmark(mine.mark);
+    if (step === 'done') void translateHeld(mine);
+  }
+  async function translateHeld(mine) {
+    const found = await mine.found;
+    if (!found || stopped || !mine.seg.tl) return unmark(mine.mark);
+    mine.mark ??= markText(mine.frame, found);
+    const out = await line.touch(specOf(mine.seg, mine.index), mine.at, found.eyes);
+    const arrived = () => mine.frame.querySelector(`:scope > .rd-tl-layer .rd-tl-texts > [data-id="${CSS.escape(found.region.id)}"]`) || mine.seg.tl?.results.get(mine.index)?.regions?.some((r) => r.id === found.region.id && r.arabic === out.arabic);
+    const end = Date.now() + 15_000;
+    while (out.found && !stopped && mine.mark.isConnected && !arrived() && Date.now() < end) await new Promise((r) => setTimeout(r, 60));
+    unmark(mine.mark);
   }
 
   function failed(seg, index, code) {
@@ -643,5 +651,5 @@ export function createReaderTranslation(deps) {
     // التفعيل واختيار ذكية/سريعة يبقيان حتى تخرج من صفحة العمل (`endWorkSession`)، لا من الفصل
   }
 
-  return { attach, onImage, enqueue, focus, touch, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
+  return { attach, onImage, enqueue, focus, hold, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
 }

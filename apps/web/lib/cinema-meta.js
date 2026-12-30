@@ -130,8 +130,20 @@ export function normalize(m) {
   };
 }
 
+/**
+ * الأعلى تقييمًا فعلًا (`rated`). قائمة Cinemeta `imdbRating` ليست مرتّبة بالتقييم: قيست 30 ديسمبر وأول اثنين فيها بلا
+ * تقييم أصلًا، فكان «1» في الرئيسية فيلمًا لم يقيّمه أحد. هنا أشهر 150 عملًا، المقيَّم منها وحده، من الأعلى.
+ */
+const RATED_PAGES = [0, 50, 100];
+async function topRated(type, options) {
+  const pages = await Promise.all(RATED_PAGES.map((skip) => catalog(type, 'top', { ...options, skip }).catch(() => [])));
+  const seen = new Set();
+  return pages.flat().filter((m) => m.rating && !seen.has(m.id) && seen.add(m.id)).sort((a, b) => b.rating - a.rating);
+}
+
 /** قائمة: `top` (الأشهر)، `imdbRating` (الأعلى تقييمًا)، `year` (بسنة في `genre`). */
 export async function catalog(type, id = 'top', { genre = '', skip = 0, fetchImpl } = {}) {
+  if (id === 'rated') return skip ? [] : topRated(type, { genre, fetchImpl });
   const extra = [genre && `genre=${encodeURIComponent(genre)}`, skip && `skip=${skip}`].filter(Boolean).join('&');
   const data = await getJson(`${CINEMETA}/catalog/${type}/${id}${extra ? `/${extra}` : ''}.json`, fetchImpl);
   return (data.metas ?? []).map(normalize).filter(Boolean);

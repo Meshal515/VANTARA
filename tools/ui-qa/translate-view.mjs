@@ -126,7 +126,7 @@ if (!only || only === 'cut') {
 
 if (!only || only === 'journey') {
   await page.goto(rig.url);
-  try { check('رحلة المحاكي نفسها هنا', true, JSON.stringify(await translateJourney(page, { shot, press: async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await page.waitForTimeout(800); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); } }))); } catch (error) { check('رحلة المحاكي نفسها هنا', false, String(error.message ?? error)); }
+  try { check('رحلة المحاكي نفسها هنا', true, JSON.stringify(await translateJourney(page, { shot, press: async (x, y, ms) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await page.waitForTimeout(ms); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); } }))); } catch (error) { check('رحلة المحاكي نفسها هنا', false, String(error.message ?? error)); }
 }
 
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });

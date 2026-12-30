@@ -3,7 +3,8 @@
 import { glyph } from '../icons.js';
 import { pop, progressFill, reduced } from '../motion.js';
 import { drag } from '../motion-system.js';
-import { mountHomeDepth, portraitHero } from '../home-look.js';
+import { createExpandBanner } from '../hero-expand.js';
+import { expandingHero, mountHomeDepth, portraitHero } from '../home-look.js';
 
 export function createCinemaHero(ctx) {
   const { HERO_FULL_BLEED, HERO_SECONDS, deps, el, facts, image, inList, openWork, opener, q, titleMark, toast, toggleList } = ctx;
@@ -13,7 +14,61 @@ export function createCinemaHero(ctx) {
   // الصورة كاملة بلا ما يغطيها؛ العنوان والأزرار تحتها. تتبدّل كل 8 ثوانٍ
   // بتلاشٍ هادئ، والسحب يقلّبها يدويًا.
 
+  /** الشعار والسطر والأزرار لعمل: للبنر السينمائي وللمتوسّع معًا. */
+  function linesFor(m) {
+    const top = el('div', 'cn-bill-top');
+    const line = facts(m);
+    const genres = (m.genres ?? []).slice(0, 3).map(ctx.genreAr).join(' · ');
+    // الجوال: سطر معلومات واحد فيه التصنيف (home-look.css يخفي السطر الثاني)
+    if (genres) line.append(el('span', 'cn-bill-g', (m.genres ?? []).slice(0, 2).map(ctx.genreAr).join('، ')));
+    top.append(titleMark(m, 'cn-bill-mark'), line);
+    const actions = el('div', 'cn-bill-actions');
+    const play = ctx.button('cn-btn cn-btn--play', `${glyph('play', { size: 18, filled: true })}<span>شاهد</span>`, () => void openWork(m, { autoplay: true }));
+    const later = ctx.button('cn-btn cn-btn--ghost', '', () => {
+      const on = toggleList('later', m);
+      paintLater();
+      pop(later);
+      toast(on ? 'أُضيف إلى «شاهد لاحقًا»' : 'أُزيل من «شاهد لاحقًا»');
+    });
+    const paintLater = () => {
+      const on = inList('later', m.id);
+      later.innerHTML = `${glyph(on ? 'check' : 'plus', { size: 18 })}<span>قائمتي</span>`;
+      later.setAttribute('aria-pressed', String(on));
+    };
+    paintLater();
+    const more = opener(ctx.button('cn-btn cn-btn--icon', `${glyph('info', { size: 20 })}<span>التفاصيل</span>`, null, 'التفاصيل'), m);
+    actions.append(play, later, more);
+    return { top, genres, actions };
+  }
+
+  /** البنر المتوسّع (المظهر): الأعمال نفسها بترتيبها، وصورها العريضة كاملة. */
+  function expanding(items) {
+    const box = el('section', 'cn-bill cn-bill--expand');
+    ctx.state.hero = { index: 0, tween: null, items };
+    const banner = createExpandBanner({
+      el, label: 'أعمال رائجة',
+      items: items.map((m) => ({
+        label: m.title ?? m.name ?? '',
+        load: async () => ({ src: m.background ?? m.poster, poster: m.poster }),
+        info: () => { const { top, actions } = linesFor(m); return [top, actions]; },
+        open: () => void openWork(m),
+      })),
+      onSelect: (i) => { ctx.state.hero.index = i; },
+    });
+    box.append(banner.node);
+    mount(box, items);
+    return box;
+  }
+  const mount = (box, items, active = () => deps.currentPage() === 'home' && !q('cinemaHome').hidden) => mountHomeDepth('cinema', box, active, () => {
+    ctx.state.hero.tween?.kill?.();
+    if (box.isConnected) box.replaceWith(billboard(items));
+  });
+
   function billboard(items) {
+    return expandingHero() ? expanding(items) : cinematic(items);
+  }
+
+  function cinematic(items) {
     const box = el('section', 'cn-bill');
     const stage = el('div', 'cn-bill-stage');
     const info = el('div', 'cn-bill-info');
@@ -84,28 +139,7 @@ export function createCinemaHero(ctx) {
         warmSlide((i - 1 + items.length) % items.length);
       }
 
-      const top = el('div', 'cn-bill-top');
-      const line = facts(m);
-      const genres = (m.genres ?? []).slice(0, 3).map(ctx.genreAr).join(' · ');
-      // الجوال: سطر معلومات واحد فيه التصنيف (home-look.css يخفي السطر الثاني)
-      if (genres) line.append(el('span', 'cn-bill-g', (m.genres ?? []).slice(0, 2).map(ctx.genreAr).join('، ')));
-      top.append(titleMark(m, 'cn-bill-mark'), line);
-      const actions = el('div', 'cn-bill-actions');
-      const play = ctx.button('cn-btn cn-btn--play', `${glyph('play', { size: 18, filled: true })}<span>شاهد</span>`, () => void openWork(m, { autoplay: true }));
-      const later = ctx.button('cn-btn cn-btn--ghost', '', () => {
-        const on = toggleList('later', m);
-        paintLater();
-        pop(later);
-        toast(on ? 'أُضيف إلى «شاهد لاحقًا»' : 'أُزيل من «شاهد لاحقًا»');
-      });
-      const paintLater = () => {
-        const on = inList('later', m.id);
-        later.innerHTML = `${glyph(on ? 'check' : 'plus', { size: 18 })}<span>قائمتي</span>`;
-        later.setAttribute('aria-pressed', String(on));
-      };
-      paintLater();
-      const more = opener(ctx.button('cn-btn cn-btn--icon', `${glyph('info', { size: 20 })}<span>التفاصيل</span>`, null, 'التفاصيل'), m);
-      actions.append(play, later, more);
+      const { top, genres, actions } = linesFor(m);
       // سطر الأنواع يُحجز دائمًا (ولو فارغًا): لا تقفز الأزرار بين شريحة وأخرى
       const content = [top, el('p', 'cn-bill-genres', genres || '\u00a0'), actions];
       clearTimeout(swapTimer);
@@ -157,7 +191,7 @@ export function createCinemaHero(ctx) {
     });
     stage.addEventListener('click', () => void openWork(items[ctx.state.hero.index]));
     paint(0, true);
-    mountHomeDepth('cinema', box, () => deps.currentPage() === 'home' && !q('cinemaHome').hidden, () => paint(ctx.state.hero.index, true));
+    mount(box, items);
     return box;
   }
 

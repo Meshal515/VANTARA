@@ -30,17 +30,22 @@ it('المشهد وهو يميل ويبتعد يبقى أعرض من الشاش�
   }
 });
 
-it('العمق على الجوال وحده، ويتبدل مع الاختيار، ويُفك حين يُهدم البنر', async () => {
+it('العمق في كل المقاسات بأرقام تناسبها، ويتبدل مع الاختيار، والبنر الذي يبني نفسه من جديد يُستدعى', async () => {
   const home = el('div'); home.id = 'animeHome';
   const hero = el('section', 'ah-hero'); hero.append(el('div', 'ah-art'), el('div', 'ah-lift')); home.append(hero); document.body.append(home);
   const css = () => document.getElementById('home-depth-anime').textContent;
   mountHomeDepth('anime', hero, () => true); await frames();
   expect(css()).toContain('.v35 #animeHome .ah-hero .ah-lift');
-  patchAppearance(() => ({ home: 'calm' })); refreshHomeLooks(); await frames();
-  expect(css()).not.toContain('.ah-lift');
-  expect(css()).toContain('.ah-art');
+  const phone = css();
   vi.stubGlobal('matchMedia', () => ({ matches: false })); refreshHomeLooks(); await frames();
+  expect(css()).toContain('.ah-art');
+  expect(css()).not.toBe(phone);
+  // «المتوسّع» حركته اتساعه، لا نسخة من عمق السينمائي
+  patchAppearance(() => ({ home: 'calm' })); refreshHomeLooks(); await frames();
   expect(css()).toBe('');
+  const again = vi.fn();
+  mountHomeDepth('anime', hero, () => true, again); await frames(); refreshHomeLooks();
+  expect(again).toHaveBeenCalledTimes(1);
 });
 
 it('زر «قائمتي» يقول حاله بعد كل ضغطة', () => {

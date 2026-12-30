@@ -42,3 +42,24 @@ it('warmth does not slow Luna: as many requests are on their way at thermal 2 as
   expect(warm.most).toBe(cool.most);
   expect(warm.chapter).toBeLessThan(cool.chapter + 1);
 });
+
+describe('the review of what was missed never slows a page', () => {
+  it('first Arabic, last Arabic, readable page and finished picture come at the same moment with it and without it, on any reader', async () => {
+    for (const drops of [0.2, 1]) for (const read of [null, 1.6, 4]) {
+      const runs = [];
+      for (const review of [false, true]) { runs.push(await chapter({ pages: 60, drops, read, review })); clock.restore(); }
+      const [without, withIt] = runs;
+      const moments = (run) => run.seen.map(({ first, text, ready, final, fail }) => ({ first, text, ready, final, fail }));
+      expect(moments(withIt)).toEqual(moments(without));
+      expect(withIt.stalls).toEqual(without.stalls);
+      // النداءات نفسها بترتيبها ووقتها؛ وما زاد كله من المراجعة: مقصوصات، ورسم ثانٍ لصفحة رُسمت
+      const drawn = new Set();
+      const own = ({ events }) => events.filter(([kind, page]) => kind !== 'review' && !(kind === 'render' && (drawn.has(page) || !drawn.add(page))));
+      const before = own(without);
+      drawn.clear();
+      expect(own(withIt)).toEqual(before);
+      expect(without.reviewCalls).toBe(0);
+      if (read) expect([withIt.reviewCalls > 0, withIt.stillForeign]).toEqual([true, 0]);
+    }
+  });
+});

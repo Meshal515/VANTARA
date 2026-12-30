@@ -113,7 +113,7 @@ export function remainingAr(position, duration) {
  * واحد من القائمة لا نعرضه لبقيتها.
  */
 export function chartLines(items, genre = (g) => g) {
-  const list = items.slice(0, 12);
+  const list = items.slice(0, 13);
   const rated = list.length > 0 && list.every((m) => Number.isFinite(m.rating) && m.rating > 0);
   return list.map((m) => [rated ? `★ ${m.rating.toFixed(1)}` : null, m.year, (m.genres ?? []).slice(0, 2).map(genre).join('، ')].filter(Boolean).join(' · '));
 }
@@ -176,8 +176,8 @@ export function homeLists(year = new Date().getFullYear()) {
   return {
     movies: { title: 'أفلام رائجة الآن', type: 'movie', id: 'top', genre: '' },
     series: { title: 'مسلسلات يتابعها الجميع', type: 'series', id: 'top', genre: '' },
-    topMovies: { title: 'أعلى الأفلام تقييمًا', type: 'movie', id: 'imdbRating', genre: '' },
-    topSeries: { title: 'أعلى المسلسلات تقييمًا', type: 'series', id: 'imdbRating', genre: '' },
+    topMovies: { title: 'أعلى الأفلام تقييمًا', type: 'movie', id: 'rated', genre: '' },
+    topSeries: { title: 'أعلى المسلسلات تقييمًا', type: 'series', id: 'rated', genre: '' },
     fresh: { title: `جديد ${year}`, type: 'movie', id: 'year', genre: String(year) },
   };
 }
@@ -363,8 +363,13 @@ export function createCinema(deps) {
     const art = el('span', 'cn-poster-art');
     art.append(image(m.poster));
     const meta = el('span', 'cn-poster-meta');
+    // التقييم ثم السنة، كبطاقة الأنمي والمانجا: ترتيب واحد ونجمة واحدة في الأقسام
+    if (m.rating) {
+      const rate = el('span', 'cn-poster-rate');
+      rate.innerHTML = `${glyph('star', { size: 10, filled: true })}<b>${m.rating.toFixed(1)}</b>`;
+      meta.append(rate);
+    }
     meta.append(el('span', null, String(m.year ?? TYPE_AR[m.type] ?? '')));
-    if (m.rating) meta.append(el('span', 'cn-poster-rate', `★ ${m.rating.toFixed(1)}`));
     c.append(art, text('span', 'cn-poster-title', displayTitle(m)), meta);
     return opener(c, m);
   }
@@ -470,6 +475,7 @@ export function createCinema(deps) {
   var cinemaHomeSection$;
   function cinemaHomeSection() {
     return (cinemaHomeSection$ ??= createCinemaHome({
+      get genreAr() { return genreAr; },
       get el() { return el; },
       get button() { return button; },
       get state() { return state; },
@@ -488,6 +494,7 @@ export function createCinema(deps) {
       get genreGrid() { return genreGrid; },
       get openDiscover() { return openDiscover; },
       get q() { return q; },
+      get openWork() { return openWork; },
       get slim() { return slim; },
     }));
   }

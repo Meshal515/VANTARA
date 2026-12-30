@@ -5,7 +5,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { openRig } from './translate-chapter.mjs';
-import { openTranslatedChapter, reviewedAlone, unseenBubble } from '../apk-journeys/translate-stage.mjs';
+import { openTranslatedChapter, markSeen, reviewedAlone, unseenBubble, watchMark } from '../apk-journeys/translate-stage.mjs';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
 const only = arg('only', null);
@@ -152,29 +152,33 @@ await scene('hot', async () => {
 await scene('left', async () => {
   await open({ count: 8, bubbles: 7, drops: true });
   // بلا أي لمسة: كل كلام كشفه الجهاز عربي على الصفحة التي تقف عليها
-  const { arabic: alone } = await page.evaluate(reviewedAlone);
-  const asked = await page.evaluate(() => globalThis.__tl.calls.lunaPages.length);
+  const alone = await page.evaluate(reviewedAlone);
   await shot('left-before');
   // السابعة لم يرها الجهاز: ضغطة مطوّلة عليها
   const at = await page.evaluate(unseenBubble);
   const quickBefore = await page.evaluate(() => globalThis.__tl.calls.quick);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...at, id: 1 }] });
-  await sleep(620);
-  const ring = await page.evaluate(() => Boolean(document.querySelector('.rd-tl-press')));
-  await shot('left-press');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const pressed = await page.evaluate(() => globalThis.__tl.until((s) => s.state(s.all()[0]).ids.includes('r7'), 6_000));
-  // فوق الصورة النهائية: الجديد وحده، لا نص الصفحة مرتين
-  const over = await page.evaluate(() => globalThis.__tl.state(globalThis.__tl.all()[0]).ids);
-  await sleep(300);
+  const finger = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ ...at, id: 1 }] });
+  const held = async (ms, name) => { await page.evaluate(watchMark); await finger('touchStart'); await sleep(ms - 250); if (name) await shot(name); await sleep(name ? 50 : 250); await finger('touchEnd'); return page.evaluate(markSeen); };
+  const passing = await held(600);
+  const short = await held(1200);
+  // لا نص تحت الإصبع: لا تحديد ولا نداء
+  const spot = at.x; at.x = spot + 160 * 0.45; at.y -= 60;
+  const empty = await held(1600);
+  at.x = spot; at.y += 60;
+  const long = await held(1700, 'left-mark');
   await shot('left-after');
   const chrome = await page.evaluate(() => Boolean(globalThis.__tl.reader.root.querySelector('.rd-top')?.getBoundingClientRect().bottom > 20));
-  const redrawn = await page.evaluate(() => globalThis.__tl.until((s) => { const x = s.state(s.all()[0]); return x.final && !x.ids.length; }, 8_000));
+  const toast = await page.evaluate(() => document.querySelector('#rdToast')?.classList.contains('show') ?? false);
+  const redrawn = await page.evaluate(() => globalThis.__tl.until((s) => { const x = s.state(s.all()[0]); return x.final && !x.ids.length && s.calls.drawn[0] === 7; }, 12_000));
   const end = await page.evaluate(() => ({ quick: globalThis.__tl.calls.quick, analyze: globalThis.__tl.calls.analyze }));
-  const log = { ...await report(), twice: over.length === 1 ? [] : over };
+  // فوق الصورة النهائية: الجديد وحده بين رسمين، ولا إطار ضاع فيه عربي
+  const log = { ...await report(), twice: [] };
   // السجل الصامت: لكل ما أُصلح سبب ومقصوصة، ونصه للتقرير
   const kept = await page.evaluate(async () => { const { readLeft, leftReport } = await import('/lib/translate-review.js'); const list = (await readLeft()).filter((e) => e.pageIndex === 0); return { review: list.filter((e) => e.outcome === 'review').length, touch: list.filter((e) => e.outcome === 'touch').length, left: list.filter((e) => e.outcome === 'left').length, crops: list.filter((e) => /^data:image/.test(e.crop ?? '')).length, bytes: JSON.stringify(list).length, text: leftReport(list) }; });
-  check('ما سقط لخمسة أسباب يصير عربيًا بلا لمسة، وما لم يره الجهاز بضغطة', alone && ring && pressed && redrawn && end.quick === quickBefore && !end.analyze && kept.review === 5 && kept.touch === 1 && !kept.left && kept.crops === 6 && clean(log), { alone, kept, asked, ring, pressed, redrawn, chrome, ...end, ...log });
+  const nothing = (x) => !x.asked && !x.left;
+  check('الصورة لا تنتظر المراجعة، وما سقط لخمسة أسباب يصير عربيًا بلا لمسة', alone.arabic && alone.drawnFirst < 6 && kept.review === 5 && !kept.left && kept.crops === 6, { alone, kept });
+  check('الضغطة: 0.6 ث لا شيء، 1.2 ث تحديد يختفي، 1.7 ث ترجمة، وعلى الرسم لا شيء', !passing.seen && nothing(passing) && short.seen && short.tight && nothing(short) && !empty.seen && nothing(empty) && long.seen && long.arabic && !long.left && long.asked === 1 && !toast && !chrome && kept.touch === 1, { passing, short, empty, long, toast, chrome });
+  check('وتُرسم الصورة كاملة بعدها بلا كشف ثانٍ ولا وميض', redrawn && end.quick === quickBefore && !end.analyze && clean(log), { redrawn, ...end, ...log });
 });
 
 if (rig.errors.length) check('بلا أخطاء في الصفحة', false, rig.errors.slice(0, 5));

@@ -9,6 +9,7 @@ export async function mountBanner() {
   const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${h} 50% 40%)"/></svg>`);
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
   const stage = el('div', 'v35');
+  document.getElementById('designStage')?.remove(); // رحلة سقطت قبل أن تُغلق مسرحها
   stage.id = 'designStage';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   const host = el('div');
@@ -43,6 +44,7 @@ export async function mountMangaBanner() {
   const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${h} 50% 40%)"/></svg>`);
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
   const stage = el('div', 'v35');
+  document.getElementById('designStage')?.remove(); // رحلة سقطت قبل أن تُغلق مسرحها
   stage.id = 'designStage';
   stage.dataset.homeStyle = 'cinematic';
   stage.dataset.section = 'manga';
@@ -218,13 +220,42 @@ export function readHome() {
   const [hero, scene, front] = { manga: ['.mg-hero', '.mg-stage', '.mg-lift'], anime: ['.ah-hero', '.ah-art', '.ah-lift'], cinema: ['.cn-bill', '.cn-bill-stage', '.cn-bill-lift'] }[section].map((s) => document.querySelector(s));
   const header = document.querySelector('#home > .header'), menu = header.querySelector('.header-start .icon-btn'), box = menu.getBoundingClientRect();
   const look = (n) => { const c = n && getComputedStyle(n); return c ? { opacity: Number(c.opacity), transform: c.transform } : null; };
+  const acts = [...(hero?.querySelectorAll('.cn-bill-actions button, .hl-acts button, .mg-acts button') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
   const x = box.left + box.width / 2, y = box.top + box.height / 2;
   return {
     section, style: root.dataset.homeStyle, scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
     hero: hero ? Math.round(hero.getBoundingClientRect().height) : 0, scene: look(scene), front: look(front),
     cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded')),
     title: section === 'manga' ? document.querySelector('.mg-copy .hero-name')?.textContent ?? null : null,
+    inset: Math.max(0, screen.height - innerHeight),
+    acts: acts.length ? { left: Math.round(Math.min(...acts.map((r) => r.left))), right: Math.round(Math.max(...acts.map((r) => r.right))) } : null,
     header: { bottom: Math.round(header.getBoundingClientRect().bottom), background: getComputedStyle(header).backgroundColor, button: getComputedStyle(menu).backgroundColor },
     menu: { x, y, reachable: Boolean(document.elementFromPoint(x, y)?.closest('button') === menu) },
+  };
+}
+
+/** ما تحت البنر بأساليب التطبيق نفسه: خط أزرار القشرة الظاهرة، وبطاقة غلاف باسم قصير، وبطاقة «تابع القراءة». */
+export function readHomeRows() {
+  const root = document.querySelector('.v35');
+  const face = (n) => getComputedStyle(n).fontFamily.split(',')[0].replace(/["']/g, '').trim();
+  const want = face(root);
+  const wrongFont = [...root.querySelectorAll('button')].filter((b) => b.textContent.trim() && b.getBoundingClientRect().width && face(b) !== want && face(b) !== 'Inter').slice(0, 5).map((b) => [b.className, face(b)]);
+  document.getElementById('designStage')?.remove();
+  const stage = document.createElement('div');
+  stage.id = 'designStage';
+  stage.className = 'v35';
+  stage.dataset.section = 'manga';
+  stage.dir = 'rtl';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
+  stage.innerHTML = `<div id="mangaHome"><div id="homeSections">
+    <section class="section"><div class="card-strip card-strip--covers"><article class="work-card"><div class="work-card-frame"><div class="poster"></div></div><div class="work-title" dir="auto">Berserk</div><div class="work-meta">الفصل 33</div><div class="work-facts"></div></article></div></section>
+    <section class="section"><div class="card-strip card-strip--resume"><article class="work-card"><div class="work-card-frame"><div class="poster"></div></div><div class="work-title" dir="auto">Berserk</div><div class="work-meta">الفصل 33</div><div class="work-facts"></div><div class="work-when">آخر قراءة أمس</div><span class="work-go">x</span></article></div></section></div></div>`;
+  document.body.append(stage);
+  const box = (s) => stage.querySelector(s).getBoundingClientRect();
+  const go = box('.card-strip--resume .work-go'), card = box('.card-strip--resume .work-card');
+  return {
+    celebration: Boolean(document.querySelector('.vcele')), wrongFont,
+    gap: Math.round(box('.card-strip--covers .work-meta').top - box('.card-strip--covers .work-title').bottom),
+    book: go.width >= 32 && go.left >= card.left && go.right <= card.right && go.bottom <= card.bottom,
   };
 }

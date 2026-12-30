@@ -238,7 +238,8 @@ export function createAnime(deps) {
     if (!strip || !node) return;
     const s = strip.getBoundingClientRect();
     const n = node.getBoundingClientRect();
-    const delta = align === 'start' ? n.right - s.right : n.left + n.width / 2 - (s.left + s.width / 2);
+    // البداية بعد حشوة الشريط: كان المختار يلتصق بحافة الشاشة ويُقصّ
+    const delta = align === 'start' ? n.right - s.right + (Number.parseFloat(getComputedStyle(strip).paddingInlineStart) || 0) : n.left + n.width / 2 - (s.left + s.width / 2);
     if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior: 'instant' });
   };
   // ‹3› anime/bits.js: declarations that were here moved with the section above

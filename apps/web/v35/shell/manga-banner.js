@@ -188,7 +188,7 @@ export function createMangaBanner(ctx) {
     ctx.q('heroDots')?.replaceWith?.(dots.node);
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });
-    mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && !ctx.q('mangaHome').hidden);
+    mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && ctx.q('mangaHome')?.hidden === false);
   }
 
   const onResize = () => layoutHero(0, false);

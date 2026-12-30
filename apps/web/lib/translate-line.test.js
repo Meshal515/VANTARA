@@ -584,19 +584,59 @@ describe('nobody has to notice what was left foreign', () => {
   it('five different ways to be dropped: one request for the page you stop on, and no speech is left foreign; what was left on purpose is not asked again', async () => {
     const line = newLine();
     line.focus('c1', 0);
+    let before = null;
+    const under = device.under;
+    device.under = (...args) => { before ??= { analyze: calls.analyze.length }; return under(...args); };
     const all = Array.from({ length: 12 }, (_, i) => page(line, i));
-    expect(await until(() => [0, 1, 2].every((i) => all[i].final))).toBe(true);
-    await tick(60);
+    expect(await until(() => [0, 1, 2].every((i) => all[i].final?.regions.filter((r) => r.arabic === 'كلام').length === 6), 6000)).toBe(true);
     const { regions, image } = all[0].final;
     expect(image).toBeTruthy();
     expect(regions.filter((r) => r.arabic === 'كلام').map((r) => r.id).sort()).toEqual(['blank', 'good', 'late', 'latin', 'none', 'rule']);
     expect(regions.filter((r) => !r.arabic).map((r) => r.id).sort()).toEqual(['boom', 'dots', 'logo']);
     // مرة لكل صفحة وصلتها، ولا شيء لما لم تصله، ولا كشف ثانٍ ولا قراءة ثانية
-    expect(reviews().map((p) => [p.pageIndex, p.regions.map((r) => r.id).sort()])).toEqual([0, 1, 2].map((i) => [i, ['blank', 'late', 'latin', 'none', 'rule']]));
-    expect(reviews()[0].sheet.data).toBe('SHEET 0');
+    // ترتيب الصفحات من سرعة وصولها، لا من العقد: كل صفحة مرة، وكل ما سقط فيها مرة، وما تُرك بقصد لا يُسأل عنه
+    expect(reviews().map((p) => [p.pageIndex, p.regions.map((r) => r.id).sort()]).sort(([a], [b]) => a - b)).toEqual([0, 1, 2].map((i) => [i, ['blank', 'late', 'latin', 'none', 'rule']]));
+    expect(reviews().every((p) => p.sheet.data === `SHEET ${p.pageIndex}`)).toBe(true);
     expect(reviews()[0].beside.map((r) => r.id)).toContain('good');
-    expect([calls.quick.length, calls.analyze.length]).toEqual([12, 0]);
+    expect(calls.quick).toHaveLength(12);
+    // المراجعة بعد كل عمل الصفحات: لا سؤال أول ولا تحليل بعد أول مقصوصة
+    expect(calls.analyze.length).toBe(before.analyze);
     expect(notes.filter((n) => n.pageIndex === 0).map((n) => [n.id, n.why, n.outcome]).sort()).toEqual([['blank', 'blank', 'review'], ['late', 'no_crop', 'review'], ['latin', 'foreign', 'review'], ['none', 'unanswered', 'review'], ['rule', 'rule', 'review']]);
+  });
+
+  it('the page is drawn first and the review is added to it: turned off, there is no call, no work and no timer', async () => {
+    device.regions = () => five().filter((r) => r.id !== 'none');
+    const run = async (reviewing) => {
+      kv.clear();
+      for (const k of ['ask', 'eyes', 'render', 'quick']) calls[k].length = 0;
+      const seen = [];
+      const line = newLine({ reviewing: () => reviewing });
+      line.focus('c1', 0);
+      page(line, 0, { on: { bubbles: (s) => seen.push(s.touched ? 'added' : 'bubbles'), final: (r) => seen.push(`final ${r.regions.filter((x) => x.arabic === 'كلام').length}`), text: () => seen.push('text'), fail: () => seen.push('fail') } });
+      expect(await until(() => seen.some((x) => x.startsWith('final')))).toBe(true);
+      await tick(120);
+      return { seen, reviews: reviews().length, eyes: calls.eyes.length, renders: calls.render.length, works: line.size().works };
+    };
+    const off = await run(false);
+    const on = await run(true);
+    expect(off).toMatchObject({ reviews: 0, eyes: 0, renders: 1, works: 0 });
+    expect(on.seen.slice(0, off.seen.length)).toEqual(off.seen);
+    expect(on.seen.slice(off.seen.length)).toEqual(['added', 'final 5']);
+    expect(on).toMatchObject({ reviews: 1, eyes: 1, renders: 2, works: 0 });
+  });
+
+  it('work for the reader that begins before the review is sent goes first', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    const under = device.under;
+    let next = null;
+    device.under = (...args) => { if (!next) { next = page(line, 1); } return under(...args); };
+    const first = page(line, 0);
+    expect(await until(() => reviews().length === 2, 4000)).toBe(true);
+    expect(first.fail).toBe(null);
+    const order = calls.ask.map((p) => `${p.pageIndex}${p.regions[0].reread ? ' review' : ''}`).filter((x, i, all) => all.indexOf(x) === i);
+    expect(order.indexOf('1')).toBeLessThan(order.indexOf('0 review'));
+    expect(next.final).toBeTruthy();
   });
 
   it('what Luna leaves on purpose when she sees it is neither a fault nor asked again; what she cannot read is kept in the log, and the page is still finished', async () => {
@@ -605,7 +645,7 @@ describe('nobody has to notice what was left foreign', () => {
     const line = newLine();
     line.focus('c1', 0);
     const seen = page(line, 0);
-    expect(await until(() => seen.final?.image)).toBeTruthy();
+    expect(await until(() => seen.final?.image && notes.length)).toBeTruthy();
     expect(notes.map((n) => [n.id, n.outcome]).sort()).toEqual([['blank', 'left'], ['late', 'left'], ['latin', 'left'], ['rule', 'left']]);
     const again = page(newLine(), 0);
     expect(await until(() => again.final)).toBeTruthy();
@@ -665,10 +705,14 @@ describe('a long press on something left foreign', () => {
     const seen = page(line, 0);
     expect(await until(() => seen.final)).toBeTruthy();
     const pressed = { bubbles: [], final: null };
-    expect(await line.touch(spec(0, pressed), [0.20, 0.20])).toMatchObject({ found: true, arabic: 'دويّ' });
+    // ما يُحدَّد تحت الإصبع هو ما يُترجم، ولا يُسأل الجهاز عنه مرتين
+    const found = await line.find(spec(0, pressed), [0.2, 0.2], { width: 100, height: 200 });
+    expect([found.region.id, calls.eyes.length, touches().length]).toEqual(['boom', 1, 0]);
+    expect(await line.touch(spec(0, pressed), [0.2, 0.2], found.eyes)).toMatchObject({ found: true, arabic: 'دويّ' });
+    expect(calls.eyes).toHaveLength(1);
     expect(await until(() => pressed.final)).toBeTruthy();
     expect(pressed.bubbles.at(-1)).toMatchObject({ touched: ['boom'], arabic: { boom: { arabic: 'دويّ', kind: 'speech' } } });
-    expect(await line.touch(spec(0, pressed), [0.60, 0.60])).toMatchObject({ found: true });
+    expect(await line.touch(spec(0, pressed), [0.6, 0.6])).toMatchObject({ found: true });
     expect(await until(() => pressed.final.regions.some((r) => r.id === 'tap-60-60' && r.arabic))).toBe(true);
     expect(pressed.final.regions.filter((r) => r.arabic).map((r) => r.id).sort()).toEqual(['a', 'boom', 'tap-60-60']);
     expect([calls.quick.length, touches().length]).toEqual([1, 2]);
@@ -681,9 +725,11 @@ describe('a long press on something left foreign', () => {
     const seen = page(line, 0);
     expect(await until(() => seen.final)).toBeTruthy();
     const pressed = { bubbles: [], final: null };
+    expect(await line.find(spec(0, pressed), [0.95, 0.95], { width: 100, height: 200 })).toBe(null);
     expect(await line.touch(spec(0, pressed), [0.95, 0.95])).toMatchObject({ found: false });
     device.under = () => [region('a')];
-    expect(await line.touch(spec(0, pressed), [0.20, 0.20])).toMatchObject({ found: true, known: true, arabic: 'عربي' });
+    expect(await line.find(spec(0, pressed), [0.2, 0.2], { width: 100, height: 200 })).toBe(null);
+    expect(await line.touch(spec(0, pressed), [0.2, 0.2])).toMatchObject({ found: true, known: true, arabic: 'عربي' });
     await tick(30);
     expect([touches().length, pressed.final, pressed.bubbles.length, calls.render.length]).toEqual([0, null, 0, 1]);
     expect(line.size().works).toBe(0);
@@ -696,7 +742,7 @@ describe('a long press on something left foreign', () => {
     expect(await until(() => seen.final)).toBeTruthy();
     luna = async () => ({ status: 0, body: { error: 'offline' } });
     const pressed = { bubbles: [], final: null, fail: null };
-    expect(await line.touch(spec(0, pressed), [0.20, 0.20])).toMatchObject({ found: false, code: 'offline' });
+    expect(await line.touch(spec(0, pressed), [0.2, 0.2])).toMatchObject({ found: false, code: 'offline' });
     expect([pressed.final, pressed.fail]).toEqual([null, null]);
   });
 });

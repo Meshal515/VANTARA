@@ -293,11 +293,17 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
   let pageViews = null, restorePage = null, queued = null, pageDrag = null;
   const viewOf = (id) => (pageViews ?? views)[id];
   const fade = label ?? null;
-  // The brand stays visible at Home's top, preserving the existing section-name crossfade.
-  // Only a scrolled section fades the whole lockup while the next home enters.
-  const brand = host.querySelector?.(':scope > .header .brand-lockup');
-  let brandScrollFade = false;
-  let brandStartOpacity = 1;
+  // الترويسة جزء من أعلى الصفحة: قسمان في أعلاهما تبقى ثابتة وتتبدل كلمتها وحدها. وإن كان أحدهما نازلًا فترويسة أعلى
+  // الصفحة تخص الآخر وحده: تخرج معه أو تدخل معه. وكلاهما نازل: لا ترويسة أصلًا (بلاغ المالك، 30 ديسمبر 2026: كانت
+  // «VANTARA» تومض أول الحركة وآخرها وهو نازل، لأن التبديل يعيد الصفحة لأعلاها).
+  const header = host.querySelector?.(':scope > .header') ?? null;
+  let headerFrom = 1;
+  const isDown = (id) => (id === section ? savedScroll : scrolls[id] ?? 0) > 8;
+  const headerOwner = () => {
+    if (pageViews || !words) return 'both';
+    const [leaving, entering] = [isDown(section), isDown(words.to)];
+    return !leaving && !entering ? 'both' : !leaving ? section : !entering ? words.to : null;
+  };
 
   const dimOf = (v) => v.querySelector(':scope > .layer-dim');
 
@@ -317,14 +323,16 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
         if (dim) out.set(dim, { opacity: f.dim.toFixed(3) });
       }
     }
-    if (fade) for (const [el, s] of fade.frame(wordOf(words.from), wordOf(words.to), e)) out.set(el, s);
-    if (brandScrollFade && brand) {
-      // Fade out early, remain invisible as the section identity changes, fade in late.
-      const opacity = e < 0.34
-        ? brandStartOpacity * (1 - Math.max(0, e) / 0.34)
-        : e > 0.66 ? Math.min(1, (e - 0.66) / 0.34) : 0;
-      out.set(brand, { opacity: opacity.toFixed(3) });
-    }
+    const owner = headerOwner();
+    if (header && owner !== 'both') {
+      // تتبع صفحتها يمينًا ويسارًا، وتظهر أو تختفي قبل أن تغطيها الصفحة الأخرى أو تنكشف
+      const x = owner && !reduced() ? layerFrame(now)[owner]?.x ?? 0 : 0;
+      const gone = headerFrom * (1 - Math.min(1, Math.max(0, e) / 0.35));
+      const come = owner === words.to ? Math.min(1, Math.max(0, (e - 0.3) / 0.6)) : 0;
+      out.set(header, { transform: `translate3d(${x.toFixed(3)}%,0,0)`, opacity: Math.max(gone, come).toFixed(3) });
+    } else if (header) out.set(header, { transform: 'translate3d(0,0,0)', opacity: (headerFrom + (1 - headerFrom) * Math.min(1, Math.max(0, e))).toFixed(3) });
+    const word = owner === 'both' || !words ? null : wordOf(owner ?? words.to);
+    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e)) out.set(el, s);
     return out;
   };
   const coverAt = (e) => {
@@ -384,11 +392,9 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const scrollY = globalThis.scrollY || 0;
     savedScroll = scrollY;
     scrolls[section] = scrollY;
-    // A pair of sections both at the top uses the old, uninterrupted header.
-    // Either end scrolled: fade the header controls and the VANTARA lockup.
-    brandScrollFade = scrollY > 8 || (scrolls[to] ?? 0) > 8;
-    host.classList.toggle('header-scroll-fade', brandScrollFade);
-    brandStartOpacity = 1;
+    // نازل: ترويسته فوق الشاشة لا عليها، فلا تظهر حين تعود الصفحة لأعلاها
+    headerFrom = scrollY > 8 ? 0 : 1;
+    if (header) header.style.opacity = String(headerFrom);
     host.style.minHeight = `${globalThis.innerHeight || 0}px`;
     host.style.setProperty('--layer-top', `${top}px`);
     host.classList.add('layering');
@@ -423,7 +429,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     restorePage?.();
     restorePage = pageViews = null;
     standby = false;
-    host.classList.remove('layering', 'layer-ready', 'header-scroll-fade');
+    host.classList.remove('layering', 'layer-ready');
     host.style.removeProperty('min-height');
     host.style.removeProperty('--layer-top');
     const from = section;
@@ -431,9 +437,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     cover = start = goal = motion = words = null;
     offsets = {};
     fade?.rest(wordOf(shown));
-    if (brand) brand.style.opacity = '';
-    brandScrollFade = false;
-    brandStartOpacity = 1;
+    if (header) header.style.opacity = header.style.transform = '';
+    headerFrom = 1;
     // رجع للقسم نفسه (سحب أُلغي أو اختيار عُكس): يعود القارئ لموضعه
     const back = shown === from ? savedScroll : scrolls[shown] ?? 0;
     if (back > 0) globalThis.scrollTo?.({ top: back, behavior: 'instant' });
@@ -451,7 +456,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     if (motion) {
       const e = motion.halt();
       cover = coverAt(e);
-      if (brandScrollFade && brand) brandStartOpacity = Number(brand.style.opacity) || 0;
+      if (header) headerFrom = header.style.opacity === '' ? headerFrom : Number(header.style.opacity);
       shownWord = e >= 0.5 ? words.to : words.from;
     } else if (words) {
       shownWord = words.e >= 0.5 ? words.to : words.from;
@@ -460,11 +465,6 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     if (!cover) {
       enterLayering(to);
       cover = { [section]: 1 };
-    } else if (!pageViews) {
-      // Re-evaluate destination on an interrupted/redirected switch.
-      brandScrollFade = savedScroll > 8 || (scrolls[to] ?? 0) > 8;
-      host.classList.toggle('header-scroll-fade', brandScrollFade);
-      if (!brandScrollFade && brand) brand.style.opacity = '';
     }
     words = { from: shownWord, to, e: 0 };
     cover = admit(cover, to);

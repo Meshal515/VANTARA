@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
-import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -427,7 +427,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, indicator: { frames: ind.frames, worstPx: +ind.worst.toFixed(1), jumpPx: +ind.jump.toFixed(1) }, pixels: { ...pixelNotes } };
 });
 
-await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وهو خارج الشاشة', async () => {
+await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وحده', async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   const page = await appPage(device, PKG, 60_000);
@@ -457,20 +457,17 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
     // كان كل هيكل ينبض بلا نهاية وهو خارج الشاشة: إعادة ترتيب طبقات الرسم في كل إطار (3.6 ث من 5.5 ث في القياس)
     if (p.offscreenRunning) throw new Error(`${section}: ${p.offscreenRunning} هيكل غلاف ينبض خارج الشاشة`);
   }
-  // بانر المانجا: الرئيسية ممرَّرة تحته، فلا لفّة خلال 7 ثوانٍ (اللفة كل 5.2 ث)، ثم يرجع يلفّ حين يظهر
+  // بانر المانجا لا يلفّ وحده، خارج الشاشة ولا أمامها (قرار المالك، 30 ديسمبر: «اللف بس عبر الضغط»). كان يلفّ كل 5.2 ث
   const heroCopy = () => page.evaluate(() => document.querySelector('#heroCopy .hero-name')?.textContent ?? '');
   const hidden0 = await heroCopy();
   await new Promise((r) => setTimeout(r, 7000));
-  const hidden1 = await heroCopy();
-  if (hidden0 && hidden0 !== hidden1) throw new Error('بانر المانجا لفّ وهو خارج الشاشة');
+  if (hidden0 !== await heroCopy()) throw new Error('بانر المانجا لفّ وهو خارج الشاشة');
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  const shown0 = await heroCopy();
-  let turned = false;
-  for (let i = 0; i < 16 && !turned; i += 1) { await new Promise((r) => setTimeout(r, 500)); turned = (await heroCopy()) !== shown0; }
+  await new Promise((r) => setTimeout(r, 7000));
+  if (hidden0 !== await heroCopy()) throw new Error('بانر المانجا لفّ وحده أمام المستخدم');
   const items = await page.evaluate(() => document.querySelectorAll('#heroTrack .mg-cover').length);
-  if (items > 1 && !turned) throw new Error('بانر المانجا لم يرجع يلفّ بعد ظهوره');
   await page.screenshot({ path: join(OUT, 'perf-hero-back.png') }).catch(() => {});
-  return { pulses: bySection, heroTurnedWhenBack: turned, heroCovers: items };
+  return { pulses: bySection, heroCovers: items };
 });
 
 await journey('أغلفة آخر التحديثات على حساب خادم (8 ديسمبر): حدث مستعاد بلا غلاف ولا رابط يستعيد غلافه ونسخته من مصدره بعنوانه، ويُحفظ، ويظهر غلافه فعلًا (مفكوك، بحجم، وغير مغطّى)', async () => {
@@ -519,11 +516,13 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   const swipes = [];
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
+    // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
+    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
     const seen = await page.evaluate(readBanner);
-    swipes.push({ ms, ...seen });
-    if (seen.on !== swipes.length % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
+    swipes.push({ ms, from: before, ...seen });
+    if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
   }
   await page.screenshot({ path: join(OUT, 'design-banner.png') }).catch(() => {});
@@ -560,6 +559,7 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
 
 await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
   const page = await appPage(device, PKG, 60_000);
+  await page.evaluate(() => document.getElementById('designStage')?.remove()); // رحلة سقطت قبل أن تُغلق مسرحها
   await boot(page, { section: 'cinema' });
   await page.waitForFunction(() => document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded'), null, { timeout: 45_000 });
   await new Promise((r) => setTimeout(r, 1500));
@@ -568,6 +568,7 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   const seen = { top };
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
   if (top.style !== 'cinematic' || top.hero < top.height * 0.5) fail('البنر السينمائي لا يملأ أغلب الشاشة');
+  if (top.acts.left < 8 || top.acts.right > top.width - 8) fail('أزرار البنر تلامس طرف الشاشة');
   await page.screenshot({ path: join(OUT, 'home-cinema.png') }).catch(() => {});
   // إصبع حقيقي يصعد ببطء: المشهد يميل ويخفت، والأزرار تغيب
   await device.shell(`input swipe ${px(top.width / 2, top)} ${px(top.height * 0.75, top)} ${px(top.width / 2, top)} ${px(top.height * 0.45, top)} 900`);
@@ -585,7 +586,8 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   if (!clear(back.header.background) || !clear(back.header.button) || !back.menu.reachable) fail('ترويسة السينما مختلفة أو مغطّاة');
   const drawerOpen = () => page.evaluate(() => { const d = document.querySelector('.drawer'); const r = d?.getBoundingClientRect(); return Boolean(d && r.width > 100 && r.right > 0 && r.left < innerWidth - 50 && getComputedStyle(d).visibility !== 'hidden'); });
   if (await drawerOpen()) fail('القائمة مفتوحة قبل اللمس');
-  await device.shell(`input tap ${px(back.menu.x, back)} ${px(back.menu.y, back)}`);
+  // إحداثيات اللمس للشاشة كلها، والصفحة تبدأ تحت شريط الحالة
+  await device.shell(`input tap ${px(back.menu.x, back)} ${px(back.menu.y + back.inset, back)}`);
   await new Promise((r) => setTimeout(r, 1200));
   seen.drawer = await drawerOpen();
   if (!seen.drawer) fail('لمسة زر القائمة فوق البنر لم تفتحها');
@@ -599,6 +601,20 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   await page.screenshot({ path: join(OUT, 'home-manga.png') }).catch(() => {});
   if (!first || first !== later) fail(`المانجا لفّت وحدها: ${first} ثم ${later}`);
   return { hero: top.hero, height: top.height, down: down.scene, drawer: seen.drawer, manga: first };
+});
+
+await journey('الرئيسية تحت البنر (30 ديسمبر): أزرار القشرة بخط فانتارا، والسطر الثاني يلي الاسم بلا فراغ، و«تابع القراءة» بكتابها، ولا نافذة «أكبر تحديث»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 2500)); // كانت النافذة تظهر بعد 1.2 ث من الدخول
+  const seen = await page.evaluate(readHomeRows);
+  await page.screenshot({ path: join(OUT, 'home-rows.png') }).catch(() => {});
+  await page.evaluate(() => document.getElementById('designStage')?.remove());
+  if (seen.celebration) throw new Error('نافذة «أكبر تحديث» ظهرت');
+  if (seen.wrongFont.length) throw new Error('أزرار بخط غير خط فانتارا: ' + JSON.stringify(seen.wrongFont));
+  if (seen.gap < 0 || seen.gap > 6) throw new Error('فراغ بين الاسم والسطر الثاني: ' + JSON.stringify(seen));
+  if (!seen.book) throw new Error('«تابع القراءة» بلا كتاب ظاهر: ' + JSON.stringify(seen));
+  return seen;
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
@@ -654,7 +670,7 @@ await journey('ترجمة فصل (30 ديسمبر): يُقرأ بالعربي ف
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const dpr = await page.evaluate(() => devicePixelRatio);
-  const press = (x, y) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} 900`);
+  const press = (x, y, ms) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${ms}`);
   return translateJourney(page, { press, shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
 });
 

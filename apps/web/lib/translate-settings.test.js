@@ -9,18 +9,24 @@ const memory = () => {
 
 describe('translation settings: off by default, auto or on demand', () => {
   it('is closed until the user opens it, and unknown values fall back safely', () => {
-    expect(readTranslateSettings(memory())).toEqual({ enabled: false, mode: 'auto', speed: 'smart' });
-    expect(normalize({ enabled: 'yes', mode: 'weird', speed: 'turbo' })).toEqual({ enabled: false, mode: 'auto', speed: 'smart' });
-    expect(normalize({ enabled: true, mode: 'manual', speed: 'fast' })).toEqual({ enabled: true, mode: 'manual', speed: 'fast' });
+    expect(readTranslateSettings(memory())).toEqual({ enabled: false, mode: 'auto', speed: 'smart', review: true });
+    expect(normalize({ enabled: 'yes', mode: 'weird', speed: 'turbo' })).toEqual({ enabled: false, mode: 'auto', speed: 'smart', review: true });
+    expect(normalize({ enabled: true, mode: 'manual', speed: 'fast' })).toEqual({ enabled: true, mode: 'manual', speed: 'fast', review: true });
+  });
+
+  it('the review of what was missed is on until you turn it off, and stays off', () => {
+    const storage = memory();
+    expect(writeTranslateSettings({ review: false }, storage).review).toBe(false);
+    expect(writeTranslateSettings({ enabled: true }, storage)).toMatchObject({ enabled: true, review: false });
   });
 
   it('writes a patch, keeps the rest, and tells listeners', () => {
     const storage = memory();
     const seen = [];
     const off = onTranslateSettings((s) => seen.push(s));
-    expect(writeTranslateSettings({ enabled: true }, storage)).toEqual({ enabled: true, mode: 'auto', speed: 'smart' });
-    expect(writeTranslateSettings({ mode: 'manual', speed: 'fast' }, storage)).toEqual({ enabled: true, mode: 'manual', speed: 'fast' });
-    expect(readTranslateSettings(storage)).toEqual({ enabled: true, mode: 'manual', speed: 'fast' });
+    expect(writeTranslateSettings({ enabled: true }, storage)).toEqual({ enabled: true, mode: 'auto', speed: 'smart', review: true });
+    expect(writeTranslateSettings({ mode: 'manual', speed: 'fast' }, storage)).toEqual({ enabled: true, mode: 'manual', speed: 'fast', review: true });
+    expect(readTranslateSettings(storage)).toEqual({ enabled: true, mode: 'manual', speed: 'fast', review: true });
     expect(seen).toHaveLength(2);
     off();
   });
@@ -66,7 +72,7 @@ describe('translation locked for accounts it is not open to', () => {
     const off = onTranslateSettings((s) => seen.push(s.enabled));
     setTranslationLocked(true, storage);
     expect(translationLocked(storage)).toBe(true);
-    expect(readTranslateSettings(storage)).toEqual({ enabled: false, mode: 'manual', speed: 'smart' });
+    expect(readTranslateSettings(storage)).toEqual({ enabled: false, mode: 'manual', speed: 'smart', review: true });
     setTranslationLocked(false, storage);
     expect(readTranslateSettings(storage).enabled).toBe(true);
     expect(seen).toEqual([false, true]);

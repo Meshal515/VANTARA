@@ -773,6 +773,11 @@ html[data-motion='off'] .v35 .us-art > img.img-fade {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* أزرار القشرة وخاناتها بخط فانتارا دائمًا: styles.css يستثني ما داخل .v35 من وراثة الخط، فكل زر نسي سطر الخط
+ * ظهر بخط النظام (قيس: 23 من 31 نصًا في الإعدادات). وزن صفري: أي صنف يحدد خطه يغلبه */
+:where(.v35) :where(button, input, select, textarea) {
+  font-family: inherit;
+}
 .v35 .work-meta:empty {
   display: none;
 }
@@ -1267,17 +1272,6 @@ html[data-motion='off'] .v35 .dock {
   z-index: 40; 
 }
 
-.v35 #home > .header .header-start,
-.v35 #home > .header .header-end {
-  transition: opacity 200ms ease;
-}
-
-.v35 #home.layering.header-scroll-fade > .header .header-start,
-.v35 #home.layering.header-scroll-fade > .header .header-end {
-  opacity: 0;
-  pointer-events: none;
-  transition-duration: 120ms;
-}
  /* الترويسة فوق الطبقات المتحركة */
 
 .v35 #home > .home-view.layer-standby,

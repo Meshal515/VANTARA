@@ -10,6 +10,7 @@
 import { bubbleShown } from '../lib/translate-line.js';
 import { letterArt } from '../lib/translation-native.js';
 import { coverPath, linesPath } from './reader-cover.js';
+import { DUR, EASE, cancel, run } from './motion-system.js';
 import { letterBubble, letterSvg, lettersReady, moodReady } from '../lib/lettering.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -50,6 +51,24 @@ function gradientCover({ cover, lines, id }, hash, glyph) {
   node.append(clip, svg('image', { href: cover.image, x: x1, y: y1, width: x2 - x1, height: y2 - y1, preserveAspectRatio: 'none', 'clip-path': `url(#${name})` }));
   return node;
 }
+
+/** تحديد النص تحت الإصبع: أسطره نفسها، بلون هادئ وحد رفيع حولها كلها. يظهر ويختفي بشفافية، ولا يحرك شيئًا. */
+export function markText(frame, { region, width, height }) {
+  const lines = region.lines?.length ? region.lines : [region.box];
+  const pad = Math.max(3, (Number(region.glyphHeight) || 0) * 0.2);
+  const edge = Math.max(1.5, width / 400);
+  const name = `rd-tl-mark-${region.id}`;
+  const node = svg('svg', { class: 'rd-tl-mark', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
+  node.style.aspectRatio = `${width} / ${height}`;
+  const outer = linesPath(lines, pad + edge);
+  const hole = svg('mask', { id: name, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height });
+  hole.append(svg('path', { d: outer, fill: '#fff' }), svg('path', { d: linesPath(lines, pad), fill: '#000' }));
+  node.append(hole, svg('path', { class: 'rd-tl-mark-fill', d: linesPath(lines, pad) }), svg('path', { class: 'rd-tl-mark-edge', d: outer, mask: `url(#${name})` }));
+  frame.append(node);
+  run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.enter });
+  return node;
+}
+export const unmark = (node) => { if (node?.isConnected) run(node, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.enter, onDone: () => { cancel(node); node.remove(); } }); };
 
 export const layerOf = (frame) => frame?.querySelector?.(':scope > .rd-tl-layer') ?? null;
 /** فقاعات وصل عربيها ولم تُعرض (لا تدخل، أو داخل فقاعتها غير معروف): صفحتها لا تُقرأ كاملة قبل الرسم النهائي. */

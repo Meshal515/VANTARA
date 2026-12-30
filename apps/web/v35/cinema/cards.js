@@ -58,7 +58,7 @@ export function createCinemaCards(ctx) {
   }
 
   /** قائمة IMDb: أعمدة من ثلاثة، بالرقم والملصق الصغير والتقييم. */
-  function chart(title, items, { more } = {}) {
+  function chart(title, items, { more, from = 0 } = {}) {
     const s = el('section', 'cn-rail cn-chart');
     s.dataset.reveal = '';
     const head = el('header', 'cn-rail-head');
@@ -66,14 +66,17 @@ export function createCinemaCards(ctx) {
     if (more) head.append(ctx.button('cn-rail-more', `الكل${glyph('chevron', { size: 14 })}`, more));
     const grid = el('ol', 'cn-chart-grid');
     const lines = chartLines(items, ctx.genreAr);
-    items.slice(0, 12).forEach((m, i) => {
+    items.slice(0, 12 + from).forEach((m, i) => {
+      if (i < from) return; // المركز الأول مشهد فوق القائمة (home-stage.js)
       const li = el('li');
       const row = el('button', 'cn-chart-row');
       row.type = 'button';
       const art = el('span', 'cn-chart-art');
       art.append(image(m.poster));
       const copy = el('span', 'cn-chart-copy');
-      copy.append(text('b', null, displayTitle(m)), el('span', null, lines[i]));
+      const facts = el('span', null, lines[i].replace(/^★ /, ''));
+      if (lines[i].startsWith('★')) facts.prepend(el('i', 'hs-star', '★ '));
+      copy.append(text('b', null, displayTitle(m)), facts);
       row.append(el('span', 'cn-chart-rank', String(i + 1)), art, copy);
       li.append(opener(row, m));
       grid.append(li);
@@ -93,14 +96,15 @@ export function createCinemaCards(ctx) {
   };
 
   /** «حسب النوع»: بلاطات بصورة عمل مشهور من النوع، تدرّج داكن، والاسم العربي وحده. */
-  function genreGrid(onPick, lists = [], type = 'movie', title = 'حسب النوع') {
+  function genreGrid(onPick, lists = [], type = 'movie', title = 'حسب النوع', { limit = Infinity, more } = {}) {
     const s = el('section', 'cn-rail');
     s.dataset.reveal = '';
     const head = el('header', 'cn-rail-head');
     head.append(el('h2', null, title));
+    if (more) head.append(ctx.button('cn-rail-more', `الكل${glyph('chevron', { size: 14 })}`, more));
     const grid = el('div', 'cn-genres');
     const covers = genreCovers(GENRES, lists);
-    for (const g of GENRES) {
+    for (const g of GENRES.slice(0, limit)) {
       const b = ctx.button('cn-genre', '', () => onPick(g));
       const art = el('span', 'cn-genre-art');
       const put = (m) => m?.background && art.replaceChildren(image(m.background));

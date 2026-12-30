@@ -1,14 +1,15 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { catalog } from '../../lib/cinema-meta.js';
+import { catalog, displayTitle } from '../../lib/cinema-meta.js';
 import { agoAr, latestGroups, unitLabel } from '../updates-view.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { createAddonRowsHome } from './addon-rows-view.js';
+import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
 
 export function createCinemaHome(ctx) {
-  const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, posterCard, q, rail, shelf, slim } = ctx;
+  const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, openWork, posterCard, q, rail, shelf, slim } = ctx;
   // live: button, state
 
   const addonRows = createAddonRowsHome({
@@ -18,23 +19,6 @@ export function createCinemaHome(ctx) {
   });
 
   // ───────────── الرئيسية ─────────────
-
-  /** صف بالشكل الذي اختاره المستخدم في «رئيسيتي»: أغلفة أو عريض أو مرقّم. */
-  function shaped(shape, title, items, opts = {}) {
-    if (shape === 'ranked') {
-      const node = chart(title, items, opts);
-      const sub = node.querySelector('.cn-rail-sub');
-      if (opts.sub && sub) sub.textContent = opts.sub;
-      else if (!opts.imdb) sub?.remove();
-      return node;
-    }
-    if (shape === 'wide') {
-      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), opts);
-      node.classList.add('hr-rail--wide');
-      return node;
-    }
-    return rail(title, items, posterCard, opts);
-  }
 
   function kindTabs() {
     const tabs = el('nav', 'cn-kinds');
@@ -49,6 +33,34 @@ export function createCinemaHome(ctx) {
       tabs.append(b);
     }
     return tabs;
+  }
+
+  const stage = createHomeStage({ el });
+  const metahub = (kind, id) => (/^tt\d+$/.test(String(id)) ? `https://images.metahub.space/${kind}/medium/${id}/img` : null);
+  const logoOf = (id) => metahub('logo', id);
+  const asScene = (m, more) => ({ id: m.id, title: displayTitle(m), logo: m.logo ?? logoOf(m.id), wide: [m.background, metahub('background', m.id)], cover: m.poster, open: () => void openWork(m), cta: 'شاهد',
+    facts: [stage.rate(m.rating), m.year ? String(m.year) : null, (m.genres ?? []).slice(0, 2).map((g) => ctx.genreAr(g)).join('، ')], ...more });
+  /** الأول مشهدًا برقمه، والقائمة تكمل من الثاني بترتيبها نفسه. */
+  function best(title, items, opts) {
+    const s = chart(title, items, { ...opts, from: 1 });
+    return stage.ranked(s, s.querySelector('.cn-chart-grid'), asScene(items[0]));
+  }
+
+  /** صف بالشكل الذي اختاره المستخدم في «رئيسيتي»: أغلفة أو عريض أو مرقّم. */
+  function shaped(shape, title, items, opts = {}) {
+    if (shape === 'ranked') {
+      const node = best(title, items, opts);
+      const sub = node.querySelector('.cn-rail-sub');
+      if (opts.sub && sub) sub.textContent = opts.sub;
+      else if (!opts.imdb) sub?.remove();
+      return node;
+    }
+    if (shape === 'wide') {
+      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), opts);
+      node.classList.add('hr-rail--wide');
+      return node;
+    }
+    return rail(title, items, posterCard, opts);
   }
 
   function renderHome(data) {
@@ -69,22 +81,33 @@ export function createCinemaHome(ctx) {
     const rows = [];
     const list = (id, title, items, opts) => { if (items?.length && plan.shows(id)) rows.push([id, shaped(plan.shape(id), plan.title(id, title), items, opts)]); };
     const cont = continuing().filter((w) => wants(w.type));
-    if (cont.length) rows.push(['continue', rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 12), continueCard, { more: () => openLibrary('continue') })]);
-    list('later', 'أتابعها', shelf('later').filter((x) => !x.type || wants(x.type)).slice(0, 16), { more: () => openLibrary('later') });
+    if (cont.length) {
+      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue') });
+      rows.push(['continue', stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) })]);
+    }
+    const later = shelf('later').filter((x) => !x.type || wants(x.type));
+    list('later', 'أتابعها', later.slice(0, 16), { more: () => openLibrary('later') });
     const fresh = (ctx.state.updates ?? []).filter((g) => wants(g.kind === 'movie' ? 'movie' : 'series'));
     if (fresh.length) rows.push(['updates', rail(plan.title('updates', 'آخر التحديثات'), fresh, updateCard, { more: deps.openUpdates ? () => deps.openUpdates('cinema') : undefined })]);
     const skip = new Set(heroItems.map((m) => m.id));
     const rest = (all) => (all ?? []).filter((m) => !skip.has(m.id));
+    // «جديد» لا يعيد أول ما في «رائجة الآن» فوقه بصفّين
+    const hot = new Set((data.movies ?? []).slice(0, 12).map((m) => m.id));
     // «الكل» يفتح نفس قائمة الصف من Cinemeta كاملة (homeLists)
     const all = (key) => ({ more: () => openList(homeLists()[key]) });
     if (wants('movie')) list('movies', 'أفلام رائجة الآن', data.movies?.length ? rest(data.movies) : [], all('movies'));
+    // اختيار اليوم: من الأعلى تقييمًا، ليس في البنر ولا الأول في قائمته، ولا مما تتابعه
+    const seen = new Set([...heroItems, ...cont, ...later, ...(data.topMovies ?? []).slice(0, 1), ...(data.topSeries ?? []).slice(0, 1)].map((m) => m.id));
+    const daily = plan.shows('daily') ? pickOfDay([...(wants('movie') ? (data.topMovies ?? []).slice(1, 12) : []), ...(wants('series') ? (data.topSeries ?? []).slice(1, 12) : [])], { skip: (m) => seen.has(m.id) }) : null;
+    if (daily) rows.push(['daily', stage.scene(asScene(daily, { kicker: plan.title('daily', 'اختيار اليوم من الأعلى تقييمًا'), cta: 'ابدأه الليلة' }))]);
     if (wants('series')) list('series', 'مسلسلات يتابعها الجميع', data.series?.length ? rest(data.series) : [], all('series'));
     if (wants('movie')) list('topMovies', 'أعلى الأفلام تقييمًا', data.topMovies, { imdb: true, ...all('topMovies') });
-    if (wants('movie')) list('fresh', `جديد ${new Date().getFullYear()}`, data.fresh, { sub: 'صدرت هذه السنة', ...all('fresh') });
+    if (wants('movie')) list('fresh', `جديد ${new Date().getFullYear()}`, rest(data.fresh).filter((m) => !hot.has(m.id)), { sub: 'صدرت هذه السنة', ...all('fresh') });
     if (wants('series')) list('topSeries', 'أعلى المسلسلات تقييمًا', data.topSeries, { imdb: true, ...all('topSeries') });
     if (plan.shows('genres')) {
       const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
-      rows.push(['genres', genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie')]);
+      const type = k === 'series' ? 'series' : 'movie';
+      rows.push(['genres', genreGrid((g) => openDiscover({ genre: g, type }), genreLists, type, plan.title('genres', 'التصنيفات'), { limit: 8, more: () => openDiscover({ type }) })]);
     }
     // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، أو حيث رتّبها في «رئيسيتي». وبلا اختيار لا شيء
     const extra = addonRows.mount(wants, { layout: plan, split: plan.ordered });
@@ -145,15 +168,17 @@ export function createCinemaHome(ctx) {
     if (ctx.state.home && (deps.currentPage() !== 'home' || q('cinemaHome').hidden)) renderHome(ctx.state.home);
   }
 
-  /** بطاقة حدث: الملصق، الاسم، و«S02E05 · قبل ساعتين». */
+  /** بطاقة حدث: الملصق، الاسم، و«م2 ح5» و«قبل ساعتين». */
   function updateCard(g) {
     const m = { id: g.work.slice('cinema:'.length), type: g.kind === 'movie' ? 'movie' : 'series', title: g.title, poster: g.cover };
     const c = posterCard(m);
     const meta = c.querySelector('.cn-poster-meta');
-    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «S02E05 +3 · قبل ساعتين»
+    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «م2 ح5 +3»
     const more = g.events?.length > 1 ? ` +${g.events.length}` : '';
-    meta.replaceChildren(el('span', 'cn-poster-unit', `${unitLabel({ ...g, low: g.high, events: [g] })}${more} · ${agoAr(g.at)}`));
-    meta.dir = 'auto';
+    // «م2 ح5» عربيًا (برنامج موسمه السنة نفسها: الحلقة وحدها)، ووقتها تحتها: S37E70 +8 · قبل 21 ساعة كانت تُقصّ في عرض الملصق
+    const unit = g.kind !== 'movie' && g.season != null ? (g.season < 1900 ? `م${g.season} ح${g.high}` : `الحلقة ${g.high}`) : unitLabel({ ...g, low: g.high, events: [g] });
+    meta.classList.add('cn-poster-meta--event');
+    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, agoAr(g.at)));
     return c;
   }
 

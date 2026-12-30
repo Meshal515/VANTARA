@@ -36,6 +36,7 @@ export const HOME_ROWS = Object.freeze({
     { id: 'season', title: 'الأفضل هذا الموسم', note: 'أعلى أعمال الموسم', shape: 'ranked' },
     { id: 'genres', title: 'التصنيفات', note: 'أبواب الأنواع' },
     { id: 'trending', title: 'رائج هذا الأسبوع', note: 'ما يشاهده الجميع', shape: 'covers' },
+    { id: 'daily', title: 'اختيار اليوم من الأعلى تقييمًا', note: 'عمل واحد يتغير كل يوم' },
     { id: 'popular', title: 'الأشهر على الإطلاق', note: 'كل الأوقات', shape: 'covers' },
     { id: 'top', title: 'الأعلى تقييمًا', note: 'كل الأوقات', shape: 'covers' },
   ],
@@ -44,11 +45,12 @@ export const HOME_ROWS = Object.freeze({
     { id: 'later', title: 'أتابعها', note: 'من قائمتك', shape: 'covers' },
     { id: 'updates', title: 'آخر التحديثات', note: 'حلقات وأفلام نزلت' },
     { id: 'movies', title: 'أفلام رائجة الآن', note: 'الأشهر اليوم', shape: 'covers', hero: true },
+    { id: 'daily', title: 'اختيار اليوم من الأعلى تقييمًا', note: 'عمل واحد يتغير كل يوم' },
     { id: 'series', title: 'مسلسلات يتابعها الجميع', note: 'الأشهر اليوم', shape: 'covers', hero: true },
     { id: 'topMovies', title: 'أعلى الأفلام تقييمًا', note: 'قائمة IMDb', shape: 'ranked', hero: true },
     { id: 'fresh', title: `جديد ${new Date().getFullYear()}`, note: 'صدرت هذه السنة', shape: 'covers', hero: true },
     { id: 'topSeries', title: 'أعلى المسلسلات تقييمًا', note: 'قائمة IMDb', shape: 'ranked', hero: true },
-    { id: 'genres', title: 'حسب النوع', note: 'أبواب الأنواع' },
+    { id: 'genres', title: 'التصنيفات', note: 'أبواب الأنواع' },
   ],
 });
 export const LAYOUT_SECTIONS = Object.freeze(Object.keys(HOME_ROWS));

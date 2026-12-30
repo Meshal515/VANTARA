@@ -46,6 +46,7 @@
 | `DUR.enter` | 360ms | دخول المحتوى والتبويب |
 | `DUR.page` | 400ms | الصفحات (`page-motion.js`، قرار المالك 13 نوفمبر) |
 | `DUR.big` | 420ms | انتقال كبير: الأقسام وتصغير الشريط |
+| `DUR.expand` | 560ms | اتساع البنر (`hero-expand.js`): مسافة طويلة بعرض الشاشة |
 | `EASE.enter` | `cubic-bezier(.16,1,.3,1)` | دخول ناعم |
 | `EASE.exit` | `cubic-bezier(.4,0,1,1)` | خروج حاسم |
 | `EASE.move` | `cubic-bezier(.65,0,.35,1)` | انتقال متناظر |

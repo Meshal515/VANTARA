@@ -791,18 +791,35 @@
     transition: none;
   }
 }
+/* بلاغ المالك (30 ديسمبر 2026): «يوم أفتح السايد بار يتحرك يمين يسار بسرعة». كانت الصفحة القديمة والجديدة
+ * تذوبان فوق بعضهما وبينهما عرض الشريط، فيُرى كل شيء مرتين. الآن الجديدة وحدها تنزلق من مكان القديمة، بحركة واحدة
+ * في اتجاه واحد ملتصقةً بحافة الشريط (--rail-shift من toggleRail)، والقديمة ثابتة تحتها لا تُرى إلا حيث لم تصل بعد. */
 ::view-transition-group(vantara-rail),
 ::view-transition-group(root) {
   animation-duration: 360ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
+::view-transition-old(root),
+::view-transition-old(vantara-rail) { animation: none; opacity: 1; mix-blend-mode: normal; }
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: rail-content 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* وهو يتسع يبقى من القديمة طرف أيسر حتى تصله الجديدة: يخفت فورًا فلا يظهر جرس وبحث مرتين */
+html[data-rail='opening']::view-transition-old(root) { animation: rail-gone 120ms linear both; }
+@keyframes rail-gone { to { opacity: 0; } }
+@keyframes rail-content { from { transform: translate3d(var(--rail-shift, 0px), 0, 0); } }
+::view-transition-group(vantara-rail) { overflow: hidden; overflow: clip; background: #000; }
 ::view-transition-old(vantara-rail),
 ::view-transition-new(vantara-rail) {
   height: 100%;
   object-fit: none;
   object-position: right top;
 }
-
+/* الأسماء تدخل مع اتساعه، وحين يضيق يبقى شكله حتى يكتمل ثم تحل الأيقونات */
+::view-transition-new(vantara-rail) { mix-blend-mode: normal; animation: rail-names 200ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 120ms; }
+@keyframes rail-names { from { opacity: 0; } }
 
 /* Reference rail: identical order in both layouts, controls pinned below the scroller. */
 @media (max-width: 1023px) {
