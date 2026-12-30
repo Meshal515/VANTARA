@@ -399,11 +399,11 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   // التحديد على زره في كل إطار أثناء فتح المبدّل وإغلاقه، ومع مقاطعة (أمر المالك: لا انزلاق متأخر ولا اختفاء ولا قفزة)
   const ind = await page.evaluate(async () => {
     const d = document.getElementById('bottomNav'); const el = d.querySelector(':scope > .dock-ind');
-    const frames = []; let running = true;
+    const frames = []; let running = true; const t0 = performance.now();
     const tick = () => {
       const nav = d.querySelector('.nav.active');
       const shown = Number(getComputedStyle(el).opacity) * Number(getComputedStyle(el, '::before').opacity);
-      if (nav && shown > 0.05) { const a = el.getBoundingClientRect(); const ic = (nav.querySelector('.icon') ?? nav).getBoundingClientRect(); frames.push({ x: a.left + a.width / 2, off: Math.abs(a.left + a.width / 2 - (ic.left + ic.width / 2)) }); }
+      if (nav && shown > 0.05) { const a = el.getBoundingClientRect(); const ic = (nav.querySelector('.icon') ?? nav).getBoundingClientRect(); const body = nav.closest('.cap-body'); frames.push({ x: a.left + a.width / 2, off: Math.abs(a.left + a.width / 2 - (ic.left + ic.width / 2)), t: Math.round(performance.now() - t0), shown: +shown.toFixed(2), ind: +(a.width / el.offsetWidth).toFixed(3), body: +(body.getBoundingClientRect().width / body.offsetWidth).toFixed(3), nav: getComputedStyle(nav).transform, bar: Math.round(d.getBoundingClientRect().width), page: nav.dataset.page, cls: d.className.replace(/^.*brand-dock/, ''), inline: el.style.transform, anims: [el, body, nav].map((n) => n.getAnimations().map((q) => `${q.playState}@${Math.round(q.currentTime ?? -1)}`).join('+') || '-').join(' ') }); }
       if (running) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -413,10 +413,11 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
     sw(); await wait(80); close(); await wait(60); sw(); await wait(300); close(); await wait(1400);
     running = false;
     let jump = 0; for (let i = 1; i < frames.length; i++) jump = Math.max(jump, Math.abs(frames[i].x - frames[i - 1].x));
-    return { frames: frames.length, worst: Math.max(0, ...frames.map((f) => f.off)), jump };
+    const worst = Math.max(0, ...frames.map((f) => f.off)); const at = frames.findIndex((f) => f.off === worst);
+    return { frames: frames.length, worst, jump, around: worst > 2.5 ? frames.slice(Math.max(0, at - 2), at + 3) : [] };
   });
   if (ind.frames < 10) throw new Error(`التحديد ظهر في ${ind.frames} إطارات فقط أثناء المبدّل`);
-  if (ind.worst > 2.5) throw new Error(`التحديد ابتعد ${ind.worst.toFixed(1)}px عن زره أثناء فتح المبدّل وإغلاقه`);
+  if (ind.worst > 2.5) throw new Error(`التحديد ابتعد ${ind.worst.toFixed(1)}px عن زره أثناء فتح المبدّل وإغلاقه: ${JSON.stringify(ind.around)}`);
   if (ind.jump > 60) throw new Error(`التحديد قفز ${ind.jump.toFixed(1)}px في إطار واحد`);
   // الخمول: لا حلقة rAF تبقي الخيط الرئيسي مستيقظًا
   await page.evaluate(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => o((t) => { window.__raf += 1; fn(t); }); });
