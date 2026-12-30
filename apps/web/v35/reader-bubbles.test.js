@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 
 // الغطاء نفسه في reader-cover.test.js وعلى صفحة حقيقية في translate-view.mjs: هنا يصل فورًا، ومنطقة بلا أسطر داخلها غير معروف
-vi.mock('./reader-cover.js', () => ({ coverPath: ({ lines }) => ({ then: (fn) => fn(lines ? 'M0 0H9V9H0Z' : null) }) }));
+vi.mock('./reader-cover.js', async (original) => ({ ...await original(), coverPath: ({ lines }) => ({ then: (fn) => fn(lines ? 'M0 0H9V9H0Z' : null) }) }));
 const { hiddenIn, layerOf, paintLayer } = await import('./reader-bubbles.js');
 const { PACKS } = await import('../lib/lettering-packs.js');
 /** عرض ثابت لكل حرف: الشكل الحقيقي في tools/ui-qa/translate-view.mjs، والتنضيد نفسه عند صاحبه (lettering.js). */
@@ -46,6 +46,18 @@ describe('the layer over the page', () => {
     expect(texts().map(said)).toEqual(['الثاني']);
     expect(layerOf(frame).querySelectorAll('.rd-tl-covers > *')).toHaveLength(1);
     expect(hiddenIn(frame)).toBe(1);
+  });
+
+  it('a see-through bubble is covered with what lies under its letters, clipped to its lines, never with a flat patch', () => {
+    const glass = region('a', { cover: { box: [90, 90, 310, 170], image: 'data:image/jpeg;base64,AA' } });
+    expect(paintLayer(frame, img, state({ a: say('أهلًا') }, { regions: [glass] }))).toBe(1);
+    const covers = layerOf(frame).querySelector('.rd-tl-covers');
+    const picture = covers.querySelector('image');
+    expect(['href', 'x', 'y', 'width', 'height', 'preserveAspectRatio'].map((k) => picture.getAttribute(k))).toEqual(['data:image/jpeg;base64,AA', '90', '90', '220', '80', 'none']);
+    const clip = covers.querySelector('clipPath');
+    expect(picture.getAttribute('clip-path')).toBe(`url(#${clip.getAttribute('id')})`);
+    expect(clip.querySelector('path').getAttribute('d')).toBe('M96 96H304V164H96Z');
+    expect(covers.querySelectorAll('path[fill]')).toHaveLength(0);
   });
 
   it('two halves of a cut bubble leave together when the whole one replaces them: never both', () => {

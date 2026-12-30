@@ -157,6 +157,44 @@ class QuickReaderTest {
     }
     private fun QuickRegion.copyFailed(n: Int) = QuickRegion(id, detected, label, box, holder, score, kind, source, confidence, n, retriedLines, status, flat, area, ellipse, paper, inkColor, inkLight, glyphHeight, lineReads, unclaimed, note, ink, bubble, style)
 
+    /** p01: فقاعة نصف شفافة، رمادي ثم أبيض، ولحروفها حدّ أبيض. لا لون واحد لورقها فكانت تبقى بالإنجليزية حتى الصورة النهائية. */
+    private fun glass(): Scene = Scene(400, 300).apply {
+        for (y in 0 until 300) for (x in 0 until 400) for (k in 0..2) data[(y * 400 + x) * 3 + k] = (if (y < 150) 120 + x / 8 else 250).toByte()
+        for (y in intArrayOf(90, 122, 154, 186)) { for (i in 0 until 9) rect(140 + i * 13 - 2, y - 2, 140 + i * 13 + 10, y + 22, 255); line(140, y, 9) }
+    }
+
+    @Test fun `a see-through bubble gets its overlay from the pixels between its letters`() {
+        val s = glass(); val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(130, 80, 268, 216))); val r = page.regions.single()
+        assertTrue(r.note, r.flat); assertNull(r.paper); assertNotNull(r.cover); assertEquals(4, r.lines.size)
+        val v = Veil(r.cover!!, r.coverBox!!)
+        // تحت الحرف: رمادي في نصفها العلوي، وأبيض في السفلي، ولا أثر لحبر
+        assertTrue("${v.at(180, 100, 0)}", v.at(180, 100, 0) in 125..190); assertTrue("${v.at(180, 196, 0)}", v.at(180, 196, 0) >= 240)
+        val j = page.json { byteArrayOf(1) }.getJSONArray("regions").getJSONObject(0)
+        assertTrue(j.getJSONObject("cover").getString("image").startsWith("data:image/jpeg;base64,"))
+    }
+
+    @Test fun `the final page erases a see-through bubble exactly as the overlay showed it, with no model`() {
+        val s = glass(); val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(130, 80, 268, 216)))
+        val g = QuickRegions.windows(page, setOf(page.regions[0].id)).single(); val r = QuickRegions.regions(g, emptyMap()).single(); r.status = "translated"
+        val img = s.img.crop(g.window.x1, g.window.y1, g.window.x2, g.window.y2)
+        Cleaner.planErase(img, r, null); assertEquals("veil", r.cleanMode); assertFalse(Cleaner.needsInpaint(listOf(r)))
+        Cleaner.applyErase(img, listOf(r), null); assertEquals("translated", r.status)
+        for (y in 0 until img.height) for (x in 0 until img.width) assertTrue("ink left at $x,$y", img.r(x, y) > 60)
+    }
+
+    /** نقش بلون الحبر بين الحروف: لا نعرف أين النص، فلا نغطي. */
+    @Test fun `busy art between the letters still waits for the final page`() {
+        val r = java.util.Random(4); val s = Scene(400, 300).apply { for (y in 0 until 300 step 4) for (x in 0 until 400 step 4) rect(x, y, x + 4, y + 4, r.nextInt(255)); line(140, 122, 9) }
+        assertFalse(deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(136, 118, 262, 146))).regions.single().flat)
+    }
+
+    @Test fun `two boxes over the same line are one text, two stacked texts are not`() {
+        val a = text(Box(500, 107, 765, 214)); val b = text(Box(714, 118, 907, 175))
+        assertEquals(listOf(Box(500, 107, 907, 214)), QuickReader.halves(listOf(a, b)).map { it.box })
+        assertEquals(2, QuickReader.halves(listOf(text(Box(100, 100, 300, 200)), text(Box(110, 190, 290, 300)))).size)
+        assertEquals(2, QuickReader.halves(listOf(text(Box(100, 100, 300, 200)), text(Box(310, 100, 500, 200)))).size)
+    }
+
     @Test fun `far texts on one paper stay two regions, each with its own ink`() {
         val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 120, 9); line(140, 460, 9) }
         val d = QuickReader.drafts(s.img, listOf(bubble(b), text(Box(136, 116, 262, 144)), text(Box(136, 456, 262, 484))))
@@ -174,7 +212,7 @@ class QuickReaderTest {
 
     private fun deepPage(s: Scene, vararg dets: Detection): QuickPage {
         val d = QuickReader.drafts(s.img, dets.toList())
-        val reads = d.map { x -> QuickReader.Read(x.ink.lines.map { OcrLine(it, "HELLO", .9f) }, .9f, 0, 0) }
+        val reads = d.map { x -> QuickReader.Read(x.ink.lines.map { OcrLine(it, "HELLO", .97f) }, .97f, 0, 0) }
         val r = QuickReader.regions(s.img, "h", s.w, s.h, d, reads)
         return QuickPage("h", s.w, s.h, r, dets.toList(), r.sumOf { it.unclaimed })
     }

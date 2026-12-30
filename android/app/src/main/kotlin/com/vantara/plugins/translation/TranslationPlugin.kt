@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
  *
  *   models / downloadModels (+ أحداث modelsProgress) / cancelDownload / removeModels
  *   quickPage({ path, thumbnail? }) → { pageHash, width, height, textless, coverageUnknown, regions, thumbnail, perf }  كشف وقراءة فقط
+ *     منطقة `needsEyes` لم يثق الجهاز بقراءتها (أي لغة): `crop` رقم مقصوصتها في `sheet`، وLuna تقرؤها وتترجمها
  *   quickSeam({ above:{path}, below:{path}, apart? }) → { changed, above, below, shared }  فقاعة مقطوعة بين صورتين
  *   translationKey() / saveTranslationKey({ key }) / removeTranslationKey()  مفتاح هذا الجهاز؛ لا دالة ترجعه
  *   deviceTranslate({ streamId, body }) + أحداث lunaChunk / cancelDeviceTranslate({ streamId })
@@ -190,7 +191,7 @@ class TranslationPlugin : Plugin() {
                 val thermalWait = coolDown(perf)
                 val page = quickly(file, perf, pageOf(call))
                 val thumb = if (call.getBoolean("thumbnail", true) == true && !page.textless) perf.time("thumbnail") { probePipeline.thumbnail(file) } else ""
-                call.resolve(JSObject.fromJSONObject(page.json()).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait).put("quickParallel", QUICK_PARALLEL)))
+                call.resolve(JSObject.fromJSONObject(page.json(::sheetJpeg)).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait).put("quickParallel", QUICK_PARALLEL)))
             } catch (t: Throwable) {
                 call.reject(t.message ?: "quick failed", t.javaClass.simpleName)
             }
@@ -213,10 +214,17 @@ class TranslationPlugin : Plugin() {
                 val up = quickly(above, perf, page); val down = quickly(below, perf, page)
                 val joined = quickGate.run(PriorityGate.DETECT, perf, page) { probePipeline.seam(above, below, up, down, call.getBoolean("apart", false) == true, perf) }
                 val out = JSObject().put("changed", joined != null).put("perf", perfJs(perf, 0))
-                if (joined != null) { val ids = JSArray(); joined.shared.forEach { ids.put(it) }; out.put("above", joined.above.json()).put("below", joined.below.json()).put("shared", ids) }
+                if (joined != null) { val ids = JSArray(); joined.shared.forEach { ids.put(it) }; out.put("above", joined.above.json(::sheetJpeg)).put("below", joined.below.json(::sheetJpeg)).put("shared", ids) }
                 call.resolve(out)
             } catch (t: Throwable) { call.reject(t.message ?: "seam failed", t.javaClass.simpleName) }
         }
+    }
+
+    /** ورقة المقصوصات ([QuickEyes]): حروف داكنة على أبيض، والحافة أهم من الحجم. */
+    private fun sheetJpeg(img: RgbImage): ByteArray {
+        val px = IntArray(img.width * img.height) { i -> val k = i * 3; (0xff shl 24) or ((img.data[k].toInt() and 0xff) shl 16) or ((img.data[k + 1].toInt() and 0xff) shl 8) or (img.data[k + 2].toInt() and 0xff) }
+        val bmp = android.graphics.Bitmap.createBitmap(px, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
+        return java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it); bmp.recycle() }.toByteArray()
     }
 
     private suspend fun quickly(file: File, perf: Perf, page: PriorityGate.Page?): QuickPage {
@@ -242,7 +250,7 @@ class TranslationPlugin : Plugin() {
                 val deep = renderGate.run(if (high(call)) PriorityGate.ANALYZE_READER else PriorityGate.ANALYZE_JOB, perf, page) { renderPipeline.deepen(file, quick, perf) }
                 probePipeline.keep(deep)
                 val thumb = if (deep.textless) "" else perf.time("thumbnail") { probePipeline.thumbnail(file) }
-                call.resolve(JSObject.fromJSONObject(deep.json()).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait)))
+                call.resolve(JSObject.fromJSONObject(deep.json(::sheetJpeg)).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait)))
             } catch (t: Throwable) {
                 call.reject(t.message ?: "analyze failed", t.javaClass.simpleName)
             }

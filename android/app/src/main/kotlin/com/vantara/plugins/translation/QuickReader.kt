@@ -27,9 +27,11 @@ internal object QuickReader {
         val holders = dets.filter { it.label == "bubble" && it.score >= 0.30f }
         fun make(d: Detection, others: List<Box>): Draft {
             val holder = holders.filter { it.box.contains(d.box) >= 0.8f }.minByOrNull { it.box.area }
-            return Draft(d, holder, QuickInk.of(img, d.box, window(d.box, holder?.box), others))
+            val ink = QuickInk.of(img, d.box, window(d.box, holder?.box), others, holder != null || d.label == "text_bubble")
+            // فوق المتدرّج لا ورق يحدّ العربي: مكانه الأسطر نفسها، لا صندوق كاشف قد يخرج عن الفقاعة
+            return Draft(if (ink.tone != null) d.copy(box = ink.lines.reduce { a, b -> a.union(b) }) else d, holder, ink)
         }
-        var texts = Regions.mergeTextBoxes(dets).filter { it.score >= Regions.MIN_SCORE }
+        var texts = halves(Regions.mergeTextBoxes(dets).filter { it.score >= Regions.MIN_SCORE })
         var out = texts.map { d -> make(d, texts.filter { it !== d }.map { it.box }) }
         repeat(3) {
             val pair = out.indices.firstNotNullOfOrNull { i -> (i + 1 until out.size).firstOrNull { sameSentence(out[i], out[it]) }?.let { i to it } } ?: return out
@@ -37,6 +39,19 @@ internal object QuickReader {
             val joined = Detection(a.box.union(b.box), maxOf(a.score, b.score), if (a.score >= b.score) a.label else b.label)
             texts = texts.filter { it !== a && it !== b } + joined
             out = out.filterIndexed { i, _ -> i != pair.first && i != pair.second } + make(joined, texts.filter { it !== joined }.map { it.box })
+        }
+        return out
+    }
+
+    /** صندوقان يتقاطعان على السطر نفسه نصفا نص واحد (نص عريض فوق تدرّج): كل نصف وحده كلمة مقطوعة. */
+    internal fun halves(texts: List<Detection>): List<Detection> {
+        val out = ArrayList<Detection>()
+        for (d in texts) {
+            val i = out.indexOfFirst { o ->
+                val w = minOf(o.box.x2, d.box.x2) - maxOf(o.box.x1, d.box.x1); val h = minOf(o.box.y2, d.box.y2) - maxOf(o.box.y1, d.box.y1)
+                w > 0 && h >= 0.7f * minOf(o.box.h, d.box.h) && w * h >= 0.08f * minOf(o.box.area, d.box.area) && w < 0.6f * minOf(o.box.w, d.box.w)
+            }
+            if (i < 0) out.add(d) else out[i] = Detection(out[i].box.union(d.box), maxOf(out[i].score, d.score), if (out[i].score >= d.score) out[i].label else d.label)
         }
         return out
     }
@@ -195,34 +210,40 @@ internal object QuickReader {
 
     /** [dy]: موضع الشريحة في الصفحة. المعرّف من موضع الصندوق في الصفحة كلها. */
     fun regions(img: RgbImage, pageHash: String, pageW: Int, pageH: Int, drafts: List<Draft>, reads: List<Read>, dy: Int = 0): List<QuickRegion> {
-        val styles = styles(img, drafts, reads)
+        val verdicts = drafts.indices.map { i -> val k = drafts[i].ink; QuickEyes.judge(reads[i].lines, k.paper != null && QuickInk.onlyDots(k.ink), drafts[i].holder != null) }
+        val layouts = drafts.indices.map { i -> if (verdicts[i] == QuickEyes.Verdict.EYES) drafts[i].ink.let { QuickEyes.layout(it.ink, it.x0, it.y0) } else null }
+        val styles = styles(img, drafts, reads, verdicts, layouts)
         return drafts.indices.map { i ->
-        val d = drafts[i]; val read = reads[i]; val ink = d.ink
+        val d = drafts[i]; val read = reads[i]; val ink = d.ink; val lay = layouts[i]
+        val eyes = verdicts[i] == QuickEyes.Verdict.EYES; val talk = verdicts[i] != QuickEyes.Verdict.NOTHING
         val (area, ellipse) = area(d, drafts.filter { it !== d }.map { it.det.box })
-        val inkBox = if (ink.lines.isEmpty()) d.det.box else ink.lines.reduce { a, b -> a.union(b) }
-        val readable = read.text.isNotBlank() && read.confidence >= Regions.MIN_OCR_CONF
-        val words = readable && read.text.any { it.isLetter() } && !(ink.paper != null && QuickInk.onlyDots(ink.ink))
+        val lines = lay?.lines ?: ink.lines
+        val inkBox = if (lines.isEmpty()) d.det.box else lines.reduce { a, b -> a.union(b) }
         val detected = d.det.box.down(dy)
         QuickRegion(
             id = Regions.stableId(pageHash, detected, pageW, pageH), detected = detected, label = d.det.label,
             box = d.det.box.union(inkBox).down(dy), holder = d.holder?.box?.down(dy), score = d.det.score,
             kind = kind(d),
-            source = read.text, confidence = read.confidence, failedLines = read.failed, retriedLines = read.retried,
-            status = if (words) "pending" else if (readable) "skipped:no_text" else "skipped:unreadable",
-            flat = ink.paper != null && ink.unclaimed == 0 && words, area = area.down(dy), ellipse = ellipse,
-            paper = ink.paper, inkColor = inkColor(img, ink), inkLight = ink.inkLight, glyphHeight = ink.glyphHeight,
-            lineReads = read.lines.map { OcrLine(it.box.down(dy), it.text, it.confidence) }, unclaimed = ink.unclaimed, note = ink.note,
+            source = if (eyes) "" else read.text, confidence = read.confidence, failedLines = if (eyes) 0 else read.failed, retriedLines = read.retried,
+            status = if (talk) "pending" else "skipped:no_text",
+            flat = (ink.paper != null || ink.tone != null) && ink.unclaimed == 0 && talk, area = area.down(dy), ellipse = ellipse,
+            paper = ink.paper, inkColor = inkColor(img, ink), inkLight = ink.inkLight, glyphHeight = lay?.glyph ?: ink.glyphHeight,
+            lineReads = if (lay != null) lay.lines.map { OcrLine(it.down(dy), "", 0f) } else read.lines.map { OcrLine(it.box.down(dy), it.text, it.confidence) }, unclaimed = ink.unclaimed, note = ink.note,
             ink = MaskBlob.of(ink.ink, ink.x0, ink.y0 + dy), bubble = ink.bubble?.let { MaskBlob.of(it, ink.x0, ink.y0 + dy) },
             style = styles[i.toString()]?.shift(0, dy),
+            cover = ink.tone, coverBox = ink.toneBox?.down(dy),
+            crop = if (eyes) QuickEyes.crop(img, ink, d.det.box, lay) else null,
         )
         }
     }
 
     /** الأسلوب زينة: خلل في قياسه لا يُسقط قراءة الصفحة. ما لا يُقرأ لا يُقاس. */
-    private fun styles(img: RgbImage, drafts: List<Draft>, reads: List<Read>): Map<String, BubbleStyle> = runCatching {
-        PageLettering.styles(img, drafts.indices.filter { reads[it].text.isNotBlank() && reads[it].confidence >= Regions.MIN_OCR_CONF }.map { i ->
-            val d = drafts[i]; val k = d.ink
-            PageLettering.Item(i.toString(), kind(d), reads[i].text, d.det.box, k.lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, k.lines, k.paper))
+    private fun styles(img: RgbImage, drafts: List<Draft>, reads: List<Read>, verdicts: List<QuickEyes.Verdict>, layouts: List<QuickEyes.Layout?>): Map<String, BubbleStyle> = runCatching {
+        PageLettering.styles(img, drafts.indices.filter { verdicts[it] == QuickEyes.Verdict.ENGLISH || layouts[it] != null }.map { i ->
+            val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.lines ?: k.lines
+            // نص لم يُقرأ: طوله من مساحته. مقطع كوري أو صيني بمربعه يقابل نحو حرفين عربيين
+            val text = layouts[i]?.let { l -> "ㅁ".repeat((l.lines.sumOf { b -> (if (l.vertical) b.h else b.w).toDouble() } / maxOf(1, l.glyph) * 1.8).toInt().coerceIn(2, 400)) } ?: reads[i].text
+            PageLettering.Item(i.toString(), kind(d), text, d.det.box, lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, lines, k.paper))
         })
     }.getOrDefault(emptyMap())
 
@@ -304,7 +325,7 @@ internal object QuickReader {
     }
 
     /** يستحق قراءة ثانية: لم يُقرأ كله، أو في فقاعته حبر لم يُنسب، أو مُسح وبقي أثره. */
-    fun doubtful(r: QuickRegion, failed: Map<String, String>) =
+    fun doubtful(r: QuickRegion, failed: Map<String, String>) = if (r.needsEyes) failed[r.id] in STAINED else
         r.status == "skipped:unreadable" || r.failedLines > 0 || r.unclaimed > 0 || failed[r.id] in STAINED
     private val STAINED = setOf("skipped:residual", "skipped:no_erase")
 
@@ -334,7 +355,7 @@ internal object QuickReader {
             val read = perf.time("deepOcr") { reader(img, lines) }
             val readable = read.text.any { it.isLetter() } && read.confidence >= Regions.MIN_OCR_CONF
             // قراءة ناقصة لا تحل محل قراءة أتم منها
-            val better = readable && (r.status != "pending" || r.failedLines > 0 || letters(read.text) > letters(r.source))
+            val better = !r.needsEyes && readable && (r.status != "pending" || r.failedLines > 0 || letters(read.text) > letters(r.source))
             if (!better) return@map r.settled(ink, w, failed, open = !readable && r.unclaimed > 0)
             perf.count("deepRead")
             val box = lines.reduce { a, b -> a.union(b) }.let { Box(it.x1 + w.x1, it.y1 + w.y1, it.x2 + w.x1, it.y2 + w.y1) }
@@ -364,8 +385,8 @@ internal object QuickReader {
         val base = if (ink == null || read == null && status != "pending") this.ink else MaskBlob.of(this.ink.into(ink.copy(), w.x1, w.y1), w.x1, w.y1)
         val onPaper = paper != null && !stained
         return QuickRegion(id, detected, label, box, holder, score, kind, read?.text ?: source, read?.confidence ?: confidence, if (read != null) 0 else failedLines, read?.retriedLines ?: retriedLines,
-            if (read != null) "pending" else status, onPaper && !open && (read != null || status == "pending"), area, ellipse, if (onPaper) paper else null, inkColor, inkLight, gh, reads, if (open) unclaimed else 0, if (stained) "stained" else note,
+            if (read != null) "pending" else status, (onPaper || cover != null && read == null && !stained) && !open && (read != null || status == "pending"), area, ellipse, if (onPaper) paper else null, inkColor, inkLight, gh, reads, if (open) unclaimed else 0, if (stained) "stained" else note,
             // نص تغيّر: مساحته وأسلوبه يُقاسان من جديد عند الرسم
-            base, if (onPaper) bubble else null, if (read == null) style else null)
+            base, if (onPaper) bubble else null, if (read == null) style else null, shared, crop, if (open || read != null) null else cover, coverBox)
     }
 }
