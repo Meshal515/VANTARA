@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'b0eede53ead04fd08e3074b09fa0dcae1fad0a21d7fabd18353a07f786734eca';
+const SHELL_DIGEST = '3086c0ebddd579010d25dd13a63d32f0d73dd8a2d8bd1062308ab129c57262c5';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -266,6 +266,7 @@ const SHELL = [
   '/v35/shell/cards.js',
   '/v35/shell/saved-works.js',
   '/v35/shell/sheets.js',
+  '/v35/shell/tune.js',
   '/v35/addon-navigation.js',
   '/v35/sheet-lifecycle.js',
   '/v35/markup.js',
@@ -404,6 +405,10 @@ const SHELL = [
   '/v35/settings/heads.js',
   '/v35/settings/sketch.js',
   '/v35/settings/kit.js',
+  '/v35/settings/language-picker.js',
+  '/v35/settings/languages-view.js',
+  '/v35/settings/sortable.js',
+  '/v35/settings/tune.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -539,6 +544,13 @@ const SHELL = [
   '/pwa/cache/images.js',
   '/pwa/cache/store.js',
   '/lib/idb-store.js',
+  '/lib/account-prefs.js',
+  '/lib/languages.js',
+  '/lib/prefs.js',
+  '/lib/track-choice.js',
+  '/lib/tune/index.js',
+  '/lib/tune/languages.js',
+  '/lib/tune/player.js',
   '/pwa/net/endpoint.js',
   '/pwa/net/fetcher.js',
   '/pwa/platform.js',
