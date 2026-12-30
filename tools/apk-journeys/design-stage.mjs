@@ -9,6 +9,7 @@ export async function mountBanner() {
   const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${h} 50% 40%)"/></svg>`);
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
   const stage = el('div', 'v35');
+  document.getElementById('designStage')?.remove(); // رحلة سقطت قبل أن تُغلق مسرحها
   stage.id = 'designStage';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   const host = el('div');
@@ -43,6 +44,7 @@ export async function mountMangaBanner() {
   const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${h} 50% 40%)"/></svg>`);
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
   const stage = el('div', 'v35');
+  document.getElementById('designStage')?.remove(); // رحلة سقطت قبل أن تُغلق مسرحها
   stage.id = 'designStage';
   stage.dataset.homeStyle = 'cinematic';
   stage.dataset.section = 'manga';
