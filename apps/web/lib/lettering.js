@@ -295,7 +295,7 @@ function setAt(words, space, size, face, rows, tight, lean = 0) {
     const down = ((n - 1) * lead + rise + drop * 0.35) / tall;
     // كتلة نسبتها كنسبة الفقاعة: لا شريط يلامس الجانبين ولا عمود يلامس السقف
     const cost = lines.cost + (down > across ? 0.16 : 0.07) * (across - down) ** 2 + (across > 0.94 ? 0.02 : 0) + (down > FULL ? 0.03 : 0) + 0.004 * n;
-    if (!best || cost < best.cost) best = { cost, cuts: lines.cuts, room: spans.map((line, l) => { const base = first + l * lead; return Math.min(room[l], 2 * halfBetween(rows, Math.max(rows.top, base - Math.max(...line.map((w) => w.up))), Math.min(rows.top + tall, base + Math.max(...line.map((w) => w.down))))); }), first, lead, full: down > FULL };
+    if (!best || cost < best.cost) best = { cost, cuts: lines.cuts, room: spans.map((line, l) => { const base = first + l * lead; return Math.min(room[l], 2 * halfBetween(rows, Math.max(rows.top, base - Math.max(...line.map((w) => w.up))), Math.min(rows.top + tall, base + Math.max(...line.map((w) => w.down))))); }), first, lead, across, down, full: down > FULL };
   }
   return best;
 }
@@ -348,11 +348,13 @@ const DRAWN = new Set(['angry', 'rage', 'vow', 'shout', 'epic', 'lord', 'playful
 const RIGID = new Set(['system', 'title', 'whisper', 'scream', 'broken']);
 /** كتلة تملأ أكثر من هذا من ارتفاع المساحة تبدو محشورة. */
 const FULL = 0.92;
-const STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46];
+const ROOMY = [1.32, 1.24, 1.16, 1.08];
+const SMALL_VOICE = new Set(['whisper', 'system', 'title']);
+const STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46, 0.40, 0.34, 0.28, 0];
 /** أصغر حجم مريح على شاشة عرضها 360: 10.5 بكسل. */
 const LEGIBLE = 0.0292;
-/** ودونه لا يُنزل إلا لجملة لا تدخل أصلًا (`plan.cramped`)، وحتى 5.9: عربي ضيق خير من إنجليزي باقٍ، حتى تأتي صياغة أقصر. */
-const SMALLEST = 0.0165;
+/** ودونه لا يُنزل إلا لجملة لا تدخل أصلًا (`plan.cramped`)، وحتى 5: عربي ضيق خير من إنجليزي باقٍ، حتى تأتي صياغة أقصر. */
+const SMALLEST = 0.0138;
 
 /** أسلوب لمنطقة جاءت بلا قياس (محرك أقدم): من مساحتها ولونها وارتفاع حرفها. */
 export function styleFrom(region, pageWidth) {
@@ -438,8 +440,14 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
   const lean = Math.abs(Math.tan((look.slant * Math.PI) / 180)) + Math.abs(Math.tan(((recipe?.rise ?? 0) * Math.PI) / 180)) * 0.5;
   let set = null;
   let size = target;
+  // الجملة القصيرة تأخذ راحتها: تكبر عن متن الصفحة ما بقي حولها ورق كما في فقاعات المراجع (العرض نحو 0.73 من الفقاعة والارتفاع نحو نصفها)
+  if (style.flat && !SMALL_VOICE.has(mood) && style.role !== 'whisper') for (const g of ROOMY) {
+    const at = target * g;
+    const next = setAt(words, space, at, face, rows, 1, lean);
+    if (next && next.across <= 0.82 && next.down <= 0.64 && !flawed(words, next.cuts)) { set = next; size = at; break; }
+  }
   const tries = [[1, legible], [0.93, legible], [0.87, legible], [0.9, Math.min(legible, pageWidth * SMALLEST * face.scale)]];
-  for (const [tight, floor] of tries) {
+  if (!set) for (const [tight, floor] of tries) {
     // درجة أو اثنتان أصغر تُقبلان إن أنقذتا سطرًا ينتهي بحرف جر أو كلمة يتيمة أو كتلة تلامس حافتي الفقاعة، لا لغير ذلك
     let spare = 0;
     for (const s of STEPS) {

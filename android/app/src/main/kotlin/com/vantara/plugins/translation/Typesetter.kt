@@ -68,7 +68,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
 
     private class Look(val face: String, val k: Double = 1.0, val slant: Double = 0.0, val gradient: Boolean = false, val shadow: Boolean = false, val haze: Boolean = false, val heavy: String = "")
     private class Word(val text: String, val i: Int, val heavy: Boolean, val scale: Double, val w: Double, val up: Double, val down: Double, val sticky: Boolean, val pause: Double)
-    private class Set(val cost: Double, val cuts: List<IntArray>, val room: DoubleArray, val first: Double, val lead: Double, val full: Boolean)
+    private class Set(val cost: Double, val cuts: List<IntArray>, val room: DoubleArray, val first: Double, val lead: Double, val across: Double, val down: Double, val full: Boolean)
     private class Row(var words: MutableList<Word>, var w: Double, val size: Double, val face: String, var y: Double, val space: Double)
 
     private val plain = HashMap<Map<String, String>, Map<String, String>>()
@@ -116,8 +116,13 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         val target = style.size * look.k * face.scale; val legible = min(target, pageWidth * LEGIBLE * face.scale); val rows = style.area
         val lean = abs(tan(look.slant * Math.PI / 180)) + abs(tan((recipe?.rise ?: 0.0) * Math.PI / 180)) * 0.5
         var set: Set? = null; var size = target
+        // الجملة القصيرة تأخذ راحتها: تكبر عن متن الصفحة ما بقي حولها ورق كما في فقاعات المراجع (العرض نحو 0.73 من الفقاعة والارتفاع نحو نصفها)
+        if (style.flat && tone.mood !in SMALL_VOICE && style.role != "whisper") for (g in ROOMY) {
+            val next = setAt(words, space, target * g, face, rows, 1.0, lean) ?: continue
+            if (next.across <= 0.82 && next.down <= 0.64 && !flawed(words, next.cuts)) { set = next; size = target * g; break }
+        }
         val tries = listOf(1.0 to legible, 0.93 to legible, 0.87 to legible, 0.9 to min(legible, pageWidth * SMALLEST * face.scale))
-        for ((tight, floor) in tries) {
+        if (set == null) for ((tight, floor) in tries) {
             var spare = 0
             for (s in STEPS) {
                 val at = max(floor, target * s); val next = setAt(words, space, at, face, rows, tight, lean); val held = set
@@ -219,7 +224,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
             var wide = 0.0; for ((i, j) in cuts) { val w = across(words.subList(i, j), space); if (w * size > wide) wide = w * size }
             val across = wide / peak; val down = ((n - 1) * lead + rise + drop * 0.35) / tall
             val cost = c + (if (down > across) 0.16 else 0.07) * (across - down) * (across - down) + (if (across > 0.94) 0.02 else 0.0) + (if (down > FULL) 0.03 else 0.0) + 0.004 * n
-            if (best == null || cost < best.cost) best = Set(cost, cuts, DoubleArray(n) { l -> val base = first + l * lead; min(room[l], 2 * half(rows, max(rows.top.toDouble(), base - spans[l].maxOf { it.up }), min(rows.top + tall, base + spans[l].maxOf { it.down }))) }, first, lead, down > FULL)
+            if (best == null || cost < best.cost) best = Set(cost, cuts, DoubleArray(n) { l -> val base = first + l * lead; min(room[l], 2 * half(rows, max(rows.top.toDouble(), base - spans[l].maxOf { it.up }), min(rows.top + tall, base + spans[l].maxOf { it.down }))) }, first, lead, across, down, down > FULL)
         }
         return best
     }
@@ -314,14 +319,16 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
             var t = (a xor (a ushr 15)) * (1 or a); t = (t + (t xor (t ushr 7)) * (61 or t)) xor t
             return ((t xor (t ushr 14)).toLong() and 0xffffffffL) / 2147483648.0 - 1
         }
-        /** أصغر حجم مريح على شاشة عرضها 360: 10.5 بكسل. ودونه لا يُنزل إلا لجملة لا تدخل أصلًا، وحتى 5.9. */
+        /** أصغر حجم مريح على شاشة عرضها 360: 10.5 بكسل. ودونه لا يُنزل إلا لجملة لا تدخل أصلًا، وحتى 5. */
         private const val LEGIBLE = 0.0292
-        private const val SMALLEST = 0.0165
+        private const val SMALLEST = 0.0138
         private val VOICES = listOf("inhuman", "lord", "memory", "thought", "playful", "system", "epic")
         private const val FULL = 0.92
+        private val ROOMY = doubleArrayOf(1.32, 1.24, 1.16, 1.08)
+        private val SMALL_VOICE = setOf("whisper", "system", "title")
         /** فراغ الأمان حول المساحة (من هامش القياس نفسه): حرف أو حركة قد تدخله، ولا تتجاوزه إلى إطار الفقاعة. */
         private const val EASE_IN = 0.10
-        private val STEPS = doubleArrayOf(1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46)
+        private val STEPS = doubleArrayOf(1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46, 0.40, 0.34, 0.28, 0.0)
         private val RIGID = setOf("system", "title", "whisper", "scream", "broken")
         /** نبرات يمد فيها الناس أصواتهم. */
         private val DRAWN = setOf("angry", "rage", "vow", "shout", "epic", "lord", "playful")

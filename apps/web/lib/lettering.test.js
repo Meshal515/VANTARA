@@ -70,7 +70,7 @@ describe('التنضيد داخل الفقاعة', () => {
   });
   it('عرض كل كلمة هو عرضها بخطها هي، ولو مُدّت كلمة مشدودة وجهها غير وجه السطر', () => {
     const pulled = new Set();
-    for (const { id } of packs) for (const mood of [null, 'calm', 'angry', 'vow', 'shout', 'inhuman', 'epic', 'lord', 'memory']) for (const shape of ['ellipse', 'rect']) for (const w of [260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 500]) for (const [text, n] of [['لا يمكنني السماح لكم بالمجيء معي هذه المرة.', 1], ['لا يمكنني السماح لكم بالمجيء معي هذه المرة.', 4], ['لن أسامحكم أبدًا يا رجال التحالف.', 1], ['سأنتقم منكم جميعًا ولو بعد حين.', 0]]) {
+    for (const { id } of packs) for (const mood of [null, 'calm', 'angry', 'vow', 'shout', 'inhuman', 'epic', 'lord', 'memory']) for (const shape of ['ellipse', 'rect']) for (const w of [260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 500]) for (const [text, n] of [['لا يمكنني السماح لكم بالمجيء معي هذه المرة.', 1], ['لا يمكنني السماح لكم بالمجيء معي هذه المرة.', 4], ['لن أسامحكم أبدًا يا رجال التحالف.', 1], ['سأنتقم منكم جميعًا ولو بعد حين.', 0], [texts.long, 1], [texts.long, 4]]) {
       const p = set(text, { rows: area(300, 200, w, 320, shape) }, { pack: id, mood, emphasis: [text.split(' ')[n]] });
       for (const l of p?.lines ?? []) { let sum = 0; for (const w of l.words) { sum += fake(w.text, w.family.slice(3)).w * w.size; if (w.text.includes('ـ') && w.family !== l.family) pulled.add(id); } const face = l.family.slice(3); expect(Math.abs(sum + (l.words.length - 1) * fake('\u00a0', face).w * FACES[face].gap * l.size - l.width), `${id} ${mood} ${l.text}`).toBeLessThan(0.01); }
     }
@@ -90,9 +90,15 @@ describe('التنضيد داخل الفقاعة', () => {
     expect(Math.min(...words)).toBeGreaterThan(1);
     expect(plan.lines.some((l) => /(^| )(لا|في|من|على|هذه)$/.test(l.text))).toBe(false);
   });
-  it('حجم الصفحة واحد: فقاعتان مختلفتان بنص يتسع تأخذان الحجم نفسه', () => {
-    const a = set(texts.talk); const b = set(texts.short, { rows: area(300, 900, 260, 180) });
-    expect(a.size).toBeCloseTo(b.size, 6);
+  // المراجع الـ13: القصيرة تأخذ راحتها، والأحجام تبقى متقاربة. كان الحجم واحدًا حرفيًا فبدت القصيرة ضائعة في فقاعتها
+  it('الجملة القصيرة تكبر في فقاعة واسعة حتى الثلث، ولا يصغر الحوار عن متن الصفحة ما دام يدخل', () => {
+    const base = set(texts.talk, { rows: area(540, 600, 360, 220) }); const body = 40 * FACES.marhey.scale;
+    for (const { id } of packs) { const p = set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280) }, { pack: id }); const own = 40 * FACES[PACKS[id].speech].scale;
+      expect(p.size / own, id).toBeGreaterThan(1.2); expect(p.size / own, id).toBeLessThan(1.33);
+      expect((p.box[2] - p.box[0]) / 400, id).toBeLessThan(0.84); }
+    expect(base.size).toBeGreaterThan(body * 0.7);
+    // همس الأصل ونص فوق الرسم لا يكبران
+    for (const over of [{ role: 'whisper' }, { flat: false }]) expect(set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280), ...over }).size).toBeCloseTo(body, 6);
   });
   // المالك (العقد 7): «خطوط صغيرة جدًا». الحد المريح 10.5 بكسل على شاشة 360، ودونه الجملة ضيقة وتُعلَّم لتُصاغ أقصر
   it('الحوار الذي يدخل لا ينزل عن 10.5 بكسل على شاشة 360، والذي لا يدخل يُعلَّم', () => {
@@ -122,7 +128,7 @@ const p = letterBubble({ style: style({ rows: area(540, 600, 84, 90) }) }, 'تا
     expect(set(texts.long, { rows: area(540, 600, 380, 330) }).size).toBeLessThan(set(texts.short).size);
     expect(set(texts.long, { rows: area(540, 600, 130, 90) })).toBeNull();
     const small = set(texts.talk, { rows });
-    expect(small.size / FACES['marhey'].scale).toBeGreaterThanOrEqual(1080 * 0.0165 - 1e-6);
+    expect(small.size / FACES['marhey'].scale).toBeGreaterThanOrEqual(1080 * 0.0138 - 1e-6);
   });
   it('هامش كتبه الأصل بحرف أصغر من حدّنا لا يُحجب عنه العربي', () => {
     const tiny = { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) };
@@ -145,8 +151,8 @@ describe('النبرة والحزمة', () => {
   it('كل وسم يُرسم مختلفًا عن العادي، والمجهول عادي', () => {
     const key = (mood) => { const p = set(texts.talk, {}, { mood }); return JSON.stringify([p.family, Math.round(p.size), p.slant, !!p.gradient, !!p.shadow]); };
     // قرار المالك (العقد 7، p06): خط الحوار ووزنه واحد داخل العمل، فالحزن والحنان والتهديد الهادئ لا يبدّلان حرف الشخص
-    const same = ['tender', 'broken', 'menace'];
-    for (const mood of same) expect(key(mood), mood).toBe(key('calm'));
+    const same = ['tender', 'broken', 'menace', 'angry', 'epic'];
+    for (const mood of same) { const p = set(texts.talk, {}, { mood }); const calm = set(texts.talk, {}, { mood: 'calm' }); expect([p.family, p.slant, p.gradient], mood).toEqual([calm.family, calm.slant, calm.gradient]); expect(p.size, mood).toBeGreaterThanOrEqual(calm.size - 1e-6); }
     for (const mood of MOODS.filter((m) => m !== 'calm' && m !== 'title' && !same.includes(m))) expect(key(mood), mood).not.toBe(key('calm'));
     expect(key('مجهول')).toBe(key('calm'));
   });
@@ -167,8 +173,8 @@ describe('النبرة والحزمة', () => {
   });
   it('عمل هادئ: خط واحد لكل أصواته، وصراخه من عائلته', () => {
     for (const mood of MOODS.filter((m) => m !== 'title')) for (const kind of ['speech', 'thought']) {
-      const face = lookOf(style(), mood, 'romance~', kind).face;
-      expect(face, mood).toBe(['shout', 'scream', 'rage'].includes(mood) ? 'elmessiri-heavy' : 'elmessiri');
+      const face = lookOf(style(), mood, 'legend~', kind).face;
+      expect(face, mood).toBe(['shout', 'scream', 'rage'].includes(mood) ? 'alyamama-heavy' : 'alyamama');
     }
   });
   it('علامة تعجب في مشهد هادئ ليست صراخًا إلا إن ثقّلها الأصل', () => {

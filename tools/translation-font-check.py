@@ -26,6 +26,9 @@ for face, entry in manifest['faces'].items():
             missing = [c for c in required if ord(c) not in cmap]
             assert not missing, (face, missing)
             assert 'GSUB' in font and 'fvar' not in font, face
+            if 'glyf' in font and 0x2026 in cmap:
+                wide = lambda c: font['glyf'][cmap[c]].xMax - font['glyf'][cmap[c]].xMin
+                assert wide(0x2026) > 2.2 * wide(0x2E), (face, 'علامة الحذف ليست ثلاث نقاط')
             shapes.append((len(font.getGlyphOrder()), [font['hmtx'][g] for g in font.getGlyphOrder()]))
     assert shapes[0] == shapes[1], (face, 'نسخة الويب غير نسخة أندرويد')
 print(len(manifest['faces']), 'وجهًا: البصمات والرخص والحروف العربية وتطابق النسختين سليمة؛ الرسم على الجهاز لم يُثبت هنا')
