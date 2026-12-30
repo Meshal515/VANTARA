@@ -514,7 +514,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const me = () => sync.user?.userId;
   setHiddenUser(me);
   // «حذف العمل» من التطبيق كله: بصمات الأعمال المحذوفة (بلا أسماء) من المزامنة، تُخفي العمل في كل مكان
-  setRemovedSource(() => sync.rows('removed_work_tokens', () => true));
+  setRemovedSource(() => sync.rows('removed_work_tokens', () => true), sync.localMode ? 'local' : sync.serverId);
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
   installRemovedGate(root);
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above
