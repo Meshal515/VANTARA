@@ -335,6 +335,18 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       const found = Array.isArray(list) ? list.find((d) => d.name === name) : null;
       return found?.uuid ? { id: found.uuid } : null;
     },
+    /** القاعدة المربوطة بخادم قائم (DB)، من إعداداته نفسها في Cloudflare. */
+    async workerDatabase(token, accountId, workerSlug) {
+      const list = await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/settings`, { context: 'workers' });
+      const db = (list?.bindings ?? []).find((b) => b.type === 'd1' && b.name === 'DB');
+      const id = db?.id ?? db?.database_id ?? null;
+      return id ? { id } : null;
+    },
+    /** نقطة رجوع لقاعدة الخادم الآن (D1 Time Travel). */
+    async d1Bookmark(token, accountId, d1Id) {
+      const out = await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/time_travel/bookmark`, { context: 'd1' });
+      return typeof out?.bookmark === 'string' && out.bookmark.length > 10 ? { bookmark: out.bookmark, at: Date.now() } : null;
+    },
     /** جملة واحدة على قاعدة الخادم؛ يرجع صفوفها. */
     async d1Query(token, accountId, d1Id, sql) {
       const out = await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {

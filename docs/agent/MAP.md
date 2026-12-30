@@ -369,7 +369,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-repo.cjs` ~250L
 - `overlay-preload.cjs` ~20L — جسر طبقة المشغل: عرض فقط. يستقبل الحالة ويرسل أوامر تمر بتحقق العملية الرئيسية؛ لا شبكة ولا ملفات.
 - `player-overlay.cjs` ~100L — طبقة أدوات المشغل فوق الفيديو، بتصميم الـAPK.
-- `preload.cjs` ~50L
+- `preload.cjs` ~60L
 - `profile.cjs` ~10L
 - `public-fetch.cjs` ~70L
 - `security.cjs` ~60L
@@ -572,7 +572,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-life.test.js, server-snapshot.test.js +1
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
-- `server-update.js` ~250L — تحديث الخادم الشخصي من التطبيق (قرار المالك، 5 ديسمبر 2026: كل إصلاح يصل كل الخوادم، بلا «جاري تحديث الخادم»). — exports: SCHEDULE_REFUSED, splitBundleMigrations, appliedPrefix, sqlStatements, applyMissingMigrations, recordMigrations, personalServerTarget, personalServerLink +6 — tests: server-creation-notice.test.js, server-update.test.js, server-upgrade.integration.test.ts
+- `server-update.js` ~300L — تحديث الخادم الشخصي من التطبيق (قرار المالك، 5 ديسمبر 2026: كل إصلاح يصل كل الخوادم، بلا «جاري تحديث الخادم»). — exports: SCHEDULE_REFUSED, splitBundleMigrations, appliedPrefix, sqlStatements, applyMissingMigrations, recordMigrations, personalServerTarget, serverTarget +7 — tests: server-creation-notice.test.js, server-update.test.js, server-upgrade.integration.test.ts
 - `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +18 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~650L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage — tests: silk-palette.test.js, silk-store.test.js
@@ -703,7 +703,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `pin-pad.js` ~350L — لوحة الرمز: وجه صاحب الحساب، ونقاط، ومفاتيح كبيرة على أسود. تعمل قبل الدخول وداخل التطبيق (الإعدادات، والقف… — exports: pinPad — tests: back-exit.test.js, entry-world.test.js, entry.test.js, pin-forgot.test.js
 - `safe-exit.js` ~80L — انتهت عضويتك في الخادم. لا يضيع شيء من بياناتك (المكتبة، التقدم، القوائم، الإعدادات)، والشاشة تقول ذلك أولً… — exports: screenSafeExit — tests: back-exit.test.js
 - `security-notice.js` ~100L — «فُتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم، — exports: createSecurityNotice — tests: security-notice.test.js
-- `server-update.js` ~100L — «تحديث الخادم» لمالك الخادم الشخصي: يرى إن كان خادمه على آخر نسخة، ويحدّثه بمفتاح Cloudflare. إن اختار تذكّ… — exports: serverUpdateStatus, autoUpdateServer, openServerUpdate — tests: server-update.test.js
+- `server-update.js` ~150L — «تحديث الخادم» لمالكه، أي خادم على workers.dev: يرى إن كان على آخر نسخة، ويحدّثه بمفتاح Cloudflare. إن اختا… — exports: serverUpdateStatus, autoUpdateServer, openServerUpdate — tests: server-update.test.js
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
 - `welcome.js` ~200L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
 
@@ -956,7 +956,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `previews.js` ~100L — معاينات الضبط: ما سيعمل فعلًا، بالدوال التي يختار بها المشغّل نفسها. صورة من أعمال الشخص، والقيمة فوقها. — exports: fontOf, faceOf, createPreview
 - `rows.js` ~80L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows
 - `scope.js` ~20L — نطاق كل مجموعة إعدادات: أين يُحفظ ما فيها فعلًا. «هذا الحساب» يتبعك لكل جهاز (settings.patch أو سجل الحساب … — exports: SCOPES, scopeOf, scopeTag — tests: scope.test.js
-- `server-page.js` ~100L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ومن فيه، وما يعمل عليه، ثم ما لا رجعة سهلة فيه في… — exports: renderServer
+- `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ومن فيه، وما يعمل عليه، ثم ما لا رجعة سهلة فيه في… — exports: renderServer
 - `sketch.js` ~40L — رسم مصغّر لكل شكل: توزيع الصفحة بخطوط قليلة فوق فن العمل التجريبي للقسم. يقول شكل الاختيار من نظرة، والمعاي… — exports: styleSketch
 - `sortable.js` ~50L — ترتيب صفوف بالسحب من المقبض، أو بالسهمين من لوحة المفاتيح. القائمة تنزل وحدها عند حافة الشاشة. — exports: sortable
 - `trust-page.js` ~150L — «الاسترداد والثقة»: من تثق به ليصدر لك رمز استرداد لمرة واحدة، ومن يثق بك. — exports: renderTrust

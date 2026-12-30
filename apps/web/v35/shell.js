@@ -41,6 +41,7 @@ import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
 import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
+import { updatableLink } from '../lib/server-update.js';
 import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
@@ -3248,7 +3249,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const id = sync.serverId || 'ngm-main', saved = getSavedServer(id), url = (saved?.url || sync.baseUrl || '').replace(/\/+$/, ''), meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
     return {
       id, url, saved, name: saved?.name || meta?.name || 'خادم VANTARA', avatar: resolveServerMediaUrl(saved?.avatarKey ?? meta?.avatar_key ?? null, url),
-      policy: ['invite_auto', 'closed'].includes(saved?.joinPolicy) ? saved.joinPolicy : 'owner_only', personal: Boolean(saved?.url && /^https:\/\/vantara-sync-[a-z0-9]+\./.test(saved.url)),
+      policy: ['invite_auto', 'closed'].includes(saved?.joinPolicy) ? saved.joinPolicy : 'owner_only', updatable: updatableLink(url),
       save: (change) => saveServer({ id, url, ...change }),
     };
   }
@@ -3371,7 +3372,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       devicePresenceOn, setDevicePresence, tellDiscord: () => globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')), discordAvailable, readDiscord, writeDiscord,
       server: currentServer, serverName: () => currentServer().name, saveServerIdentity, serverHost: () => hostOf(deps.settings.endpoints().sync), memberCount: () => sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE').length,
       openMembers: () => openAdminPanel(), openInvites: () => serverManageSection().openServerInvitesSheet(), openRequests: (onChange) => serverManageSection().openMembershipRequestsSheet({ onChange }), pendingRequests: () => serverManageSection().pendingCount(),
-      openServerUpdate: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: currentServer().saved, onUpdated: () => toast('تحدّث خادمك ✓') })),
+      serverUpdateState: () => import('../screens/server-update.js').then((m) => m.serverUpdateStatus(currentServer())).then((s) => s.state),
+      openServerUpdate: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: ((s) => ({ ...s.saved, id: s.id, url: s.url, name: s.name }))(currentServer()), onUpdated: () => toast('تحدّث خادمك ✓') })),
       confirmMigrate: () => doubleConfirm({
         title: 'ترحيل الخادم إلى خادم جديد؟', text: 'سيُحفظ لك ملف «نسختي» أولًا ثم يُفتح معالج إنشاء خادم جديد ويُبلّغ أعضاؤك بالعنوان الجديد دون حذف الخادم القديم.', step1Label: 'متابعة الترحيل',
         finalTitle: 'بدء الترحيل الآن', finalText: 'تأكّد من جاهزية حساب Cloudflare قبل البدء بنقل الخادم.', finalLabel: 'ابدأ الترحيل', run: () => deps.migrateServer(),
