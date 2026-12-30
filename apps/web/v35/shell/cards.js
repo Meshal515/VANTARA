@@ -750,5 +750,5 @@ export function createCards(ctx) {
     return true;
   }
 
-  return { DEX_TRIED_KEY, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+  return { DEX_TRIED_KEY, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
 }

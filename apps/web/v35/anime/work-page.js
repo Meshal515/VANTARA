@@ -10,6 +10,7 @@ import { sourceLabel } from '../server-sheet.js';
 import { episodeStill, episodeTitleOf } from '../../lib/anime-art.js';
 import { workStyleOf } from '../appearance.js';
 import { bindLookExtras, heroPlan, renderLook } from '../work-looks.js';
+import { joinStill } from '../join.js';
 import { mountDepth } from '../depth.js';
 import { applyLocalMarks } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
@@ -149,6 +150,7 @@ export function createAnimeWorkPage($ctx) {
     const spanOf = () => (lw ? hero.offsetHeight || 300 : Math.max(1, hero.offsetHeight - bar.offsetHeight) || 300);
     const unDepth = unified ? mountDepth('anime', 'unified', { hero, bar, scope: '.v35 .aw[data-style][data-unified]', styleId: 'wl-motion', spanOf: () => hero.offsetHeight || 300, active: live }) : mountDepth('anime', look, { hero, bar, scope: `.v35 .aw[data-style='${look}']`, styleId: 'wl-motion', spanOf, active: live });
     const unExtras = lw ? bindLookExtras(look, lw, { active: live }) : () => {};
+    joinStill(wrap, '[data-ep], .an-er-main, .aw-cta button');
     state.view.unbind = () => {
       unDepth();
       unExtras();
@@ -662,8 +664,8 @@ export function createAnimeWorkPage($ctx) {
       ratio,
       left,
       seenRatio: total ? Math.min(1, seen / total) : 0,
-      progressText: isMovie(m) ? (seen ? 'شاهدت الفيلم' : point.record?.position ? 'تقدّم المشاهدة' : 'لم يُشاهد بعد') : `شاهدت ${seen} من ${m.episodes || aired || '؟'}`,
-      lineDone: Math.min(100, ((Math.min(seen, shown) + 0.5) / shown) * 100).toFixed(1),
+      progressText: isMovie(m) ? (seen ? 'شاهدت الفيلم' : point.record?.position ? 'تقدّم المشاهدة' : 'لم يُشاهد بعد') : seen ? `شاهدت ${seen} من ${m.episodes || aired || '؟'}` : '',
+      lineDone: seen ? Math.min(100, ((Math.min(seen, shown) + 0.5) / shown) * 100).toFixed(1) : '0',
       characters: m.characters ?? [],
       // القصة لم تصل بعد: النمط يحجز أسطرها هيكلًا بمقاسها (لا تظهر فجأة فتدفع ما تحتها)
       descPending: !m.description && !v.filled,
@@ -767,7 +769,7 @@ export function createAnimeWorkPage($ctx) {
     let text = '';
     if (rec?.duration && rec.position > 0) {
       ratio = Math.min(1, rec.position / rec.duration);
-      text = [minutesLeft(rec), isMovie(m) ? (seen ? 'شاهدت الفيلم' : null) : aired ? `شاهدت ${seen} من ${aired}` : null].filter(Boolean).join(' · ');
+      text = [minutesLeft(rec), isMovie(m) ? (seen ? 'شاهدت الفيلم' : null) : aired && seen ? `شاهدت ${seen} من ${aired}` : null].filter(Boolean).join(' · ');
     } else if (seen && aired) {
       ratio = Math.min(1, seen / aired);
       text = isMovie(m) ? 'شاهدت الفيلم' : seen >= aired ? `شاهدت كل الحلقات المعروضة (${aired})` : `شاهدت ${seen} من ${aired}`;

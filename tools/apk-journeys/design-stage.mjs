@@ -162,17 +162,20 @@ export async function openSeasons() {
     const cinema = createCinema({ q: (id) => host.querySelector(inside[id] ?? `#${id}`), el, toast() {}, showPage() {}, currentPage: () => 'cinema', openSheet() {}, closeSheet() {} });
     // المحاكي المزدحم أبطأ من مهلة ثابتة: ننتظر النتيجة نفسها، وما لم يحدث خلال 15 ث عطل حقيقي
     const until = async (done) => { const end = performance.now() + 15_000; while (!done() && performance.now() < end) await wait(100); };
-    const shown = (c) => { const i = c.querySelector('img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); };
+    // رقم الموسم نافذة على صورته: تُرى حين تُفك (lit) وخلفية الرقم هي الصورة. المفتوح رقمه أبيض وصورته المشهد
+    const shown = (c) => { const n = c.querySelector('.cn-sf-no'), s = n && getComputedStyle(n); return Boolean(n?.classList.contains('lit') && (c.classList.contains('active') || /^url/.test(s.backgroundImage)) && Number(s.opacity) > 0.5); };
     await cinema.openWork(work);
     await until(() => { const all = [...host.querySelectorAll('.cn-sf-season')]; return all.length === 3 && all.every(shown); });
     const cards = [...host.querySelectorAll('.cn-sf-season')];
-    const before = { cards: cards.length, images: cards.filter(shown).length, art: cards.map((c) => { const i = c.querySelector('img'); return i ? `${i.complete}/${i.naturalWidth}/${getComputedStyle(i).opacity}/${i.loading}` : 'none'; }), ticks: host.querySelectorAll('.cn-sf-ticks i').length };
+    const before = { cards: cards.length, images: cards.filter(shown).length, art: cards.map((c) => c.querySelector('.cn-sf-no')?.className ?? 'none'), ticks: host.querySelectorAll('.cn-sf-ticks i').length };
     cards[2].click();
     const visible = () => { const b = cards[2].getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; };
     await until(() => visible() && host.querySelectorAll('.cn-ep').length === 6);
-    await wait(300);
+    // الدخول يكتمل: لا ستار باقيًا، والمشهد ظاهر
+    await until(() => !host.querySelector('.cn-sw-gate') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
+    await wait(600);
     const r = cards[2].getBoundingClientRect();
-    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-season-btn')?.textContent.trim(), episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.parentElement.closest('.cn-sf-rail, .cn-strip'); }).map((n) => String(n.className)).slice(0, 5) };
+    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-sw-name')?.textContent.trim(), action: host.querySelector('#cinemaPlay span')?.textContent, scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.cn-sw-gate').length, episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.parentElement.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward') && !n.closest('.cn-sf-rail, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);

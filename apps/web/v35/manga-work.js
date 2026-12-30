@@ -125,7 +125,7 @@ export const isNewChapter = (row, read, now = Date.now()) =>
  * @param {string} look
  * @param {{ glyph: Function, iconButton: Function }} icons
  */
-export function detailMarkup(look, { glyph, iconButton }) {
+export function detailMarkup(look, { glyph, iconButton, unified = false }) {
   const L = mangaLook(look);
   const bar =
     `<header class="aw-bar mw-bar" id="detailTop" data-motion-fixed>${iconButton('back', 'رجوع', { act: 'backFromDetail' })}` +
@@ -165,6 +165,8 @@ export function detailMarkup(look, { glyph, iconButton }) {
   const ranges = '<div class="mw-ranges" id="chapterRanges" role="tablist" aria-label="نطاق الفصول" hidden></div>';
   const panel = '<div class="mw-panel" id="chapterPanel"></div>';
   // نشاطك ونشاط أصدقائك يصل من الشبكة متأخرًا: مكانه آخر الصفحة مع المعلومات فلا يدفع ما فوقه
+  // «قد يعجبك» في الأنماط بلا تبويبات: القسم نفسه في آخر الصفحة، يظهر حين يُعرف له شبيه (shell/work-gallery.js)
+  const like = (cls = '') => `<section class="mw-like ${cls}" id="similarSection" hidden><h2 class="mw-h">قد يعجبك</h2><div class="mw-similar" id="similarGrid"></div></section>`;
   const info = `<section class="mw-info"><h2 class="mw-h">معلومات</h2>${insights}<div class="info-grid" id="infoGrid"></div></section>`;
 
   if (TABBED_LOOKS.includes(L)) {
@@ -181,8 +183,8 @@ export function detailMarkup(look, { glyph, iconButton }) {
       // «ويبتوني» على الكمبيوتر: لوحا كوميكس جانبيان من الفن نفسه (desktop-work.css)؛ مخفيان على الجوال
       `<div class="mw-stage">${amb()}${L === 'webtoon' ? '<div class="wt-panels" aria-hidden="true"><img class="wt-p" data-wt-panel alt="" decoding="async"><img class="wt-p" data-wt-panel alt="" decoding="async"></div>' : ''}` +
       `<div class="mw-lift">${cover}</div><div class="mw-center mw-wrap">${title}${stats}${genres}${beat}</div></div>` +
-      `<div class="mw-wrap mw-acts"><div class="mw-row">${square('libraryBtn', 'toggleLibraryCurrent', 'library', 'مكتبتي')}${cta()}` +
-      `${square('togetherBtn', 'readTogetherCurrent', 'users', 'اقرأ مع أصدقائك')}</div>${progress()}</div>` +
+      // «النمط الموحد»: زر واحد بعرض كامل في الأقسام الثلاثة. «مكتبتي» في ⋮، و«مع أصدقائك» ينتقل إلى الشريط وحده
+      `<div class="mw-wrap mw-acts"><div class="mw-row">${unified ? cta() : cta() + square('libraryBtn', 'toggleLibraryCurrent', 'library', 'مكتبتي') + square('togetherBtn', 'readTogetherCurrent', 'users', 'اقرأ مع أصدقائك')}</div>${progress()}</div>` +
       `<div class="mw-tabbed"><div class="mw-tabs" role="tablist" id="detailTabs">` +
       `<button type="button" role="tab" aria-selected="true" data-tab="chapters">الفصول</button>` +
       `<button type="button" role="tab" aria-selected="false" data-tab="about">عن العمل</button>` +
@@ -201,7 +203,7 @@ export function detailMarkup(look, { glyph, iconButton }) {
       `<div class="mw-idrow">${cover}<div class="mw-id">${kick}${title}${who}</div></div>` +
       `<div class="mw-nums" id="detailStats"></div>` +
       `<div class="mw-wrap"><div class="mw-row">${cta()}${square('libraryBtn', 'toggleLibraryCurrent', 'library', 'مكتبتي')}</div>` +
-      `${genres}${story(false)}<section class="mw-chapters">${chead}${sources}${ranges}${panel}</section>${info}</div>`
+      `${genres}${story(false)}<section class="mw-chapters">${chead}${sources}${ranges}${panel}</section>${info}${like()}</div>`
     );
   }
   if (L === 'resume') {
@@ -212,13 +214,12 @@ export function detailMarkup(look, { glyph, iconButton }) {
       `<div class="mw-big"><b id="resumeNum" aria-hidden="true">00</b><span id="resumeLabel" aria-hidden="true">الفصل الأول</span></div>${progress()}${cta()}</div>` +
       `<div class="mw-ident">${cover}<div class="mw-id">${title}${stats}</div></div>` +
       `<div class="mw-wrap">${quick3}<section class="mw-chapters">${chead}${sources}${ranges}${panel}</section>` +
-      `${story(true)}${genres}${info}</div>`
+      `${story(true)}${genres}${info}${like()}</div>`
     );
   }
   // «كلاسيكي» (المعرّف page محفوظ عند المستخدمين): صفحة Stable كما هي (قرار المالك، 12 نوفمبر):
-  // الغلاف وبجانبه الاسم والعدد، ثم «ابدأ القراءة» عريضًا وثلاثة أزرار، والمصادر، والتقدم، ثم STORY
-  // وCHAPTERS والمعلومات. بلا عمق تمرير. المعرّفات نفسها التي تملؤها القشرة لكل الأنماط.
-  const eyebrow = (t) => `<span class="section-eyebrow">${t}</span>`;
+  // الغلاف وبجانبه الاسم وعدد الفصول مرة واحدة، ثم «ابدأ القراءة» وثلاثة أزرار، ثم القصة والفصول (ومصادرها معها)
+  // والمعلومات وما يشبهه. عناوينها عربية كبيرة (30 ديسمبر 2026). المعرّفات نفسها التي تملؤها القشرة لكل الأنماط.
   return (
     bar +
     `<div class="detail-glow" aria-hidden="true"><img id="detailGlow" alt="" decoding="async"></div>` +
@@ -232,16 +233,16 @@ export function detailMarkup(look, { glyph, iconButton }) {
     `<button class="quick-btn" type="button" id="libraryBtn" data-act="toggleLibraryCurrent" aria-pressed="false">${glyph('library')}<span>مكتبتي</span></button>` +
     `<button class="quick-btn" type="button" id="laterBtn" data-act="toggleLaterCurrent" aria-pressed="false">${glyph('clock')}<span>لاحقًا</span></button>` +
     `<button class="quick-btn" type="button" id="togetherBtn" data-act="readTogetherCurrent" aria-pressed="false">${glyph('users')}<span>مع أصدقائك</span></button></div>` +
-    `<div class="source-switch" id="sourcesBlock" hidden><div class="source-row" id="sourceRow" role="radiogroup" aria-label="المصدر"></div></div>` +
     `<div class="detail-progress" id="detailProgress" hidden><div class="progress-bar"><i id="progressFill"></i></div>` +
     `<div class="progress-row"><span id="progressText"></span><span class="mw-faint" id="progressNote"></span></div></div>` +
-    `<div class="block" id="summaryBlock">${eyebrow('STORY')}<p class="summary clamped" id="description" dir="auto"></p>` +
+    `<div class="block" id="summaryBlock"><h2 class="mw-h">القصة</h2><p class="summary clamped" id="description" dir="auto"></p>` +
     `<button class="more-toggle" type="button" id="moreToggle" data-act="toggleSummary" hidden>المزيد</button></div>` +
-    `<div class="block"><div class="block-head"><div class="section-titles">${eyebrow('CHAPTERS')}<h2>الفصول<span class="count" id="chapterCount"></span></h2></div>` +
+    `<div class="block"><div class="block-head"><div class="section-titles"><h2>الفصول<span class="count" id="chapterCount"></span></h2></div>` +
     `<button class="icon-btn" type="button" id="chapterSort" data-act="flipChapterOrder" aria-label="عكس الترتيب">${glyph('sort')}</button></div>` +
+    `<div class="source-switch" id="sourcesBlock" hidden><div class="source-row" id="sourceRow" role="radiogroup" aria-label="المصدر"></div></div>` +
     `<div id="chapterPanel"></div></div>` +
-    `<div class="block">${insights}<div class="block-head"><div class="section-titles">${eyebrow('DETAILS')}<h2>معلومات</h2></div></div>` +
-    `<div class="info-grid" id="infoGrid"></div></div>`
+    `<div class="block"><div class="block-head"><div class="section-titles"><h2>معلومات</h2></div></div>${insights}` +
+    `<div class="info-grid" id="infoGrid"></div></div>${like('block')}`
   );
 }
 

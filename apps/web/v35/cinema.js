@@ -769,9 +769,15 @@ export function createCinema(deps) {
     // التفاصيل تُقبل لنفس المعرّف والنوع فقط، والاسم الذي ضغطه الشخص يبقى اسم الصفحة
     const full = mergeWork(m, fetched);
     if (!full) {
-      q('cinemaBody')?.append(emptyBox('offline', 'تعذّر جلب التفاصيل', 'تحقّق من الاتصال ثم افتح العمل من جديد.'));
+      const body = q('cinemaBody');
+      for (const n of body?.querySelectorAll('.cn-skel') ?? []) n.remove();
+      const box = emptyBox('offline', 'تعذّر جلب التفاصيل', 'تحقّق من الاتصال، ثم أعد المحاولة من هنا.');
+      box.append(button('cn-btn cn-btn--play cn-retry', 'أعد المحاولة', () => { state.details.delete(String(m.id)); void openWork(m, { autoplay, playAt, local }); }));
+      body?.append(box);
       return;
     }
+    // فُتح من مرجع بلا نوع (إشعار، رابط): النوع عُرف الآن، فالموسم الذي وقفت فيه لا الأول
+    if (full.type === 'series' && state.season == null) state.season = watchAll()[full.id]?.season ?? null;
     if (full.type === 'series' && !full.seasons?.some((s) => s.n === state.season)) state.season = full.seasons?.find((s) => s.n !== 0)?.n ?? full.seasons?.[0]?.n ?? 1;
     state.detail = full;
     healStoredType(full);
@@ -784,6 +790,8 @@ export function createCinema(deps) {
         renderDetail(full);
         deps.settleIn?.(q('cinemaBody'));
         deps.workReady?.();
+        // كان «قد يعجبك» يغيب كلما وصلت التفاصيل أثناء حركة الدخول (أي عند كل عمل محفوظ)
+        if (!local) void similar(full, token);
       });
       return;
     }

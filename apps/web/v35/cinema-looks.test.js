@@ -84,40 +84,82 @@ it('قبل وصول العربي يُقرأ الأصل (قصة العمل وحل
   expect(lines.map((line) => line.textContent)).toEqual(['Nine noble families.', 'A lord rides north.']);
 });
 
-it('«الموسم أولًا»: لكل موسم بطاقة بصورته ورقمه وتقدّمه، والاختيار يبدّل الحلقات ولا يعيد بناء البطاقات', async () => {
+it('«الموسم أولًا»: الصفحة عالم الموسم المفتوح، ورقم كل موسم بابه، والاختيار يبدّل المشهد والفعل والحلقات ولا يعيد بناء الأبواب', async () => {
   const eps = (s, count) => Array.from({ length: count }, (_, i) => ({ n: i + 1, title: `S${s}E${i + 1}`, released: 1, thumb: `s${s}e${i + 1}.jpg` }));
   fetched = { ...series, id: 'tt0000002', seasons: [{ n: 1, episodes: eps(1, 2) }, { n: 2, episodes: eps(2, 11) }] };
   const page = await open('series', fetched);
   const host = page.querySelector('#cinemaEpisodes');
-  const cards = [...host.querySelectorAll('.cn-sf-season')];
-  expect(cards.map((c) => c.querySelector('.cn-sf-no').textContent)).toEqual(['1', '2']);
-  expect(cards.map((c) => c.querySelector('img').getAttribute('src'))).toEqual(['s1e1.jpg', 's2e1.jpg']);
-  expect(cards.map((c) => c.querySelector('.cn-sf-sub').textContent)).toEqual(['حلقتان', '11 حلقة']);
-  expect(host.querySelectorAll('.cn-sf-ticks i')).toHaveLength(2);
-  // الحلقات قبل القصة، وزر واحد باسم الموسم
+  const doors = [...host.querySelectorAll('.cn-sf-season')];
+  const scene = () => page.querySelector('.cn-sw-plate').dataset.src;
+  const label = () => page.querySelector('#cinemaPlay span').textContent;
+  expect(doors.map((c) => c.querySelector('.cn-sf-no').textContent)).toEqual(['1', '2']);
+  expect(doors.map((c) => c.getAttribute('aria-label'))).toEqual(['الموسم 1', 'الموسم 2']);
+  expect(doors.map((c) => c.querySelector('.cn-sf-sub').textContent)).toEqual(['حلقتان', '11 حلقة']);
+  // المشهد صورة الموسم المفتوح لا خلفية العمل، والاسم والفعل له
+  expect(scene()).toBe('s1e1.jpg');
+  expect(page.querySelector('.cn-sw-name').textContent).toBe('الموسم 1');
+  expect(label()).toBe('ابدأ الموسم');
+  expect(page.querySelectorAll('.cn-sf-ticks i')).toHaveLength(2);
+  // الحلقات قبل القصة، والأبواب وحدها تبدّل الموسم: لا قائمة منسدلة تكرر اسمه
   const kids = [...page.querySelector('#cinemaBody').children];
   expect(kids.indexOf(host)).toBeLessThan(kids.indexOf(page.querySelector('.cn-about')));
-  expect(host.querySelectorAll('.cn-season-btn')).toHaveLength(1);
+  expect(page.querySelector('.cn-season-btn')).toBeNull();
+  // آخر الموسم باب الذي بعده
+  expect(host.querySelector('.cn-sw-onward b').textContent).toBe('الموسم 2');
 
   host.querySelectorAll('.cn-ep-seen')[0].onclick();
   expect(host.querySelector('.cn-sf-sub').textContent).toBe('1 من 2');
-  expect(host.querySelectorAll('.cn-sf-ticks i.seen')).toHaveLength(1);
+  expect(page.querySelectorAll('.cn-sf-ticks i.seen')).toHaveLength(1);
+  expect(label()).toBe('تابع الحلقة 2');
+  // المشهد حلقتك التالية، فصفها معلَّم لا مكبّر: لا صورة مرتين
+  expect(scene()).toBe('s1e2.jpg');
+  expect(host.querySelector('.cn-ep.here').dataset.ep).toBe('2');
 
-  cards[1].onclick();
-  expect([...host.querySelectorAll('.cn-sf-season')]).toEqual(cards);
-  expect(cards.map((c) => c.classList.contains('active'))).toEqual([false, true]);
-  expect(host.querySelector('.cn-season-btn').textContent).toContain('الموسم 2');
+  doors[1].onclick();
+  expect([...host.querySelectorAll('.cn-sf-season')]).toEqual(doors);
+  expect(doors.map((c) => c.classList.contains('active'))).toEqual([false, true]);
+  expect(page.querySelector('.cn-sw-name').textContent).toBe('الموسم 2');
+  expect(scene()).toBe('s2e1.jpg');
   expect(host.querySelectorAll('.cn-ep')).toHaveLength(11);
-  // موسم غير موسم الزر الكبير: له زر يشغّله هو
-  expect(host.querySelector('.cn-sf-play').textContent).toBe('ابدأ الموسم');
+  // الفعل للموسم الذي دخلته، لا للذي وقفت فيه
+  expect(label()).toBe('ابدأ الموسم');
+  expect(host.querySelector('.cn-sw-onward')).toBeNull();
 });
 
-it('«الموسم أولًا» بموسم واحد وبلا صور: لا شريط لبطاقة وحيدة، والحلقات ظاهرة', async () => {
+it('«الموسم أولًا» بموسم واحد وبلا صور: لا باب وحيد ولا «الموسم 1»، والحلقة بلا لقطة رقمها مكانها', async () => {
   fetched = { ...series, id: 'tt0000003', background: null, poster: null, seasons: [{ n: 1, episodes: [{ n: 1, title: 'A', released: 1 }] }] };
   const page = await open('series', fetched);
   expect(page.querySelector('.cn-sf-rail')).toBeNull();
-  expect(page.querySelector('.cn-season-btn').disabled).toBe(true);
-  expect(page.querySelectorAll('.cn-ep')).toHaveLength(1);
+  expect(page.querySelector('.cn-sw-name').hidden).toBe(true);
+  expect(page.querySelector('#cinemaPlay span').textContent).toBe('ابدأ المشاهدة');
+  expect(page.querySelectorAll('.cn-ep.bare')).toHaveLength(1);
+});
+
+it('«الموسم أولًا»: القادم بتاريخه في الأعلى، والموسم الذي لم يُعرض منه شيء لا زر تشغيل يعمل فيه', async () => {
+  const soon = Date.now() + 3 * 86_400_000;
+  fetched = { ...series, id: 'tt0000004', seasons: [{ n: 1, episodes: [{ n: 1, title: 'A', released: 1, thumb: 'a.jpg' }, { n: 2, title: 'B', released: soon, thumb: 'b.jpg' }] }, { n: 2, episodes: [{ n: 1, title: 'C', released: soon, thumb: 'c.jpg' }] }] };
+  const page = await open('series', fetched);
+  expect(page.querySelector('.cn-sw-soon').textContent).toMatch(/^الحلقة 2 /);
+  page.querySelectorAll('.cn-sf-season')[1].onclick();
+  expect(page.querySelector('#cinemaPlay').disabled).toBe(true);
+  expect(page.querySelector('#cinemaPlay span').textContent).toBe('لم يُعرض بعد');
+});
+
+it('«الموسم أولًا» لفيلم: مشهد واحد بلا مواسم، والقصة بعنوانها', async () => {
+  const movie = { id: 'tt0816692', type: 'movie', title: 'Interstellar', year: 2014, runtime: '169 min', description: 'Space.', poster: 'p.jpg', background: 'b.jpg', _sourceCopy: { sourceId: 'x', url: '/i', title: 'Interstellar' } };
+  const page = await open('series', movie);
+  expect(page.querySelector('.cn-sf-rail')).toBeNull();
+  expect(page.querySelector('.cn-sw-scene .cn-img')).not.toBeNull();
+  expect(page.querySelector('.cn-about h2').textContent).toBe('القصة');
+  expect(page.querySelector('#cinemaPlay span').textContent).toBe('شاهد الفيلم');
+});
+
+it('«النمط الموحد» يتقدّم على «الموسم أولًا» المحفوظ: لا أبواب مواسم في صفحته', async () => {
+  fetched = { ...series, id: 'tt0000005' };
+  const page = await open('series', fetched, { unifiedLook: () => true });
+  expect(page.dataset.style).toBe('current');
+  expect(page.querySelector('.cn-sf-rail')).toBeNull();
+  expect(page.querySelector('.cn-season-btn')).not.toBeNull();
 });
 
 // بلاغ المالك (20 نوفمبر): صورة مكسورة أعلى صفحة فيلم محمّل حتى مع الإنترنت
