@@ -4,7 +4,7 @@
  * على Worker حقيقي (secure-index.ts) فوق SQLite بكل الترحيلات.
  */
 import { describe, expect, it } from 'vitest';
-import worker from './secure-index.ts';
+import worker, { hashDeviceSecret } from './secure-index.ts';
 import { sqliteEnv } from './test-d1.ts';
 
 const BOOTSTRAP_SECRET = 'bootstrap-secret-for-tests-only-32-chars';
@@ -91,5 +91,26 @@ describe('server exits: no device is left locked out with no way back', () => {
     expect(owner.json.status).toBe('APPROVED');
     const bound = s.db.prepare('SELECT credential_hash FROM server_memberships WHERE device_id = ?').get(OWNER.deviceId) as { credential_hash: string | null };
     expect(bound.credential_hash).not.toBeNull();
+  });
+
+  it('a device trusted since before memberships is already in: it gets its membership at once, and the owner sees no request', async () => {
+    const t = makeEnv(); // خادم من قبل التأسيس: أجهزة موثوقة وبلا صفوف عضوية
+    const who = { deviceId: 'android:00112233445566aa', deviceCredential: 'trusted-before-memberships-000000001' };
+    const userId = (t.db.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' LIMIT 1").get() as { user_id: string }).user_id;
+    t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, 1, 1, NULL)')
+      .run(who.deviceId, userId, await hashDeviceSecret(who.deviceCredential, 'device-pepper-for-tests-only-32-chars-x'));
+    const count = () => (t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get() as { n: number }).n;
+
+    const out = await req(t.env, '/v1/membership/request', { body: { ...who, displayName: 'عضو' } });
+    expect(out.json.status).toBe('APPROVED');
+    expect(count()).toBe(0);
+    const mine = await req(t.env, '/v1/membership/accounts', { method: 'GET', headers: { 'x-vantara-server-member': `${who.deviceId}:${out.json.memberToken}` } });
+    expect(mine.json.me).toEqual({ userId, allowance: 0 }); // حسابه القائم، لا حصة حساب جديد
+
+    // المعرّف وحده بلا اعتماده، أو جهاز أُخرج: طلب عادي ينتظر المالك
+    const stranger = await req(t.env, '/v1/membership/request', { body: { deviceId: 'android:99112233445566aa', deviceCredential: 'nobody-knows-this-credential-0000001', displayName: 'x' } });
+    expect(stranger.json.status).toBe('PENDING');
+    t.db.prepare("UPDATE server_memberships SET status = 'ENDED'").run();
+    expect((await req(t.env, '/v1/membership/request', { body: { ...who, displayName: 'عضو' } })).json.status).toBe('PENDING');
   });
 });

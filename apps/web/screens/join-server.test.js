@@ -209,3 +209,33 @@ describe('every call to a VANTARA server goes through lib/server-api.js', () => 
     expect(calls[0][1].method).toBe('POST');
   });
 });
+
+describe('a full server', () => {
+  const full = (requests) => async (url, init) => {
+    if (String(url).includes('/v1/server/prejoin')) return Response.json({ serverId: 'srv-full', name: 'العيال', joinPolicy: 'owner_only', accountsCount: 10, limit: 10, spotsLeft: 0, inviteValid: false });
+    requests.push(JSON.parse(init.body));
+    return Response.json({ status: 'PENDING', requestId: 'r-1', requestSecret: 's'.repeat(32) });
+  };
+  it('still takes the request of someone who has an account there: their new phone needs no new seat', async () => {
+    const requests = [];
+    openJoinServer({ mount: document.body, initialUrl: 'https://full.example', fetchImpl: full(requests), onSavedPending: vi.fn() });
+    const action = document.body.lastElementChild.querySelector('.vacct__create');
+    await action.onclick();
+    expect(action.disabled).toBe(false);
+    await action.onclick();
+    expect(requests).toHaveLength(1);
+    expect(listSavedServers()[0]).toMatchObject({ id: 'srv-full', membershipStatus: 'PENDING' });
+  });
+});
+
+describe('five saved servers', () => {
+  it('a server already saved can be asked again (declined request, ended membership); a sixth cannot', async () => {
+    for (let i = 1; i <= 5; i += 1) saveServer({ id: `srv-${i}`, url: `https://s${i}.example`, name: `خادم ${i}`, membershipStatus: i === 3 ? 'ENDED' : 'ACTIVE' });
+    const requests = [];
+    await join('https://s3.example', server('srv-3', requests));
+    expect(requests).toHaveLength(1);
+    expect(listSavedServers().find((s) => s.id === 'srv-3').membershipStatus).toBe('PENDING');
+    openJoinServer({ mount: document.body, initialUrl: 'https://s6.example', fetchImpl: server('srv-6', requests) });
+    expect(document.body.lastElementChild.querySelector('.vacct__title').textContent).toBe('اكتملت الخوادم المحفوظة');
+  });
+});

@@ -554,6 +554,19 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
     // مالك الخادم الذي أضاع اعتماده يرجع بإثبات ملكيته من Cloudflare (/v1/server/recover-owner).
     return json({ error: 'already_member' }, { status: 409 });
   }
+  // جهاز موثوق لحساب هنا من قبل العضويات (بلا صف عضوية قط) داخل أصلًا: يأخذ عضويته، ولا يصل المالك طلب من عضو قائم.
+  // من أُخرج له صف ENDED أو ثقة ملغاة، فيمر بطلب عادي
+  if (!member) {
+    const memberToken = randomHex(24);
+    const adopted = await env.DB.prepare(
+      `INSERT OR IGNORE INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash, account_allowance)
+       SELECT t.device_id, t.user_id, ?, 'ACTIVE', 'trusted_device', ?, NULL, t.credential_hash, 0
+         FROM trusted_devices t JOIN accounts a ON a.user_id = t.user_id AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
+        WHERE t.device_id = ? AND t.credential_hash = ? AND t.revoked_at IS NULL
+        ORDER BY t.last_used_at DESC LIMIT 1`,
+    ).bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), now, deviceId, credentialHash).run();
+    if ((adopted.meta.changes ?? 0) === 1) return json({ status: 'APPROVED', memberToken });
+  }
   // «مقفول»: المالك أوقف الانضمام الجديد. العضو القائم (أعلاه) لا يتأثر
   if (boot?.join_policy === 'closed') return json({ error: 'join_closed' }, { status: 403 });
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
