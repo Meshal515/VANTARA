@@ -203,7 +203,7 @@
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { max-height: 140px; max-width: 460px; }
   .v35[data-home-style='cinematic'] .ah-hero .ah-name { font-size: 42px; }
   .v35[data-home-style='cinematic'] .hl-dots { display: flex; gap: 7px; height: 7px; margin-top: 22px; }
-  .v35[data-home-style='cinematic'] .mg-lift .hl-dots { justify-content: center; width: 100%; }
+  .v35[data-home-style='cinematic'] .mg-hero .hl-dots { justify-content: center; }
   .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; display: flex; gap: 7px; width: auto; height: 7px; padding: 0; }
   .v35[data-home-style='cinematic'] .hl-dots > i,
   .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.32); }
