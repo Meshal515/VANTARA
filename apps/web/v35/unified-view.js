@@ -209,7 +209,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     flow.set(st.hero);
     sec._flow = flow;
     let slop = 0;
-    drag(reel, {
+    drag(sec, {
       rtl: () => isRtl(reel),
       // الإصبع على البنر يوقف التقليب التلقائي، والمهلة تبدأ من جديد بعد الرفع: كان يقلب تحت الإصبع فتقفز السحبة عملين
       start: () => { held = reel; slop = 0; flow.take(); },

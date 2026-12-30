@@ -112,7 +112,8 @@ export function createCinemaHero(ctx) {
     };
     // التالي يدخل من اليسار (اتجاه القراءة العربي)، والسابق من اليمين
     const flow = createWorkFlow({
-      stage, pictures: stage, lines, build,
+      // السحب على البنر كله: على الصورة وعلى الكلام والأزرار
+      stage: box, pictures: stage, lines, build,
       next: (i, side) => (items.length > 1 ? at(i + side) : null),
       dots,
       onAim: (i) => { ctx.state.hero.index = i; },

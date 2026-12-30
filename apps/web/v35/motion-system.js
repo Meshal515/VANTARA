@@ -149,6 +149,8 @@ export const SWIPE = Object.freeze({ distance: 40, flick: 0.35, slop: 8 });
  */
 export function drag(stage, { start, move, end, rest, rtl = () => true } = {}) {
   let x0 = null, x = 0, t = 0, speed = 0, frame = 0, moved = false;
+  // سحب الصورة الافتراضي بالفأرة يقطع السحبة: البنر هو الذي يُسحب
+  stage.addEventListener('dragstart', (e) => e.preventDefault());
   stage.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     x0 = x = e.clientX; t = e.timeStamp; speed = 0; moved = false;

@@ -202,7 +202,7 @@ export function createMangaBanner(ctx) {
     const step = () => heroGeometry().x[1];
     // السحب بتنفيذ نظام الحركة، كبنرات الأقسام الأخرى. الأغلفة وكلامها تتبع الإصبع نفسه: سحب مسافة غلاف يجلب التالي إلى الوسط
     let slop = 0;
-    drag(stage, {
+    drag(hero, {
       start: () => { clearInterval(ctx.state.heroTimer); slop = 0; if (ctx.state.heroItems.length) flow.take(); },
       move: (dx) => {
         const n = ctx.state.heroItems.length;
@@ -221,7 +221,6 @@ export function createMangaBanner(ctx) {
       },
       rest: () => { if (!flow.moving && ctx.state.heroItems.length) flow.back(); restartHero(); },
     });
-    stage.addEventListener('dragstart', (e) => e.preventDefault());
     ctx.q('heroDots')?.replaceWith?.(dots.node);
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });

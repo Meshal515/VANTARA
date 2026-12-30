@@ -159,7 +159,11 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
       return [
         { node: out.copy, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
         ...(into ? [{ node: into.copy, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
-        ...steadyLayers(into ? [out.acts] : [], into ? [into.acts] : []),
+        // الجوال: أزرار العملين في مكان واحد فلا تتحرك. الواسع: لكل لوحة أزرارها، فتمشي معها
+        ...(layout?.peek ?? true ? steadyLayers(into ? [out.acts] : [], into ? [into.acts] : []) : [
+          { node: out.acts, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
+          ...(into ? [{ node: into.acts, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
+        ]),
       ];
     },
     onRest: (i) => {
@@ -203,7 +207,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
 
   // السحب يمينًا يفتح التالي (اتجاه القراءة)، والاتساع والكلام يتبعان الإصبع نفسه، من حيث تراهما العين ولو كانا يتحركان
   let origin = null, slop = 0;
-  drag(stage, {
+  drag(node, {
     start: () => { halt(); flow.take(); origin = state; slop = 0; },
     move: (dx) => {
       if (!layout) return;
