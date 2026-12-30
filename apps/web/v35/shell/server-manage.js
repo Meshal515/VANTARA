@@ -113,7 +113,7 @@ export function createServerManage(ctx) {
         newInvite.disabled = false;
         newInvite.textContent = 'إنشاء رابط دعوة';
         if (!out.ok || !out.data?.token) {
-          toast(out.status === 404 ? 'روابط الدعوة تحتاج تحديث الخادم. تقدر تنسخ رابط الخادم مباشرة' : manageError(out, 'تعذّر إنشاء الدعوة'));
+          toast(out.status === 404 ? 'روابط الدعوة تحتاج تحديث الخادم. يمكنك نسخ رابط الخادم مباشرة' : manageError(out, 'تعذّر إنشاء الدعوة'));
           return;
         }
         const link = `${srvUrl}/?invite=${out.data.token}`;

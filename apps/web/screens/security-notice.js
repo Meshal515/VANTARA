@@ -1,5 +1,5 @@
 /**
- * «انفتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم،
+ * «فُتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم،
  * وصاحبه يعرف. الخادم يحفظ كل تغيير أمني من جهاز أحدث (security-events.ts)؛ هنا تراه أجهزة صاحب الحساب الأقدم
  * عند دخول الرئيسية، فيختار «هذا أنا» (يُغلق للحساب كله، ولا يُسأل عنه ثانية) أو «لست أنا» (يُخرج ذلك الجهاز ويُرجع
  * كلمة المرور والرمز كما كانا).
@@ -9,7 +9,7 @@ import { DUR, EASE, run } from '../v35/motion-system.js';
 import { button, el } from './entry-ui.js';
 
 const KIND_TEXT = {
-  device_added: 'انفتح حسابك من جهاز جديد',
+  device_added: 'فُتح حسابك من جهاز جديد',
   owner_recovered: 'استُرجعت ملكية الخادم إلى جهاز جديد',
   pin_set: 'تغيّر رمز حسابك من جهاز جديد',
   pin_removed: 'أُزيل رمز حسابك من جهاز جديد',
@@ -68,7 +68,7 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
     root.setAttribute('aria-modal', 'true');
     const panel = el('div', 'vacct__panel');
     const title = el('h2', 'vacct__title', KIND_TEXT[events[0].kind] ?? 'تغيير أمني على حسابك من جهاز جديد');
-    const subtitle = el('p', 'vacct__subtitle', 'لو ما كان أنت: «لست أنا» يُخرج ذلك الجهاز، ويرجّع كلمة المرور والرمز كما كانا.');
+    const subtitle = el('p', 'vacct__subtitle', 'إن لم تكن أنت: «لست أنا» يُخرج ذلك الجهاز، ويعيد كلمة المرور والرمز كما كانا.');
     const headText = el('div', 'vacct__head-text');
     headText.append(title, subtitle);
     const head = el('div', 'vacct__head');
@@ -99,7 +99,7 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
       void seen.add(key, events.map((e) => e.id));
       close();
       notify(done
-        ? { title: 'أُخرج الجهاز من حسابك ✓', body: 'وكلمة المرور والرمز رجعت كما كانت. حط كلمة مرور إذا ما عندك.' }
+        ? { title: 'أُخرج الجهاز من حسابك ✓', body: 'وكلمة المرور والرمز عادا كما كانا. ضع كلمة مرور إن لم تكن لك واحدة.' }
         : { title: 'تعذّر الإلغاء', body: 'انتهت المهلة أو انقطع الاتصال. أخرج الجهاز من «أجهزتي».' });
     };
     actions.append(mine, notMe);

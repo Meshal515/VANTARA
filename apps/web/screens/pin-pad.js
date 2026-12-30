@@ -136,8 +136,8 @@ export function pinPad(opts) {
   } else {
     keyRow.append(keyDone, keyBack);
     keyBox.append(el('p', 'vpin__keyhelp', opts.forgotPassword
-      ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'
-      : 'اطلب مفتاح استعادة من مالك الخادم والصقه هنا. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
+      ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة الذي أرسله لك المالك. بعد الدخول تختار رمزًا جديدًا.'
+      : 'اطلب مفتاح استعادة من مالك الخادم والصقه هنا. بعد الدخول تختار رمزًا جديدًا.'), keyInput, keyRow);
   }
   const setKeyMode = (on) => {
     keyMode = on;
@@ -162,7 +162,7 @@ export function pinPad(opts) {
     try {
       out = await opts.forgot(key);
     } catch {
-      out = { message: 'ما فيه اتصال. حاول مرة ثانية' };
+      out = { message: 'لا اتصال. حاول من جديد' };
     }
     busy = false;
     keyDone.disabled = false;
@@ -235,7 +235,7 @@ export function pinPad(opts) {
       if (step === 'choose' || step === 'create') {
         subtitle.textContent = opts.subtitle ?? 'اختر طول الرمز ثم اكتبه';
         step = 'create';
-      } else if (step === 'confirm') subtitle.textContent = 'اكتبه مرة ثانية للتأكيد';
+      } else if (step === 'confirm') subtitle.textContent = 'اكتبه من جديد للتأكيد';
     }
     paintLengths();
     paintDots();
@@ -311,10 +311,10 @@ export function pinPad(opts) {
     }
     setKeysDisabled(false);
     if (out?.error === 'pin_locked' && out.retryAt) return lockUntil(out.retryAt);
-    if (out?.error === 'network') return shake('ما فيه اتصال. حاول مرة ثانية');
+    if (out?.error === 'network') return shake('لا اتصال. حاول من جديد');
     if (mode === 'create') {
       setStep('create');
-      return shake(out?.message ?? 'تعذّر الحفظ. حاول مرة ثانية');
+      return shake(out?.message ?? 'تعذّر الحفظ. حاول من جديد');
     }
     shake(out?.message ?? 'رمز غير صحيح');
   }

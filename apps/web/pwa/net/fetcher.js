@@ -261,7 +261,7 @@ function messageOf(code, detail) {
     case 'foreign_redirect':
       return `المصدر حوّل إلى موقع غريب${detail ? `: ${detail}` : ''}`;
     case 'upstream_timeout':
-      return 'المصدر ما ردّ في الوقت';
+      return 'لم يستجب المصدر في الوقت';
     case 'rate_limited':
       return 'طلبات كثيرة، لحظة وجرب';
     case 'unauthorized':

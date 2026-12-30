@@ -138,7 +138,7 @@ export function unitLine(data) {
   const a = num(data?.a);
   const b = num(data?.b) ?? a;
   const s = num(data?.s);
-  if (data?.k === 'movie' || b === null) return 'صار متاحًا الآن';
+  if (data?.k === 'movie' || b === null) return 'متاح الآن';
   const many = a !== null && a !== b;
   const range = many ? `${fmt(Math.min(a, b))}–${fmt(Math.max(a, b))}` : fmt(b);
   const line = data?.k === 'episode'

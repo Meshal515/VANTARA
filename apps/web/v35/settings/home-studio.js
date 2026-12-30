@@ -28,7 +28,7 @@ export function renderHomeStudio(body, ctx) {
   const view = stage({ el, state: state(), label: 'معاينة حية لرئيسيتك' });
   const list = el('div', 'hs-list');
 
-  const saved = (ok) => { if (!ok) ctx.toast('الجهاز رفض الحفظ، فما تغيّر شيء.'); return ok; };
+  const saved = (ok) => { if (!ok) ctx.toast('الجهاز رفض الحفظ، فلم يتغيّر شيء.'); return ok; };
   function commit(ok, focus = null) {
     if (!saved(ok)) return;
     ctx.onChange(section);
@@ -268,7 +268,7 @@ export function renderHomeStudio(body, ctx) {
       b.onclick = () => {
         if (now === id) return;
         const out = ctx.scope.set(id);
-        if (!out.ok) return ctx.toast('الجهاز رفض الحفظ، فما تغيّر شيء.');
+        if (!out.ok) return ctx.toast('الجهاز رفض الحفظ، فلم يتغيّر شيء.');
         if (out.adopted) { ctx.toast('أُخذ ترتيب حسابك'); view.live?.update(state()); }
         paint();
       };
@@ -368,7 +368,7 @@ export function offerCatalogs({ el, glyph, openSheet, closeSheet, toast, account
       let ok = true;
       for (const key of picked) ok = setRowVisible(sectionOf.get(key), account, key, true, storage) && ok;
       closeSheet();
-      if (!ok) return toast('الجهاز رفض الحفظ، فما تغيّر شيء.');
+      if (!ok) return toast('الجهاز رفض الحفظ، فلم يتغيّر شيء.');
       const first = sectionOf.get([...picked][0]);
       onChange(first);
       setOpenSection(first);

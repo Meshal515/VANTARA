@@ -134,8 +134,8 @@ export function createSearchPage(ctx) {
       const down = shown.every((w) => groups[w] === null);
       out.length = 0;
       out.push(down
-        ? parts.note('ما وصلنا للبحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
-        : parts.note(`ما لقينا «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `ما فيه بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
+        ? parts.note('تعذّر البحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
+        : parts.note(`لم نجد «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `لا شيء بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
       const hot = trending(down ? 'من آخر زيارة' : 'أو ابدأ من الرائج');
       if (hot) out.push(hot);
     }

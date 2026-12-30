@@ -63,9 +63,9 @@ export function cycleGenre(f, g) {
  */
 export function anilistFailureText(error, action = 'التحميل') {
   const busy = error?.code === 'anilist_busy' || /anilist_429|too many|\b429\b/i.test(String(error?.message ?? ''));
-  if (busy) return 'AniList مزدحم الحين — حاول بعد لحظات.';
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'ما فيه اتصال بالإنترنت — تحقّق منه ثم أعد المحاولة.';
-  return `تعذّر ${action} — حاول مرة ثانية بعد لحظات.`;
+  if (busy) return 'AniList مزدحم الآن. حاول بعد لحظات.';
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'لا اتصال بالإنترنت. تحقّق منه ثم أعد المحاولة.';
+  return `تعذّر ${action} — حاول من جديد بعد لحظات.`;
 }
 
 export function createAnimeDiscover(deps) {

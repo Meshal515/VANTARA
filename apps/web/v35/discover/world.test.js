@@ -140,7 +140,7 @@ describe('«اكتشف» الواحد', () => {
     expect(root.querySelector('.dw-note').textContent).toContain('ابحث في الكل');
     expect(root.querySelectorAll('.dw-hot-b').length).toBeGreaterThan(3);
     await ask(null);
-    expect(root.textContent).toContain('ما وصلنا للبحث');
+    expect(root.textContent).toContain('تعذّر البحث');
     expect(root.textContent).not.toContain('ما لقينا');
   });
   it('«آخر التحديثات»: صفحة واحدة تبدّل القسم في مكانها، ولا يبقى خط القسم السابق يعمل', () => {

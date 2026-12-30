@@ -154,7 +154,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
           ? kit.friendIds().sort((a, b) => kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar')).map((u) => selectable(person(u), () => people.has(u), () => { if (!people.delete(u)) people.add(u); paintGo(); }))
           : groups().map((c) => selectable(group(c), () => to === c.id, () => { to = to === c.id ? null : c.id; paintGo(); }, true));
         box.replaceChildren(...list);
-        if (!list.length) box.append(el('p', 'ms-none', 'أصدقاؤك يظهرون هنا أول ما يدخلون خادمك.'));
+        if (!list.length) box.append(el('p', 'ms-none', 'يظهر أصدقاؤك هنا حين يدخلون خادمك.'));
         paintGo();
       };
       for (const [k, label, icon] of [['person', 'لشخص', ACTION_ICON.person], ['group', 'لمجموعة', ACTION_ICON.group]]) {
@@ -273,7 +273,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
       const ids = kit.friendIds().sort((a, b) => kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar'));
       const paint = (q = '') => {
         box.replaceChildren(...ids.filter((u) => !q || kit.nameOf(u).toLowerCase().includes(q)).map((u) => { const row = person(u); row.onclick = () => { ctx.closeSheet(); openConversation(store.direct(u)); }; return row; }));
-        if (!box.childElementCount) box.append(el('p', 'ms-none', ids.length ? 'لا يوجد صديق بهذا الاسم.' : 'أصدقاؤك يظهرون هنا أول ما يدخلون خادمك.'));
+        if (!box.childElementCount) box.append(el('p', 'ms-none', ids.length ? 'لا يوجد صديق بهذا الاسم.' : 'يظهر أصدقاؤك هنا حين يدخلون خادمك.'));
       };
       body.append(el('h4', 'ms-sub', 'محادثة خاصة'));
       if (ids.length > 6) body.append(searchField('ابحث عن صديق', paint));

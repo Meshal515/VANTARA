@@ -31,8 +31,8 @@ const RETRY_DELAYS_MS = [3_000, 10_000, 30_000, 90_000];
 const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'member_budget', 'key_rejected', 'key_no_credit', 'key_unreadable']);
 /** لماذا صفحة أمامك بلا عربي والترجمة متوقفة، بكلمات قليلة عليها. */
 const STOPPED = {
-  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'ما فيه مفتاح ترجمة',
-  weekly_limit: 'خلصت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت سقفك لهالشهر', models_missing: 'ملفات الترجمة مو منزّلة',
+  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'لا مفتاح ترجمة',
+  weekly_limit: 'انتهت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت سقفك لهالشهر', models_missing: 'ملفات الترجمة غير محمّلة',
 };
 /** الأعمال التي فعّلتها بنفسك في وضع «عند الطلب»: للجلسة، وتُنسى بالخروج من العمل. */
 const sessionWorks = new Set();
@@ -285,7 +285,7 @@ export function createReaderTranslation(deps) {
     clearFailed(seg, index);
     const box = el('button', 'rd-tl-retry');
     box.type = 'button';
-    box.append(el('span', null, code === 'offline' ? 'ما فيه اتصال' : STOPPED[code] ?? 'هالصفحة ما تُرجمت'), el('strong', null, 'أعد'));
+    box.append(el('span', null, code === 'offline' ? 'لا اتصال' : STOPPED[code] ?? 'لم تُترجم هذه الصفحة'), el('strong', null, 'أعد'));
     box.onclick = (e) => {
       e.stopPropagation();
       clearFailed(seg, index);
@@ -520,7 +520,7 @@ export function createReaderTranslation(deps) {
     modelsCard.setAttribute('role', 'dialog');
     const card = el('div', 'rd-tl-card');
     card.append(el('strong', null, 'الترجمة تحتاج ملفاتها على الجوال'));
-    const line = el('span', 'rd-tl-line', `تحميل مرة واحدة (${formatBytes(s.expectedBytes)})، وبعدها الترجمة تشتغل على الجهاز بلا خادم.`);
+    const line = el('span', 'rd-tl-line', `تحميل مرة واحدة (${formatBytes(s.expectedBytes)})، وبعدها تعمل الترجمة على الجهاز بلا خادم.`);
     const bar = el('div', 'progress-bar');
     bar.hidden = true;
     const fill = el('i');
@@ -546,7 +546,7 @@ export function createReaderTranslation(deps) {
         toast('ملفات الترجمة جاهزة');
         applyState();
       } catch {
-        line.textContent = 'ما اكتمل التحميل — جرّب مرة ثانية من الإعدادات > الترجمة';
+        line.textContent = 'لم يكتمل التحميل. جرّب من جديد من الإعدادات ← الترجمة';
         dl.disabled = false;
         later.disabled = false;
         bar.hidden = true;
@@ -593,7 +593,7 @@ export function createReaderTranslation(deps) {
       else sessionWorks.add(`off:${ref}`);
     }
     applyState();
-    toast(on ? 'الترجمة العربية شغّالة لهذا العمل' : 'تعرض الأصل الحين');
+    toast(on ? 'الترجمة العربية شغّالة لهذا العمل' : 'تعرض الأصل الآن');
   }
 
   /**

@@ -138,7 +138,7 @@ it('never exposes another host verification as success to the caller',async()=>{
 });
 it('a CloudStream verification closed by the page (not the user) shows its real reason, not «cancelled»',async()=>{
  const plugin={pending:async()=>({pending:[{host:'rift.example',kind:'cloudstream'}]})};
- const reasons={unsafe_endpoint:'عنوان صفحة التحقق غير مدعوم بأمان.',network_error:'تعذّر تحميل صفحة التحقق من المصدر. حاول لاحقًا.',user_cancelled:'أُلغي التحقق. تقدر تحاول مرة ثانية.'};
+ const reasons={unsafe_endpoint:'عنوان صفحة التحقق غير مدعوم بأمان.',network_error:'تعذّر تحميل صفحة التحقق من المصدر. حاول لاحقًا.',user_cancelled:'أُلغي التحقق. يمكنك المحاولة من جديد.'};
  for(const [reason,message] of Object.entries(reasons)){
   const runtimePlugin={verify:async({host})=>({host,state:'cancelled',reason})};
   expect(await verifySourceDomains({plugin,runtimePlugin,domains:['https://rift.example/']})).toEqual({ok:false,error:message});
@@ -225,7 +225,7 @@ describe('native verified result and real refusals',()=>{
   it('every native refusal reason has its own message',async()=>{
     const {verificationMessage}=await import('./source-verification.js');
     for(const reason of ['unconfirmed','no_clearance','no_session_cookie','cookie_scope_mismatch','still_challenged'])
-      expect(verificationMessage({reason})).not.toBe('لم يكتمل التحقق. تقدر تحاول مرة ثانية.');
+      expect(verificationMessage({reason})).not.toBe('لم يكتمل التحقق. يمكنك المحاولة من جديد.');
   });
 });
 

@@ -34,7 +34,7 @@ const STEPS = [
     section: 'anime', // الفرق بين الشكلين يُرى فيه أوضح ما يكون
     options: [
       { name: 'السينمائي', note: 'الصورة تملأ الشاشة', look: { home: 'cinematic' } },
-      { name: 'المتوسّع', note: 'بنر ينفتح وأعمال بجانبه', look: { home: 'calm' } },
+      { name: 'المتوسّع', note: 'بنر يتسع وأعمال بجانبه', look: { home: 'calm' } },
     ],
   },
   {

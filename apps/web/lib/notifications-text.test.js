@@ -8,7 +8,7 @@ describe('notification text (one wording for toast, inbox and phone)', () => {
     expect(unitLine({ k: 'chapter', a: 118, b: 120 })).toBe('نزلت الفصول 118–120');
     expect(unitLine({ k: 'episode', s: 2, a: 5, b: 5 })).toBe('الموسم 2 · نزلت الحلقة 5');
     expect(unitLine({ k: 'chapter', a: 0, b: 0 })).toBe('نزل الفصل 0');
-    expect(unitLine({ k: 'movie' })).toBe('صار متاحًا الآن');
+    expect(unitLine({ k: 'movie' })).toBe('متاح الآن');
   });
 
   it('messages: the sender, the latest line, a count while unread, nothing of a deleted one', () => {

@@ -53,7 +53,7 @@ export function createHumanSources({ engine, el, button, linkClass, toast, nameO
     if (out?.ok) { again([id]); return true; }
     if (out?.reason === 'network_blocked') blocked.add(id);
     paint();
-    toast(out?.error ?? 'لم يكتمل التحقق. تقدر تحاول مرة ثانية.');
+    toast(out?.error ?? 'لم يكتمل التحقق. يمكنك المحاولة من جديد.');
     return false;
   }
   const stop = onSourceVerified(async (event) => {

@@ -839,7 +839,7 @@ class PlayerActivity : Activity() {
 
     /** زر الرجوع وأنت في غرفة: سؤال واحد بدل خروج صامت من الغرفة (TG16). */
     private fun confirmExitRoom() {
-        open(SheetKind.LEAVE, "تطلع من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
+        open(SheetKind.LEAVE, "أتخرج من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
             body.addView(pillButton("كمّل الفيديو بدون الغرفة", primary = true) { leaveTogether() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             body.addView(pillButton("اطلع من المشغّل", primary = false) { sheet.close(); finish() },
@@ -1943,7 +1943,7 @@ class PlayerActivity : Activity() {
             SkipRepository.Status.NOT_FOUND -> "لم يُسجّل توقيت لهذه الحلقة بعد"
             SkipRepository.Status.UNMATCHED -> "التوقيت الموجود لا يطابق نسخة الفيديو"
             SkipRepository.Status.MISSING_ID -> "تعذّر مطابقة معرّف الأنمي"
-            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت؛ تقدر تعيد الجلب"
+            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت. يمكنك إعادة المحاولة"
             SkipRepository.Status.SPECIAL -> "هذه الحلقة الخاصة تحتاج توقيتًا مستقلًا"
         }
     }

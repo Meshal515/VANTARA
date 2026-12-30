@@ -35,18 +35,18 @@ export function stateCopy(m, s, { movie = false } = {}) {
   const it = m.kind === 'frame' ? 'الفريم' : 'المقطع';
   const whole = movie ? 'أكمل الفيلم' : 'أكمل الحلقة';
   switch (s.phase) {
-    case 'finding': case 'loading': return { place: s.waiting ? 'يبدأ أول ما يجهز' : 'يتجهز لك' };
+    case 'finding': case 'loading': return { place: s.waiting ? 'يبدأ حين يجهز' : 'يتجهز لك' };
     case 'ready': return { place: 'جاهز' };
     case 'paused': return { place: 'متوقف' };
     case 'playing': return { now: `${clock(Math.max(0, (s.position ?? m.startMs) - m.startMs))} من ${clock(m.endMs - m.startMs)}` };
     case 'ended': return { acts: [['on', whole, true], ['again', 'أعد المقطع']] };
-    case 'nosource': return { text: 'ما عندك مصدر لهذا العمل', acts: [['source', 'أضف مصدرًا']] };
-    case 'missing': return { text: movie ? 'مصادرك ما فيها هذا الفيلم الآن' : 'مصادرك ما فيها هذه الحلقة الآن', acts: [['retry', 'ابحث مرة ثانية'], ['open', 'افتح العمل']] };
-    case 'failed': return { text: `ما اشتغل ${it}`, acts: [['retry', 'أعد المحاولة'], ['open', 'افتح العمل']] };
+    case 'nosource': return { text: 'لا مصدر لديك لهذا العمل', acts: [['source', 'أضف مصدرًا']] };
+    case 'missing': return { text: movie ? 'هذا الفيلم ليس في مصادرك الآن' : 'هذه الحلقة ليست في مصادرك الآن', acts: [['retry', 'ابحث من جديد'], ['open', 'افتح العمل']] };
+    case 'failed': return { text: `لم يعمل ${it}`, acts: [['retry', 'أعد المحاولة'], ['open', 'افتح العمل']] };
     case 'gone': return { text: 'هذا العمل غير متاح' };
     case 'grown': return { place: 'في المشغّل' };
     default:
-      if (s.why === 'offline') return { text: 'بلا شبكة. يتجهز أول ما ترجع' };
+      if (s.why === 'offline') return { text: 'بلا شبكة. يجهز حين تعود' };
       if (s.why === 'metered') return { text: 'على بيانات الجوال: يبدأ حين تضغط' };
       return {};
   }

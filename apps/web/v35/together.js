@@ -192,7 +192,7 @@ export function createTogether(deps) {
       const who = m.userId ?? m.name;
       clearTimeout(pendingLeft.get(who));
       const person = personByName(s, m.name);
-      pendingLeft.set(who, setTimeout(() => { pendingLeft.delete(who); if (session === s) pop(person, `${m.name} طلع`); }, LEFT_GRACE_MS));
+      pendingLeft.set(who, setTimeout(() => { pendingLeft.delete(who); if (session === s) pop(person, `خرج ${m.name}`); }, LEFT_GRACE_MS));
     }));
     // «اشتغل الفيديو عند X» مرة لكل شخص في كل حلقة، لا مع كل استئناف أو تحميل (WT1)
     const announced = new Set();
@@ -462,8 +462,8 @@ export function createTogether(deps) {
       if (more) { const m = el('span', 'tg-card-face tg-more', `+${more}`); m.dir = 'ltr'; people.append(m); }
       const names = r.people.slice(0, 2).map((p) => p.name).join('، ');
       status.textContent = !r.people.length
-        ? 'ما فيه أحد داخل الحين'
-        : `${names}${r.people.length > 2 ? ` و${r.people.length - 2} غيرهم` : ''} ${started ? (reading ? 'يقرؤون الحين' : 'يشاهدون الحين') : 'يتجهّزون'}`;
+        ? 'لا أحد في الداخل الآن'
+        : `${names}${r.people.length > 2 ? ` و${r.people.length - 2} غيرهم` : ''} ${started ? (reading ? 'يقرؤون الآن' : 'يشاهدون الآن') : 'يتجهّزون'}`;
       // داخل الغرفة أصلًا؟ لا «دخول» ثانية: الزر يفتحها كما هي
       if (session?.code === row.code) { enter.querySelector('span').textContent = 'أنت في الغرفة · افتحها'; wrap.classList.add('is-mine'); }
       else if (mine && !session) enter.querySelector('span').textContent = 'ارجع للغرفة';
@@ -702,7 +702,7 @@ export function createTogether(deps) {
       // إشعار سبق المزامنة: نقرأ الحلقة من الغرفة نفسها.
       if (!media) {
         const r = await rawInfo({ baseUrl: deps.baseUrl(), token: token(), code }).catch(() => null);
-        if (!r) return ui().toast('انتهت الغرفة أو ما عاد لها وجود');
+        if (!r) return ui().toast('انتهت الغرفة أو لم يعد لها وجود');
         media = mediaFromRoom(r);
         mode = r.mode ?? r.room?.mode ?? 'sync';
       }

@@ -8,7 +8,7 @@ const base = { host: true, me: 'me', prepared: true, failed: false, blocked: fal
 
 describe('جملة حالة الغرفة الواحدة', () => {
   it('المدعو الذي لم يدخل يُذكر مرة واحدة بلا «بانتظار…» مكررة', () => {
-    expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }] })).toBe('منصور ما دخل بعد');
+    expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }] })).toBe('منصور لم يدخل بعد');
     expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }, { displayName: 'دحمي' }, { displayName: 'سعد' }] })).toBe('منصور ودحمي و1 غيرهم ما دخلوا بعد');
   });
   it('من يجهّز ومن تعذّر سيرفره، ثم «الكل جاهز»', () => {
@@ -107,7 +107,7 @@ describe('قاعدة البدء: المضيف وحده، والضيوف كلهم
     expect(guestsNotReady(roster.slice(0, 1), { me: 'h', roomKey: 'anime:1#2' })).toEqual([]);
   });
   it('رفض الخادم يقول من ننتظر', () => {
-    expect(deniedText({ t: 'denied', reason: 'not_ready', waiting: ['دحمي'] })).toBe('ما نقدر نبدأ: بانتظار دحمي يجهز');
+    expect(deniedText({ t: 'denied', reason: 'not_ready', waiting: ['دحمي'] })).toBe('لا يمكن البدء: بانتظار دحمي يجهز');
     expect(deniedText({ t: 'denied' })).toBe('الغرفة رفضت الأمر: التحكم بالتشغيل للمضيف');
   });
 });

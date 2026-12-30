@@ -94,7 +94,7 @@ export function openUpdatePanel({ version, current = null, size = 0, notes = [],
   const later = el('button', 'vup__later', 'إلغاء');
   later.type = 'button';
   panel.append(head);
-  if (list.childElementCount) panel.append(el('h3', 'vup__what', 'وش الجديد'), list);
+  if (list.childElementCount) panel.append(el('h3', 'vup__what', 'ما الجديد'), list);
   panel.append(say, stats, go, later);
   root.append(panel);
 
@@ -141,7 +141,7 @@ export function openUpdatePanel({ version, current = null, size = 0, notes = [],
     next(message, text, run) { say.hidden = !message; say.textContent = message ?? ''; fill.style.transform = 'scaleX(0)'; set(false, text); go.onclick = run; show(); },
     close,
   };
-  const press = () => { say.hidden = true; meter = speedMeter(); for (const c of Object.values(cells)) c.textContent = '…'; set(true, size > 0 ? '0٪' : 'لحظة…'); void Promise.resolve().then(() => start(ui)).catch(() => ui.idle('ما اكتمل التحديث. جرّب مرة ثانية')); };
+  const press = () => { say.hidden = true; meter = speedMeter(); for (const c of Object.values(cells)) c.textContent = '…'; set(true, size > 0 ? '0٪' : 'لحظة…'); void Promise.resolve().then(() => start(ui)).catch(() => ui.idle('لم يكتمل التحديث. جرّب من جديد')); };
   go.onclick = press;
   later.onclick = dismiss;
   root.addEventListener('click', (e) => { if (e.target === root) dismiss(); });

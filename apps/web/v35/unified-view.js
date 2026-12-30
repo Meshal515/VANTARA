@@ -796,7 +796,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       const list = mode === 'aired'
         ? week.filter((e) => e.airingAt <= t).sort((a, b) => b.airingAt - a.airingAt)
         : week.filter((e) => e.airingAt > t && e.airingAt - t <= 7 * 86_400_000).sort((a, b) => a.airingAt - b.airingAt);
-      if (!list.length) body.append(el('p', 'uv-none', mode === 'aired' ? 'ما نزل شيء هذا الأسبوع' : 'لا حلقات قادمة'));
+      if (!list.length) body.append(el('p', 'uv-none', mode === 'aired' ? 'لم ينزل شيء هذا الأسبوع' : 'لا حلقات قادمة'));
       let day = null, grid = null;
       for (const e of list) {
         const d = riyadhDay(e.airingAt) - riyadhDay(t);

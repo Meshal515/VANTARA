@@ -30,7 +30,7 @@ describe('أرقام التنزيل', () => {
 });
 
 describe('بانل التحديث', () => {
-  it('يقول وش الجديد والحجم، و«إلغاء» يغلقه ويؤجله ولا يبدأ شيئًا', async () => {
+  it('يقول ما الجديد والحجم، و«إلغاء» يغلقه ويؤجله ولا يبدأ شيئًا', async () => {
     vi.useFakeTimers();
     const start = vi.fn(), onLater = vi.fn();
     const { document, $ } = mount({ start, onLater });

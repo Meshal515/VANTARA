@@ -607,14 +607,14 @@ export function createAnime(deps) {
       const busy = error?.code === 'anilist_busy' || /anilist_429|too many/i.test(String(error?.message ?? ''));
       if (busy) {
         const wait = Math.min(30_000, Math.max(3_000, (error?.retryAt ?? Date.now() + 8_000) - Date.now()));
-        eps?.replaceChildren(el('p', 'an-note', `AniList مزدحم الحين — نعيد المحاولة تلقائيًا خلال ${Math.ceil(wait / 1000)} ثانية.`));
+        eps?.replaceChildren(el('p', 'an-note', `AniList مزدحم الآن. نعيد المحاولة تلقائيًا خلال ${Math.ceil(wait / 1000)} ثانية.`));
         setTimeout(() => {
           if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local });
         }, wait);
       } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        eps?.replaceChildren(el('p', 'an-note', 'ما فيه اتصال بالإنترنت — تحقّق منه وافتح العمل من جديد.'));
+        eps?.replaceChildren(el('p', 'an-note', 'لا اتصال بالإنترنت. تحقّق منه وافتح العمل من جديد.'));
       } else {
-        eps?.replaceChildren(el('p', 'an-note', 'تعذّر جلب تفاصيل الأنمي. حاول مرة ثانية بعد لحظات.'));
+        eps?.replaceChildren(el('p', 'an-note', 'تعذّر جلب تفاصيل الأنمي. حاول من جديد بعد لحظات.'));
       }
     } finally {
       untouch();
@@ -1854,7 +1854,7 @@ export function createAnime(deps) {
         nodes.push(
           // لمسة واحدة كانت تمسح السجل كله ومواضعه بلا رجعة (#323 U-04): تأكيد بنفس ورقة الخطر في التطبيق
           button('an-clear', 'مسح الكل', () => deps.openSheet((body) => {
-            body.append(el('h3', null, 'تمسح سجل المشاهدة؟'), el('p', null, `ينمسح ${items.length === 1 ? 'عمل واحد' : `${items.length} أعمال`} من «آخر المشاهدات» ومواضع توقّفك فيها. ما تقدر ترجعها.`));
+            body.append(el('h3', null, 'تمسح سجل المشاهدة؟'), el('p', null, `ينمسح ${items.length === 1 ? 'عمل واحد' : `${items.length} أعمال`} من «آخر المشاهدات» ومواضع توقّفك فيها. لا يمكن استرجاعها.`));
             const actions = el('div', 'sheet-actions');
             const cancel = el('button', 'btn btn-secondary', 'لا، خلّه');
             cancel.type = 'button';
