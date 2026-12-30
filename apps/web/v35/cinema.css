@@ -467,17 +467,11 @@
    الصورة بعرض الشاشة من أعلاها تحت الترويسة، الترويسة شفافة ثم معتمة مع التمرير،
    والشعار فوق أسفل الصورة على ستار داكن ناعم (تمويه بلا توهّج). المقاسات ثابتة كالأصل. */
 .v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  /* طبقة رسم مستقلة فوق الصورة المتحركة تحتها: WebView أندرويد يرتّب مناطق اللمس
-     بطبقات المعالج، وبدونها قد يذهب لمس زرَّي القائمة والبحث إلى البانر */
-  transform: translateZ(0);
+  /* ترويسة الأنمي والمانجا نفسها في كل المقاسات (ملاحظة المالك، 30 ديسمبر 2026: «السينما غير عن الهيدر»): فوق الصورة
+     بلا خلفية وتصعد مع الصفحة. كانت لاصقة، أزرارها في دوائر على الجوال، وتصير شريطًا أسود مع أول تمرير. */
+  position: relative;
+  z-index: 4;
   background: transparent;
-  transition: background-color 240ms ease;
-}
-.v35[data-section='cinema'].cn-scrolled #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
-  background: var(--bg);
 }
 .v35 .cn-hero-alt {
   position: relative;
@@ -549,17 +543,7 @@
   }
 }
 
-/* الجوال: ترويسة السينما هي ترويسة الأنمي والمانجا نفسها (ملاحظة المالك، 30 ديسمبر 2026: «السينما غير عن الهيدر»).
-   كانت ثابتة فوق الصفحة، أزرارها في دوائر، وتصير شريطًا أسود مع أول تمرير يقص المشهد. الآن فوق الصورة بلا خلفية
-   وتصعد مع الصفحة، والتبديل بين الأقسام لا يحرك زرًا ولا يبدّل شكله. */
 @media (max-width: 699px) {
-  .v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header,
-  .v35[data-section='cinema'].cn-scrolled #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
-    position: relative;
-    z-index: 4;
-    background: transparent;
-    transition: none;
-  }
   /* زر الرجوع ثابت مستقل عن طبقة الصورة المتحركة. لا نترك حاويته
      pointer-events:none ثم نطلب من الأبناء إصلاح اللمس داخل WebView. */
   .v35 #cinema.active .cn-detail-bar {

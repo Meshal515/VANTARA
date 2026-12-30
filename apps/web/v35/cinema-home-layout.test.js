@@ -57,9 +57,8 @@ describe('البانر البديل (cn-hero-alt): خلف صنف واحد', () =
   it('مفعّل افتراضيًا، والترويسة لا تتأثر إلا في رئيسية السينما الظاهرة', () => {
     expect(HERO_FULL_BLEED).toBe(true);
     const header = rule(".v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header");
-    expect(header).toMatch(/position:\s*sticky/);
+    expect(header).toMatch(/position:\s*relative/);
     expect(header).toMatch(/background:\s*transparent/);
-    expect(rule(".v35[data-section='cinema'].cn-scrolled #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header")).toMatch(/background:\s*var\(--bg\)/);
   });
   it('مقاسات ثابتة كالأصل: نسبة الصورة وموضع الشعار', () => {
     expect(rule('.v35 .cn-hero-alt .cn-bill-stage')).toMatch(/aspect-ratio:\s*4 \/ 3/);
@@ -89,10 +88,9 @@ describe('ترويسات السينما على الجوال: لمس ثابت ر�
   // قرار المالك (30 ديسمبر 2026): كانت ثابتة وأزرارها في دوائر وتصير شريطًا أسود، فبدت قسمًا من تطبيق آخر.
   // اللمس فوق البنر على WebView الحقيقي تثبته رحلة المحاكي «بنر الرئيسية».
   it('ترويسة الرئيسية كترويسة الأنمي والمانجا: فوق البنر بلا خلفية ولا دوائر، قبل التمرير وبعده', () => {
-    const phone = css.slice(css.indexOf('الجوال: ترويسة السينما هي ترويسة'));
-    const block = phone.slice(0, phone.indexOf('/* الأشرطة */'));
-    expect(block).toMatch(/\.cn-scrolled #home:has[^{]*\{[^}]*position:\s*relative;[^}]*z-index:\s*4;[^}]*background:\s*transparent/);
-    expect(block).not.toMatch(/header-end|header-start|backdrop-filter/);
+    expect(rule(".v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header")).toMatch(/z-index:\s*4/);
+    expect(css).not.toMatch(/cn-scrolled[^{]*\.header/);
+    expect(css).not.toMatch(/\[data-section='cinema'\][^{]*\.header-(?:end|start)/);
   });
   it('شريط الرجوع ثابت في الشاشة، ويستقبل اللمس من الحاوية نفسها', () => {
     const bar = rule('.v35 #cinema.active .cn-detail-bar');
