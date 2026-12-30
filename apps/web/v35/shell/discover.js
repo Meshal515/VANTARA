@@ -42,7 +42,7 @@ export function createDiscoverShell(ctx) {
   const inList = (x) => (pending.has(x.ref) ? pending.get(x.ref) : Boolean(entry(x)));
 
   const deps = {
-    el, glyph, q, sync, showPage, currentPage, openSheet, closeSheet, haptic, openItem, inList, toggleList,
+    el, glyph, q, root, sync, showPage, currentPage, openSheet, closeSheet, haptic, openItem, inList, toggleList,
     goBack: () => ctx.goBack(),
     genreAr: (g) => ctx.genreLabel(g),
     openUpdates: (w) => news.open(w),
@@ -84,9 +84,10 @@ export function createDiscoverShell(ctx) {
     })).filter((x) => x.cover)) : Promise.resolve([])),
     openSearch: () => search.open(),
   };
-  const search = createSearchPage(deps);
+  let search = null;
   const news = createNewsPage(deps);
   const world = createDiscoverWorld(deps);
+  search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node) });
 
   /**
    * ما كان يفتح اكتشاف قسم من داخل القسم (تصنيف في صفحة عمل، «الكل» في صف): الآن صفحة التصنيف الواحدة. ما لا

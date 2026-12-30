@@ -3,6 +3,7 @@
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
 import { bestMatch, loadFeed, savedFeed, searchAll, unique, worldOf } from '../../lib/discover-feed.js';
+import { createJoint, knownRatio, ratioOf } from '../join.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
 export function createSearchPage(ctx) {
@@ -10,7 +11,7 @@ export function createSearchPage(ctx) {
   const parts = createParts(ctx);
   const { section } = parts;
   const feed = () => savedFeed();
-  const open = (x) => { if (query) ctx.recent.remember(query); ctx.openItem(x); };
+  const open = (x, node) => { if (query) ctx.recent.remember(query); ctx.openItem(x, node); };
   // «الكل» في كل دخول جديد: البحث للجميع، وتضييقه اختيار لهذه المرة لا يبقى فيُظن أن العمل غير موجود
   let world = 'all', ui = null, query = '', timer = 0, controller = null, groups = {}, seekSeq = 0;
 
@@ -44,9 +45,11 @@ export function createSearchPage(ctx) {
     const s = section('dw-hot', title);
     const box = el('div', 'dw-hot-list');
     for (const x of hot) {
-      const b = parts.btn('dw-hot-b', null, () => open(x));
+      const b = parts.btn('dw-hot-b', null, () => open(x, b));
       b.dataset.kind = x.kind;
+      b.dataset.join = `res:${x.ref}`;
       const a = el('span', 'dw-hot-art');
+      a.dataset.joinArt = '';
       a.append(parts.pic(x.small ?? x.cover));
       b.append(a, parts.text('span', 'dw-hot-t', x.title), el('span', 'dw-hot-k', x.kind === 'cinema' ? x.form : KIND[x.kind]));
       box.append(b);
@@ -65,39 +68,64 @@ export function createSearchPage(ctx) {
     // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تُلحق بنتائج المانجا حين تصل
     if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', unique([...(groups.manga ?? []), ...extra])); }).catch(() => {});
   }
+  /**
+   * أقرب نتيجة نافذة واحدة تبقى بين بحث والذي يليه: أول مرة تُفتح من غلافها، وبعدها تنقلب إلى النتيجة الجديدة. والغلاف
+   * نفسه يأتي من بطاقته في الشبكة تحته (المفتاح نفسه).
+   */
+  let best = null;
+  function paintBest(x) {
+    if (!best) {
+      const node = section('dw-best'), b = parts.btn('dw-best-b', null, () => open(best.x, best.win.node));
+      const art = el('span', 'dw-best-art');
+      best = { node, b, art, win: createJoint(art, { className: 'dw-jt' }), side: el('span', 'dw-best-side') };
+      b.append(art, el('i', 'dw-veil'), best.side);
+      node.append(b);
+    }
+    if (best.x?.ref === x.ref && best.node.isConnected) return best.node;
+    best.x = x;
+    best.b.dataset.kind = x.kind;
+    const cover = el('span', 'dw-best-cover'), copy = el('span', 'dw-best-copy');
+    cover.dataset.join = `res:${x.ref}`;
+    cover.dataset.joinArt = '';
+    cover.append(parts.pic(x.cover, '', { eager: true }));
+    copy.dataset.join = 'best-copy';
+    copy.append(el('span', 'dw-why', `أقرب نتيجة · ${x.kind === 'cinema' ? x.form : KIND[x.kind]}`), parts.text('span', 'dw-best-t', x.title), parts.facts(x, { form: false, count: false }));
+    best.side.replaceChildren(cover, copy);
+    const src = x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover;
+    const fresh = !best.node.isConnected;
+    const put = (a) => {
+      if (best.x !== x || !best.node.isConnected) return;
+      const spec = { id: x.ref, image: { src, a: a ?? 1.78, x: 0.5, y: 0.3 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 30 } };
+      if (!fresh && best.win.spec) return void best.win.go(spec, { turn: 26, dip: 0.16, lift: 70 });
+      const c = cover.getBoundingClientRect(), h = best.art.getBoundingClientRect();
+      best.win.show({ ...spec, image: { src: x.cover, a: cover.offsetWidth / cover.offsetHeight, x: 0.5, y: 0.5 } });
+      best.win.go(spec, { from: { x: c.left - h.left, y: c.top - h.top, w: c.width, h: c.height, r: 10 }, turn: 22, lift: 60 });
+    };
+    requestAnimationFrame(() => { const a = knownRatio(src); if (a) put(a); else void ratioOf(src).then(put); });
+    return best.node;
+  }
   function paintResults() {
     if (!query) return;
     const shown = WORLDS.slice(1).map(([w]) => w).filter((w) => world === 'all' || w === world);
     const wait = shown.some((w) => groups[w] === undefined);
     const out = [];
-    const best = !wait ? bestMatch(query, Object.fromEntries(shown.map((w) => [w, groups[w] ?? []]))) : null;
-    if (best) {
-      const s = section('dw-best');
-      const b = parts.btn('dw-best-b', null, () => open(best));
-      b.dataset.kind = best.kind;
-      const art = el('span', 'dw-best-art');
-      art.append(parts.pic(best.kind === 'manga' ? best.wide ?? best.small : best.wide ?? best.cover, '', { eager: true, fallback: best.cover }));
-      const cover = el('span', 'dw-best-cover');
-      cover.append(parts.pic(best.cover, '', { eager: true }));
-      const copy = el('span', 'dw-best-copy');
-      copy.append(el('span', 'dw-why', `أقرب نتيجة · ${best.kind === 'cinema' ? best.form : KIND[best.kind]}`), parts.text('span', 'dw-best-t', best.title), parts.facts(best, { form: false, count: false }));
-      b.append(art, el('i', 'dw-veil'), cover, copy);
-      s.append(b);
-      out.push(s);
+    const top = !wait ? bestMatch(query, Object.fromEntries(shown.map((w) => [w, groups[w] ?? []]))) : null;
+    if (top) {
+      out.push(paintBest(top));
     }
-    const order = [...shown].sort((a, b) => (best?.kind === b) - (best?.kind === a));
+    const order = [...shown].sort((a, b) => (top?.kind === b) - (top?.kind === a));
     let total = 0;
     for (const w of order) {
       const list = groups[w];
       if (list === undefined) { const s = section('dw-group', WORLDS.find(([k]) => k === w)[1]); const g = el('div', 'dw-grid'); g.append(...parts.skeleton(6)); s.append(g); out.push(s); continue; }
-      const items = (list ?? []).filter((x) => x.ref !== best?.ref);
+      const items = (list ?? []).filter((x) => x.ref !== top?.ref);
       total += (list ?? []).length;
       if (list === null) { const s = section('dw-group', WORLDS.find(([k]) => k === w)[1]); const p = el('p', 'dw-soft', 'تعذّر البحث هنا الآن. '); const again = parts.btn('dw-again', null, () => void seek()); again.textContent = 'أعد المحاولة'; p.append(again); s.append(p); out.push(s); continue; }
       if (!items.length) continue;
       const cap = world === 'all' ? (innerWidth >= 1024 ? 7 : innerWidth >= 700 ? 8 : 6) : 60;
       const s = section('dw-group', WORLDS.find(([k]) => k === w)[1], world === 'all' && items.length > cap ? { more: () => setWorld(w), moreLabel: `الكل ${items.length}` } : {});
       const g = el('div', 'dw-grid');
-      g.append(...items.slice(0, cap).map((x) => parts.poster(x, open)));
+      g.append(...items.slice(0, cap).map((x) => parts.poster(x, open, { key: 'res' })));
       s.append(g);
       out.push(s);
     }
@@ -111,7 +139,7 @@ export function createSearchPage(ctx) {
       const hot = trending(down ? 'من آخر زيارة' : 'أو ابدأ من الرائج');
       if (hot) out.push(hot);
     }
-    ui.results.replaceChildren(...out);
+    parts.join(ui.results, () => ui.results.replaceChildren(...out));
   }
 
   function setWorld(w) {
@@ -158,6 +186,6 @@ export function createSearchPage(ctx) {
       if (focus) setTimeout(() => ui.input.focus(), 60);
     },
     state: () => ({ world, query }),
-    destroy() { controller?.abort(); clearTimeout(timer); },
+    destroy() { controller?.abort(); clearTimeout(timer); best?.win.destroy(); },
   };
 }

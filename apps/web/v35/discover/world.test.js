@@ -14,8 +14,12 @@ const mem = new Map();
 const { document, Event } = parseHTML('<!doctype html><html><body></body></html>');
 Object.assign(globalThis, {
   document, Event, localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), clear: () => mem.clear() },
-  scrollTo: () => {}, scrollY: 0, innerHeight: 800, innerWidth: 1280, requestAnimationFrame: (f) => setTimeout(f, 0),
+  getComputedStyle: () => ({ opacity: '1', transform: 'none', objectPosition: '50% 50%', fontSize: '16px', borderTopLeftRadius: '0px' }),
+  Image: class { set src(v) { this._s = v; this.naturalWidth = 200; this.naturalHeight = 300; queueMicrotask(() => this.onload?.()); } get src() { return this._s; } },
+  scrollTo: () => {}, scrollBy: () => {}, scrollY: 0, innerHeight: 800, innerWidth: 1280, requestAnimationFrame: (f) => setTimeout(f, 0),
 });
+// linkedom بلا تخطيط: المستطيلات صفر، فالوصل يختصر نفسه ويبقى السلوك
+if (!Object.getPrototypeOf(document.createElement('div')).getBoundingClientRect) Object.getPrototypeOf(Object.getPrototypeOf(document.createElement('div'))).getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
 
 const item = (kind, n, o = {}) => ({ kind, ref: kind === 'manga' ? `ext:m${n}` : `${kind}:${n}`, n, title: `${kind} ${n}`, names: {}, synonyms: [], cover: 'data:,', small: 'data:,', wide: 'data:,', logo: null, genres: ['Action'], score: 8, year: 2020, form: 'مسلسل', count: null, status: null, popularity: 10, text: '', ...o });
 const many = (kind, from, n) => Array.from({ length: n }, (_, i) => item(kind, from + i));
@@ -26,7 +30,7 @@ function setup() {
   let page = 'discover';
   const recent = [];
   const ctx = {
-    el, glyph: () => '', q: (id) => document.getElementById(id), sync: {}, genreAr: (g) => g, showPage: (id) => { page = id; }, currentPage: () => page, goBack: vi.fn(),
+    el, root: document.body, glyph: () => '<svg></svg>', q: (id) => document.getElementById(id), sync: {}, genreAr: (g) => g, showPage: (id) => { page = id; }, currentPage: () => page, goBack: vi.fn(),
     openSheet: vi.fn(), closeSheet: vi.fn(), haptic: () => {}, openItem: vi.fn(), inList: () => false, toggleList: vi.fn(), openUpdates: vi.fn(), account: () => 'u', addonRuntime: async () => { throw new Error('none'); },
     recent: { list: () => recent, remember: (t) => recent.push(t), clear: () => { recent.length = 0; } }, owned: () => new Set(['anime:1']), seeds: () => [], updates: () => [], random: () => 0.3,
   };
@@ -38,14 +42,14 @@ beforeEach(() => {
 });
 
 describe('«اكتشف» الواحد', () => {
-  it('المحفوظ يرسم الصفحة فورًا، وتبديل العالم يبدّل المشهد والمقاطع في الصفحة نفسها', () => {
+  it('المحفوظ يرسم الصفحة فورًا، وتبديل العالم يبدّل المشهد والمقاطع في الصفحة نفسها', async () => {
     const { world, root, page } = setup();
     world.show();
     expect(root.querySelectorAll('.dw-door').length).toBe(10);
     root.querySelector('.dw-worlds [data-v=manga]').click();
     expect(page()).toBe('discover');
     expect(root.dataset.world).toBe('manga');
-    expect(root.querySelector('.dw-scene').dataset.kind).toBe('manga');
+    await vi.waitFor(() => expect(root.querySelector('.dw-scene').dataset.kind).toBe('manga'));
     expect(localStorage.getItem('vantara.discover.world.v1')).toBe('manga');
   });
   it('زيارة ثانية بلا بيانات جديدة لا تعيد بناء الصفحة', () => {

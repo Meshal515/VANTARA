@@ -4,7 +4,8 @@
  */
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { unique, worldOf } from '../../lib/discover-feed.js';
-import { DUR, EASE, press, reduced, run } from '../motion-system.js';
+import { createJoint, knownRatio, ratioOf, rectIn, track } from '../join.js';
+import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
 import { WORLDS } from './parts.js';
 
 const MOODS = [['any', 'أي شيء'], ['Action', 'حماس'], ['Comedy', 'ضحك'], ['Mystery', 'لغز'], ['Romance', 'رومانسية'], ['Horror', 'رعب'], ['Fantasy', 'خيال']];
@@ -20,14 +21,14 @@ export function reelPose(p) {
   return { transform: `translate3d(${x.toFixed(1)}%, 0, ${(-Math.min(far, 1) * 190 - Math.max(0, far - 1) * 70).toFixed(0)}px) rotateY(${(-near * 48).toFixed(1)}deg)`, opacity: far >= SPAN ? 0 : far > SPAN - 1 ? SPAN - far : 1 };
 }
 /** إطارات غلاف طوال الدوران: متساوية في المسافة، والمنحنى (دخول ناعم) على الحركة كلها فتهدأ العجلة وحدها. */
-export function reelFrames(index, turns = TURNS) {
+export function reelFrames(index, turns = TURNS, start = 0) {
   const out = [];
-  for (let i = 0; i <= turns * 2; i++) out.push(reelPose(index - i / 2));
+  for (let i = 0; i <= turns * 2; i++) out.push(reelPose(index - start - i / 2));
   return out;
 }
 
 export function createPick(ctx) {
-  const { el, glyph, parts, q, feed, open, owned, inList, toggleList, haptic } = ctx;
+  const { el, glyph, parts, q, feed, open, owned, inList, toggleList, haptic, routes } = ctx;
   let world = 'all', mood = 'any', spinning = false, token = 0, items = [], landed = null, ui = null;
   const recent = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { return []; } };
 
@@ -41,67 +42,102 @@ export function createPick(ctx) {
   };
   const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(ctx.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-  function paintReel(list, center) {
-    items = list;
+  let center = 0;
+  /** `keep`: بطاقات ظاهرة الآن تبقى هي نفسها في أول الشريط، فلا يُعاد رسم غلاف تراه العين. */
+  function paintReel(list, mid, keep = []) {
+    items = list; center = mid;
     ui.reel.replaceChildren(...list.map((x, i) => {
-      const c = el('span', 'dw-reel-c');
+      const c = keep[i] ?? el('span', 'dw-reel-c');
+      c.classList.remove('is-chosen');
+      c.dataset.join = `reel:${i - mid}`;
+      c.dataset.joinArt = '';
       c.dataset.kind = x.kind;
-      c.append(parts.pic(x.cover, '', { eager: true, fallback: x.small }));
-      Object.assign(c.style, reelPose(i - center));
+      if (!keep[i]) c.append(parts.pic(x.cover, '', { eager: true, fallback: x.small }));
+      Object.assign(c.style, reelPose(i - mid));
       return c;
     }));
   }
-  function idle() {
+  /** السحبة التالية: تُختار ويُجهَّز غلافها وفنها قبل أن تدور العجلة، فلا وقفة بين وصول البطاقات ودورانها. */
+  let next = null;
+  function draw() {
+    const from = pool();
+    if (from.length < 2) return null;
+    const deck = shuffle(from), chosen = deck[0], img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.src = chosen.cover;
+    return { deck, chosen, face: img.decode?.().catch(() => {}), art: chosen.kind === 'anime' ? loadAnimeArt(chosen.n).catch(() => null) : Promise.resolve(null) };
+  }
+  function idle(given = null, { turn = false } = {}) {
     landed = null;
-    const list = shuffle(pool()).slice(0, 7);
-    paintReel(list, Math.min(3, list.length >> 1));
+    const list = given ?? shuffle(pool()).slice(0, 7), mid = Math.min(3, list.length >> 1);
+    if (turn) parts.join(ui.reel, () => paintReel(list, mid)); else paintReel(list, mid);
     ui.page.dataset.state = 'idle';
     ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'وش مزاجك الليلة؟'));
     ui.go.querySelector('span').textContent = 'اختر لي';
     ui.go.disabled = list.length < 2;
-    if (list[0]) scene(list[Math.min(3, list.length >> 1)], true);
+    if (list[mid]) dim(list[mid]);
     if (list.length < 2) ui.copy.replaceChildren(parts.note('ما بقي شيء بهذا المزاج', 'جرّب مزاجًا أو عالمًا آخر.'));
   }
-  const scene = (x, dim, wide = x.kind === 'manga' ? null : x.wide) => {
-    const s = el('div', `dw-pick-shot${dim ? ' is-dim' : ''}${wide ? '' : ' is-amb'}`);
-    s.append(parts.pic(wide ?? x.small, '', { eager: true, fallback: x.small }));
-    parts.crossfade(ui.back, s);
-  };
+  // ───── الخلفية: ضوء هادئ وأنت تختار، ثم الغلاف المختار نفسه يتمدد حتى يصير المشهد ─────
+  let win = null;
+  const dim = (x) => { const l = ui.glow.turn(x.small ?? x.cover); track(l, { ms: DUR.big, onEnd: () => ui.glow.settle(true) }); };
+  function closeScene() {
+    if (!win) return;
+    const w = win, card = ui.reel.children[center];
+    win = null;
+    // المشهد يعود غلافًا في العجلة قبل أن تدور
+    const to = card ? { ...rectIn(card, ui.back), r: 12 } : null;
+    if (!to || !landed) return w.destroy();
+    const spec = { ...w.spec, image: w.spec.image, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: to };
+    w.go(spec, { turn: -14, lift: 80, ms: DUR.big, onEnd: () => w.destroy(), link: () => [[w.node.querySelector('.jt-clip'), [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 1 }]]] });
+  }
+  async function openScene(x, card, src) {
+    dim(x);
+    if (x.kind === 'manga' || !src) return;
+    const mine = token, a = knownRatio(src) ?? await ratioOf(src);
+    if (!a || mine !== token || landed !== x) return;
+    const from = { ...rectIn(card, ui.back), r: 12 };
+    win = createJoint(ui.back, { className: 'dw-jt' });
+    win.show({ id: 'card', image: { src: x.cover, a: card.offsetWidth / card.offsetHeight, x: 0.5, y: 0.5 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: from });
+    win.go({ id: x.ref, image: { src, a, x: 0.5, y: 0.3 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 40 } }, { from, turn: 14, lift: 80 });
+  }
 
   async function spin() {
     if (spinning) return;
-    const from = pool();
-    if (from.length < 2) return idle();
+    const plan = next ?? draw();
+    next = null;
+    if (!plan) return idle();
     spinning = true;
     const mine = ++token;
-    const deck = shuffle(from);
-    const chosen = deck[0];
-    // الشريط: ما يمر أمامك، ثم المختار، ثم جاراه؛ يبدأ مما تراه الآن فلا يقفز
-    const seen = items.slice(0, 7);
-    const pass = [];
-    for (let i = 0; pass.length < TURNS + SPAN + 1; i++) pass.push(deck[1 + (i % Math.max(1, deck.length - 1))] ?? deck[0]);
-    const strip = unique(seen).length === 7 && !landed ? [...seen.slice(3), ...pass].slice(0, TURNS + SPAN + 1) : pass;
-    strip[TURNS] = chosen;
+    const { deck, chosen, art, face } = plan;
+    // الشريط يبدأ مما تراه الآن في مكانه (السبعة حول الوسط)، ثم ما يمر أمامك، ثم المختار وجاراه: لا قفزة في أوله
+    const first = Math.max(0, center - 3), seen = items.slice(first, center + 4), mid = Math.min(3, center);
+    const same = [...ui.reel.children].slice(first, center + 4);
+    const strip = [...seen];
+    for (let i = 0; strip.length < mid + TURNS + SPAN + 1; i++) strip.push(deck[1 + (i % Math.max(1, deck.length - 1))] ?? deck[0]);
+    const stop = mid + TURNS;
+    strip[stop] = chosen;
     localStorage.setItem(LAST_KEY, JSON.stringify([chosen.ref, ...recent().filter((r) => r !== chosen.ref)].slice(0, 30)));
-    const art = chosen.kind === 'anime' ? loadAnimeArt(chosen.n).catch(() => null) : Promise.resolve(null);
     ui.page.dataset.state = 'spin';
     ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'لحظة…'));
-    paintReel(strip, 0);
+    closeScene();
+    landed = null;
+    paintReel(strip, mid, same);
     haptic();
     const cards = [...ui.reel.children];
     // الغلاف المختار يُفك قبل أن تصل إليه العجلة: لا وصول إلى مربع فارغ
-    const face = cards[TURNS].querySelector('img');
-    await Promise.race([face?.decode?.().catch(() => {}), new Promise((r) => setTimeout(r, DUR.big))]);
+    await Promise.race([face, new Promise((r) => setTimeout(r, DUR.big))]);
     if (mine !== token) return;
     await new Promise((done) => {
       if (reduced()) return done();
-      cards.forEach((c, i) => run(c, reelFrames(i), { duration: DUR.big * 6, easing: EASE.enter }));
+      cards.forEach((c, i) => run(c, reelFrames(i, TURNS, mid), { duration: DUR.big * 6, easing: EASE.enter }));
       // آخر المنحنى لا تراه العين: المشهد يُفتح والعجلة تستقر، لا بعد سكون فارغ
       setTimeout(done, DUR.big * 4);
     });
     if (mine !== token) return;
-    cards.forEach((c, i) => Object.assign(c.style, reelPose(i - TURNS)));
-    land(chosen, cards[TURNS], await Promise.race([art, new Promise((r) => setTimeout(r, DUR.page, null))]));
+    cards.forEach((c, i) => Object.assign(c.style, reelPose(i - stop)));
+    center = stop;
+    land(chosen, cards[stop], await Promise.race([art, new Promise((r) => setTimeout(r, DUR.page, null))]));
     spinning = false;
   }
 
@@ -112,9 +148,9 @@ export function createPick(ctx) {
     haptic();
     card.classList.add('is-chosen');
     press(card.querySelector('img') ?? card);
-    scene(x, false, x.kind === 'manga' ? null : extra?.fanart ?? x.wide);
+    void openScene(x, card, x.kind === 'manga' ? null : extra?.fanart ?? x.wide);
     const acts = el('div', 'dw-acts');
-    const see = parts.btn('dw-btn dw-btn--go', null, () => open(x));
+    const see = parts.btn('dw-btn dw-btn--go', null, () => open(x, win?.node ?? card));
     see.innerHTML = `${glyph(x.kind === 'manga' ? 'book' : 'play', { size: 19, filled: x.kind !== 'manga' })}<span>${x.kind === 'manga' ? 'اقرأ' : 'شاهد'}</span>`;
     const save = parts.btn('dw-side', 'مكتبتي', () => { toggleList(x); paint(); });
     const paint = () => { const on = inList(x); save.innerHTML = glyph(on ? 'check' : 'plus', { size: 22 }); save.setAttribute('aria-pressed', String(on)); };
@@ -134,8 +170,8 @@ export function createPick(ctx) {
     const reel = el('div', 'dw-reel');
     const copy = el('div', 'dw-pick-copy');
     copy.setAttribute('aria-live', 'polite');
-    const pickWorld = (w) => { if (spinning) return; world = w; worlds.set(w); idle(); };
-    const pickMood = (m) => { if (spinning) return; mood = m; moods.set(m); idle(); };
+    const pickWorld = (w) => { if (spinning) return; next = null; world = w; worlds.set(w); closeScene(); idle(null, { turn: true }); };
+    const pickMood = (m) => { if (spinning) return; next = null; mood = m; moods.set(m); closeScene(); idle(null, { turn: true }); };
     const worlds = parts.names(WORLDS, world, pickWorld, { label: 'العالم' });
     const moods = parts.names(MOODS, mood, pickMood, { cls: 'dw-names--sm', label: 'المزاج' });
     const go = parts.btn('dw-btn dw-btn--go dw-pick-go', null, () => void spin());
@@ -144,19 +180,46 @@ export function createPick(ctx) {
     foot.append(moods.nav, go);
     const bar = el('header', 'dw-pick-bar');
     bar.append(back, worlds.nav);
+    const glow = parts.glow();
+    art.append(glow.node);
     page.replaceChildren(art, el('div', 'dw-shade'), bar, reel, copy, foot);
-    ui = { page, back: art, reel, copy, go, worlds, moods };
+    ui = { page, back: art, glow, reel, copy, foot, go, worlds, moods };
   }
 
   return {
-    open(w = 'all', { now = false } = {}) {
+    /** `fan`: مروحة الصفحة الرئيسية. أغلفتها السبعة نفسها تنفرد إلى العجلة، ثم تدور. والرجوع يجمعها. */
+    open(w = 'all', { now = false, fan = null } = {}) {
       if (!ui) build();
       token += 1; spinning = false;
-      world = w;
-      ui.worlds.set(w);
+      win?.destroy(); win = null;
+      world = w; mood = fan ? 'any' : mood;
+      ui.worlds.set(w); ui.moods.set(mood);
+      next = now ? draw() : null;
+      const mine = token, cards = fan ? [...fan.children] : [];
+      const seen = cards.length === 7 && cards.some((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+      const starts = seen && !reduced() ? cards.map((c) => { const r = c.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: c.offsetWidth, rz: new DOMMatrix(getComputedStyle(c).transform) }; }) : null;
+      const angle = (m) => (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      const begin = () => { if (now && mine === token) void spin(); };
+      if (starts) routes.go('discoverPick', {
+        land() {
+          const box = ui.reel.getBoundingClientRect(), all = [...ui.reel.children];
+          const late = (y) => [{ opacity: 0, transform: `translate3d(0px, ${y}px, 0px)`, offset: 0 }, { opacity: 0, transform: `translate3d(0px, ${y}px, 0px)`, offset: 0.5 }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)', offset: 1 }];
+          track([...all.map((c, i) => {
+            const s = starts[i], to = reelPose(i - center);
+            const dx = s.cx - (box.left + box.width / 2), dy = s.cy - (box.top + box.height / 2), k = s.w / c.offsetWidth;
+            const far = Math.abs(i - center) * 0.05;
+            const from = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotateZ(${angle(s.rz).toFixed(2)}deg) scale(${k.toFixed(4)})`;
+            return [c, [{ transform: from, opacity: 1, offset: 0 }, { transform: from, opacity: 1, offset: far }, { transform: to.transform, opacity: to.opacity, offset: 1 }]];
+          }), [ui.copy, late(18)], [ui.foot, late(34)]], { onEnd: begin });
+        },
+        home: {
+          leave() { const c = ui.reel.children[center], i = c?.querySelector('img'); return c && i?.naturalWidth ? { p: { ...rectIn(c, document.documentElement), y: c.getBoundingClientRect().top, x: c.getBoundingClientRect().left, r: 12 }, image: { src: i.currentSrc || i.src, a: i.naturalWidth / i.naturalHeight, x: 0.5, y: 0.5 } } : null; },
+          land(got) { const c = fan.children[3], i = c?.querySelector('img'); if (!c?.isConnected || !got) return; routes.carry(got.p, c, { images: [got.image, ...(i?.naturalWidth && i.src !== got.image.src ? [{ src: i.src, a: i.naturalWidth / i.naturalHeight, x: 0.5, y: 0.5 }] : [])], turn: 24, lift: 90 }); },
+        },
+      });
+      idle(starts ? fan.items : null);
       ctx.showPage('discoverPick');
-      idle();
-      if (now) void spin();
+      if (!starts) begin();
     },
     spin,
     state: () => ({ world, mood, spinning, landed }),

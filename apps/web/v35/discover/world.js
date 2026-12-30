@@ -7,12 +7,15 @@
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
-import { reveal } from '../motion-system.js';
+import { ratioOf, knownRatio, track } from '../join.js';
+import { DUR, SHIFT, reduced, reveal } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 import { createPick } from './pick.js';
+import { createRoutes, imageIn, poseOn } from './routes.js';
 import { createScene } from './scene.js';
+import { createSummit } from './summit.js';
 
 const WORLD_KEY = 'vantara.discover.world.v1';
 export const DICE = '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.2c1.6 0 3 .8 3.900 2.100l3.800 5.800A4.600 4.600 0 0 0 17.800 17H21"/><path d="M3 17h3.200c1.600 0 3-.8 3.900-2.100M13.900 9.100A4.600 4.600 0 0 1 17.800 7H21"/><path d="m18.500 4.300 2.700 2.700-2.700 2.700M18.500 14.300l2.700 2.700-2.700 2.700"/></svg>';
@@ -23,16 +26,38 @@ export function createDiscoverWorld(ctx) {
   let world = 'all';
   try { const v = localStorage.getItem(WORLD_KEY); if (WORLDS.some(([w]) => w === v)) world = v; } catch { /* */ }
   let feed = null, ui = null, bodySig = '', offDepth = null, watcher = null, loading = false, failed = false;
-  const open = (x) => ctx.openItem(x);
+  const routes = createRoutes({ root: ctx.root, page: q });
+  /** يفتح العمل من حيث لمسته: الغلاف أو المشهد نفسه يعبر إلى صفحته، ويرجع إلى مكانه. */
+  const open = (x, node = null) => { routes.toWork(() => sourceOf(x, node)); ctx.openItem(x); };
+  /** ما فوق المشهد (تظليله ونصه): يخرج معه ويخفت، فلا يختفي الشعار فجأة ولا يسطع المشهد دفعة. */
+  function coverOf(node) {
+    const over = node.closest('.dw-scene, .dw-stage, .dw-best-b');
+    if (!over) return null;
+    return () => {
+      const wrap = el('div', 'dw'), box = el('div', `jt-over ${over.className}`);
+      box.dataset.kind = over.dataset.kind ?? '';
+      wrap.append(box);
+      for (const n of over.querySelectorAll(':scope > .dw-shade, :scope > .dw-lift, :scope > .dw-veil, :scope > .dw-best-side, :scope > .dw-stage-info')) box.append(n.cloneNode(true));
+      return wrap;
+    };
+  }
+  function sourceOf(x, node) {
+    if (!node?.isConnected) return null;
+    const wide = x.wide && knownRatio(x.wide) ? { src: x.wide, a: knownRatio(x.wide), x: 0.5, y: 0.3 } : null;
+    if (node.joint) { const s = node.joint.source(); return s && { ...s, wide, veil: coverOf(node) }; }
+    const art = node.querySelector('[data-join-art]') ?? node, image = imageIn(art);
+    return image && { node: art, image, wide, pose: poseOn(art) };
+  }
   const shared = {
-    ...ctx, parts, open, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
-    back: () => ctx.goBack(), openPick: () => pick.open(world, { now: true }),
+    ...ctx, parts, open, routes, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
+    back: () => ctx.goBack(), openPick: () => pick.open(world, { now: true, fan: ui?.body.querySelector('.dw-fan') ?? null }),
     loadCatalog: (choice) => loadAddonCatalog(choice, ctx.addonRuntime).then((l) => unique(l.map(fromCinema).filter(Boolean))),
   };
   const browse = createBrowse(shared);
   const pick = createPick(shared);
   const scene = createScene(shared);
   const { section } = parts;
+  const summit = createSummit({ el, parts, open, onMore: () => browse.open({ world, title: 'الأعلى تقييمًا', sort: 'score', fixedSort: true, items: summit.items() }) });
 
   // ───── المقاطع ─────
   /** الجديد الآن: لقطات عريضة، والغلاف يطل من الزاوية (لغة «آخر المشاهدات» في مكتبتي). الأولى أكبر على الكمبيوتر. */
@@ -40,9 +65,12 @@ export function createDiscoverWorld(ctx) {
     const s = section('dw-latest', 'آخر التحديثات', { more: () => ctx.openUpdates(world === 'all' ? 'anime' : world) });
     const row = el('div', 'dw-stills');
     for (const x of items) {
-      const b = parts.btn('dw-still', null, () => open(x));
+      const b = parts.btn('dw-still', null, () => open(x, b));
       b.dataset.kind = x.kind;
+      b.dataset.join = `still:${x.ref}`;
       const art = el('span', 'dw-still-art');
+      art.dataset.joinArt = '';
+      void ratioOf(x.wide);
       art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' }));
       const cover = el('span', 'dw-still-cover');
       cover.append(parts.pic(x.small ?? x.cover));
@@ -64,9 +92,13 @@ export function createDiscoverWorld(ctx) {
     const box = el('div', 'dw-mosaic');
     list.slice(0, 10).forEach((g) => {
       const face = faceOf(feed, world, g);
-      const b = parts.btn('dw-door', null, () => browse.open({ world, genre: g, title: genreAr(g) }));
-      b.append(el('span', 'dw-door-art'), el('span', 'dw-door-t', genreAr(g)));
-      if (face) b.firstChild.append(parts.pic(face.src, '', { at: face.at }));
+      const art = el('span', 'dw-door-art'), name = el('span', 'dw-door-t', genreAr(g));
+      const b = parts.btn('dw-door', null, () => { routes.toHead(b, { art, label: name }); browse.open({ world, genre: g, title: genreAr(g) }); });
+      b.dataset.join = `genre:${g}`;
+      art.dataset.joinArt = '';
+      name.dataset.joinText = '';
+      b.append(art, name);
+      if (face) { art.append(parts.pic(face.src, '', { at: face.at })); void ratioOf(face.src); }
       box.append(b);
     });
     s.append(box);
@@ -78,50 +110,15 @@ export function createDiscoverWorld(ctx) {
     return s;
   }
 
-  /** القمة: منصة واحدة وقائمة أسماء. الاسم المختار يكبر ويأخذ المنصة. */
-  function summit(items) {
-    const s = section('dw-summit', 'الأعلى تقييمًا', { more: () => browse.open({ world, title: 'الأعلى تقييمًا', sort: 'score', fixedSort: true, items }) });
-    const wrap = el('div', 'dw-summit-in');
-    const stage = parts.btn('dw-stage', null, () => open(items[at]));
-    const art = el('span', 'dw-stage-art');
-    const info = el('span', 'dw-stage-info');
-    stage.append(art, el('i', 'dw-veil'), info);
-    const list = el('div', 'dw-ranks');
-    let at = -1;
-    const show = (i) => {
-      if (i === at) return;
-      at = i;
-      const x = items[i];
-      stage.dataset.kind = x.kind;
-      stage.setAttribute('aria-label', x.title);
-      const layer = el('span', 'dw-stage-shot');
-      if (x.kind === 'manga') { layer.classList.add('is-book'); layer.append(parts.pic(x.small, 'dw-amb'), parts.pic(x.cover, 'dw-stage-cover')); } else layer.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover }));
-      parts.crossfade(art, layer);
-      const big = el('span', 'dw-big', Number(x.score).toFixed(1));
-      info.replaceChildren(big, parts.facts({ ...x, score: null }, { genres: 2 }));
-      [...list.children].forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-pressed', String(n === i)); });
-    };
-    items.forEach((x, i) => {
-      const b = parts.btn('dw-rank', null, () => (i === at ? open(x) : show(i)));
-      b.append(el('span', 'dw-rank-n', String(i + 1)), el('span', 'dw-rank-s', Number(x.score).toFixed(1)), parts.text('span', 'dw-rank-t', x.title));
-      b.onmouseenter = () => { if (globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches) show(i); };
-      list.append(b);
-    });
-    show(0);
-    wrap.append(stage, list);
-    s.append(wrap);
-    return s;
-  }
-
   function because(r) {
     const s = section('dw-because');
     const x = r.seed;
     const back = el('div', 'dw-because-art');
     back.append(parts.pic(x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover, '', { fallback: x.small }));
-    const head = parts.btn('dw-because-head', null, () => open(x));
+    const head = parts.btn('dw-because-head', null, () => open(x, back));
     head.append(el('span', 'dw-why', x.kind === 'manga' ? 'لأنك تقرأ' : 'لأنك تتابع'), parts.text('span', 'dw-because-t', x.title));
     const row = el('div', 'dw-rail');
-    row.append(...r.items.map((i) => parts.poster(i, open)));
+    row.append(...r.items.map((i) => parts.poster(i, open, { key: 'like' })));
     s.append(back, head, row);
     return s;
   }
@@ -132,9 +129,11 @@ export function createDiscoverWorld(ctx) {
     const fan = el('div', 'dw-fan');
     fan.setAttribute('aria-hidden', 'true');
     const step = Math.max(1, Math.floor(pool.length / 7));
-    for (let i = 0; i < 7; i++) { const x = pool[(i * step + 3) % pool.length]; const c = el('span'); c.dataset.kind = x.kind; c.style.setProperty('--i', String(i - 3)); c.append(parts.pic(x.cover, '', { fallback: x.small })); fan.append(c); }
+    fan.items = Array.from({ length: 7 }, (_, i) => pool[(i * step + 3) % pool.length]);
+    fan.items.forEach((x, i) => { const c = el('span'); c.dataset.kind = x.kind; c.dataset.join = `fan:${i}`; c.dataset.joinArt = ''; c.style.setProperty('--i', String(i - 3)); c.append(parts.pic(x.cover, '', { fallback: x.small })); fan.append(c); });
     const copy = el('div', 'dw-chance-copy');
-    const go = parts.btn('dw-btn dw-btn--go', null, () => pick.open(world, { now: true }));
+    copy.dataset.join = 'chance';
+    const go = parts.btn('dw-btn dw-btn--go', null, () => pick.open(world, { now: true, fan }));
     go.innerHTML = `${DICE}<span>اختر لي</span>`;
     copy.append(el('h2', null, 'محتار؟'), el('p', null, `عمل واحد من ${countWorld()}، ما هو في مكتبتك.`), go);
     s.append(fan, copy);
@@ -144,11 +143,13 @@ export function createDiscoverWorld(ctx) {
 
   /** باب كتالوج: ثلاثة أغلفة واقفة، والاسم كبير. */
   function catalogDoor(c, run) {
-    const b = parts.btn('dw-cat', null, run);
+    const b = parts.btn('dw-cat', null, () => { routes.toHead(b, { art: covers.firstChild, label: name }); run(); });
+    b.dataset.join = `cat:${c.title}`;
     const covers = el('span', 'dw-cat-covers');
     for (const x of c.items.slice(0, 3)) { const p = el('span'); p.dataset.kind = x.kind; p.append(parts.pic(x.small ?? x.cover, '', { fallback: x.cover })); covers.append(p); }
     const t = el('span', 'dw-cat-t');
-    t.append(parts.text('b', null, c.title), el('span', null, c.note ?? ''));
+    const name = parts.text('b', null, c.title);
+    t.append(name, el('span', null, c.note ?? ''));
     b.append(t, covers);
     return b;
   }
@@ -202,10 +203,10 @@ export function createDiscoverWorld(ctx) {
   }
 
   // ───── الرسم ─────
-  function paintBody() {
+  function paintBody({ turning = false, dir = 1 } = {}) {
     const w = worldOf(feed, world);
     const hero = w.hero.filter((x) => x.kind === 'manga' || x.wide).slice(0, 7);
-    if (hero.length) scene.set(hero);
+    if (hero.length) scene.set(hero, dir);
     // تحديثات الجهاز تدخل في التوقيع: وصلت بعد الرسم الأول فتُرسم في مكانها (refreshNews)، لا تغيب حتى فتح آخر
     const own = ctx.updates(world);
     const sig = `${world}|${feed?.at ?? 0}|${own.map((x) => `${x.ref}#${x.unit}`).join()}`;
@@ -216,11 +217,13 @@ export function createDiscoverWorld(ctx) {
     // الصدارة لأشهر ما له مشهد عريض: غلاف طولي ممدود في لقطة كبيرة يبدو خطأً
     const lead = news.indexOf(news.filter((x) => x.wide).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0]);
     if (lead > 0) news.unshift(...news.splice(lead, 1));
+    const top = w.top.filter((x) => x.score).slice(0, 7);
     const blocks = [
-      news.length >= 3 ? latest(news) : null, genres(), w.top.length ? summit(w.top.filter((x) => x.score).slice(0, 7)) : null, slotFor[0],
+      news.length >= 3 ? latest(news) : null, genres(), top.length ? summit.node : null, slotFor[0],
       w.pool.length > 6 ? chance(unique([...w.top, ...w.pool]).slice(0, 14)) : null, slotFor[1], catalogs(), slotAdd,
     ].filter(Boolean);
-    ui.body.replaceChildren(...blocks);
+    if (turning) crossBody(blocks); else ui.body.replaceChildren(...blocks);
+    if (top.length) summit.set(top);
     watchSections(blocks);
     void becauseYou(slotFor);
     void addonCatalogs(slotAdd);
@@ -234,7 +237,47 @@ export function createDiscoverWorld(ctx) {
       for (const n of seen) watcher.unobserve(n);
       reveal(seen);
     }, { rootMargin: '0px 0px -8% 0px' });
-    for (const b of blocks) if (b.matches('.dw-sec')) watcher.observe(b);
+    // ما أمامك الآن دخل بالوصل: لا يدخل مرة ثانية
+    for (const b of blocks) if (b.matches('.dw-sec') && !(crossed && b.getBoundingClientRect().top < innerHeight)) watcher.observe(b);
+    crossed = false;
+  }
+  let crossed = false;
+  /**
+   * من عالم إلى عالم والصفحة واحدة: ما يبقى (التصنيف نفسه، العمل نفسه) يمشي إلى مكانه الجديد، والقديم يغوص مقطعًا
+   * مقطعًا، والجديد يدخل بعده بترتيبه. والمقطع الذي أمامك يبقى أمامك.
+   */
+  function crossBody(blocks) {
+    const body = ui.body, old = [...body.children].filter((n) => !blocks.includes(n) && !n.classList.contains('dw-was'));
+    for (const n of body.querySelectorAll(':scope > .dw-was')) n.remove();
+    const line = 130;
+    const anchor = [...body.children].find((n) => n.matches('.dw-sec') && n.getBoundingClientRect().bottom > line);
+    const inBody = anchor && anchor.getBoundingClientRect().top < line + 40;
+    const cls = anchor && [...anchor.classList].find((c) => c !== 'dw-sec'), headTop = (n) => (n?.querySelector('.dw-sh') ?? n)?.getBoundingClientRect().top, was = headTop(anchor);
+    const bodyTop = body.getBoundingClientRect().top;
+    const layer = el('div', 'dw-was');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.inert = true;
+    parts.join(body, () => {
+      const tops = old.map((n) => n.offsetTop);
+      if (!reduced()) {
+        const keys = new Set(blocks.flatMap((b) => [...b.querySelectorAll('[data-join]')].map((n) => n.dataset.join)));
+        old.forEach((n, i) => {
+          for (const k of n.querySelectorAll('[data-join]')) { if (keys.has(k.dataset.join)) k.classList.add('jt-wait'); k.removeAttribute('data-join'); }
+          Object.assign(n.style, { position: 'absolute', insetInline: '0', top: `${tops[i]}px` });
+        });
+        layer.append(...old);
+      }
+      body.replaceChildren(...blocks);
+      if (inBody && cls) {
+        const now = body.querySelector(`:scope > .${cls}`);
+        if (now) scrollBy({ top: headTop(now) - was, behavior: 'instant' });
+      }
+      if (layer.childElementCount) { layer.style.top = `${bodyTop - body.getBoundingClientRect().top}px`; body.append(layer); }
+    }, { leave: false });
+    crossed = true;
+    const seen = [...layer.children].filter((n) => { const b = n.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight && b.height > 0; });
+    if (!seen.length) return void layer.remove();
+    track(seen.map((n, i) => { const d = Math.min(0.5, i * 0.14); return [n, [{ opacity: 1, transform: 'perspective(1400px) translate3d(0px, 0px, 0px)', offset: 0 }, { opacity: 1, transform: 'perspective(1400px) translate3d(0px, 0px, 0px)', offset: d }, { opacity: 0, transform: 'perspective(1400px) translate3d(0px, -18px, -160px)', offset: d + 0.5 }, { opacity: 0, transform: 'perspective(1400px) translate3d(0px, -18px, -160px)', offset: 1 }]]; }), { ms: DUR.big + SHIFT.stagger * seen.length, onEnd: () => layer.remove() });
   }
   function paintEmpty() {
     if (feed) return;
@@ -270,14 +313,13 @@ export function createDiscoverWorld(ctx) {
 
   function setWorld(w) {
     if (w === world) return;
+    const place = (k) => WORLDS.findIndex(([v]) => v === k), dir = place(w) > place(world) ? 1 : -1;
     world = w;
     try { localStorage.setItem(WORLD_KEY, w); } catch { /* */ }
     ui.worlds.set(w);
     ui.root.dataset.world = w;
     if (!feed) return;
-    if (scrollY > innerHeight * 0.6) scrollTo({ top: 0, behavior: 'instant' });
-    paintBody();
-    reveal([...ui.body.children].filter((n) => n.matches('.dw-sec')).slice(0, 2));
+    paintBody({ turning: true, dir });
   }
 
   function build() {
@@ -287,7 +329,7 @@ export function createDiscoverWorld(ctx) {
     const bar = el('header', 'dw-bar');
     const worlds = parts.names(WORLDS, world, setWorld, { cls: 'dw-worlds', label: 'العالم' });
     // البحث صفحة وحده (قرار المالك: «اكتشف غير البحث»): هنا بابه فقط
-    const find = parts.btn('dw-side dw-find-open', 'بحث', () => ctx.openSearch());
+    const find = parts.btn('dw-side dw-find-open', 'بحث', () => { routes.toSearch(find); ctx.openSearch(); });
     find.innerHTML = glyph('search', { size: 22 });
     bar.append(el('i', 'dw-bar-bg'), el('h1', null, 'اكتشف'), worlds.nav, find);
     const body = el('div', 'dw-body');
@@ -310,7 +352,10 @@ export function createDiscoverWorld(ctx) {
     enter(w) { if (WORLDS.some(([k]) => k === w)) { world = w; try { localStorage.setItem(WORLD_KEY, w); } catch { /* */ } if (ui) { ui.worlds.set(w); ui.root.dataset.world = w; } } ctx.showPage('discover'); },
     browse: (spec) => { browse.open({ title: spec.genre ? genreAr(spec.genre) : 'الكل', ...spec }); },
     pick: (w) => pick.open(w ?? world, { now: true }),
+    /** القشرة تعلن تبديل الصفحة قبله وبعده: الوصل بين الصفحات (routes.js). */
+    leaving: (from, to, push) => routes.leaving(from, to, push), arrived: () => routes.arrived(),
+    open,
     state: () => ({ world }),
-    destroy() { watcher?.disconnect(); offDepth?.(); browse.destroy(); },
+    destroy() { watcher?.disconnect(); offDepth?.(); browse.destroy(); routes.destroy(); summit.destroy(); },
   };
 }

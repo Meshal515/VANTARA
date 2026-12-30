@@ -3,6 +3,7 @@
  * صفوف. التصنيف نفسه في عالم آخر بلمسة، بلا مغادرة الصفحة.
  */
 import { GENRES, browse, faceOf, unique } from '../../lib/discover-feed.js';
+import { createJoint, knownRatio, ratioOf } from '../join.js';
 import { reveal } from '../motion-system.js';
 import { WORLDS } from './parts.js';
 
@@ -54,7 +55,7 @@ export function createBrowse(ctx) {
     });
   }
 
-  let headSrc = null, tools = null, grid = null, tail = null, head = null;
+  let win = null, headSrc = null, tools = null, grid = null, tail = null, head = null;
   function paintTools() {
     if (!tools) return;
     const bits = [];
@@ -67,17 +68,29 @@ export function createBrowse(ctx) {
     tools.replaceChildren(...bits);
   }
 
-  function paintHead() {
+  function paintHead(dir = 1) {
     const face = spec.genre ? faceOf(feed(), spec.world, spec.genre) : null;
     const first = spec.items?.find((x) => x.wide) ?? null;
     const src = face?.src ?? first?.wide ?? null;
     headSrc = src;
-    parts.crossfade(head, parts.pic(src, 'dw-head-img', { eager: true, at: face?.at ?? '50% 30%' }));
+    if (!src) return;
+    const [x, y] = (face?.at ?? '50% 30%').split(' ').map((v) => parseFloat(v) / 100);
+    const put = (a) => {
+      if (headSrc !== src || !win) return;
+      const at = { id: src, image: { src, a: a ?? 1.78, x, y }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 30 } };
+      // العالم الآخر: الرأس نفسه ينقلب إلى مشهده الجديد
+      if (win.spec) win.go(at, { turn: dir * 26, dip: 0.18, lift: 80 }); else win.show(at);
+    };
+    const a = knownRatio(src);
+    if (a) put(a); else { if (!win.spec) put(null); void ratioOf(src).then((r) => { if (win?.spec?.id === src) win.spec.image.a = r ?? 1.78; else put(r); }); }
   }
 
   function build() {
     const page = q('discoverList');
+    win?.destroy();
     head = el('div', 'dw-head-art');
+    win = createJoint(head, { className: 'dw-jt' });
+    headSrc = null;
     const top = el('header', 'dw-head');
     const back = parts.btn('dw-back', 'رجوع', ctx.back);
     back.innerHTML = glyph('back', { size: 24 });
@@ -89,7 +102,7 @@ export function createBrowse(ctx) {
     // الكتالوج من عالم واحد بطبيعته؛ التصنيف وحده يعبر العوالم
     if (spec.genre) {
       const has = WORLDS.filter(([w]) => GENRES[w].includes(spec.genre));
-      const nav = parts.names(has, spec.world, (w) => { if (w === spec.world) return; spec.world = w; if (spec.pick) spec.pick.also = []; nav.set(w); page.dataset.world = w; paintHead(); void load(); }, { label: 'العالم' });
+      const nav = parts.names(has, spec.world, (w) => { if (w === spec.world) return; const dir = has.findIndex(([k]) => k === w) > has.findIndex(([k]) => k === spec.world) ? 1 : -1; spec.world = w; if (spec.pick) spec.pick.also = []; nav.set(w); page.dataset.world = w; paintHead(dir); void load(); }, { label: 'العالم' });
       if (has.length > 1) copy.append(nav.nav);
     }
     top.append(head, el('div', 'dw-shade'), back, copy);
@@ -106,7 +119,10 @@ export function createBrowse(ctx) {
     const mine = ++token;
     const want = request();
     io?.disconnect();
-    grid.replaceChildren(...parts.skeleton(12));
+    // تبديل عالم أو ترتيب: الشبكة تخفت وتبقى حتى يصل بديلها، فيمشي المشترك إلى مكانه. الهيكل لأول فتح وحده
+    const held = Boolean(grid.querySelector('[data-ref]'));
+    grid.classList.toggle('is-held', held);
+    if (!held) grid.replaceChildren(...parts.skeleton(12));
     tail.replaceChildren();
     const seen = new Set();
     let page = 0, busy = false, done = false;
@@ -116,8 +132,8 @@ export function createBrowse(ctx) {
       while (rest.length) {
         // عمل مشهد الصفحة لا يتكرر مشهدًا تحته مباشرة
         const i = rest.slice(0, EVERY).findIndex((x) => x.wide && !(rest.length === items.length && x.wide === headSrc));
-        if (i >= 0 && rest.length > 3) out.push(parts.wide(rest.splice(i, 1)[0], open));
-        out.push(...rest.splice(0, EVERY).map((x) => parts.poster(x, open, { kind: want.world === 'all' })));
+        if (i >= 0 && rest.length > 3) out.push(parts.wide(rest.splice(i, 1)[0], open, { key: 'grid' }));
+        out.push(...rest.splice(0, EVERY).map((x) => parts.poster(x, open, { kind: want.world === 'all', key: 'grid' })));
       }
       return out;
     };
@@ -136,17 +152,17 @@ export function createBrowse(ctx) {
           done = !r.hasNext;
         }
         if (page === hops) {
-          grid.replaceChildren();
           // قائمة بلا مشهد معروف سلفًا (كتالوج إضافة): أول عمل له مشهد يحمل رأس الصفحة
           if (!headSrc && items.some((x) => x.wide)) { spec.items = items; paintHead(); }
         }
         const nodes = lay(items);
-        grid.append(...nodes);
-        if (page === hops) reveal(nodes.slice(0, 8));
+        const first = page === hops;
+        if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
         if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note('ما فيه أعمال بهذه الشروط', 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
       } catch {
         if (mine !== token) return;
         page -= 1;
+        grid.classList.remove('is-held');
         if (!seen.size) grid.replaceChildren();
         tail.replaceChildren(parts.note('تعذّر الجلب', 'تحقّق من الاتصال ثم أعد المحاولة.', { label: 'أعد المحاولة', run: () => { tail.replaceChildren(); if (!seen.size) grid.replaceChildren(...parts.skeleton(12)); page = Math.max(0, page); busy = false; void more(); } }));
         return;
@@ -165,6 +181,6 @@ export function createBrowse(ctx) {
       ctx.showPage('discoverList');
       void load();
     },
-    destroy() { token += 1; io?.disconnect(); },
+    destroy() { token += 1; io?.disconnect(); win?.destroy(); },
   };
 }

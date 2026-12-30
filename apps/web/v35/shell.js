@@ -2679,6 +2679,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       id = 'majlis';
     }
     const from = currentPage();
+    if (from !== id) discoverShell$?.leaving?.(from, id, push); // الوصل بين الصفحات: البداية تُقرأ وهي ما زالت ظاهرة
     // An overlay owns the visual transition; do not animate Home beneath the old subpage.
     const unifiedHandoff = Boolean(unifiedReturn && WORK_PAGES.has(id) && from !== id);
     const unifiedRestore = Boolean(unifiedReturn && !push && id === unifiedReturn.page && WORK_PAGES.has(from));
@@ -2825,6 +2826,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (WORK_PAGES.has(id)) queueMicrotask(enter);
       else enter();
     }
+    if (from !== id) discoverShell$?.arrived?.();
     if (unifiedHandoff) {
       const handoff = unifiedReturn;
       // The work page is already active underneath an opaque origin modal.

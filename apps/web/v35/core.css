@@ -11,6 +11,7 @@
   --motion-enter: 360ms;
   --motion-page: 400ms;
   --motion-big: 420ms;
+  --motion-join: 780ms;
 }
 /*
  * VANTARA — أساس الواجهة.

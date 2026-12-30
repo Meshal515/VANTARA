@@ -2,7 +2,8 @@
  * أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو
  * نفسه في المشهد والنتائج والتصنيف والاختيار.
  */
-import { DUR, EASE, run } from '../motion-system.js';
+import { flipKeyed, track } from '../join.js';
+import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
@@ -74,11 +75,13 @@ export function createParts({ el, glyph, genreAr }) {
   }
 
   /** ملصق الشبكة: غلاف بلا إطار، والاسم سطران على الأكثر، وتحته ما يفرّقه. */
-  function poster(x, open, { kind = false } = {}) {
-    const b = btn('dw-po', null, () => open(x));
+  function poster(x, open, { kind = false, key = '' } = {}) {
+    const b = btn('dw-po', null, () => open(x, b));
     b.dataset.kind = x.kind;
     b.dataset.ref = x.ref;
+    if (key) b.dataset.join = `${key}:${x.ref}`;
     const art = el('span', 'dw-art2');
+    art.dataset.joinArt = '';
     art.append(pic(x.cover, '', { fallback: x.small }));
     const sub = el('span', 'dw-sub');
     if (x.score) sub.append(star(x.score));
@@ -89,8 +92,9 @@ export function createParts({ el, glyph, genreAr }) {
     return b;
   }
   /** مشهد عريض داخل الشبكة: يكسر رتابة الأغلفة كل بضعة صفوف. */
-  function wide(x, open) {
-    const b = btn('dw-wide', null, () => open(x));
+  function wide(x, open, { key = '' } = {}) {
+    const b = btn('dw-wide', null, () => open(x, b));
+    if (key) b.dataset.join = `${key}:${x.ref}`;
     b.dataset.kind = x.kind;
     b.dataset.ref = x.ref;
     const copy = el('span', 'dw-wide-copy');
@@ -111,6 +115,40 @@ export function createParts({ el, glyph, genreAr }) {
     host.append(next);
     if (!old.length) return;
     run(next, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, onDone: () => old.forEach((n) => n.remove()) });
+  }
+  // ───── الوصل: ما تتشاركه صفحات «اكتشف» فوق join.js ─────
+  /** ضوء الغلاف خلف كل شيء: لا ينقطع بين عمل والذي يليه. */
+  function glow() {
+    const node = el('div', 'dw-glow');
+    let next = null;
+    const light = (src) => { const i = pic(src, 'dw-amb', { eager: true }); i.classList.add('in'); return i; };
+    return {
+      node,
+      set(src) { node.replaceChildren(light(src)); next = null; },
+      turn(src) { if (next) { for (const n of [...node.children]) if (n !== next) n.remove(); } next = light(src); node.append(next); return [[next, [{ opacity: 0 }, { opacity: 0.6 }]]]; },
+      settle(on) { if (!next) return; if (on) for (const n of [...node.children]) { if (n !== next) n.remove(); } else next.remove(); next = null; },
+    };
+  }
+  /** نصوص متراكبة في مكان واحد: القديم يخرج والجديد يدخل على زمن النافذة نفسه، كل سطر بعمقه. */
+  const stackStates = (box) => new Map([...box.children].map((n) => [n, [...n.children].map((c) => { const s = globalThis.getComputedStyle?.(c); return { opacity: s?.opacity ?? '1', transform: s?.transform === 'none' || !s ? 'translate3d(0px, 0px, 0px)' : s.transform }; })]));
+  function stackSwap(box, fresh, states, { dir = 1, axis = 'x', far = 74 } = {}) {
+    const to = (k, d) => { const s = far * (1 - Math.min(k, 3) * 0.17) * d; return `perspective(900px) translate3d(${axis === 'x' ? s : 0}px, ${axis === 'y' ? s : 0}px, -90px) ${axis === 'x' ? `rotateY(${(-d * 24).toFixed(0)}deg)` : `rotateX(${(d * 34).toFixed(0)}deg)`}`; };
+    const out = [];
+    for (const [n, kids] of states) { n.classList.add('is-old'); [...n.children].forEach((c, k) => { if (kids[k]) out.push([c, [{ ...kids[k], offset: 0 }, { opacity: 0, transform: to(k, dir), offset: 0.4 + k * 0.02 }, { opacity: 0, transform: to(k, dir), offset: 1 }]]); }); }
+    box.append(fresh);
+    [...fresh.children].forEach((c, k) => out.push([c, [{ opacity: 0, transform: to(k, -dir), offset: 0 }, { opacity: 0, transform: to(k, -dir), offset: 0.4 + k * 0.05 }, { opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateY(0deg)', offset: 1 }]]));
+    return out;
+  }
+  /** بعد الحركة طبقة واحدة: الجديدة، أو السابقة إن رجع الإصبع. */
+  function stackKeep(box, fresh) { const keep = fresh ?? box.firstElementChild; for (const n of [...box.children]) if (n !== keep) n.remove(); keep?.classList.remove('is-old'); }
+  /** تبديل نص وحده بلا نافذة (رقم القمة، سطر معلوماتها). */
+  function stackTurn(box, fresh, o) { if (reduced() || !box.childElementCount) { box.replaceChildren(fresh); return; } const states = stackStates(box); box.turn?.drop(); box.turn = track(stackSwap(box, fresh, states, o), { onEnd: () => stackKeep(box, fresh) }); }
+  function logoIn(box, logo, x) { const now = box.lastElementChild?.querySelector('.dw-mark'); if (!now || now.querySelector('.dw-logo')) return; const m = mark(x, logo); now.replaceWith(m); run(m, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big }); }
+  /** المشترك بين القائمتين يمشي إلى مكانه، والجديد يدخل بعده بترتيبه. */
+  function join(root, mutate, { rise = 22, stagger = SHIFT.stagger, leave = true } = {}) {
+    const { fresh, tracks } = flipKeyed(root, mutate, { leave });
+    fresh.forEach((n, i) => run(n, [{ opacity: 0, transform: `perspective(900px) translate3d(0px, ${rise}px, -80px) rotateX(-14deg)` }, { opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateX(0deg)' }], { duration: DUR.big, easing: EASE.enter, delay: DUR.tap + Math.min(i, SHIFT.staggerMax) * stagger, fill: 'backwards' }));
+    return tracks;
   }
   /** أسماء بلا حاويات، والمختار أكبر وأوضح (لغة «مكتبتي»). */
   function names(list, current, pick, { cls = '', label = '' } = {}) {
@@ -133,6 +171,7 @@ export function createParts({ el, glyph, genreAr }) {
     const s = el('section', `dw-sec ${cls}`);
     if (title) {
       const h = el('header', 'dw-sh');
+      h.dataset.join = `head:${cls}`;
       const t = el('div');
       t.append(el('h2', null, title));
       if (sub) t.append(el('p', null, sub));
@@ -143,5 +182,5 @@ export function createParts({ el, glyph, genreAr }) {
     return s;
   }
 
-  return { section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, names };
+  return { glow, stackStates, stackSwap, stackKeep, stackTurn, logoIn, join, section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, names };
 }
