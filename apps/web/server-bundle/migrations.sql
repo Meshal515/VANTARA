@@ -2047,3 +2047,8 @@ CREATE TABLE IF NOT EXISTS owner_return_guard (
   id     INTEGER PRIMARY KEY CHECK (id = 1),
   failed INTEGER NOT NULL DEFAULT 0
 );
+
+-- === 0077_translation_book.sql ===
+-- دفتر العمل (العقد 7): قلم مترجمه الخاص، يُبنى تلقائيًا من أول صفحاته ويكبر ولا يتبدل. JSON واحد يقرؤه كل نداء.
+-- فيه: مدرسة القلم ويده، أصوات الشخصيات ولوازمها، عبارات العمل الثابتة، نماذج من سطوره، وخط حواره. توسيع فقط.
+ALTER TABLE translation_profiles ADD COLUMN book TEXT;
