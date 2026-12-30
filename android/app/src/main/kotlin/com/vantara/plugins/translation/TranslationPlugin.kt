@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
  *   quickPage({ path, thumbnail? }) → { pageHash, width, height, textless, coverageUnknown, regions, thumbnail, perf }  كشف وقراءة فقط
  *     منطقة `needsEyes` لم يثق الجهاز بقراءتها (أي لغة): `crop` رقم مقصوصتها في `sheet`، وLuna تقرؤها وتترجمها
  *   quickSeam({ above:{path}, below:{path}, apart? }) → { changed, above, below, shared }  فقاعة مقطوعة بين صورتين
+ *   quickEyes({ path, ids?, at? }) → { regions, sheet }  مقصوصات مناطق بعينها، أو ما تحت الإصبع
  *   translationKey() / saveTranslationKey({ key }) / removeTranslationKey()  مفتاح هذا الجهاز؛ لا دالة ترجعه
  *   deviceTranslate({ streamId, body }) + أحداث lunaChunk / cancelDeviceTranslate({ streamId })
  *   analyzePage({ path }) → كشكل quickPage: قراءة ثانية لما تعثر أو بقي أثره، بالمعرّفات نفسها
@@ -217,6 +218,25 @@ class TranslationPlugin : Plugin() {
                 if (joined != null) { val ids = JSArray(); joined.shared.forEach { ids.put(it) }; out.put("above", joined.above.json(::sheetJpeg)).put("below", joined.below.json(::sheetJpeg)).put("shared", ids) }
                 call.resolve(out)
             } catch (t: Throwable) { call.reject(t.message ?: "seam failed", t.javaClass.simpleName) }
+        }
+    }
+
+    /**
+     * مقصوصات مناطق بعينها بلا كشف ثانٍ: `ids` من الصفحة بأي حالة، و`at:[x,y]` ما تحت الإصبع. `regions` المطلوبة وحدها
+     * بشكل quickPage، وأرقام `crop` خاصة بهذه الورقة. لا حبر تحت الإصبع: `regions` فارغة.
+     */
+    @PluginMethod
+    fun quickEyes(call: PluginCall) {
+        val path = call.getString("path") ?: return call.reject("path required")
+        val ids = call.getArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+        val at = call.getArray("at")?.takeIf { it.length() == 2 }?.let { it.optDouble(0).toInt() to it.optDouble(1).toInt() }
+        scope.launch {
+            try {
+                val file = File(path); require(file.exists()) { "page file missing" }
+                val perf = Perf(); val page = pageOf(call); val quick = quickly(file, perf, page)
+                val asked = quickGate.run(PriorityGate.DETECT, perf, page) { probePipeline.eyes(file, quick, ids, at, perf) }
+                call.resolve(JSObject.fromJSONObject(QuickPage(quick.pageHash, quick.width, quick.height, asked, emptyList(), 0).json(::sheetJpeg)).put("perf", perfJs(perf, 0)))
+            } catch (t: Throwable) { call.reject(t.message ?: "eyes failed", t.javaClass.simpleName) }
         }
     }
 

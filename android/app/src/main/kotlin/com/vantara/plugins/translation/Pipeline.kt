@@ -124,6 +124,14 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         return QuickReader.seam(a, up, b, down, det, ocr, perf, apart)?.also { keep(it.above); keep(it.below) }
     }
 
+    /** مناطق بعينها لـLuna ([QuickReader.eyes])، والصفحة المحفوظة تأخذها فيرسمها renderPage. */
+    internal fun eyes(file: File, page: QuickPage, ids: Set<String>, at: Pair<Int, Int>?, perf: Perf): List<QuickRegion> {
+        val px = perf.time("decode") { pagePixels(file.readBytes()) }
+        val (whole, asked) = perf.time("quickInk") { QuickReader.eyes(px, page, ids, at) }
+        keep(whole)
+        return asked
+    }
+
     /** نتيجة أعمق للصفحة نفسها تحل محل السريعة لكل ما بعدها. */
     internal fun keep(page: QuickPage) = synchronized(quicks) { quicks[page.pageHash] = page }
 
@@ -252,8 +260,8 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
             val regions = perf.time("unpack") { QuickRegions.regions(group, art) }
             for (r in regions) {
                 val ar = arabicById[r.id]?.trim()
-                if (r.status != "pending") continue
-                if (ar.isNullOrEmpty()) { r.status = "skipped:untranslated"; continue }
+                // وصل عربيّها: تُرسم مهما ظنّ الجهاز بها أولًا (مراجعة، أو ضغطة على ما عُدّ رقمًا)
+                if (ar.isNullOrEmpty()) { if (r.status == "pending") r.status = "skipped:untranslated"; continue }
                 r.arabic = ar; r.status = "translated"; r.letters = (lettering.styles[r.id] ?: page.regions.first { it.id == r.id }.style)?.let { Letters(it.shift(-w.x1, -w.y1), lettering.tones[r.id] ?: Tone(), lettering.pack, page.width) }
             }
             val sibs = Regions.siblings(regions)
@@ -272,7 +280,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
 
     /** قناع CTD لنصوص الرسم في النافذة: حروف صغيرة أو بلا تباين كافٍ يفوت بعضها عزل الحبر بالإضاءة وحدها. */
     private fun artGlyphs(img: RgbImage, group: QuickRegions.Window, wanted: Set<String>, pageWidth: Int, perf: Perf): Map<String, ByteMask> {
-        val art = group.regions.filter { it.paper == null && !it.veiled && it.id in wanted && it.status == "pending" }
+        val art = group.regions.filter { it.paper == null && !it.veiled && it.id in wanted }
         if (art.isEmpty()) return emptyMap()
         val boxes = art.map { r -> Detection(QuickRegions.local(r.box, group.window), r.score, r.label) }
         val masks = glyphMask(img, boxes, pageWidth, perf)

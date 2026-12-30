@@ -49,6 +49,16 @@ internal object QuickEyes {
 
     private val TINY = "A I O NO OH AH UH EH HM MM HI GO OK SO WE IT ME MY DO UP IF IS IN ON YO HE BE OW EW HA HO MR MS OF TO AN AS AT BY OR US AM YA PA MA AW ER UM UG SH TV".split(' ').toSet()
 
+    /**
+     * فوق رسم قد يضيع من العزل بعض النص: «SO WHAT NOW?» قُرئت «WHAT» بثقة 1.0. صندوق الكاشف ضيّق على النص، فأسطر لا
+     * تملؤه قراءة ناقصة.
+     */
+    fun partial(lines: List<Box>, box: Box): Boolean {
+        if (lines.isEmpty()) return true
+        val u = lines.reduce { a, b -> a.union(b) }
+        return minOf(u.x2, box.x2) - maxOf(u.x1, box.x1) < box.w * 0.82f || minOf(u.y2, box.y2) - maxOf(u.y1, box.y1) < box.h * 0.7f
+    }
+
     private fun wordlike(w: String): Float {
         val s = w.filter { it != '\'' && it != '’' && it != '-' && it != '.' && it != ',' }
         if (s.all { it.isDigit() }) return if (s.length >= 2) 1f else 0.5f
