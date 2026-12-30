@@ -117,3 +117,13 @@ it('forgot the PIN of an account that has a password: the password gets its owne
   await send('my-own-password');
   expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
 });
+
+it('an account open on another device right now says so and still opens (two devices at once is normal)', async () => {
+  const signIn = vi.fn(async () => ({ userId: 'old-1' }));
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', active: true, status: 'ONLINE' }], signIn });
+  expect(document.querySelector('.gate__message').textContent).toContain('مستخدم الآن على جهاز آخر');
+  const enter = document.querySelector('.gate__enter');
+  expect(enter.disabled).toBeFalsy();
+  enter.click();
+  await vi.waitFor(() => expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' }));
+});

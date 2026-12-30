@@ -6,7 +6,7 @@
  * 4) `screenSavedAccountsGate` — «تبديل بين حساباتي» (السحابية عبر الخوادم + المحلية برمز الجهاز)
  */
 
-import { gateEntry, rememberGateAccount, rememberedGateAccount } from '../lib/gate-policy.js';
+import { rememberGateAccount, rememberedGateAccount } from '../lib/gate-policy.js';
 import {
   MAX_LOCAL_ACCOUNTS,
   MAX_QUICK_SWITCH_ACCOUNTS,
@@ -500,18 +500,15 @@ export async function screenAccounts({
       }
     },
     renderSelected(account, ui) {
-      const { locked } = gateEntry(account, remembered);
       ui.nameEl.textContent = account.displayName;
       ui.statusEl.textContent = statusLine(account);
       ui.statusEl.classList.toggle('gate__status--live', Boolean(account.active));
-      ui.enter.disabled = locked || busy;
-      ui.enter.classList.toggle('gate__enter--locked', locked);
-      ui.enter.innerHTML = locked
-        ? `<span class="gate__enter-lock">${LOCK_SVG}</span><span>متابعة</span>`
-        : '<span>متابعة</span>';
-      ui.enter.setAttribute('aria-label', locked ? `حساب ${account.displayName} مستخدم الآن` : `متابعة بحساب ${account.displayName}`);
+      ui.enter.disabled = busy;
+      ui.enter.innerHTML = '<span>متابعة</span>';
+      ui.enter.setAttribute('aria-label', `متابعة بحساب ${account.displayName}`);
       ui.message.classList.remove('gate__message--error');
-      ui.message.textContent = locked ? 'مستخدم الآن على جهاز آخر.' : '';
+      // معلومة لا قفل (قرار المالك، 5 ديسمبر 2026): الحساب نفسه يُفتح على جهازين معًا
+      ui.message.textContent = account.active && account.userId !== remembered ? 'مستخدم الآن على جهاز آخر.' : '';
     },
     onChoose: (account) => chooseAccount(account),
   });
@@ -538,7 +535,7 @@ export async function screenAccounts({
   }
 
   async function chooseAccount(account) {
-    if (!account || busy || gateEntry(account, remembered).locked) return;
+    if (!account || busy) return;
     busy = true;
     carousel.enter.disabled = true;
     carousel.message.classList.remove('gate__message--error');
