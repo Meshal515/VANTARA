@@ -8,6 +8,7 @@ import { sqliteEnv } from './test-d1.ts';
  */
 const A = '9e4b51d9-4ca0-4da2-9b1f-2205e67134ed';
 const B = '1b7d0c2e-6a1f-4e8b-9d3c-5f2a7e9b0c41';
+const C = '3c2f9a7e-1d4b-4f60-8a2e-7b6c5d4e3f21';
 const NOW = Date.UTC(2026, 9, 1, 12);
 
 function env() {
@@ -114,5 +115,16 @@ describe('قصص السينما بالعربية', () => {
     ));
     expect(overQuota).toMatchObject({ pending: ['tt1375666'], reason: 'daily_limit' });
     expect(llm.calls).toHaveLength(1);
+  });
+
+  it('a story translated by a deleted account is not frozen: when the source text changes, any member renews it', async () => {
+    const e = env();
+    const old = [{ key: 'tt0903747', text: 'A chemistry teacher begins a new life.' }];
+    await handleCinemaOverviews(ask(old), e, A, NOW, fakeLlm((keys) => Object.fromEntries(keys.map((k) => [k, 'قديم']))).impl);
+    await e.DB.prepare("UPDATE cinema_overviews SET created_by = '~deleted' WHERE created_by = ?").bind(A).run(); // كما يفعل حذف الحساب
+    const changed = [{ key: 'tt0903747', text: 'A teacher with a diagnosis turns to crime for his family.' }];
+    await handleCinemaOverviews(ask(changed), e, B, NOW + 1000, fakeLlm((keys) => Object.fromEntries(keys.map((k) => [k, 'جديد']))).impl);
+    const later = await read(await handleCinemaOverviews(ask(changed), e, C, NOW + 2000, fakeLlm(() => ({})).impl));
+    expect(later.overviews).toEqual({ tt0903747: 'جديد' });
   });
 });

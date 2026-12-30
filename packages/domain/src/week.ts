@@ -117,8 +117,10 @@ function pickTop<T>(rows: T[], value: (row: T) => number, key: (row: T) => strin
 }
 
 export function summariseWeek(input: WeekInput, window: WeekWindow): WeekSummary {
-  const reads = (input.reads ?? []).filter((row) => inWindow(row.lastReadAt, window));
-  const ratings = (input.ratings ?? []).filter((row) => inWindow(row.updatedAt, window));
+  // حساب موقوف أو محذوف تبقى صفوفه في الخادم: لا يكمل نصاب «قرأه الجميع» ولا يُسمّى في لحظة
+  const members = new Set(input.accounts.map((account) => account.userId));
+  const reads = (input.reads ?? []).filter((row) => members.has(row.userId) && inWindow(row.lastReadAt, window));
+  const ratings = (input.ratings ?? []).filter((row) => members.has(row.userId) && inWindow(row.updatedAt, window));
   const days = (input.days ?? []).filter((row) => {
     const at = dayStart(row.day);
     return at !== null && inWindow(at, window);

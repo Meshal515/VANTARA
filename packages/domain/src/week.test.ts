@@ -158,3 +158,16 @@ describe('اللحظات المرحة', () => {
     expect(backward).toEqual(forward);
   });
 });
+
+describe('حساب موقوف أو محذوف بقيت صفوفه', () => {
+  it('لا يكمل نصاب «قرأه الجميع» ولا يُسمّى في لحظة', () => {
+    const two = accounts.slice(0, 2);
+    const summary = summariseWeek({
+      accounts: two,
+      reads: [read('u1', 's', 'c1'), read('gone', 's', 'c1')],
+      ratings: [{ userId: 'gone', seriesRef: 's', score: 1, updatedAt: inside }, { userId: 'u2', seriesRef: 's', score: 4, updatedAt: inside }],
+    }, WINDOW);
+    expect(summary.moments.some((m) => m.kind === 'SHARED_WORK')).toBe(false);
+    expect(summary.moments.find((m) => m.kind === 'LOWEST_RATING')).toMatchObject({ userId: 'u2' });
+  });
+});

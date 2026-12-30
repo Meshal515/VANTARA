@@ -21,6 +21,8 @@ const MAX_ITEMS = 24;
 const MAX_TEXT = 1200;
 /** ترجمات جديدة لكل حساب في اليوم: سقف يمنع استنزاف الرصيد، والمحفوظ بلا حد. */
 export const DAILY_NEW = 400;
+/** صاحب ترجمة حُذف حسابه (accounts.ts): لا أحد يملكها، فأول من يصله نص أحدث يجددها. */
+const DELETED = '~deleted';
 
 const SYSTEM = `أنت مترجم أفلام ومسلسلات محترف. تترجم ملخّصات القصص من الإنجليزية إلى عربية فصحى سلسة كما تُكتب على منصات البث.
 - لا تترجم أسماء الأشخاص والأماكن والأعمال: اكتبها بحروفها اللاتينية كما هي.
@@ -66,7 +68,7 @@ export async function handleCinemaOverviews(request: Request, env: CinemaEnv, us
         return false;
       }
       // BE-56: never allow a different user to overwrite/poison a shared cached overview with unverified client text
-      if (row.created_by && row.created_by !== userId) {
+      if (row.created_by && row.created_by !== userId && row.created_by !== DELETED) {
         out[x.key] = row.text_ar;
         return false;
       }
@@ -113,7 +115,7 @@ export async function handleCinemaOverviews(request: Request, env: CinemaEnv, us
       env.DB.prepare(
         `INSERT INTO cinema_overviews (key, source_hash, text_ar, created_by, created_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (key) DO UPDATE SET source_hash = excluded.source_hash, text_ar = excluded.text_ar, created_by = excluded.created_by, created_at = excluded.created_at
-         WHERE cinema_overviews.created_by IS NULL OR cinema_overviews.created_by = excluded.created_by`,
+         WHERE cinema_overviews.created_by IS NULL OR cinema_overviews.created_by IN (excluded.created_by, '${DELETED}')`,
       ).bind(x.key, x.hash, out[x.key], userId, now),
     );
   }
