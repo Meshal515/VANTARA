@@ -129,6 +129,19 @@ export async function checkPin(env: Env, userId: string, pin: unknown, now: numb
   return { ok: false, error: 'pin_locked', retryAt: counted.locked_until, digits: row.digits };
 }
 
+/** المالك غيّر رمزه أو أثبت ملكيته: محاولات الرجوع (owner-return.ts) تبدأ من جديد. لغير المالك لا أثر. */
+export const reopenOwnerReturn = (env: Env, userId: string): D1PreparedStatement =>
+  env.DB.prepare(`DELETE FROM owner_return_guard WHERE EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')`).bind(userId);
+
+export const hasPin = async (env: Env, userId: string): Promise<boolean> => Boolean(await pinOf(env, userId));
+
+/** المقارنة وحدها بلا عدّاد الحساب، لمن يحدّ محاولاته بنفسه (owner-return.ts). */
+export async function matchesPin(env: Env, userId: string, pin: unknown): Promise<boolean> {
+  const row = await pinOf(env, userId);
+  if (!row || !validPin(pin) || pin.length !== row.digits) return false;
+  return sameHex(await hmacHex(pepperOf(env), `pin:${row.salt}:${pin}`), row.pin_hash);
+}
+
 /** إذن الجهاز بعد PIN صحيح: يُرجع للعميل مرة، ويُخزَّن هنا مُجزّأً فقط. */
 export async function grantPin(env: Env, deviceId: string, userId: string): Promise<string> {
   const grant = randomToken();
@@ -236,6 +249,7 @@ export async function updatePin(env: Env, now: number, userId: string, deviceId:
       `UPDATE trusted_devices SET pin_grant_hash = CASE WHEN device_id = ? AND revoked_at IS NULL THEN ? END
         WHERE user_id = ? AND EXISTS (SELECT 1 FROM account_pins WHERE user_id = ? AND pin_hash = ?)`,
     ).bind(deviceId, await hmacHex(pepperOf(env), `grant:${grant}`), userId, userId, hash),
+    reopenOwnerReturn(env, userId),
   ]);
   if (!written?.meta?.changes) return changed();
   return { ok: true, enabled: true, digits: pin.length, pinGrant: grant };
