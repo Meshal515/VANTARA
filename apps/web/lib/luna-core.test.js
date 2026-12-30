@@ -1,5 +1,6 @@
+import { NEEDED } from '../../../tools/translation/luna-needed.mjs';
 import { describe, expect, it } from 'vitest';
-import { bookDue, buildLunaBook, cryArabic, growBook, langOf, matchSaved, pickFace, relevantMemory, sameName, steadyVoices, mergeLooks, pagesWorthALook, createItemScanner, createSseReader, harmonizeRegions, LUNA_STREAM_SCHEMA, lunaCostOf, lunaRequestBody, readableCase, relevantMemory, splitEmphasis, tidyArabic } from './luna-core.js';
+import { bookDue, buildLunaBook, cryArabic, growBook, langOf, matchSaved, pickFace, relevantMemory, sameName, steadyVoices, mergeLooks, pagesWorthALook, createItemScanner, createSseReader, harmonizeRegions, LUNA_STREAM_SCHEMA, lunaCostOf, lunaRequestBody, readableCase, relevantMemory, splitEmphasis, tidyArabic, LUNA_STREAM_PROMPT, leftOf } from './luna-core.js';
 
 describe('incremental parsing', () => {
   const doc = JSON.stringify({ lines: [{ i: 1, arabic: 'قال: "نعم" {هنا} \\ [لا]' }, { i: 2, arabic: null }], details: [], summaries: [{ page: 1, text: 'x' }], plain: ['a|"b"', 'c'] });
@@ -181,5 +182,22 @@ describe('one work, several languages', () => {
   it('an unread crop is never answered by guesswork from a page saved before it', () => {
     const saved = [{ id: 'a', source: 'HELLO', kind: 'speech', arabic: 'مرحبًا', at: [0, 0, 100, 100] }];
     expect(matchSaved([{ id: 'a', source: 'HELLO', kind: 'speech' }, { id: 'k', source: '', crop: 1, kind: 'speech', at: [500, 500, 700, 700] }], saved).regions.map((r) => r.id)).toEqual(['a']);
+  });
+});
+
+describe('the first rule: words without a bubble, and not everything written is translated', () => {
+  const lines = NEEDED.flatMap((s) => s.lines);
+  it('the exam is balanced, and the container gives nothing away', () => {
+    const [say, leave] = [lines.filter((l) => l.want === 'say'), lines.filter((l) => !['say', 'talk'].includes(l.want))];
+    expect([say.length, leave.length]).toEqual([20, 20]);
+    expect(say.filter((l) => l.kind === 'free').length).toBeGreaterThanOrEqual(18);
+    expect(leave.filter((l) => l.kind === 'speech').length).toBeGreaterThanOrEqual(3);
+    expect(lines.filter((l) => l.hard).length).toBeGreaterThanOrEqual(8);
+  });
+  it('no line of the exam is in the prompt', () => {
+    for (const l of lines) if (/\p{L}{3}.*\s.*\p{L}{3}/u.test(l.source)) expect(LUNA_STREAM_PROMPT.toLowerCase()).not.toContain(l.source.toLowerCase());
+  });
+  it('a region left on purpose always has its reason; one that is missing has none', () => {
+    expect([leftOf({ kind: 'sfx', arabic: null }), leftOf({ kind: 'sign', arabic: null, left: 'logo' }), leftOf({ kind: 'credit', arabic: null }), leftOf({ kind: 'speech', arabic: null }), leftOf({ kind: 'sign', arabic: 'لافتة' }), leftOf(null)]).toEqual(['effect', 'logo', 'credit', null, null, null]);
   });
 });

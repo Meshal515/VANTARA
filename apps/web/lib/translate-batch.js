@@ -284,7 +284,7 @@ export function createTextBatcher(request, {
     const region = event => {
       const flight = byHash.get(event.pageHash);
       if (!flight) return;
-      const value = { id: event.id, arabic: event.arabic ?? null, kind: event.kind, mood: event.mood ?? 'calm', emphasis: event.emphasis ?? [] };
+      const value = { id: event.id, arabic: event.arabic ?? null, kind: event.kind, mood: event.mood ?? 'calm', emphasis: event.emphasis ?? [], ...(event.left ? { left: event.left } : {}), ...(event.lang ? { source: event.source, lang: event.lang } : {}) };
       const known = flight.regions.get(value.id);
       if (known && known.arabic === value.arabic) return;
       flight.firstRegionMs ??= Date.now() - dispatchedAt;
