@@ -16,7 +16,7 @@ import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
-import { armDiscover, closeDiscover, mountDiscover, readDiscover } from './discover-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -621,6 +621,16 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
   if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
   await page.evaluate(closeDiscover);
+  return seen;
+});
+
+await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 1500));
+  const seen = await page.evaluate(searchWithoutNet);
+  await page.screenshot({ path: join(OUT, 'search-offline.png') }).catch(() => {});
+  if (!/ما وصلنا للبحث/.test(seen.text ?? '') || seen.kept !== 'solo leveling' || !seen.retry || seen.height < 44) throw new Error('البحث بلا إنترنت: ' + JSON.stringify(seen));
   return seen;
 });
 

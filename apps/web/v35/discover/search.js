@@ -2,7 +2,7 @@
  * البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
-import { bestMatch, loadFeed, savedFeed, searchAll, unique, worldOf } from '../../lib/discover-feed.js';
+import { bestMatch, loadFeed, rankResults, savedFeed, searchAll, unique, worldOf } from '../../lib/discover-feed.js';
 import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
@@ -65,8 +65,9 @@ export function createSearchPage(ctx) {
     paintResults();
     const put = (w, list) => { if (mine !== seekSeq || signal.aborted) return; groups[w] = list; paintResults(); };
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
-    // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تُلحق بنتائج المانجا حين تصل
-    if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', unique([...(groups.manga ?? []), ...extra])); }).catch(() => {});
+    // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا حين تصل بترتيبها، فالمطابق
+    // بالاسم لا يختفي خلف «الكل»
+    if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', rankResults(q0, unique([...(groups.manga ?? []), ...extra]))); }).catch(() => {});
   }
   /**
    * أقرب نتيجة نافذة واحدة تبقى بين بحث والذي يليه: أول مرة تُفتح من غلافها، وبعدها تنقلب إلى النتيجة الجديدة. والغلاف

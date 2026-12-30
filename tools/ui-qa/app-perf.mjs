@@ -60,9 +60,9 @@ const timed = async (act, done, settle = 900) => {
   return { ms, long: await longs(p, t0), external: h.log.requests.length - r0, native: (await p.evaluate(() => window.__native.calls.length)) - n0 };
 };
 const sum = (rows) => ({ ms: median(rows.map((r) => r.ms ?? 99999)), longMax: median(rows.map((r) => r.long.max)), longTotal: median(rows.map((r) => r.long.total)), external: median(rows.map((r) => r.external)), native: median(rows.map((r) => r.native)) });
-const showSearch = async () => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="search"]').click()); await sleep(700); };
-const openSearch = async (q) => { await showSearch(); await p.fill('#searchInput', q); };
-const openWork = () => p.evaluate(() => document.querySelector('#searchGrid > *').click());
+const showSearch = async () => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="search"]').click()); await sleep(700); await p.evaluate(() => document.querySelector('#worldSearch .dw-worlds [data-v=manga]').click()); };
+const openSearch = async (q) => { await showSearch(); await p.fill('.dw-input', q); };
+const openWork = () => p.evaluate(() => [...document.querySelectorAll('.dw-results button')].find((b) => /Work \d/.test(b.textContent)).click());
 const DETAIL = `() => document.querySelector('#detail.active') && (document.querySelector('#chapterPanel')?.textContent.match(/الفصل/g)?.length ?? 0) > 5`;
 const READER = `() => [...document.querySelectorAll('#rdScroll img')].some((i) => i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().height > 100)`;
 
@@ -71,7 +71,7 @@ if (which.has('actions')) {
   for (let i = 0; i < N; i += 1) {
     await goHome();
     await showSearch();
-    search.push(await timed(() => p.fill('#searchInput', `Work ${11 + i}`), `() => /Work ${11 + i}/.test(document.querySelector('#search.active #searchGrid')?.textContent ?? '')`));
+    search.push(await timed(() => p.fill('.dw-input', `Work ${11 + i}`), `() => /Work ${11 + i}/.test(document.querySelector('#search.active .dw-results')?.textContent ?? '')`));
     work.push(await timed(openWork, DETAIL, 1500));
     reader.push(await timed(() => p.evaluate(() => document.querySelector('#readCta').click()), READER, 1500));
     await goHome();
