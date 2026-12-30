@@ -13,8 +13,6 @@
     "test:safety": "node --test tools/repository-safety.test.mjs",
     "test:map": "node tools/agent/map.mjs --check",
     "lint": "pnpm -r --if-present lint",
-    "migrate": "pnpm --filter @vantara/db migrate",
-    "dev": "pnpm --filter @vantara/api dev",
     "test:web": "vitest run apps/web"
   },
   "packageManager": "pnpm@10.33.0",

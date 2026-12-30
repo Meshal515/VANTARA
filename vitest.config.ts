@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // اختبارات التكامل تشترك في قاعدة واحدة وUchiyomi واحد: التوازي يفسدها
+    // ملف بعد ملف: كان شرطًا لاختبارات تشترك في قاعدة واحدة (أُرشفت). رفعه يحتاج تجربة على CI أولًا
     fileParallelism: false,
     sequence: { concurrent: false },
     testTimeout: 60_000,
