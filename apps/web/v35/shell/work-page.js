@@ -145,7 +145,8 @@ export function createWorkPage(ctx) {
       return node;
     };
     if (lookIs('profile')) {
-      // خانة لما يُعرف وحده: عمل بلا تقييم خانتان واسعتان، لا صفر بنجمة. أثناء السؤال يُحجز مكان التقييم
+      // خانة لما يُعرف وحده، لا صفر بنجمة. والتقييم آخرها: هو وحده الذي قد لا يأتي، فكان ذهاب مكانه المحجوز يزحزح الفصول والحالة عمودًا
+      // كاملًا بعد أن يراهما (مقطع المالك من جواله، 31 ديسمبر 2026)
       const cell = (value, label, star = false) => {
         const d = el('div');
         const b = el('b');
@@ -155,9 +156,9 @@ export function createWorkPage(ctx) {
         return d;
       };
       host.replaceChildren(
-        ...(known || server != null ? [cell((known ?? server).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true)] : pending || !facts ? [reserve(cell('0.0', 'التقييم', true))] : []),
         ...(n ? [cell(n, chaptersWord)] : facts ? [] : [reserve(cell('00', 'فصلًا'))]),
         ...(STATUS_AR[status] ? [cell(STATUS_AR[status], year ? String(year) : 'الحالة')] : facts ? [] : [reserve(cell('مستمر', 'الحالة'))]),
+        ...(known || server != null ? [cell((known ?? server).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true)] : pending || !facts ? [reserve(cell('0.0', 'التقييم', true))] : []),
       );
       host.hidden = !host.childElementCount;
     } else {

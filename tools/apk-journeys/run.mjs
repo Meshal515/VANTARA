@@ -163,6 +163,16 @@ async function evidence(n) {
   await device.screenshot({ path: join(OUT, `failed-${n}.png`) }).catch(() => {});
 }
 
+/** هل النص على شاشة الجهاز فعلًا، كما يقرؤه قارئ الشاشة في أندرويد (بلا WebView ولا Playwright)؟ أول قراءة توقظ شجرة الوصول، فتُعاد. */
+async function onScreen(text) {
+  for (let i = 0; i < 3; i += 1) {
+    const xml = (await device.shell('uiautomator dump /sdcard/journey-ui.xml >/dev/null 2>&1; cat /sdcard/journey-ui.xml').catch(() => '')).toString();
+    if (xml.includes(text)) return true;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return false;
+}
+
 const [device] = await android.devices();
 if (!device) throw new Error('لا محاكي متصل');
 if (process.env.APK) await device.installApk(process.env.APK);
@@ -175,6 +185,9 @@ if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
     try {
       await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
     } catch (error) {
+      // الشاشة ظاهرة على الجهاز وأداة الفحص متصلة بصفحة WebView أخرى (31 ديسمبر 2026: صورة الشاشة فيها الترحيب كاملًا ويُرسم 50 إطارًا، والأداة
+      // تنتظره 45 ثانية). يشهد به أندرويد نفسه لا نحن: قارئ الشاشة يقرأ زر الترحيب. بلا هذه الشهادة يسقط الجزء كما كان
+      if (!retry && await onScreen('ادخل مع أصحابك')) { console.log('  التطبيق ظاهر على الجهاز والأداة اتصلت بغير صفحته، يُفتح من جديد'); await device.shell(`am force-stop ${PKG}`); return open(true); }
       // كان الجزء كله يسقط هنا بلا سطر واحد عن حال الجهاز (31 ديسمبر 2026)
       if (!retry && await killedWithGoogle(device, PKG, started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); await calm(device); return open(true); }
       console.log(`✗ فتح التطبيق قبل الرحلات: ${error?.message ?? error}`);
