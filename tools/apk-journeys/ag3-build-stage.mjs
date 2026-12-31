@@ -16,7 +16,8 @@ export function watchOpen() {
     const cards = [...document.querySelectorAll(sel)].filter((x) => { const r = x.getBoundingClientRect(); return x.checkVisibility() && r.width > 60 && r.bottom > 80 && r.top < innerHeight - 140; }), card = cards[nth];
     if (!card) return fail(new Error(`لا بطاقة ${sel} رقم ${nth}`));
     const page = document.getElementById(pageId), writes = []; let start = null, tap = null, first = null;
-    const watch = new MutationObserver((list) => { if (start !== null) for (const r of list) if (page.contains(r.target) && !engine(r)) writes.push(`${r.type === 'attributes' ? '@' + r.attributeName : r.type} ${say(r.target)}`); });
+    // ما يُكتب مع آخر إطار من الحركة أو بعده هو المقصود (arrival.js): كان يُعدّ عليه لأن العدّاد يقف في الإطار التالي
+    const watch = new MutationObserver((list) => { if (start !== null && page.classList.contains('page-in')) for (const r of list) if (page.contains(r.target) && !engine(r)) writes.push(`${r.type === 'attributes' ? '@' + r.attributeName : r.type} ${say(r.target)}`); });
     watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     const rows = () => page.querySelectorAll('.mw-ch:not(.mw-ch--skel)').length;
     const finger = { bubbles: true, cancelable: true, composed: true, pointerType: 'touch', pointerId: 9, isPrimary: true };
@@ -50,6 +51,8 @@ async function saveChapters([sel, nth, count]) {
 /** `limit`: أقصى ما بين رفع الإصبع وأول حركة على هذا الجهاز (المحاكي أبطأ من الجوال). */
 export async function openFast({ page, pressBack, sel = '.page.active .work-card', nth = 0, limit = 700 }) {
   await page.evaluate(watchOpen);
+  // الرئيسية حيث تركتها رحلة قبلها: على شاشة قصيرة قد لا تكون فيها بطاقة. ينزل إليها كما ينزل من يريدها
+  await page.evaluate((s) => [...document.querySelectorAll(s)].find((x) => x.checkVisibility() && x.getBoundingClientRect().width > 60)?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }), sel); await wait(700);
   const title = await page.evaluate(saveChapters, [sel, nth, 391]), bad = [], seen = [];
   for (const name of ['الفتحة الأولى', 'الفتحة الثانية']) {
     const r = await page.evaluate(([s, n]) => globalThis.__openWatch(s, n, 'detail'), [sel, nth]);
