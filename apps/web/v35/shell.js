@@ -3165,8 +3165,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     releaseLivePreview();
     if (!wideSettings()) {
       const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
-      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. صفحاتها مكوّنات تمسك عقدها، فتُبنى هي
-      return pane ? renderSettingsInto(pane, null) : redraw(q('settingsBody'), () => renderSettingsInto(null, null));
+      // قائمة الفئات و«الإشعارات» (صورتها في رأسها): الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. وبقية الصفحات
+      // مكوّنات تمسك عقدها (المساحة، المعاينة الحية)، فتُبنى هي
+      const draw = () => renderSettingsInto(pane, null);
+      return pane && pane !== 'alerts' ? draw() : redraw(q(pane ? 'settingsPaneBody' : 'settingsBody'), draw);
     }
     const host = q('settingsBody');
     if (!host) return;
