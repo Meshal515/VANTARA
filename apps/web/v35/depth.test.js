@@ -29,7 +29,9 @@ describe('depth: one table, one engine', () => {
       m.layers.forEach((l, i) => {
         const end = l.at(1);
         expect(css).toContain(`@keyframes wl-${look}-${i}{`);
-        expect(css).toContain(`to{transform:${end.transform};opacity:${end.opacity}}`);
+        // طبقة لا تتبدل شفافيتها لا تكتبها (تغيير مقصود): كانت opacity:1 تغلب إخفاء الصورة حتى تصل، فتظهر كاملة في إطار
+        expect(css).toContain(`to{transform:${end.transform}${l.fades ? `;opacity:${end.opacity}` : ''}}`);
+        if (!l.fades) expect(css.match(new RegExp(`@keyframes wl-${look}-${i}\\{.*`))[0].split('}}')[0]).not.toContain('opacity');
         const [a, b] = l.range();
         expect(css).toContain(`animation-range:${a}px ${Math.max(a + 1, b)}px`);
       });

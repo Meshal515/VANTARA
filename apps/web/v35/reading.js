@@ -55,6 +55,8 @@ const renumbered = new Map();
 export function legacyChapterKeys(key) {
   const before = renumbered.get(String(key ?? ''));
   const extra = before ? [before] : [];
+  // الأرقام الصحيحة (كل الفصول تقريبًا) لم يتغيّر مفتاحها
+  if (!String(key ?? '').includes('.', String(key ?? '').lastIndexOf('#n:') + 1)) return extra;
   const match = /^(.*#n:)(-?\d+(?:\.\d+)?)$/.exec(String(key ?? ''));
   if (!match) return extra;
   const n = Number(match[2]);
@@ -109,16 +111,31 @@ function markAt(sync, userId, key) {
  * هل الفصل مقروء؟ العلامة المعلّقة (لم يرد الخادم) تفوز، ثم **أحدث** علامة في أي مرجع للعمل، والتعادل
  * للمرجع الحالي. عمل بمرجع واحد يبقى كما كان.
  */
-export function isChapterRead(sync, seriesRef, key, { refsOf = defaultRefsOf } = {}) {
-  const userId = sync.user?.userId;
-  const keys = chapterKeysAcross(seriesRef, key, refsOf);
-  if (typeof sync.row !== 'function') for (const k of keys) if (pending.has(k)) return pending.get(k);
-  let best = null;
-  for (const k of keys) {
-    const m = markAt(sync, userId, k);
-    if (m && (!best || m.at > best.at)) best = m;
-  }
-  return best ? best.read : false;
+export const isChapterRead = (sync, seriesRef, key, opts) => chapterReader(sync, seriesRef, opts)(key);
+
+/**
+ * السؤال نفسه لقائمة كاملة: مراجع العمل تُقرأ مرة لا مع كل فصل. قائمة 458 فصلًا كانت تعيد حسابها نحو 1400 مرة في كل رسم.
+ * @returns {(key: string) => boolean}
+ */
+export function chapterReader(sync, seriesRef, { refsOf = defaultRefsOf } = {}) {
+  const userId = sync.user?.userId, byRow = typeof sync.row === 'function';
+  const prefix = `${shortRef(String(seriesRef ?? ''))}#`;
+  let others = null;
+  return (chapterKey) => {
+    const own = String(chapterKey ?? '');
+    const keys = [own];
+    if (own.startsWith(prefix)) {
+      others ??= [...new Set(refsOf(String(seriesRef)).map((ref) => `${shortRef(String(ref))}#`))].filter((p) => p !== prefix);
+      for (const p of others) keys.push(`${p}${own.slice(prefix.length)}`.slice(0, MAX_KEY));
+    }
+    if (!byRow) for (const k of keys) if (pending.has(k)) return pending.get(k);
+    let best = null;
+    for (const k of keys) {
+      const m = markAt(sync, userId, k);
+      if (m && (!best || m.at > best.at)) best = m;
+    }
+    return best ? best.read : false;
+  };
 }
 
 /** موضع القراءة من الخادم للفصل في كل مراجع العمل: الأبعد يفوز، كقاعدة دمج الخادم (`MAX`). */

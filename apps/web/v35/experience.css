@@ -614,7 +614,7 @@
   font-size: var(--fs-title);
   font-weight: var(--fw-title);
 }
-.v35 .library-tab.active b {
+.v35 .library-tab[aria-selected='true'] b {
   color: var(--text-4);
   font-size: var(--fs-body);
 }

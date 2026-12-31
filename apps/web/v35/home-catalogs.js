@@ -3,6 +3,7 @@
  * تصيران صفًا واحدًا. الضغط على البلاطة يفتح صفحة القائمة (discover/browse.js).
  * الاختيار والترتيب في «رئيسيتي»، والحفظ في lib/home-layout.js.
  */
+import { whenSeen } from './arrival.js';
 import { catalogChoices, readAddonRows } from '../lib/addon-rows.js';
 import { artUrl, loadArt } from '../lib/catalog-art.js';
 import { browse } from '../lib/discover-feed.js';
@@ -58,7 +59,7 @@ export function paintArt(box, art) {
     const url = artUrl(src);
     if (!url) return next?.();
     const img = Object.assign(document.createElement('img'), { alt: '', decoding: 'async', draggable: false, referrerPolicy: 'no-referrer' });
-    img.onload = () => { img.classList.add('in'); if (art.kind === 'svg' && img.naturalWidth / img.naturalHeight < 1.25) box.classList.add('is-mark'); };
+    img.onload = () => whenSeen(img, () => { img.classList.add('in'); if (art.kind === 'svg' && img.naturalWidth / img.naturalHeight < 1.25) box.classList.add('is-mark'); });
     img.onerror = () => { if (!img.getAttribute('src')) return; img.remove(); next?.(); };
     if (art.kind === 'gif' && src === art.src) animate(img, box, url);
     img.src = url;

@@ -3880,7 +3880,7 @@ html[data-motion='off'] .v35 .ah-art--wait::after { animation: none; }
 .v35 .wl-episode .wl-now .wl-now-over { min-height: calc(2 * 1.6em); }
 @media (min-width: 900px) { .v35 .wl-episode .wl-now .wl-now-over { min-height: calc(2 * 1.7em); } }
 /* بطل صفحة العمل قبل حسم صورته: هيكل بمقاس البنر (نبض شفافية فقط، لا إزاحة) */
-.v35 .aw-hero.aw-wait .aw-bg::before {
+.v35 .aw-hero:is(.aw-wait, .aw-seat) .aw-bg::before {
   content: '';
   position: absolute;
   inset: 0;

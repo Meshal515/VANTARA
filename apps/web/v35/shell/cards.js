@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { whenSeen } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { available, describe } from '../works.js';
 import { normalizeTitle } from '../../lib/catalog.js';
@@ -169,7 +170,7 @@ export function createCards(ctx) {
     if (position) img.style.objectPosition = position;
     const revealImg = () => {
       if (!isCardCover) return;
-      const done = () => img.classList.add('loaded');
+      const done = () => whenSeen(img, () => img.classList.add('loaded'));
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => requestAnimationFrame(done));
       } else {
@@ -258,7 +259,7 @@ export function createCards(ctx) {
       if (isCardCover) img.classList.add('img-fade');
       container.replaceChildren(img);
       if (isCardCover) {
-        const done = () => img.classList.add('loaded');
+        const done = () => whenSeen(img, () => img.classList.add('loaded'));
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => requestAnimationFrame(done));
         } else {
@@ -686,10 +687,12 @@ export function createCards(ctx) {
         if (!a.isConnected || !rated) return;
         // AniList يعرف العمل للكبار (هنتاي، إيتشي…): يُحجب ويختفي من هنا ومن كل قائمة بعدها
         if (rated.adult) { for (const k of [work._work?.key, ...(work._work?.keys ?? [])]) blockKey(k); hideBlockedCard(a); return; }
-        score.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${rated.score.toFixed(1)}</b>`;
-        score.title = `تقييم AniList: ${rated.score.toFixed(1)} من 10`;
-        score.setAttribute('aria-label', score.title);
-        score.hidden = false;
+        whenSeen(a, () => {
+          score.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${rated.score.toFixed(1)}</b>`;
+          score.title = `تقييم AniList: ${rated.score.toFixed(1)} من 10`;
+          score.setAttribute('aria-label', score.title);
+          score.hidden = false;
+        });
       });
     });
     a.onclick = () => void openWork(a._work);

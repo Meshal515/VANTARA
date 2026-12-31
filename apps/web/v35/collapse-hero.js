@@ -112,7 +112,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
       if (!node) continue;
       const v = l.at(rangeProgress(y, l.range(span, vh)), span);
       node.style.transform = v.transform;
-      node.style.opacity = String(v.opacity);
+      if (l.fades !== false) node.style.opacity = String(v.opacity);
     }
     if (f.collapsed !== last) {
       last = f.collapsed;

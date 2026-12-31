@@ -2,6 +2,7 @@
  * أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو
  * نفسه في المشهد والنتائج والتصنيف والاختيار.
  */
+import { whenSeen } from '../arrival.js';
 import { track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { cardWork } from '../card-life.js';
@@ -46,7 +47,7 @@ export function createParts({ el, glyph, genreAr }) {
     i.referrerPolicy = 'no-referrer';
     if (at) i.style.objectPosition = at;
     const list = [src, fallback].filter(Boolean);
-    i.onload = () => i.classList.add('in');
+    i.onload = () => whenSeen(i, () => i.classList.add('in'));
     i.onerror = () => { list.shift(); if (list[0]) i.src = list[0]; else if (!healImage(i, [src, fallback])) i.remove(); };
     if (list[0]) i.src = list[0];
     if (i.complete && i.naturalWidth) i.classList.add('in');

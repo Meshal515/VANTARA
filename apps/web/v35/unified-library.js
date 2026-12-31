@@ -8,6 +8,7 @@
  * لا ألوان للأنواع: النوع كلمة هادئة فوق العنوان.
  */
 
+import { whenSeen } from './arrival.js';
 import { EMPTY_COPY, LIBRARY_FILTERS, LIBRARY_TABS, shelfCounts } from './library-model.js';
 import { cardWork, takesPress } from './card-life.js';
 
@@ -68,7 +69,7 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
       img.referrerPolicy = 'no-referrer';
       img.src = item.cover;
       // الصورة تظهر مرة واحدة حين تكتمل، فوق هيكل بمقاسها نفسه
-      img.onload = () => img.classList.add('in');
+      img.onload = () => whenSeen(img, () => img.classList.add('in'));
       if (img.complete && img.naturalWidth) img.classList.add('in');
       box.append(img);
     }

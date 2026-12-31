@@ -59,7 +59,7 @@ export function createAnimeWorkPage($ctx) {
   const seenCountOf = (m) => (signedIn() ? account.seenCount(m.id) : Object.values(localWatch()[m.id]?.episodes ?? {}).filter((e) => e?.done).length);
 
   /** الهيكل الكامل للصفحة بما يُعرف من البطاقة التي لُمست. */
-  function buildWork(m, token) {
+  function buildWork(m, token, { heroNear = false } = {}) {
     closeMenu();
     state.view?.unbind?.();
     const page = q('anime');
@@ -136,7 +136,7 @@ export function createAnimeWorkPage($ctx) {
       wrap.append(bar, hero, main);
     }
 
-    state.view = { id: m.id, token, page, wrap, bar, barTitle, tools, menu, hero, bg, stage, mark, meta, genres, cover, side, still, cta, sources, about, insightHost, eps, more, body, look, lw, unified, heroRank: Infinity, heroShownRank: Infinity, heroTried: new Set(), artSettled: false, artDone: false, unbind: null };
+    state.view = { id: m.id, token, page, wrap, bar, barTitle, tools, menu, hero, bg, stage, mark, meta, genres, cover, side, still, cta, sources, about, insightHost, eps, more, body, look, lw, unified, heroRank: Infinity, heroShownRank: Infinity, heroTried: new Set(), artSettled: false, artDone: false, heroNear: heroNear || Boolean(heroMemory.get(m.id)), whenStill: deps.whenStill ? (fn) => deps.whenStill(page, fn) : null, unbind: null };
     paintCover(m);
     paintMeta(m);
     paintCta(m);
@@ -165,14 +165,21 @@ export function createAnimeWorkPage($ctx) {
     };
   }
 
+  /** ما لا يُرى الآن: بعد أن تصل الصفحة، قطعة في كل فراغ (arrival.js). */
+  const calmly = (fn) => (deps.whenArrived ? deps.whenArrived(q('anime'), fn, { calm: true }) : fn());
   /** بعد أن تهدأ الصفحة ويفرغ المعالج. */
-  const later = (fn) => { if (typeof requestIdleCallback !== 'function' || !deps.afterMotion) return fn(); requestIdleCallback(() => deps.afterMotion(q('anime'), fn), { timeout: 500 }); };
+  const later = (fn) => { if (typeof requestIdleCallback !== 'function' || !deps.whenArrived) return fn(); deps.whenArrived(q('anime'), fn, { calm: true }); };
 
   /** التفاصيل وصلت: كل مكان يُملأ في موضعه. */
-  function fillWork(m) {
+  function fillWork(m, { whole = true } = {}) {
     const v = state.view;
     if (!v || v.id !== m.id) return;
     v.filled = true;
+    // شاشة الجوال تنتهي قبل الحلقات: أول ثلاث مع الصفحة تحجز مكانها، والبقية بعد أن تصل
+    if (!whole && !v.lw && deps.whenArrived && (globalThis.innerWidth || 0) < 700) {
+      v.firstRows = 3;
+      calmly(() => { if (state.view !== v) return; v.firstRows = 0; renderEpisodes(v.eps, state.detail ?? m); });
+    }
     tint(v.page, m.color);
     const h1 = v.mark.querySelector('h1');
     if (h1 && h1.textContent !== m.title) h1.textContent = m.title;
@@ -189,7 +196,7 @@ export function createAnimeWorkPage($ctx) {
     if (!v.lw) { if (v.below || state.returning) paintBelow(m); else later(() => { if (state.view === v && v.id === m.id) paintBelow(state.detail ?? m); }); }
     paintHero(m);
     paintLogo(m);
-    if (!String(m.id).startsWith('addon-')) void paintWorkInsights(v.insightHost, { sync: deps.sync, ref: `anime:${m.id}`, openProfile: deps.openProfile });
+    if (!String(m.id).startsWith('addon-')) calmly(() => { if (state.view === v) void paintWorkInsights(v.insightHost, { sync: deps.sync, ref: `anime:${m.id}`, openProfile: deps.openProfile }); });
   }
 
   /**
@@ -241,9 +248,12 @@ export function createAnimeWorkPage($ctx) {
     },
   };
 
-  /** أساس صفحة العمل جاهز (التفاصيل مرسومة والبطل محسوم): يبدأ انتقال الدخول الآن لا عند المهلة. */
+  /**
+   * أساس صفحة العمل جاهز: يبدأ انتقال الدخول الآن لا عند المهلة. الأساس ما على الجهاز: هيكلها وما عُرف من تفاصيلها، وبطلها إن كانت صورته
+   * معروفة من فتحة سابقة. وما في الشبكة لا يُنتظر: يصل بعدها في مكانه.
+   */
   function settleWork(v) {
-    if (v && state.view === v && v.filled && v.heroShown && !v.settled) {
+    if (v && state.view === v && (v.heroShown || !v.heroNear) && !v.settled) {
       v.settled = true;
       deps.workReady?.();
     }
@@ -359,7 +369,9 @@ export function createAnimeWorkPage($ctx) {
     };
     function display(pick, img) {
       load.ready = null;
-      v.hero.classList.remove('aw-wait');
+      // هيكل البطل يبقى تحت صورته حتى تكتمل فوقه: رفعه لحظة وصولها كان يعتم مكانها قبل أن تظهر
+      v.hero.classList.replace('aw-wait', 'aw-seat');
+      setTimeout(() => v.hero.classList.remove('aw-seat'), 460);
       v.bg.append(img);
       load.shown = { ...pick, img, target };
       v.heroRank = v.heroShownRank = pick.rank;
@@ -381,14 +393,15 @@ export function createAnimeWorkPage($ctx) {
         if (!deps.workShown || deps.workShown() === false) v.hero.style.setProperty('--aw-ratio', ratio);
       }
       // An earlier transition's delayed cleanup must never remove a newer image.
-      requestAnimationFrame(() => {
+      // إطاران لا واحد: التلاشي يحتاج أن تُرسم وهي شفافة أولًا، والإطار الأول يسبق رسمها فكانت تظهر كاملة دفعة واحدة
+      requestAnimationFrame(() => requestAnimationFrame(() => {
         if (state.view !== v || load.shown?.img !== img) return;
         img.classList.add('in');
         setTimeout(() => {
           if (state.view !== v || load.shown?.img !== img) return;
           for (const oldImg of [...v.bg.querySelectorAll('.aw-bg-img')]) if (oldImg !== img) oldImg.remove();
         }, 600);
-      });
+      }));
       if (v.lw) paintLook(current());
       for (const pending of [...load.active.values()]) if (pending.rank >= pick.rank) pending.cancel();
       settleWork(v);
@@ -461,7 +474,7 @@ export function createAnimeWorkPage($ctx) {
       img.onload = () => {
         // Deadline includes decoding; browsers/doubles which never settle cannot
         // occupy a slot forever. A successful load tolerates decode() rejection.
-        void Promise.resolve().then(() => img.decode?.()).catch(() => {}).then(show);
+        void Promise.resolve().then(() => img.decode?.()).catch(() => {}).then(() => (v.whenStill ? v.whenStill(show) : show()));
       };
       img.onerror = fail;
       task.timer = setTimeout(fail, 6000);
@@ -503,7 +516,7 @@ export function createAnimeWorkPage($ctx) {
       v.barTitle.prepend(Object.assign(new Image(), { alt: '', className: 'aw-bar-logo', src }));
       v.barTitle.classList.add('has-logo');
     };
-    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (ok) ready(); else logo.remove(); });
+    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (!ok) logo.remove(); else if (v.whenStill) v.whenStill(ready); else ready(); });
   }
 
   /** الغلاف قطعة مستقلة (لا يُدمج مع البنر). بلا غلاف: يختفي ويعيد التكوين ترتيب نفسه. */
@@ -817,7 +830,7 @@ export function createAnimeWorkPage($ctx) {
     if (deps.share) items.push(tool('send', 'رشّح', () => shareCurrent()));
     // غرفة: جلسة حية الآن، فعل غير الترشيح وبأيقونته (messages/bits.js)
     if (deps.room) { const r = tool('play', 'غرفة معًا', () => deps.room({ ref: `anime:${m.id}`, title: m.title, cover: m.poster ?? m.posterSmall ?? null })); r.innerHTML = ACTION_ICON.room; items.push(r); }
-    const moreBtn = tool('more', 'المزيد', () => toggleMenu());
+    const moreBtn = tool('more', 'المزيد', () => { buildMenu(); toggleMenu(); });
     moreBtn.setAttribute('aria-haspopup', 'menu');
     moreBtn.setAttribute('aria-expanded', String(v.menu.classList.contains('open')));
     items.push(moreBtn);
@@ -825,9 +838,19 @@ export function createAnimeWorkPage($ctx) {
     paintMenu(m);
   }
 
+  /** القائمة مغلقة: تُبنى بعد أن تصل الصفحة، أو عند لمس «المزيد». كانت تُبنى ثلاث مرات في كل فتح قبل أن تُرى الصفحة. */
   function paintMenu(m) {
     const v = state.view;
     if (!v) return;
+    v.menuFor = m;
+    if (v.menu.classList.contains('open')) return buildMenu();
+    calmly(() => { if (state.view === v) buildMenu(); });
+  }
+
+  function buildMenu() {
+    const v = state.view, m = v?.menuFor;
+    if (!m) return;
+    v.menuFor = null;
     const work = () => state.detail ?? m;
     const entry = (icon, label, onClick, { pressed = false } = {}) => {
       const b = button('aw-menu-item', `<span class="aw-menu-dot">${glyph(icon, { size: 20 })}</span><span class="aw-menu-label">${label}</span>`, () => {
@@ -961,7 +984,7 @@ export function createAnimeWorkPage($ctx) {
     p.dir = 'auto';
     const more = button('aw-link', 'المزيد', () => toggleStory(p, more));
     v.about.replaceChildren(p, more);
-    foldStory(p, more, { now: deps.workShown?.() === true });
+    foldStory(p, more, { now: deps.workShown?.() === true && deps.currentPage() === 'anime' }); // صفحة تُبنى مخفية لا تُقاس
   }
 
   /**

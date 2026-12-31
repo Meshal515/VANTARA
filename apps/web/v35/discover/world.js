@@ -4,6 +4,7 @@
  *
  * كل مقطع بتركيب مختلف عمدًا: لا رف أغلفة يتكرر. والبحث صفحة وحده (search.js).
  */
+import { arriving, whenArrived, whenStill } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { addonPages } from '../../lib/addon-pages.js';
 import { catalogKey, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
@@ -249,14 +250,20 @@ export function createDiscoverWorld(ctx) {
     const lead = news.indexOf(news.filter((x) => x.wide).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0]);
     if (lead > 0) news.unshift(...news.splice(lead, 1));
     const top = w.top.filter((x) => x.score).slice(0, 7);
-    const blocks = [
-      news.length >= 3 ? latest(news) : null, genres(), ...(world === 'manga' ? mangaKinds() : []), top.length ? summit.node : null, slotFor[0],
+    const first = () => [news.length >= 3 ? latest(news) : null, genres()], below = () => [
+      ...(world === 'manga' ? mangaKinds() : []), top.length ? summit.node : null, slotFor[0],
       w.pool.length > 6 ? chance(unique([...w.top, ...w.pool]).slice(0, 14)) : null, slotFor[1], catalogs(), slotAdd,
-    ].filter(Boolean);
+    ];
+    const fill = () => { if (top.length) summit.set(top); void becauseYou(slotFor); void addonCatalogs(slotAdd); };
+    const page = q('discover');
+    if (!turning && arriving(page)) {
+      // الصفحة في طريقها: المشهد وأول مقطعين (ما يملأ الشاشة)، والبقية تحتها بعد أن تصل
+      ui.body.replaceChildren(...first().filter(Boolean));
+      return whenArrived(page, () => { if (sig !== bodySig) return; ui.body.append(...below().filter(Boolean)); fill(); }, { calm: true });
+    }
+    const blocks = [...first(), ...below()].filter(Boolean);
     if (turning) crossBody(blocks, dir); else ui.body.replaceChildren(...blocks);
-    if (top.length) summit.set(top);
-    void becauseYou(slotFor);
-    void addonCatalogs(slotAdd);
+    fill();
   }
   /**
    * من عالم إلى عالم والصفحة واحدة: القديم يتلاشى في مكانه والجديد يظهر من جهته، بقاعدة التبويبات في التطبيق كله. والمقطع الذي
@@ -315,7 +322,7 @@ export function createDiscoverWorld(ctx) {
       failed = false;
       // والصفحة مرسومة بالمحفوظ: الجديد يدخل في الزيارة القادمة، ولا يتبدّل شيء تحت الإصبع
       feed = next;
-      if (!had) { delete ui.root.dataset.state; scene.boot(false); paintBody(); }
+      if (!had) whenStill(q('discover'), () => { delete ui.root.dataset.state; scene.boot(false); paintBody(); });
     } catch { failed = !feed; paintEmpty(); } finally { loading = false; }
   }
 
@@ -350,7 +357,11 @@ export function createDiscoverWorld(ctx) {
     feed ??= savedFeed();
     if (feed) paintBody();
     scene.refresh();
-    if (!fresh(feed)) void refresh();
+    if (!fresh(feed)) {
+      paintEmpty();
+      // الطلب ومعالجة ردوده (مئات الأعمال) بعد أن تصل الصفحة: هيكلها حاضر من أول إطار
+      whenArrived(q('discover'), () => void refresh(), { calm: true });
+    }
     offDepth ??= mountDepth('discover', 'scene', { hero: scene.host, scope: '.v35 #worldDiscover', styleId: 'discover-depth', spanOf: () => scene.host.offsetHeight, active: () => ctx.currentPage() === 'discover', hostOf: () => ui.root, prefix: 'dw' });
   }
   return {

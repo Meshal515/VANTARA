@@ -27,7 +27,7 @@ import { cachedCover } from './covers.js';
 import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
-import { repaint, swapImage, weave } from './motion-system.js';
+import { swapImage, weave } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { isNative } from '../pwa/platform.js';
 import { createAnimeAccount } from './anime-account.js';
@@ -42,6 +42,7 @@ import { buildMarkSheet } from './episode-marks.js';
 import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-menu.js';
 import { EMPTY_COPY, LIBRARY_TABS } from './library-model.js';
 import { beginDiscovery } from '../lib/discovery-diagnostics.js';
+import { paintSays, whenSeen } from './arrival.js';
 import { createAnimeBits } from './anime/bits.js';
 import { createAnimeCards } from './anime/cards.js';
 import { createAnimeHome } from './anime/home.js';
@@ -186,7 +187,7 @@ export function createAnime(deps) {
     img.loading = eager ? 'eager' : 'lazy';
     if (eager) img.fetchPriority = 'high';
     if (position) img.style.objectPosition = position;
-    img.onload = () => img.classList.add('loaded');
+    img.onload = () => whenSeen(img, () => img.classList.add('loaded'));
     // بدائل بالترتيب (أصلية 1920 ← 780 ← TVDB ← الغلاف): كل واحد مرة، لا إطار فارغ
     const chain = (Array.isArray(fallback) ? fallback : [fallback]).filter((f) => f && f !== src);
     const last = chain.at(-1);
@@ -482,11 +483,23 @@ export function createAnime(deps) {
      * فتحها وترجعه إلى أولها وتومض، أربع مرات على شبكة ضعيفة (كشفها المحاكي، 31 ديسمبر 2026).
      */
     const inPlace = quiet && state.view?.id === m.id && deps.currentPage() === 'anime';
-    const answered = inPlace ? null : deps.answerTap?.('anime');
-    if (answered && !(await answered)) return;
+    // الطلبات تبدأ من لحظة الضغطة، وما في الذاكرة منها يحضر قبل إطار الجواب: فتُبنى الصفحة به من أول مرة لا هيكلًا يُملأ أمام العين
+    const detailController = new AbortController();
+    const artworkLoading = local
+      ? Promise.resolve(loadAnimeArt(m.id, { signal: detailController.signal })).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
+      : loadAnimeArt(m.id, { signal: detailController.signal });
+    let detailLoading;
+    try {
+      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id, { signal: detailController.signal }).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id, { signal: detailController.signal }));
+    } catch (error) { detailLoading = Promise.reject(error); }
+    const got = {};
+    // The original promise remains rejected for the guarded UI handler below.
+    void detailLoading.then((full) => { got.detail = full; }, () => {});
+    void artworkLoading.then((art) => { got.art = art ?? null; }, () => {});
+    const answered = inPlace ? null : deps.answerTap?.('anime', Promise.allSettled([detailLoading, artworkLoading]));
+    if (answered && !(await answered)) { detailController.abort(); return; }
     const token = ++state.detailToken;
     state.detailController?.abort();
-    const detailController = new AbortController();
     state.detailController = detailController;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والحلقات المحمّلة وحدها تُعرض وتُشغَّل من الملف
     state.local = local;
@@ -496,28 +509,14 @@ export function createAnime(deps) {
     state.detail = m;
     state.malTitles = {};
     if (state.art?.id !== m.id) state.art = null;
-    // Start independent network work before synchronous DOM construction.
-    const artworkLoading = local
-      ? Promise.resolve(loadAnimeArt(m.id, { signal: detailController.signal })).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
-      : loadAnimeArt(m.id, { signal: detailController.signal });
-    let detailLoading;
-    try {
-      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id, { signal: detailController.signal }).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id, { signal: detailController.signal }));
-    } catch (error) { detailLoading = Promise.reject(error); }
-    // The original promise remains rejected for the guarded UI handler below.
-    void detailLoading.catch(() => {});
-    // الغلاف من البطاقة إلى غلاف الصفحة إن كان النمط يُظهره، وإلا تلاشٍ قصير؛ البيانات تُجلب في الأثناء
-    const open = () => {
-      deps.showPage('anime', { work: { key: `${m.id}${local ? '|local' : ''}`, again: () => void openAnime(m, { preserveEpisodeControls, local }) } });
-      buildWork(m, token);
-      // العمل يفتح من أعلاه (البطل ظاهر) أيًّا كان موضع الصفحة السابقة
-      window.scrollTo?.({ top: 0, behavior: 'instant' });
-    };
-    if (inPlace) state.view.token = token; else open();
+    /** ما يُكتب في الصفحة بعد أن اكتمل بناؤها ينتظر أن تصل (arrival.js)، وقبله يدخل معها. */
+    const whenStill = (fn) => (deps.whenStill ? deps.whenStill(q('anime'), fn) : fn());
     // لقطات الحلقات والشعار وخلفية IMDb من ani.zip: المخبّأ يصل في لحظة، والبطل
     // ينتظره قليلًا فيُختار مرة واحدة (لا بانر يتبدّل بعد ثانية بخلفية أخرى)
-    void artworkLoading.then((art) => {
-      if (token !== state.detailToken) return null;
+    let artHere = false;
+    const artCame = (art) => {
+      if (artHere || token !== state.detailToken) return null;
+      artHere = true;
       // «الحلقة أولًا» ينتظر هذه اللحظة قبل أي صورة غير لقطة الحلقة (لا خلفية تسبق اللقطة)
       if (state.view?.id === m.id) state.view.artDone = true;
       if (!art) {
@@ -545,11 +544,30 @@ export function createAnime(deps) {
         if (state.view?.look === 'episode') paintHero(state.detail);
       };
       const patience = setTimeout(arrived, 600, null);
-      void loadHdStills(art).then((hd) => { clearTimeout(patience); arrived(hd); });
+      void loadHdStills(art).then((hd) => { clearTimeout(patience); whenStill(() => arrived(hd)); });
       // وصل بعد المهلة والغلاف ظاهر: يُرقّى للخلفية الدعائية (لا يمسّ صورة عريضة)
       paintHero(state.detail);
       return art;
-    });
+    };
+    // الغلاف من البطاقة إلى غلاف الصفحة إن كان النمط يُظهره، وإلا تلاشٍ قصير؛ البيانات تُجلب في الأثناء
+    let filled = null;
+    const follows = Boolean(episode && (position != null || play));
+    const open = () => {
+      const page = q('anime'), hidden = deps.currentPage() !== 'anime' && !deps.motionActive?.(page);
+      const work = { key: `${m.id}${local ? '|local' : ''}`, again: () => void openAnime(m, { preserveEpisodeControls, local }) };
+      const build = () => {
+        buildWork(m, token, { heroNear: Boolean(got.art) });
+        if ('art' in got) artCame(got.art);
+        if (got.detail) { filled = state.detail = got.detail; if (episode) state.episodeRange = Math.floor((episode - 1) / animeEpisodesSection().EP_PAGE); state.returning = Boolean(deps.isReopening?.()); fillWork(got.detail, { whole: Boolean(episode || state.returning) }); }
+      };
+      // تُبنى مخفية ثم تُظهر: أسلوبها وتخطيطها مرة واحدة. كانت تظهر ببقايا العمل السابق ثم تُستبدل، 183ms من 240 بإبطاء ×4
+      if (hidden) { deps.expectArrival?.(page); build(); deps.showPage('anime', { work, built: true, under: follows }); settleWork(state.view); }
+      else { deps.showPage('anime', { work, under: follows }); build(); settleWork(state.view); }
+      // العمل يفتح من أعلاه (البطل ظاهر) أيًّا كان موضع الصفحة السابقة
+      window.scrollTo?.({ top: 0, behavior: 'instant' });
+    };
+    if (inPlace) state.view.token = token; else open();
+    void artworkLoading.then((art) => whenStill(() => { if (state.view?.id === m.id && deps.workShown?.() && token === state.detailToken && !artHere) weave(state.view.wrap, () => artCame(art)); else artCame(art); }));
     // Available artwork starts immediately; independent metadata may upgrade it after decode.
     if (state.view?.id === m.id) state.view.artSettled = true;
     paintHero(state.detail ?? m);
@@ -566,7 +584,7 @@ export function createAnime(deps) {
       state.detailLoad = { id: m.id, token, promise: loading };
       const full = await loading;
       if (token !== state.detailToken || !full) return;
-      state.detail = full;
+      if (filled !== full) state.detail = full;
       if (!isMovie(full) && full.aired > 0) senseAnime([{ ...full, episode: full.aired }]);
       if (episode) state.episodeRange = Math.floor((episode - 1) / animeEpisodesSection().EP_PAGE);
       // لا يُعاد بناء الصفحة وهي تتحرك (تدخل أو تغادر): الملء بعد انتهاء الحركة، ولا ملء لصفحة غادرها المستخدم
@@ -575,18 +593,23 @@ export function createAnime(deps) {
         // غادرها قبل أن تصل (إعدادات، ملف): تُملأ حين يعود. كانت تبقى هيكلًا بلا حلقات
         if (deps.currentPage() !== 'anime') { state.whenBack = fill; return; }
         // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
-        const late = deps.workShown?.() ?? false;
-        fillWork(full);
-        if (late && !deps.motionActive?.(q('anime')) && state.view?.id === m.id) deps.settleIn?.(state.view.body);
+        // موصولة بما فيها: ما هو ظاهر يبقى، والهيكل يخفت مع دخول ما حل محله. كان الجسم كله يغيب ثم يظهر، والقصة منه مقروءة
+        const late = (deps.workShown?.() ?? false) && !deps.motionActive?.(q('anime')) && state.view?.id === m.id;
+        filled = full;
+        if (late) weave(state.view.wrap, () => fillWork(full)); else fillWork(full);
         if (state.view?.id === m.id) { state.view.filled = true; settleWork(state.view); }
       };
       const page = q('anime');
-      if (deps.motionActive?.(page) && !deps.paintable?.(page)) deps.afterMotion(page, fill);
+      if (filled === full) { /* بُنيت بها */ }
+      else if (deps.whenStill) deps.whenStill(page, fill);
+      else if (deps.motionActive?.(page) && !deps.paintable?.(page)) deps.afterMotion(page, fill);
       else fill();
       if (!local) void locateWork(full, token);
       // لحظة أرسلها صديق: ورقة سيرفرات الحلقة جاهزة من ثانيتها
       // ومن رجع قبل أن تصل التفاصيل لا تنفتح له الورقة فوق الرئيسية أو المحادثة
-      if (episode && (position != null || play) && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip });
+      const start = () => { if (token === state.detailToken && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip }); };
+      if (follows && deps.openOver) deps.openOver('anime', start, { covers: engine.available() && !local });
+      else if (follows) start();
       // الحلقة المقصودة تُعلَّم في القائمة؛ لا ننزلق إليها إلا لمن طلب قائمة الحلقات صراحة
       const target = episode ? q('anime').querySelector(`[data-ep="${episode}"]`) : null;
       if (target) {
@@ -606,7 +629,7 @@ export function createAnime(deps) {
           .then(({ titles }) => {
             if (token !== state.detailToken || !Object.keys(titles).length) return;
             state.malTitles = { ...state.malTitles, ...titles };
-            patchTitles(full);
+            whenStill(() => { if (token === state.detailToken) patchTitles(full); });
           })
           .catch(() => {});
         void loadMalPage(malPage);
@@ -1865,7 +1888,7 @@ export function createAnime(deps) {
     const counts = new Map(kinds.map(([k]) => [k, itemsOf(k).length])), shown = itemsOf(state.libraryTab);
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
     const says = [signedIn(), state.libraryTab, [...counts], shown.map((w) => [w.id, w.title, w.poster, w.banner, w.score, ...(state.libraryTab === 'history' ? [w.episode, w.episodes?.[w.episode], relativeAr(w.at)] : [])])];
-    repaint(host, says, () => {
+    paintSays(host, says, () => {
       const tabs = el('div', 'segmented library-tabs');
       tabs.setAttribute('role', 'tablist');
       for (const [k, t] of kinds) {

@@ -6,6 +6,7 @@
  * بتقدّم واحد (flow.js) يمشي مع الإصبع: القسمان جنبًا إلى جنب، والتبويبان يتبادلان الحجم، والعمل الظاهر في القسمين يمشي من
  * مكانه إلى مكانه. وارتفاع الصفحة لا يقفز: القصير يبقى له ما يكفي موضع القارئ حتى يصعد.
  */
+import { whenArrived } from '../arrival.js';
 import { createFlow } from '../flow.js';
 import { DUR, SWIPE, drag, run, weave } from '../motion-system.js';
 
@@ -189,7 +190,8 @@ export function createShelves({ el, card, more, seal = () => null, keyOf, fmt, w
       for (const side of [1, -1]) { const k = next(id, side); if (k) idle(() => shelves.has(k) && build(k)); }
     },
   });
-  const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 600 }) : setTimeout(fn, 60));
+  // اللوحان المجاوران يُبنيان بعد أن يصل الملف: فراغ المعالج يأتي أيضًا وهو يدخل
+  const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(() => whenArrived(node.closest?.('.page'), fn, { calm: true }), { timeout: 600 }) : setTimeout(fn, 60));
 
   /**
    * القسم استقر وارتفاعه ارتفاع الصفحة. الصفحة لا تقصر عن موضع القارئ (يقفز المتصفح بها)، فيبقى لها ما يلزمه حتى يصعد.

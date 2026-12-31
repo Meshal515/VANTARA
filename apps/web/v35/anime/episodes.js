@@ -114,7 +114,8 @@ export function createAnimeEpisodes(ctx) {
         .filter((row) => !row.dataset.workId || row.dataset.workId === workId)
         .map((row) => [Number(row.dataset.ep), row]),
     );
-    const rows=page.numbers.map(n=>{const row=previous.get(n)??episodeRow(m,n);row.dataset.workId=workId;paintRow(row,m,n);return row});
+    const numbers=v.firstRows?page.numbers.slice(0,v.firstRows):page.numbers;
+    const rows=numbers.map(n=>{const row=previous.get(n)??episodeRow(m,n);row.dataset.workId=workId;paintRow(row,m,n);return row});
     // Move retained rows without detaching them, keeping image requests and focus.
     let cursor=list.firstChild;
     for (const row of rows) {if(row!==cursor)list.insertBefore(row,cursor);cursor=row.nextSibling;}

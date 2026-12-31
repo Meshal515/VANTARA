@@ -923,9 +923,9 @@ export function mergeChapters(editions, { rank = null } = {}) {
 				const first = byNumber.get(number);
 				const sameEdition = first.sourceId === edition.sourceId && first.manga?.url === edition.manga?.url;
 				const otherLink = chapter?.url && first.chapter?.url && chapter.url !== first.chapter.url;
-				const otherName = normalizeTitle(chapter?.name) !== normalizeTitle(first.chapter?.name);
 				const sameTeam = (chapter?.scanlator ?? '') === (first.chapter?.scanlator ?? '');
-				if (sameEdition && otherLink && otherName && sameTeam) extra.push(row);
+				// الاسم آخر ما يُسأل: تطبيعه كان يجري لكل فصل في كل مصدر ثانٍ ولا يُستعمل، ثلث وقت فتح عمل بمئات الفصول
+				if (sameEdition && otherLink && sameTeam && normalizeTitle(chapter?.name) !== normalizeTitle(first.chapter?.name)) extra.push(row);
 			}
 		}
 	}

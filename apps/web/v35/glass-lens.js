@@ -114,7 +114,7 @@ export function createGlassLens({ bar, navs, sw, opts, centerOf, activePage = nu
   const kick = () => { if (!frame) { lastT = 0; frame = raf(tick); } };
 
   // ── الحالة المرئية ──
-  const syncGlyphs = () => items.forEach(({ n, g }) => g.classList.toggle('active', n !== sw && n.dataset.page === page));
+  const syncGlyphs = () => items.forEach(({ n, g }) => { const on = n !== sw && n.dataset.page === page; g.classList.toggle('active', on); g.toggleAttribute('data-on', on); });
   const setNear = (n) => { nearNav = n; items.forEach(({ n: m, g }) => g.classList.toggle('near', !!n && m === n)); };
   const tint = () => lens.style.setProperty('--tint', isOpen && nearOpt >= 0 ? (colorOf(SECS[nearOpt]) ?? 'var(--accent)') : 'var(--accent)');
   const setNearOpt = (i) => { nearOpt = i; opts.forEach((o, k) => o.classList.toggle('g-near', k === i)); tint(); };

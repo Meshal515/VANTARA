@@ -35,13 +35,13 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { genreSpelled, chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
+import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, primeWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
 import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
-import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
+import { chapterKeyOf, chapterReader, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
 import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
 import { updatableLink } from '../lib/server-update.js';
 import { announceCover, coverCandidates, knownCover, nativeCover, onCoverKnown, rememberCover } from './covers.js';
@@ -85,6 +85,7 @@ import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { closeOpenMenu, releaseMenu } from './watch-menu.js';
 import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
+import { arriving, expectArrival, settling, whenArrived, whenStill } from './arrival.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -197,7 +198,10 @@ const GENRES = [
 
 /** كم فصلًا يُرسم أول مرة. عمل بألف فصل لا يرسم ألف صف قبل أن يظهر شيء. */
 const CHAPTER_BATCH = 60;
-const FIRST_ROWS = 10;
+/** أول دفعة من شبكة أغلفة: ما يملأ الشاشة ونصف شاشة تحتها. */
+const FIRST_CARDS = () => (globalThis.innerWidth >= 700 ? 40 : 15);
+/** أول دفعة من الفصول: ما يملأ الشاشة تحت رأس الصفحة، والبقية بعد أن تصل. */
+const FIRST_ROWS = () => (globalThis.innerWidth >= 1024 ? 14 : Math.max(5, Math.ceil((globalThis.innerHeight || 800) / 64) - 6));
 
 const drawerGroups = [
   ['', [['الرئيسية', 'home', 'home'], ['مكتبتي', 'library', 'library'], ['اكتشف', 'discover', 'compass'], ['التحميلات', 'downloads', 'downloads']]],
@@ -714,7 +718,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const token = String(Math.random());
     container.dataset.imageToken = token;
     const fill = isFramedCoverHost(container);
-    const canonical = work?.id ? sync.rows('works', (x) => x.series_ref === String(work.id))[0]?.cover_url ?? null : null;
+    const canonical = work?.id ? serverWork(String(work.id))?.cover_url ?? null : null;
     // القرار المحسوم للعمل (من أي شاشة حسمته): يظهر فورًا بنسبته، بلا هيكل ولا انتظار
     const fallBack = () => { if (container.dataset.imageToken === token) void mountLegacy(container, work, opts, token, canonical); };
     const decided = art.get(idOf(work));
@@ -841,6 +845,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let handsDown = 0;
   const noteHands = () => { handsAt = Date.now(); };
   listen(document, 'pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
+  // اللمسة تسبق رفع الإصبع بنحو 80ms: ما يحتاجه العمل من الجهاز يُقرأ فيها (works.js: primeWork). قراءة محلية بلا أي طلب
+  let touchedAt = -Infinity, tappedAt = -Infinity;
+  listen(root, 'click', () => { tappedAt = performance.now(); }, { passive: true, capture: true });
+  listen(root, 'pointerdown', (event) => {
+    touchedAt = performance.now();
+    const work = event.target?.closest?.('.work-card')?._work;
+    if (work && !/^(anime|cinema):/.test(String(work.id))) primeWork(withEditions(work));
+  }, { passive: true, capture: true });
   for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { handsDown = Math.max(0, handsDown - 1); noteHands(); }, { passive: true, capture: true });
   listen(document, 'scroll', noteHands, { passive: true, capture: true });
   listen(document, 'wheel', noteHands, { passive: true, capture: true });
@@ -905,6 +917,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ───────────────────────── صفحة العمل ─────────────────────────
 
   let mangaWorkOpen = 0;
+  /**
+   * بطاقة من كتالوج («الأكثر شهرة»، «موصى به») أو بُنيت قبل وصول وصف العمل: بلا نسخ، ونسخه قد تكون محفوظة منذ فتحته. تُضم إليها قبل
+   * أي شيء، فيُقرأ محفوظه من لحظة اللمسة. كانت تُضم بعد إطار الجواب، فلا يبدأ شيء إلا بعد بناء الصفحة.
+   */
+  const withEditions = (work) => (!work._work?.editions?.length && String(work.id).startsWith('ext:') ? workFromRef(String(work.id), titleOf(work), work.coverImage?.large) : work);
   async function openWork(work, { readNumber = null, readLanguage = null, expectedChapter = null, autoRead = false, local = null } = {}) {
     // كيان داخلي (فحص/اختبار) لا يُفتح كعمل أبدًا
     if (/^__/.test(String(work?.id ?? ''))) return;
@@ -915,13 +932,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (isRemovedAny([String(work?.id ?? ''), work?._work?.key, ...(work?._work?.keys ?? [])].filter(Boolean))) return toast('هذا العمل غير متاح');
     if (isAnimeRef(String(work?.id ?? ''))) return openAnimeRef(String(work.id), { title: titleOf(work), cover: work.coverImage?.large ?? null });
     if (String(work?.id ?? '').startsWith('cinema:')) return openCinemaRef(String(work.id), { title: titleOf(work), cover: work.coverImage?.large ?? null });
+    if (!local) work = withEditions(work);
     // المصادر تُسأل من لحظة الضغطة، والإطار الأول جوابها، ثم تُبنى الصفحة والجواب في الطريق
     const early = !local && work?._work?.editions?.length ? startWork(work, { requestedChapter: expectedChapter ?? readNumber, arabicOnly: readLanguage === 'ar', pinnedSource: work._pinnedSource ?? null, fresh: true }) : null;
-    const answered = answerTap('detail');
+    const answered = answerTap('detail', early?.reading);
     if (answered && !(await answered)) return;
     const opening = ++mangaWorkOpen;
     const isCurrentWork = () => opening === mangaWorkOpen && state.current?.id === work.id;
-    // بطاقةٌ بُنيت قبل وصول وصف العمل من الخادم: يُعاد بناؤها بما عُرف منذ ذلك
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والفصول المحمّلة وحدها تُقرأ من الجهاز
     state.localManga = local;
     if (local) {
@@ -929,25 +946,39 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const row = readNumber === null ? null : requestedChapterRow(state.current, readNumber); // «اقرأ الفصل 3» من ورقة التحميلات
       return void (row && openChapter(state.current, row));
     }
-    if (!work._work?.editions?.length && String(work.id).startsWith('ext:')) {
-      work = workFromRef(String(work.id), titleOf(work), work.coverImage?.large);
-    }
     if (state.current && String(state.current.id) !== String(work.id)) endWorkSession(String(state.current.id));
-    state.current = work;
+    // ما على الجهاز قُرئ من لمسة الإصبع (primeWork): تُبنى الصفحة به من أول مرة، لا هيكلًا ثم فصولًا
+    const known = early?.peek() ?? null, opened = known ?? work;
+    state.current = opened;
     state.nextRow = null;
     state.chapterSource = null;
     state.chapterNewestFirst = true;
     state.chapterShown = CHAPTER_BATCH;
     state.chapterRange = null;
-    if (work._work?.editions?.length) rememberWork(work);
-    const shown = { key: String(work.id), again: () => void openWork(shown.full ?? work) };
+    // يكتب سجل الأعمال كله (حتى 400 عمل) في التخزين: ليس من عمل الضغطة
+    if (work._work?.editions?.length) whenArrived(q('detail'), () => rememberWork(work), { calm: true });
+    const shown = { key: String(work.id), full: known, again: () => void openWork(shown.full ?? work) };
     // الغلاف والفصول المحفوظة معًا قبل أن تدخل الصفحة (وللانتظار مهلة البوابة): عمل تعرفه يدخل كاملًا
-    state.storedPending = true;
+    // وعمل بلا نسخ معروفة لا شيء له على الجهاز: لا يُنتظر. كان ينتظر مهلة البوابة كاملة (280ms) في كل أول فتح من كتالوج
+    state.storedPending = Boolean(early) && !known;
     state.coverReady = false;
-    showPage('detail', { work: shown });
-    mountDetail();
-    renderDetail(work);
-    renderChaptersLoading();
+    state.sourcesSettled = false; // مصدر زر القراءة يُكتب حين يُحسم (chapter-translation.js: readLine)
+    const build = () => {
+      mountDetail();
+      renderDetail(opened, { carded: titleOf(work) });
+      if (known) { renderSources(known); renderChapters(known); } else renderChaptersLoading();
+    };
+    // تُبنى وهي مخفية ثم تُظهر: أسلوبها وتخطيطها يُحسبان مرة واحدة على ما سيُرى. كانت تُظهر ببقايا العمل السابق فيُحسبان لها ثم لبديلها.
+    // والعمل الذي يُفتح من صفحة عمل (أو وهي ما زالت تغادر) يبقى على ترتيبه: القديمة ظاهرة، وموضعها وغلافها يُقرآن أولًا
+    if (currentPage() !== 'detail' && !motionActive(q('detail'))) {
+      expectArrival(q('detail'));
+      build();
+      showPage('detail', { work: shown, built: true });
+      if (state.coverReady && !state.storedPending) workReady();
+    } else {
+      showPage('detail', { work: shown });
+      build();
+    }
     if (!work._work?.editions?.length) {
       // عملٌ من المكتبة على جهاز آخر: نُسخه لم تُحفظ هنا، فيُبحث عنه بعنوانه
       try {
@@ -966,7 +997,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         // يبقى العمل بلا نُسخ ويقول ذلك أدناه
       }
     }
-    if (state.current !== work) return;
+    if (state.current !== work && state.current !== opened) return;
     if (!work._work?.editions?.length) {
       if (await showAddMangaSource(q('chapterPanel'))) { setReadCta(null); return; }
       if (state.current !== work) return;
@@ -993,7 +1024,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
     };
     let deferredWork = null;
-    state.sourcesSettled = false; // مصدر زر القراءة يُكتب حين يُحسم (chapter-translation.js: readLine)
     const show = (full, { settled }) => {
       if (!isCurrentWork()) return;
       state.sourcesSettled = Boolean(settled);
@@ -1001,11 +1031,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // والقارئ مفتوح: تُحفظ النسخة الأحدث (يقرؤها القارئ بـgetWork) بلا رسم الصفحة التي خلفه
       if (currentPage() === 'reader') { state.current = full; return; }
       // الصفحة تتحرك (تدخل أو تغادر): تُرسم الفصول حين تنتهي الحركة، لا في منتصفها (page-motion.js: afterMotion)
+      // ومن لحظة فتح البوابة: الحركة على وشك أن تبدأ، ورسم هنا يؤخرها أو يقع في أولها
       const page = q('detail');
-      if (!paintable(page)) {
+      if (!paintable(page) || (settling(page) && full !== known)) {
         const alreadyQueued = deferredWork !== null;
         deferredWork = { full, settled };
-        if (!alreadyQueued) afterMotion(page, () => {
+        if (!alreadyQueued) whenArrived(page, () => {
           const latest = deferredWork;
           deferredWork = null;
           if (currentPage() === 'detail') show(latest.full, { settled: latest.settled });
@@ -1021,9 +1052,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (full._work?.thumbnailUrl) announceCover(String(full.id), full._work.thumbnailUrl);
       // ردّ لا يغيّر ما يُرى (المصادر أكدت المحفوظ): يُحفظ بلا قياس ولا وصل
       const says = JSON.stringify([full.title, full.description, full.genres, full.status, full._work?.thumbnailUrl, (full._sources ?? []).map((s) => [s.sourceId, s.count]), (full._chapters ?? []).map((r) => `${r.sourceId}|${r.chapter?.url}|${r.chapter?.name}`)]);
-      const quiet = shown.says === says;
+      const quiet = shown.says === says || full === known;
       shown.says = says;
       const paint = () => {
+        // بُنيت الصفحة بها، أو أكدتها المصادر كما هي: لا شيء يُكتب (وحين تُحسم المصادر يُكتب اسم المصدر في زر القراءة)
+        if (quiet && !first && !settled) return;
         if (first || full._work?.thumbnailUrl !== work._work?.thumbnailUrl) renderDetail(full);
         else refreshDetailMeta(full);
         renderSources(full);
@@ -1413,7 +1446,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     const ref = String(w.id);
-    const read = (r) => isChapterRead(sync, ref, chapterKeyOf(ref, r));
+    const isRead = chapterReader(sync, ref), seen = new Map();
+    const read = (r) => { let v = seen.get(r); if (v === undefined) seen.set(r, v = isRead(chapterKeyOf(ref, r))); return v; };
     // «قرأت X من Y» بنفس عدّ الرأس (#323 U-23): الفصول الصحيحة فقط (الجانبية 128.1 والصفوف بلا رقم
     // تُعرض ولا تُعدّ)، وإلا ظهر «386 فصلًا» في الرأس و«قرأت 50 من 453» تحته. عمل بلا أرقام يُعدّ بصفوفه.
     const counted = mainChapters(all);
@@ -1445,7 +1479,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // المصادر ردّت بما هو معروض (كل فتحة لعمل محفوظ): الصفوف كما هي. كانت تُبنى كلها من جديد وتُقاس، 212ms بإبطاء ×4 بعد الدخول
     const says = state.marking ? null : JSON.stringify([ref, nextKey, state.detailLook, state.chapterSource, state.chapterQuery, state.chapterNewestFirst, state.chapterShown, state.chapterRange,
       (w._lockedSources ?? []).map((s) => [s.label, s.lockedMax]), rows.map((r) => [r.sourceId, r.chapter?.url, r.chapter?.name, r.chapter?.dateUpload, r.langLabel, read(r)].join('|'))]);
-    const painted = state.chaptersPainted, unchanged = says !== null && painted?.says === says && q('chapterPanel').querySelector('.mw-ch, .mw-cell');
+    const painted = state.chaptersPainted, unchanged = says !== null && painted?.says === says && q('chapterPanel').querySelector('.mw-ch:not(.mw-ch--skel), .mw-cell:not(.skeleton)');
     state.chaptersPainted = { ref, nextKey, work: w, says };
     if (unchanged) return;
     const parts = [];
@@ -1488,15 +1522,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
         fragment.append(row);
       };
       // أول ظهور: صفوف الشاشة الآن، وبقية الدفعة بعد أن تُرسم. كانت الستون كلها في إطار واحد والظاهر منها ثلاثة
-      const first = again || state.chapterQuery || !q('chapterPanel').querySelector(':scope > [aria-busy="true"]') ? shown.length : FIRST_ROWS;
+      const panelNow = q('chapterPanel');
+      const first = again || reopening || state.chapterQuery || (panelNow.childElementCount && !panelNow.querySelector(':scope > [aria-busy="true"]')) ? shown.length : FIRST_ROWS();
       shown.slice(0, first).forEach(put);
       const finish = () => { if (timeline) closeMonth(); list.append(fragment); };
       if (first >= shown.length) finish();
       else {
         list.append(fragment);
-        const whole = () => { if (!list.isConnected || !list.dataset.partial) return; delete list.dataset.partial; shown.slice(first).forEach(put); finish(); };
+        const whole = () => { if (!list.isConnected || !('partial' in list.dataset)) return; delete list.dataset.partial; shown.slice(first).forEach(put); finish(); };
         list.dataset.partial = '';
-        idle(() => afterMotion(q('detail'), whole));
+        whenArrived(q('detail'), whole, { calm: true });
       }
       parts.push(list);
     }
@@ -1721,7 +1756,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const more = tool('more', 'المزيد');
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', String(q('detailMenu')?.classList.contains('open') ?? false));
-    more.onclick = () => toggleDetailMenu();
+    more.onclick = () => { buildDetailMenu(); toggleDetailMenu(); };
     // القراءة الجماعية تبدأ من صفحة العمل. زرّها مرة واحدة: بجانب «تابع القراءة»، وفي الشريط للنمط الذي ليس فيه («الملف»)
     const together = q('togetherBtn') ? [] : [tool('users', 'اقرأ مع أصدقائك', 'readTogetherCurrent')];
     tools.replaceChildren(heart, tool('send', 'رشّح', 'shareCurrent'), ...together, more);
@@ -1733,8 +1768,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
    */
   function paintDetailMenu() {
     const menu = q('detailMenu');
+    if (!menu || !state.current) return;
+    menuStale = true;
+    if (menu.classList.contains('open')) buildDetailMenu();
+    // القائمة مغلقة: كانت تُبنى خمس مرات في كل فتح عمل، وكل مرة تسأل عن قراءة كل فصل. تُبنى مرة بعد أن تستقر الصفحة، أو عند لمس «المزيد»
+    else whenArrived(q('detail'), buildDetailMenu, { calm: true });
+  }
+  let menuStale = false;
+  function buildDetailMenu() {
+    const menu = q('detailMenu');
     const w = state.current;
-    if (!menu || !w) return;
+    if (!menu || !w || !menuStale) return;
+    menuStale = false;
     const entry = (icon, label, run, { pressed = false } = {}) => {
       const b = el('button', 'aw-menu-item');
       b.type = 'button';
@@ -1750,7 +1795,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const e = libraryEntry(String(w.id));
     const ref = String(w.id);
     // الترتيب والأسماء من work-menu.js (واحدة للأقسام الثلاثة)
-    const readCount = (w._chapters ?? []).filter((r) => isChapterRead(sync, ref, chapterKeyOf(ref, r))).length;
+    const isRead = chapterReader(sync, ref);
+    const readCount = (w._chapters ?? []).filter((r) => isRead(chapterKeyOf(ref, r))).length;
     const run = {
       library: toggleLibraryCurrent,
       later: toggleLaterCurrent,
@@ -2174,8 +2220,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
       : kind === 'trending' ? state.home.trending : [];
     state.collection = { kind: c.kind, page: 0, hasNext: true, items: [...initial], genre: null };
     q('collectionTitle').textContent = c.title;
-    if (initial.length) renderGrid(q('collectionGrid'), initial);
-    else q('collectionGrid').replaceChildren(...skeletonCards(9));
+    // أول شاشتين الآن، والبقية بعد أن تصل: بناء ثلاثين بطاقة كان نصف وقت الفتح
+    if (initial.length) {
+      renderGrid(q('collectionGrid'), initial.slice(0, FIRST_CARDS()));
+      const wanted = state.collection;
+      expectArrival(q('collection'));
+      if (initial.length > FIRST_CARDS()) whenArrived(q('collection'), () => { if (state.collection === wanted) renderGrid(q('collectionGrid'), wanted.items); });
+    } else q('collectionGrid').replaceChildren(...skeletonCards(9));
     q('collectionMore').hidden = true;
     showPage('collection');
     if (c.kind === 'latestListing') void latestFirstPage();
@@ -2757,7 +2808,26 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let pageMotionRequest = 0;
   /** القسم يعلن أن أساس صفحة العمل جاهز (البيانات والغلاف المحسوم): يبدأ الانتقال الآن لا عند المهلة. */
   function workReady() {
-    state.workGate?.ready();
+    if (!underneath) state.workGate?.ready();
+  }
+  /**
+   * عمل يُفتح ليُفتح فوقه شيء («أكمل»، إشعار حلقة، لقطة، غرفة): انتقال واحد من حيث ضغطت إلى حيث تصل. صفحة العمل تُجهَّز تحت وبوابتها
+   * مغلقة فلا تُرى، ويدخل المقصود وحده، ثم تحل هي مكان القديمة وهو يغطي الشاشة: فالرجوع منه إلى العمل كما كان. كان الاثنان يدخلان معًا،
+   * كتابة صفحة فوق كتابة صفحة (مقطع المالك، 31 ديسمبر 2026). `covers`: ما يُفتح شاشة كاملة؛ وغيره ينتظر وصول الصفحة.
+   */
+  let underneath = null;
+  const UNDER_MS = 4000, UNDER_WAIT_MS = 260, COVERED_MS = 380;
+  function openOver(id, start, { covers = false } = {}) {
+    const held = underneath;
+    if (!held || held.id !== id || !covers) {
+      if (held) { underneath = null; held.gate.ready(); }
+      return whenArrived(q(id), start);
+    }
+    held.taken = true;
+    start();
+    const sheet = q('sheet'), full = () => sheet.classList.contains('show') && sheet.classList.contains('sheet-backdrop--full');
+    const settle = (covered) => { if (underneath !== held) return; underneath = null; if (covered) finishPageMotion(); held.gate.ready(); };
+    if (full()) later(() => settle(full()), COVERED_MS); else settle(false);
   }
   /** صفحة المانجا أساسها اثنان: الغلاف المحسوم، وما حُفظ من فصولها على الجهاز. */
   function mangaReady() {
@@ -2769,15 +2839,23 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (state.coverReady) workReady();
   }
   /** الضغطة على عمل تُجاب في إطارها ثم تُبنى صفحته. وعد بأن المستخدم ما زال في مكانه، أو null فيكمل الفتح في لحظته. */
-  function answerTap(id) {
+  function answerTap(id, ready = null) {
     const from = currentPage();
     if (from === id || reopening || unifiedReturn) return null;
     const painted = pressPage(q(from));
-    return painted && painted.then(() => currentPage() === from && !destroyed);
+    // نزل الإصبع قبل إطارين فأكثر: انضغاط البطاقة رُسم، فإن حضر ما تُبنى به الصفحة (`ready`) لا يُنتظر إطار ثالث
+    const held = performance.now() - touchedAt, quick = ready && held > 34 && held < 1500;
+    return painted && (quick ? Promise.race([painted, ready]) : painted).then(() => currentPage() === from && !destroyed);
   }
   /** الانتقال بدأ قبل أن يكتمل أساس الصفحة (المهلة): ما يصل الآن يظهر بتلاشٍ في مكانه (settleIn). */
   const workShown = () => !state.workGate || state.workGate.opened;
   const WORK_PAGES = new Set(['detail', 'anime', 'cinema']);
+  /**
+   * كم بين الضغطة وبدء الدخول على الأكثر، ومنه بناء الصفحة: ما بقي منه تنتظر فيه صورتها من الجهاز، وجهاز بطيء استنفده البناء لا يدفع
+   * انتظارًا فوقه. كانت 280ms بعد البناء تنتظر الشبكة أيضًا، وهي لا ترد في أقل منها: فيدفعها كل فتح ثم تدخل الصفحة ناقصة على كل حال
+   * (المالك، 31 ديسمبر 2026: «أضغط وبعد أجزاء من الثانية يدخلني»).
+   */
+  const WORK_WAIT_MS = 120;
   /** القسم الذي عُرضت فيه كل صفحة: عمل من قسم آخر (نشاط صديق، بحث) يبدّل القسم، والرجوع منه يعيد الصفحة بقسمها. */
   const sectionOf = new Map();
   /**
@@ -2787,6 +2865,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const openWorks = new Map(), trail = [];
   let reopening = false;
   /** رئيسيتا الأنمي والسينما بما شوهد الآن، الظاهرة والتي خلف المبدّل: ما لم يتغيّر لا يُمس (anime/home.js: refreshHome). */
+  const librariesBuilt = new Set();
   function homeBack() {
     if (root.dataset.content === 'unified') return;
     anime.back?.();
@@ -2802,7 +2881,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       else n.removeAttribute('aria-current');
     });
   }
-  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, root: fromBar = false } = {}) {
+  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, built = false, under = false, root: fromBar = false } = {}) {
     if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
@@ -2839,6 +2918,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
     // تلاشٍ مع حركة: الخارجة للخارج والداخلة للداخل، والرجوع عكسه. تبديل القسم الرئيسي له حركته، فيُنهي الجاري
     const request = ++pageMotionRequest;
+    // صفحة لم تُبنَ من قبل تُبنى الآن، مخفيةً وقبل أي كتابة في الصفحتين: كانت تُبنى بعد إطار من الضغطة، فيُحسب أسلوبها مرتين وتنتظرها
+    // الحركة. وما بُني يظهر كما تُرك، ويُحدَّث حين يصل (`refresh`)
+    const libraryOf = `${root.dataset.content}|${root.dataset.section}|${me()}`;
+    if (from !== id && !sectionSwitch) expectArrival(q(id));
+    const newLibrary = id === 'library' && from !== id && !librariesBuilt.has(libraryOf);
+    if (newLibrary) { librariesBuilt.add(libraryOf); renderActiveLibrary(); }
+    if (id === 'settings' && from !== id && !wideSettings()) { usageAsked = false; renderSettings('settings'); }
+    const newDiscover = id === 'discover' && from !== id && push && Boolean(discoverShell());
+    if (newDiscover) discoverShell().show();
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
     const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
@@ -2851,10 +2939,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const outgoing = from !== id && !sectionSwitch && !unifiedHandoff && !underDrawer ? q(from) : null;
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
-    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate() : null;
+    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(under ? UNDER_MS : Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
     state.workGate = gate;
+    underneath = under && gate ? { id, gate } : null;
+    // ما سيُفتح فوقها لم تحضر بياناته قريبًا: تدخل الصفحة كغيرها، ويفتح هو بعد أن تصل
+    if (underneath) { const mine = underneath; later(() => { if (underneath === mine && !mine.taken) { underneath = null; gate.ready(); } }, UNDER_WAIT_MS); }
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
-    if (gate && work) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
+    if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
     if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
     if (unifiedRestore) veil(q(id));
@@ -2892,6 +2983,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // بين وجهات الشريط: المؤشر يُسلَّم للمؤلِّف أولًا، والرسم بعد أول إطار (والصفحة الداخلة في أول تلاشيها).
     const dockHop = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && typeof requestAnimationFrame === 'function';
     const workExit = Boolean(outgoing && WORK_PAGES.has(from) && from !== id && motionActive(outgoing));
+    /** صفحة لها محتوى من قبل: تظهر كما تُركت، وتُحدَّث بعد أن تصل. كان التحديث يجري بين الضغطة والحركة فيؤخرها. */
+    const refresh = (fn) => {
+      if (!outgoing) return fn();
+      expectArrival(q(id));
+      whenArrived(q(id), () => { if (request === pageMotionRequest && currentPage() === id) fn(); });
+    };
     const afterDock = (fn) => {
       if (workExit) {
         afterMotion(outgoing, () => { if (request === pageMotionRequest && currentPage() === id) fn(); });
@@ -2900,8 +2997,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (!dockHop) return fn();
       requestAnimationFrame(() => setTimeout(() => { if (request === pageMotionRequest && currentPage() === id) fn(); }, 0));
     };
-    if (id === 'library') afterDock(renderActiveLibrary);
-    if (id === 'discover') afterDock(() => {
+    if (id === 'library' && !newLibrary) refresh(renderActiveLibrary);
+    if (id === 'discover' && !newDiscover) afterDock(() => {
       if (discoverShell()) return discoverShell().show();
       if (root.dataset.content === 'unified') return unifiedDiscover.render(q('unifiedDiscover'));
       if (inAnime) anime.showDiscover();
@@ -2911,9 +3008,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     });
     // الرئيسية الموحدة لا تُبنى من جديد عند الرجوع إلا إن تغيّرت بياناتها (كانت تُبنى كل مرة: تضيع مواضع
     // الشرائط وتُفكّ الصور من جديد، فيبدو التطبيق كأنه يعيد التحميل)
-    if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') afterDock(() => renderAllHome({ ifChanged: true }));
+    if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') refresh(() => renderAllHome({ ifChanged: true }));
     if (id === 'home' && root.dataset.section === 'manga' && !sectionSwitch && root.dataset.content !== 'unified') {
-      afterDock(() => {
+      refresh(() => {
         if (from !== 'home') {
           for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh();
           refreshFriendsHero();
@@ -2922,16 +3019,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
         void refreshHomeUpdates();
       });
     }
-    if (id === 'home' && from !== 'home') afterDock(homeBack);
+    if (id === 'home' && from !== 'home') refresh(homeBack);
     if (from !== id && id === 'anime') afterDock(() => anime.returned?.());
     if (from !== id && id === 'cinema') afterDock(() => cinema.returned?.());
     sectionOf.set(id, root.dataset.section);
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
     if (id === 'settings' || id === 'settingsPane') {
-      usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
-      wideEntering = from !== id;
-      renderSettings();
-      wideEntering = false;
+      if (id !== 'settings' || from === id || wideSettings()) {
+        usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
+        wideEntering = from !== id;
+        renderSettings();
+        wideEntering = false;
+      }
     }
     if (id === 'insights') void insights.show();
 
@@ -2963,6 +3062,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
     if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
+      expectArrival(q(id), gate?.promise);
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
         pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual, still: dockFirst });
@@ -3304,10 +3404,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     node.replaceChildren(bar);
   }
-  function renderSettings() {
+  function renderSettings(page = currentPage()) {
     releaseLivePreview();
     if (!wideSettings()) {
-      const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
+      const pane = page === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
       // قائمة الفئات و«الإشعارات» (صورتها في رأسها): الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. وبقية الصفحات
       // مكوّنات تمسك عقدها (المساحة، المعاينة الحية)، فتُبنى هي
       const draw = () => renderSettingsInto(pane, null);
@@ -4617,8 +4717,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ‹6› shell/experience.js: declarations that were here moved with the section above
   function openProfile(userId = me()) {
     root.dataset.ownProfile = String(userId === me());
-    showPage('profile');
+    // يُبنى قبل أن يُظهر: كانت الصفحة تظهر بما فيها ثم تُرسم من جديد، فيُحسب أسلوبها مرتين بين الضغطة والحركة
+    if (currentPage() !== 'profile') expectArrival(q('profile'));
     void profile.show(userId);
+    showPage('profile');
   }
 
   async function restoreAddonWork(ref, fallback) {
@@ -4657,7 +4759,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
@@ -4691,7 +4793,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const cinema = createCinema({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps, addonRuntime: deps.addonRuntime,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),

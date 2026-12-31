@@ -2,6 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
 import { swapImage } from '../motion-system.js';
+import { whenSeen } from '../arrival.js';
 
 export function createAnimeBits($ctx) {
   const { button, el, image } = $ctx;
@@ -23,7 +24,7 @@ export function createAnimeBits($ctx) {
       swapImage(cur, next);
       onSwap?.(next);
     };
-    next.addEventListener('load', () => void (next.decode?.() ?? Promise.resolve()).then(done, done), { once: true });
+    next.addEventListener('load', () => void (next.decode?.() ?? Promise.resolve()).then(() => whenSeen(cur, done), () => whenSeen(cur, done)), { once: true });
   }
 
   // ‹2› stateful statements in between stay in anime.js

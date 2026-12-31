@@ -1573,7 +1573,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
   if (pinnedSource) discover = false;
   const scoped = (list) => (pinnedSource ? (list ?? []).filter((e) => e?.sourceId === pinnedSource) : list);
   const sourceTitle = pinnedSource ? '' : normalizeTitle(v35work._work?.title ?? v35work.title?.english);
-  const stored = await readWork(id, { sourceTitle });
+  const stored = await (takePrimed(id, sourceTitle) ?? readWork(id, { sourceTitle }));
   // الخطة ب: نسخة محفوظة من فتحة سابقة تُراجع قبل أن تُعرض. نسخة مربوطة بعمل آخر يتعارض معه، أو بمعرّف رسمي مختلف،
   // أو اسمها اسم السلسلة الأم بلا دليل من المصدر (فصول ون بيس في قصة زورو)، لا تبقى في هذا العمل. لا يُحذف شيء: سجلها
   // في عملها باقٍ، ومصدرها يُسأل من جديد بالقواعد الجديدة
@@ -1784,16 +1784,40 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
 }
 
 /**
+ * لمسة الإصبع على بطاقة، قبل أن يُرفع: ما حُفظ من فصول العمل يُقرأ من الجهاز الآن، فإن صارت ضغطة وجدته حاضرًا وبُنيت الصفحة به
+ * من أول مرة. قراءة محلية وحدها: لا مصدر يُسأل ولا طلب يخرج من لمسة قد تكون بداية تمرير. ولمسة واحدة في كل وقت.
+ */
+let primed = null;
+const PRIMED_MS = 4000;
+export function primeWork(v35work) {
+  const id = String(v35work?.id ?? '');
+  if (!id || !v35work._work?.editions?.length || (primed?.id === id && performance.now() - primed.at < PRIMED_MS)) return;
+  const sourceTitle = v35work._pinnedSource ? '' : normalizeTitle(v35work._work?.title ?? v35work.title?.english);
+  primed = { id, sourceTitle, at: performance.now(), reading: readWork(id, { sourceTitle }) };
+  primed.reading.catch(() => {});
+  if (available()) void sources().catch(() => {});
+}
+/** ما قرأته اللمسة لهذا العمل، مرة واحدة: ما بعدها يقرأ من الجهاز كما كان. */
+function takePrimed(id, sourceTitle) {
+  const p = primed;
+  if (p?.id !== id || p.sourceTitle !== sourceTitle || performance.now() - p.at > PRIMED_MS) return null;
+  primed = null;
+  return p.reading;
+}
+
+/**
  * بداية مبكرة لفتح عمل: يُقرأ محفوظه وتُسأل مصادره من لحظة الضغطة، وصفحته تُبنى في أثنائها. كان السؤال يبدأ بعد بناء الصفحة كلها.
  * `attach` يسلّم ما وصل حتى الآن ثم كل ما بعده.
  */
 export function startWork(v35work, opts) {
-  let last = null, stored = false, sink = null;
+  let last = null, stored = false, sink = null, read;
+  const reading = new Promise((done) => { read = done; });
   const promise = loadWork(v35work, { ...opts,
     onUpdate: (full, at) => { if (sink) sink.onUpdate(full, at); else last = [full, at]; },
-    onStored: () => { stored = true; sink?.onStored(); } });
-  promise.catch(() => {}); // يعالجه من يستلمه
-  return { promise, attach(next) { sink = next; if (last) next.onUpdate(...last); if (stored) next.onStored(); return promise; } };
+    onStored: () => { stored = true; read(); sink?.onStored(); } });
+  promise.catch(read); // يعالجه من يستلمه
+  /** `reading`: قُرئ ما على الجهاز. `peek`: آخر ما وصل قبل أن يستلمه أحد. */
+  return { promise, reading, peek: () => last?.[0] ?? null, attach(next) { sink = next; if (last) next.onUpdate(...last); if (stored) next.onStored(); return promise; } };
 }
 
 /** فتحٌ واحد لكل عمل في نفس الوقت: البطاقة والتسخين المسبق لا يسألان مرتين. */
