@@ -62,7 +62,7 @@ export const adultSource = (source) => {
 };
 
 /**
- * الإيتشي في **المانجا وحدها** (قرار المالك، 22 نوفمبر، وأكّده 30 ديسمبر: «قراري على المانجا فقط»؛ الأنمي لا يُمسّ): لا يظهر في الرئيسية ولا «آخر التحديثات» ولا الأقسام أبدًا، ويُسمح به في البحث المقصود
+ * الإيتشي في **المانجا** (قرار المالك، 22 نوفمبر؛ والأنمي بقاعدته ecchiAnime تحت، 31 ديسمبر 2026): لا يظهر في الرئيسية ولا «آخر التحديثات» ولا الأقسام أبدًا، ويُسمح به في البحث المقصود
  * وحده بشرط نظافة بقية تصنيفاته. الإيتشي مع ما يوحي بوساخة (حريم، خيانة، محارم…) محتوى للكبار لا يظهر في أي مكان.
  */
 const ECCHI = new Set(['ecchi', 'إيتشي', 'ايتشي', 'إتشي', 'اتشي', 'ايچي', 'suggestive', 'content rating: suggestive', 'fan service', 'fanservice']);
@@ -77,6 +77,23 @@ export const dirtyEcchiGenre = (genre) => { const t = tags(genre); return t.some
 /** تصنيف الكبار الصريح في MangaDex (`Content rating: Erotica` كما تكتبه الإضافة). */
 const RATING_ADULT = /content rating:\s*(?:erotica|pornographic)/i;
 const ratingAdult = (genre) => tags(genre).some((t) => RATING_ADULT.test(t));
+
+/**
+ * الإيتشي في الأنمي (المالك، 31 ديسمبر 2026: «أعمال الإيتشي كلها… عدا موشوكو تينسي»، ثم «في أعمال تستحق تبقى»). لا يظهر في الواجهات
+ * (الرئيسية، البنر، الرائج، اليوم، اكتشف، المقترحات)، ويبقى في البحث المقصود وفي المكتبة.
+ *
+ * من يبقى قائمة أسماء لا رقم. جُرّب التقييم على أشهر 150 عملًا إيتشي في AniList: يفصل أكثرها (High School DxD ‏69، وموشوكو تينسي 81)، لكن
+ * Panty & Stocking ‏76 وONIMAI ‏75 يعبران معه، ووسم العري ناقص. فالقصة الكبيرة التي فيها إيحاء تُكتب باسمها فتبقى بأجزائها كلها، وما
+ * سواها يذهب، والجديد يذهب حتى يُكتب.
+ */
+const STAYS = new RegExp([
+  'mushoku\\s*tensei', 'jobless\\s*reincarnation', 'konosuba', 'kono\\s*subarashii', 'no\\s*game,?\\s*no\\s*life', 'kill\\s*la\\s*kill', 'food\\s*wars', 'shokugeki\\s*no\\s*souma',
+  '(?:bake|nise|neko|onimo|tsuki|owari|koimo|hana|kizu|koyomi)monogatari', 'monogatari\\s*series', '(?<!sin:\\s*)nanatsu\\s*no\\s*taizai', 'the\\s*seven\\s*deadly\\s*sins',
+  'tensei\\s*shitara\\s*slime', 'reincarnated\\s*as\\s*a\\s*slime', 'kaguya-?sama', 'crayon\\s*shin', // هذه الثلاثة ليست إيتشي أصلًا: جزء جانبي أو تصنيف خاطئ
+].join('|'), 'i');
+/** `m`: عمل بشكل AniList أو بشكل الواجهة. */
+export const ecchiAnime = (m) => Boolean(m) && ecchiGenre(m.genres)
+  && ![m.title, m.title?.english, m.title?.romaji, m.romaji].some((t) => typeof t === 'string' && STAYS.test(t));
 
 /** نسخة عمل من مصدر (SManga): بتصنيفها أو بعنوانها. */
 export const adultManga = (manga) => Boolean(manga) && (adultGenre(manga.genre ?? manga.genres) || ratingAdult(manga.genre ?? manga.genres)

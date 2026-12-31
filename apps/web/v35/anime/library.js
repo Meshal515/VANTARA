@@ -2,7 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { homePlan } from '../../lib/home-layout.js';
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
-import { fetchAnimeHome, relativeAr } from '../../lib/anime-meta.js';
+import { cleanHome, fetchAnimeHome, relativeAr } from '../../lib/anime-meta.js';
 import { stripIn } from '../motion.js';
 import * as engine from '../../lib/anime-engine.js';
 
@@ -124,7 +124,7 @@ export function createAnimeLibrary(ctx) {
     if (warmed) return;
     warmed = true;
     try {
-      let data = state.home ?? (await deps.readKv(HOME_KEY))?.value ?? null;
+      let data = state.home ?? cleanHome((await deps.readKv(HOME_KEY))?.value ?? null);
       if (!data?.week?.length || Date.now() - (data.fetchedAt ?? 0) >= STALE_MS) {
         try {
           data = await fetchAnimeHome();

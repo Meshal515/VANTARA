@@ -8,12 +8,12 @@
 import { anilistFetch } from './anilist.js';
 
 const ENDPOINT = 'https://graphql.anilist.co';
-const KEY = 'vantara.anime.genre-art.v1';
+const KEY = 'vantara.anime.genre-art.v2'; // v2: بلا وجوه من أعمال الإيتشي
 const TTL = 14 * 24 * 3600e3;
 
 export function genreArtQuery(genres) {
   return `query { ${genres
-    .map((g, i) => `g${i}: Page(perPage: 6) { media(type: ANIME, genre: ${JSON.stringify(g)}, sort: POPULARITY_DESC, isAdult: false) { id characters(perPage: 1, sort: FAVOURITES_DESC) { nodes { id name { full } image { large } } } } }`)
+    .map((g, i) => `g${i}: Page(perPage: 6) { media(type: ANIME, genre: ${JSON.stringify(g)}, sort: POPULARITY_DESC, isAdult: false, genre_not_in: ["Ecchi"]) { id characters(perPage: 1, sort: FAVOURITES_DESC) { nodes { id name { full } image { large } } } } }`)
     .join(' ')} }`;
 }
 

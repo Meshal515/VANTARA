@@ -24,7 +24,7 @@ import { animePositionKey, createPositionSync, overlayAllPositions } from '../li
 import { reportSource } from '../lib/source-report.js';
 import { artMark, glyph } from './icons.js';
 import { cachedCover } from './covers.js';
-import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
+import { RELATION_AR, SEASON_AR, cleanHome, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
 import { swapImage, weave } from './motion-system.js';
@@ -364,8 +364,8 @@ export function createAnime(deps) {
       if (!state.home) {
         const cached = (await deps.readKv(HOME_KEY))?.value;
         if (cached?.hero) {
-          state.home = cached;
-          revealIn(renderHome(cached));
+          state.home = cleanHome(cached);
+          revealIn(renderHome(state.home));
         } else renderSkeleton();
       }
       if (!force && state.home && Date.now() - (state.home.fetchedAt ?? 0) < STALE_MS) return;
