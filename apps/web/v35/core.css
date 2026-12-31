@@ -3486,13 +3486,16 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .look-swatch.on { color: var(--text-1); }
 .v35 .look-swatch--reset i { background: conic-gradient(var(--accent) 0 33%, var(--accent) 0 66%, var(--danger-solid) 0); }
 
-/* ───── انتقالات الصفحات الداخلية (page-motion.js) ─────
- * تلاشٍ خالص 400ms: الداخلة تظهر فوق، والخارجة بموضعها المرئي خلفها تتلاشى. لا شيء يتحرك. لا تمسّ الأقسام الرئيسية. */
+/* ───── حركة الصفحات (page-motion.js) ─────
+ * القديمة ثابتة تحت (5)، والستار فوقها (6)، والصفحة التي تظهر أو تذهب فوقه (7). لا تمسّ الأقسام الرئيسية. */
 .v35 .page.page-out {
   display: block;
   position: fixed;
   z-index: 5;
 }
+.v35 .page.page-out.page-over { z-index: 7; }
+.v35 .page.page-under { position: relative; z-index: 5; }
+.page-veil { position: fixed; top: 0; bottom: 0; z-index: 6; background: var(--bg); pointer-events: none; }
 /* M01/M04 (نظام الحركة): لا لمس لما يتحرك، بدرع فوقه لا بـpointer-events:none. تلك خاصية موروثة: وضعها
  * ورفعها كانا يعيدان حساب أسلوب كل عنصر في القسم أو الصفحة عند بدء الحركة ونهايتها (33–63ms لقسم واحد
  * بمعالج ×4، مقابل 1ms للدرع). الدرع يمسك اللمسة في مساحة الطبقة نفسها، فلا يصل شيء لمحتواها. */
@@ -3505,10 +3508,9 @@ html[data-motion='off'] .v35 .dock-scrim {
   inset: 0;
   z-index: 2147483647;
 }
-/* الداخلة فوق الخارجة طوال التلاشي (الخارجة خلفها) */
 .v35 .page.page-in {
   position: relative;
-  z-index: 6;
+  z-index: 7;
 }
 
 /* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
@@ -3522,9 +3524,9 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 .v35 .motion-ghosts .motion-ghost-frame::before, .v35 .motion-ghosts .motion-ghost-frame::after { content: none !important; }
 
-/* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
- * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */
-.v35 .page.page-in, .v35 .page.page-out { will-change: opacity; }
+/* تلميح للمؤلِّف أثناء التنقل فقط، للصفحة المتحركة وحدها. الشفافية وحدها: transform أو contain أو will-change: transform على
+ * صفحة فيها شريط ثابت يجعلها مرجعه بدل الشاشة فيقفز (page-motion.js: motionUnits). */
+.v35 .page.page-in, .v35 .page.page-over { will-change: opacity; }
 
 
 /* الأوراق (openSheet وورقة السيرفرات): فتح بارتفاع خفيف وتلاشٍ 240ms، وإغلاق عكسي أقصر 160ms.

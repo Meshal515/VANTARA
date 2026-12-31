@@ -2691,7 +2691,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       id = 'majlis';
     }
     const from = currentPage();
-    if (from !== id) discoverShell$?.leaving?.(from, id, push); // الوصل بين الصفحات: البداية تُقرأ وهي ما زالت ظاهرة
+    const back = !push && from !== id && !sectionSwitch;
     // An overlay owns the visual transition; do not animate Home beneath the old subpage.
     const unifiedHandoff = Boolean(unifiedReturn && WORK_PAGES.has(id) && from !== id);
     const unifiedRestore = Boolean(unifiedReturn && !push && id === unifiedReturn.page && WORK_PAGES.has(from));
@@ -2732,7 +2732,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate() : null;
     state.workGate = gate;
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
-    if (outgoing) pageOut(outgoing, { depth: WORK_PAGES.has(from), visual, scrollTop: sourceScroll, gate: gate?.promise });
+    if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise });
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
     const nav = q('bottomNav');
@@ -2840,12 +2840,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
     if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
       const enter = () => {
-        if (request === pageMotionRequest && currentPage() === id) pageMotionIn(q(id), { depth: WORK_PAGES.has(id), gate: gate?.promise, from: destVisual });
+        if (request !== pageMotionRequest || currentPage() !== id) return;
+        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual });
       };
       if (WORK_PAGES.has(id)) queueMicrotask(enter);
       else enter();
     }
-    if (from !== id) discoverShell$?.arrived?.();
     if (unifiedHandoff) {
       const handoff = unifiedReturn;
       // The work page is already active underneath an opaque origin modal.
@@ -3004,7 +3004,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return true;
     }
     if (currentPage() !== 'home') {
-      showPage('home');
+      showPage('home', { push: false });
       return true;
     }
     return false;
