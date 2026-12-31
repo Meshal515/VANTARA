@@ -301,12 +301,14 @@ export function repaint(host, says, change, options) {
  * يضيع تركيز ولا تُطلب صورة. لمن لا يحمل صفه بيانات قديمة: معالجات العقدة الباقية هي معالجاتها الأولى.
  */
 export function redraw(host, draw) {
-  const blocks = [...host.children], html = new Map(blocks.flatMap((b) => [b, ...b.children]).map((n) => [n, n.outerHTML])), kept = new Set();
+  // حال الخانة والمفتاح لا يُكتب في HTML: مفتاح تغيّر من جهاز آخر لا يبقى على حاله القديم
+  const look = (n) => n.outerHTML + [...(n.matches('input, select, textarea') ? [n] : n.querySelectorAll('input, select, textarea'))].map((i) => `|${Boolean(i.checked)}|${i.value ?? ''}|${Boolean(i.disabled)}`).join('');
+  const blocks = [...host.children], html = new Map(blocks.flatMap((b) => [b, ...b.children]).map((n) => [n, look(n)])), kept = new Set();
   draw();
   const keep = (fresh, olds) => {
     const pool = new Map();
     for (const n of olds) pool.set(html.get(n), [...(pool.get(html.get(n)) ?? []), n]);
-    return fresh.filter((n) => { const old = pool.get(n.outerHTML)?.shift(); if (!old || old === n) return !old; n.replaceWith(old); kept.add(old); return false; });
+    return fresh.filter((n) => { const old = pool.get(look(n))?.shift(); if (!old || old === n) return !old; n.replaceWith(old); kept.add(old); return false; });
   };
   const changed = keep([...host.children], blocks);
   keep(changed.flatMap((n) => [...n.children]), blocks.filter((b) => !kept.has(b)).flatMap((b) => [...b.children]));

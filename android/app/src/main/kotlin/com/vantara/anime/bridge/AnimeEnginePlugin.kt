@@ -201,8 +201,8 @@ class AnimeEnginePlugin : Plugin() {
     fun capabilities(call: PluginCall) {
         call.resolve(JSObject().put("addonStreams", true)
             .put("torrentSupported", com.vantara.addons.torrent.TorrentEngine.nativeAvailable())
-            // «تسخين كامل على باقة الجوال» في المشغّل: «اللحظة» تتبع الاختيار نفسه
-            .put("warmOnMetered", context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false))
+            // «التجهيز قبل الضغط» دائمًا (الإعدادات › التورنت): «اللحظة» تتبعه أيضًا
+            .put("warmOnMetered", com.vantara.addons.torrent.TorrentTune.read(context).warm == "always")
             .put("oldPlayer", oldPlayer()))
     }
 

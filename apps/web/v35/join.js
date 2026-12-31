@@ -195,6 +195,15 @@ const safeTop = () => globalThis.document.querySelector('.mw-bar')?.getBoundingC
 
 const visible = (r) => r && r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
 
+/**
+ * التسليم عند الوصول: الطائرة كاملة حتى يكتمل الأصل تحتها، ثم تذوب عنه، والاثنان على منحنى واحد. كان لكل منهما منحناه فتذوب
+ * الطائرة والأصل ما زال مخفيًا: ومضة 100ms مع كل إغلاق لورقة التشغيل.
+ */
+export const HANDOFF = Object.freeze({
+  under: [{ opacity: 0 }, { opacity: 0, offset: 0.94 }, { opacity: 1, offset: 0.985 }, { opacity: 1 }],
+  over: [{ opacity: 1 }, { opacity: 1, offset: 0.985 }, { opacity: 0 }],
+  time: { duration: DUR.big, easing: EASE.move },
+});
 /** نسخة من الصورة تطير من مستطيل إلى آخر بلا تشويه، وتذوب في الهدف عند وصولها. */
 function fly(src, from, to, { radius = 0, over = null, onDone } = {}) {
   const doc = globalThis.document;
@@ -208,8 +217,9 @@ function fly(src, from, to, { radius = 0, over = null, onDone } = {}) {
   const s = Math.max(from.width / to.width, from.height / to.height);
   const x = from.left + from.width / 2 - (to.left + to.width / 2), y = from.top + from.height / 2 - (to.top + to.height / 2);
   // الأصل تحتها لا يُرى حتى تصل: صورة واحدة تنتقل، لا اثنتان
-  if (over) run(over, [{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.linear });
-  run(img, [{ transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0px) scale(${s.toFixed(4)})`, opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: 'translate3d(0px, 0px, 0px) scale(1)', opacity: 0 }], { duration: DUR.big, easing: EASE.move, onDone: () => { img.remove(); onDone?.(); } });
+  if (over) run(over, HANDOFF.under, HANDOFF.time);
+  const [start, , end] = HANDOFF.over;
+  run(img, [{ ...start, transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0px) scale(${s.toFixed(4)})` }, HANDOFF.over[1], { ...end, transform: 'translate3d(0px, 0px, 0px) scale(1)' }], { ...HANDOFF.time, onDone: () => { img.remove(); onDone?.(); } });
   return img;
 }
 

@@ -25,4 +25,8 @@ class TorrentTuneTest {
         assertEquals(40, TorrentTune.from(JSONObject("""{"peers":1}""")).peers)
         assertEquals(t, TorrentTune.from(JSONObject(t.json().toString())))
     }
+    @Test fun `the old player switch stays on until something is chosen here`() {
+        assertEquals("always", TorrentTune.first(null, true).warm); assertEquals("wifi", TorrentTune.first(null, false).warm)
+        assertEquals("never", TorrentTune.first(JSONObject("""{"warm":"never"}"""), true).warm)
+    }
 }

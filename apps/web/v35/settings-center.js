@@ -15,7 +15,7 @@ export const CATEGORIES = Object.freeze([
   { id: 'extras', band: 1, icon: 'spark', title: 'المزايا الإضافية', words: 'تشغيل إطفاء ميزة جديدة' },
   { id: 'alerts', band: 1, icon: 'bell', title: 'الإشعارات', words: 'التنبيهات' },
   { id: 'accounts', band: 2, icon: 'shield', title: 'الحساب والأمان', words: 'كلمة المرور PIN تبديل الخروج' },
-  { id: 'sync', band: 2, icon: 'refresh', title: 'المزامنة والنسخ', words: 'نسخة احتياطية استعادة' },
+  { id: 'sync', band: 2, icon: 'refresh', title: 'المزامنة والنسخ', words: 'نسخة احتياطية استعادة ربط AniList MyAnimeList Trakt' },
   { id: 'about', band: 2, icon: 'info', title: 'المساعدة', words: 'أبلغ عن مشكلة ما الجديد تحديث الإصدار' },
 ]);
 /** صفحات داخل صفحات: على الكمبيوتر لها رجوع إلى أمها. */
@@ -25,6 +25,9 @@ const INNER = Object.freeze([
   { id: 'letters', icon: 'edit', title: 'خط الترجمة', parent: 'read' },
   { id: 'torrent', icon: 'magnet', title: 'التورنت', parent: 'watch' },
   { id: 'storage', icon: 'downloads', title: 'المساحة', parent: 'content' },
+  { id: 'linkAnilist', icon: 'refresh', title: 'AniList', parent: 'sync' },
+  { id: 'linkMal', icon: 'refresh', title: 'MyAnimeList', parent: 'sync' },
+  { id: 'linkTrakt', icon: 'refresh', title: 'Trakt', parent: 'sync' },
   { id: 'advanced', icon: 'sliders', title: 'المتقدم', parent: 'about' },
 ]);
 export const parentOf = (id, { owner = false } = {}) => (id === 'trust' ? (owner ? 'serverManage' : 'accounts') : INNER.find((c) => c.id === id)?.parent ?? null);

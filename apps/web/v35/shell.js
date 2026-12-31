@@ -102,6 +102,7 @@ import { refreshHomeLooks } from './home-look.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
 import { createSettingsPages } from './settings/pages.js';
+import { createRows } from './settings/rows.js';
 import { createTune } from './shell/tune.js';
 import { mountExtras } from './extras/index.js';
 import { tuneIndex, tuneLine } from './settings/tune.js';
@@ -151,6 +152,7 @@ import { createDrawerNav } from './shell/drawer-nav.js';
 import { createAccountSecurity } from './shell/account-security.js';
 import { createSocial } from './shell/social.js';
 import { createServerManage, manageError, settle } from './shell/server-manage.js';
+import { createLinkSection } from './shell/links.js';
 import { createOwnerPanel } from './shell/owner-panel.js';
 import { createSectionSwitcher } from './shell/section-switcher.js';
 import { createExperience } from './shell/experience.js';
@@ -450,9 +452,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const sheetController = createSheetController(q('sheet'), q('sheetBody'));
   const openSheet = sheetController.open;
   const closeSheet = sheetController.close;
-  /** ورقة فُتح منها عمل: الرجوع من العمل إليها لا إلى الصفحة تحتها. `open(top)` يعيدها بموضع تمريرها. */
+  /** ورقة فُتح منها عمل: الرجوع من العمل إليها لا إلى الصفحة تحتها، بعقدها نفسها وموضع تمريرها. */
   let sheetReturn = null;
-  const leaveSheet = (open) => { sheetReturn = { page: currentPage(), depth: state.stack.length, top: q('sheetBody').scrollTop, open }; closeSheet(); };
+  const leaveSheet = () => { const body = q('sheetBody'); sheetReturn = { page: currentPage(), depth: state.stack.length, top: body.scrollTop, nodes: [...body.childNodes] }; closeSheet(); };
   function sheetItem(icon, label, run, { pressed, danger } = {}) {
     const b = el('button', `sheet-item${danger ? ' sheet-item--danger' : ''}`);
     b.type = 'button';
@@ -2671,6 +2673,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** الانتقال بدأ قبل أن يكتمل أساس الصفحة (المهلة): ما يصل الآن يظهر بتلاشٍ في مكانه (settleIn). */
   const workShown = () => !state.workGate || state.workGate.opened;
   const WORK_PAGES = new Set(['detail', 'anime', 'cinema']);
+  /** القسم الذي عُرضت فيه كل صفحة: عمل من قسم آخر (نشاط صديق، بحث) يبدّل القسم، والرجوع منه يعيد الصفحة بقسمها. */
+  const sectionOf = new Map();
   function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null } = {}) {
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
@@ -2783,6 +2787,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         void refreshHomeUpdates();
       });
     }
+    sectionOf.set(id, root.dataset.section);
     // رفيق بلا شريط سفلي: لا مساحة محجوزة له تحت خانة الكتابة
     root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
@@ -2932,6 +2937,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   // ‹2› shell/social.js: declarations that were here moved with the section above
 
+  let chatFrom = null; // تبويب فُتحت منه المحادثة (إشعار، نشاط): إليه الرجوع لا إلى قائمة المحادثات
+  /** أُغلقت المحادثة نفسها (لا طبقة داخلها). */
+  function leftChat() {
+    const tab = chatFrom;
+    if (!tab || root.querySelector('.mt:not([inert])')) return;
+    chatFrom = null;
+    if (currentPage() === 'majlis' && state.socialTab === 'friends') openSocial(tab);
+  }
+
+  root.addEventListener('click', (e) => { if (e.target.closest?.('.mt-head [aria-label="رجوع"]')) leftChat(); });
+
   /** رجوع داخل الواجهة. يرجع `false` إن لم يبقَ شيء يُرجَع إليه. */
   function goBack() {
     // داخل الإضافات: الرجوع خطوة واحدة (صفحة إضافة ← المتجر، مصدر ← المتجر) قبل مغادرة الإضافات كلها
@@ -2949,8 +2965,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (wideSettings() && (isStudio(state.settingsWide) || upOf(state.settingsWide))) { state.settingsWide = upOf(state.settingsWide); renderSettings(); return true; }
     const prev = state.stack.pop(), sheet = sheetReturn;
     if (prev) {
+      const own = sectionOf.get(prev);
+      if (own && own !== root.dataset.section && root.dataset.content !== 'unified') { writeSection(own); applySection(own); showHome(own); }
       showPage(prev, { push: false });
-      if (sheet && sheet.page === prev && sheet.depth === state.stack.length) { sheetReturn = null; void sheet.open(sheet.top); }
+      if (sheet && sheet.page === prev && sheet.depth === state.stack.length) { sheetReturn = null; openSheet((body) => { body.replaceChildren(...sheet.nodes); body.scrollTop = sheet.top; }); }
       if (unifiedReturn && prev === unifiedReturn.page && root.dataset.content === 'unified') {
         const surface = unifiedSurfaces()[unifiedReturn.kind];
         // showPage holds the outgoing work opaque while this origin fades in.
@@ -3079,6 +3097,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
   const tune = createTune({ openPage: (id) => openSettingsPane(id), el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
   teardown.push(() => tune.destroy());
+  const linked = createLinkSection({ el, glyph, sync, toast, openSheet, closeSheet, openPage: (id) => openSettingsPane(id), refresh: () => refreshSettings(), ago: (at) => deps.settings?.ago?.(at) ?? '',
+    isOpen: (id) => onSettings() && (wideSettings() ? state.settingsWide : currentPage() === 'settingsPane' && state.settingsPane) === id });
+  teardown.push(() => linked.destroy());
   // الكمبيوتر: القائمة عمود ثابت والصفحة بجانبها. الجوال: صفحة لكل اسم
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
   const settingsOwner = () => !sync.localMode && canManageDangerZone(sync);
@@ -3139,7 +3160,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     releaseLivePreview();
     if (!wideSettings()) {
       const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
-      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم
+      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. صفحاتها مكوّنات تمسك عقدها، فتُبنى هي
       return pane ? renderSettingsInto(pane, null) : redraw(q('settingsBody'), () => renderSettingsInto(null, null));
     }
     const host = q('settingsBody');
@@ -3234,6 +3255,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (isStudio(pane)) return void renderLook(body, wide);
     // «المحتوى»: الإضافات والتحميلات أولًا، ثم ضبط التحميل
     if (pane !== 'content') tuned();
+    if (linked.has(pane)) linked.render(pane, body, createRows({ el, glyph, body, openSheet, closeSheet }));
     settingsPages().render(pane, body);
     if (pane === 'content') tuned();
   }
@@ -3406,7 +3428,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       mountStorage: (body) => void downloadsUI.mountStorage(body, { videoDownloads: () => downloadsUI.open(), translationModels: () => openSettingsPane('read'), extensions: () => openAddons() }),
       openReport: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }), openWhatsNew, updateCheck,
       hasAdvanced: () => currentPlatform() === 'pwa' || diagnosticsUi.available() || Boolean(anime.sourcesAvailable?.()) || Boolean(deps.settings?.resetWeb && available()),
-      renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
+      linkRows: (row) => linked.rows(row), renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
     }));
   }
 
@@ -3899,6 +3921,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function applySection(id, { keepLabel = false } = {}) {
     const s = SECTIONS[id] ?? SECTIONS.manga;
     root.dataset.section = s.id;
+    if (keepLabel) sectionOf.set(currentPage(), s.id); // المبدّل: الصفحة نفسها صارت من القسم المختار
     dockCtl?.setSection(s.id);
     // تغيير من خارج المبدّل (فتح عمل من إضافة) يُعلم الطبقات؛ دخول القسم بالمبدّل يحرّكها هي
     if (!keepLabel) layers?.sync(s.id);
@@ -4198,6 +4221,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
     if (tables.includes('settings') || tables.includes('session')) tune.refresh();
+    if (tables.includes('session')) void linked.flush();
     if (tables.includes('settings')) { followHomeLayout(); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); }
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس
@@ -4237,7 +4261,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedView.back()) return true;
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
-    if (closeSheet() || closeDrawer() || room.close() || profile?.closeNote()) return true;
+    if (closeSheet() || closeDrawer()) return true;
+    if (room.close()) return leftChat() ?? true;
+    if (profile?.closeNote()) return true;
     // صفحة العمل (الأقسام الثلاثة): قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
     if (closeOpenMenu()) return true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
@@ -4265,7 +4291,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     host: q('friendsBody'),
     page: q('majlis'),
     activityHost: q('majlisBody'),
-    goChats: () => { if (currentPage() !== 'majlis' || state.socialTab !== 'friends') openSocial('friends'); },
+    goChats: () => {
+      const from = currentPage() === 'majlis' && state.socialTab !== 'friends' ? state.socialTab : null;
+      if (currentPage() !== 'majlis' || from) openSocial('friends');
+      chatFrom = from;
+    },
     tab: () => (currentPage() === 'majlis' ? state.socialTab : null),
     resolveMedia: (key) => resolveServerMediaUrl(key, sync.baseUrl),
     // «اللحظة»: تتجهز وتعمل في مكانها (moment/). كسول: قسما الأنمي والسينما يُبنيان بعد المحادثات

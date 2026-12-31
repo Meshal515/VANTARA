@@ -43,9 +43,13 @@ data class TorrentTune(
                 idleBytes = o.optLong("idleBytes", IDLE_DEFAULT).coerceIn(0L, 4L * 1024 * 1024 * 1024),
             )
         }
-        fun read(context: Context): TorrentTune = from(runCatching {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let(::JSONObject)
-        }.getOrNull())
+        /** من فعّل «التسخين على باقة الجوال» في المشغّل قبل هذه الصفحة يبقى مفعّلًا حتى يختار هنا. */
+        fun read(context: Context): TorrentTune {
+            val app = context.applicationContext
+            val saved = runCatching { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let(::JSONObject) }.getOrNull()
+            return first(saved, runCatching { app.getSharedPreferences(TorrentPrefetch.PREFS, Context.MODE_PRIVATE).getBoolean(TorrentPrefetch.WARM_ON_METERED, false) }.getOrDefault(false))
+        }
+        internal fun first(saved: JSONObject?, oldWarm: Boolean) = if (saved == null && oldWarm) TorrentTune(warm = "always") else from(saved)
         fun save(context: Context, o: JSONObject): TorrentTune = from(o).also {
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, it.json().toString()).apply()
         }

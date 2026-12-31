@@ -3,7 +3,7 @@
  * ومن لم يغيّر شيئًا يعمل كما كان.
  */
 import { readNetwork } from '../netpolicy.js';
-import { definePrefs, onPref, pref } from '../prefs.js';
+import { definePrefs, onPref, pref, setPref } from '../prefs.js';
 
 const android = () => globalThis.Capacitor?.getPlatform?.() === 'android';
 const engine = () => android() || Boolean(globalThis.VantaraDesktop);
@@ -38,12 +38,21 @@ export function allowedStreams(list, network = readNetwork()) {
   return torrentBlock(network) ? (list ?? []).filter((s) => !(s?.infoHash || s?.magnet || /^magnet:/i.test(s?.url ?? ''))) : list ?? [];
 }
 
-/** يصل المحرك مع كل تغيير. قيمه محفوظة عنده، فلا يُسأل عند كل فتح. */
-export function installTorrentRules(g = globalThis) {
+const MOVED = 'vantara.torrent.moved.v1';
+/** يصل المحرك مع كل تغيير. قيمه محفوظة عنده، فلا يُسأل عند كل فتح إلا مرة: ما فُعّل في المشغّل قبل هذه الصفحة. */
+export function installTorrentRules(capabilities = async () => null, g = globalThis) {
   let queued = false;
-  return onPref('*', (_, id) => {
+  const off = onPref('*', (_, id) => {
     if (!String(id).startsWith('tor.') || queued) return;
     queued = true;
     queueMicrotask(() => { queued = false; void g.Capacitor?.Plugins?.AnimeEngine?.tuneTorrents?.(torrentRules())?.catch?.(() => {}); });
   });
+  void (async () => {
+    if (!android() || localStorage.getItem(MOVED)) return;
+    const now = await capabilities();
+    if (!now) return;
+    if (now.warmOnMetered === true && pref('tor.warm') === 'wifi') setPref('tor.warm', 'always');
+    localStorage.setItem(MOVED, '1');
+  })().catch(() => {});
+  return off;
 }
