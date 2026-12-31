@@ -37,6 +37,13 @@ it('تغييران معًا يصلان المحرك مرة، بقيمهما با
   off(); setPref('tor.peers', '100'); await settle();
   expect([sent.length, pref('tor.peers')]).toEqual([1, '100']);
 });
+it('من فعّل التسخين على بيانات الجوال في المشغّل قبل هذه الصفحة يجده هنا، مرة واحدة', async () => {
+  const old = async () => ({ warmOnMetered: true });
+  installTorrentRules(old)(); await settle();
+  expect(pref('tor.warm')).toBe('always');
+  setPref('tor.warm', 'never'); installTorrentRules(old)(); await settle();
+  expect(pref('tor.warm')).toBe('never');
+});
 it('ويندوز: يُطفأ التورنت، ولا تُعرض حدود لا تصل محركه', () => {
   vi.stubGlobal('Capacitor', undefined); vi.stubGlobal('VantaraDesktop', {});
   expect(prefDefs('torrent').map((d) => d.id)).toEqual(['tor.on']);

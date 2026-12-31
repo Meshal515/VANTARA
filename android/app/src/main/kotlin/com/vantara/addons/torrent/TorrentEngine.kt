@@ -79,7 +79,7 @@ class TorrentEngine internal constructor(
     private fun limits(settings: SettingsPack): SettingsPack = settings.downloadRateLimit(tune.down).uploadRateLimit(tune.up).connectionsLimit(tune.peers)
     private val playerPrefs = context.applicationContext.getSharedPreferences(TorrentPrefetch.PREFS, Context.MODE_PRIVATE)
     /** Wi-Fi، أو باقة جوال فعّل لها المستخدم التسخين الكامل بنفسه. */
-    private fun warmPiecesAllowed(): Boolean = unmetered() || tune.warm == "always" || runCatching { playerPrefs.getBoolean(TorrentPrefetch.WARM_ON_METERED, false) }.getOrDefault(false)
+    private fun warmPiecesAllowed(): Boolean = unmetered() || tune.warm == "always"
     private val shutdown = AtomicBoolean(false)
     private data class Ticket(val request: TorrentRequest, @Volatile var touched: Long = System.currentTimeMillis())
     private val tickets = ConcurrentHashMap<String, Ticket>()

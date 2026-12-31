@@ -19,7 +19,7 @@ export function createTune(ctx) {
   bind();
   const off = onEngine('tune', heardFromPlayer);
   moveOldReader(loadSettings());
-  const offTorrents = installTorrentRules();
+  const offTorrents = installTorrentRules(playbackCapabilities);
   void moveOldPlayer(playbackCapabilities).catch(() => {});
   return {
     isTune,

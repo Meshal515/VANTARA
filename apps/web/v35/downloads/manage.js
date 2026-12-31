@@ -83,49 +83,5 @@ export function createDownloadsManage($ctx) {
   const storageView = () => storage;
 
   // ‹4› stateful statements in between stay in downloads.js
-  function toggleRow(title, hint, on, change) {
-    const row = el('label', 'dl-setting dl-toggle');
-    const head = el('div', 'dl-setting-head');
-    head.append(el('b', null, title), el('span', null, hint));
-    const input = el('input');
-    input.type = 'checkbox';
-    input.checked = on;
-    input.setAttribute('role', 'switch');
-    input.onchange = () => change(input.checked);
-    const knob = el('span', 'dl-switch');
-    row.append(head, input, knob);
-    return row;
-  }
-
-  async function storageLine(c, native) {
-    const used = c.manager.list().filter((i) => i.state === STATES.ready).reduce((s, i) => s + (Number(i.storage?.bytes ?? i.bytes) || 0), 0);
-    let free = null;
-    let where = c.caps.video ? null : 'مخزن التطبيق على هذا الجهاز';
-    try {
-      if (native?.capabilities) {
-        const cap = await native.capabilities();
-        free = cap.freeBytes;
-        where = cap.location ?? where;
-      } else if (navigator.storage?.estimate) {
-        const est = await navigator.storage.estimate();
-        free = est.quota && est.usage != null ? est.quota - est.usage : null;
-      }
-    } catch {
-      /* المساحة معلومة إضافية */
-    }
-    const out = [el('b', null, 'التخزين')];
-    const line = el('span');
-    line.append(el('span', null, 'التنزيلات '), ltr(el, formatBytes(used) ?? '0 B'));
-    if (free != null && free >= 0) line.append(el('span', null, ' · متاح '), ltr(el, formatBytes(free)));
-    out.push(line);
-    if (where) {
-      const w = el('span', 'dl-where', where);
-      w.dir = 'auto';
-      out.push(w);
-    }
-    if (c.store.kind === 'indexeddb' && !c.store.persistent && !c.caps.video) out.push(el('span', 'dl-where', 'المتصفح لم يمنح تخزينًا دائمًا؛ قد يُخليه عند ضيق المساحة.'));
-    return out;
-  }
-
-  return { confirmCancelMany, openDeviceManage, selectedItems, sortWorks, storageLine, storageView, toggleRow };
+  return { confirmCancelMany, openDeviceManage, selectedItems, sortWorks, storageView };
 }
