@@ -58,6 +58,8 @@ export function createDiscoverShell(ctx) {
     wakeLatest: (section) => void ctx.latestRunnerRef?.refreshSource?.(section === 'anime' ? 'anilist' : section === 'cinema' ? 'cinemeta' : null)?.catch?.(() => {}),
     account: () => sync.user?.userId ?? null,
     addonRuntime: getAddonRuntime,
+    /** أغلفة المانجا بمحمّلها في بقية التطبيق: ترويسة المصدر، والبدائل، والمحفوظ على الجهاز. صورة عادية تفشل مع أغلب المصادر. */
+    mangaCover: (node, x) => { void ctx.mountImage(node, x.raw ?? x.work ?? ctx.workFromRef(String(x.ref), x.title, x.cover)); },
     recent: recentStore('vantara.unified.recent.v1'),
     owned: () => new Set(['library', 'work_views', 'completions'].flatMap((t) => rows(t).map((r) => baseRef(r.series_ref)))),
     /** بذور الترشيح: آخر ما فتحته ثم ما أضفته، من صفوف الجهاز. */
@@ -72,7 +74,7 @@ export function createDiscoverShell(ctx) {
     updates: (w) => {
       const out = [];
       if (w !== 'anime' && w !== 'cinema') for (const m of (ctx.state.home?.updates ?? []).slice(0, 10)) {
-        out.push({ kind: 'manga', ref: String(m.id), title: ctx.titleOf(m), cover: m.coverImage?.extraLarge ?? m.coverImage?.large, small: m.coverImage?.large, wide: m.wideBanner ?? null, genres: m.genres ?? [], unit: m._latestChapter?.chapterNumber, at: m._updateAt, work: m });
+        out.push({ kind: 'manga', ref: String(m.id), raw: m, title: ctx.titleOf(m), cover: m.coverImage?.extraLarge ?? m.coverImage?.large, small: m.coverImage?.large, wide: m.wideBanner ?? null, genres: m.genres ?? [], unit: m._latestChapter?.chapterNumber, at: m._updateAt, work: m });
       }
       if (w !== 'anime' && w !== 'manga') for (const s of (ctx.unifiedData.series ?? []).slice(0, 10)) {
         out.push({ kind: 'cinema', ref: `cinema:${s.x.id}`, type: 'series', title: s.x.title, cover: s.x.poster, small: s.x.poster, wide: imdbScene(s.x.id), genres: [], unit: s.episode, at: s.released });
@@ -90,12 +92,12 @@ export function createDiscoverShell(ctx) {
       kind: 'manga', ref: String(w.id), title: ctx.titleOf(w), cover: w.coverImage?.extraLarge ?? w.coverImage?.large ?? w._work?.thumbnailUrl, small: w.coverImage?.large ?? w._work?.thumbnailUrl,
       wide: w.wideBanner ?? null, genres: w.genres ?? [], score: null, year: null, form: 'مانجا', work: w,
     })).filter((x) => x.cover)) : Promise.resolve([])),
-    openSearch: () => search.open(),
+    openSearch: () => search.open({ world: world.state().world }),
   };
   let search = null;
   const news = createNewsPage(deps);
   const world = createDiscoverWorld(deps);
-  search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node) });
+  search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node), browse: (spec) => world.browse(spec) });
 
   /**
    * ما كان يفتح اكتشاف قسم من داخل القسم (تصنيف في صفحة عمل، «الكل» في صف): الآن صفحة التصنيف الواحدة. ما لا
@@ -122,7 +124,8 @@ export function createDiscoverShell(ctx) {
   const shelfSizes = (worlds) => Object.fromEntries(['favorite', 'later', 'following'].map((id) => [id, libraryItems({ shelf: id }).filter((x) => worlds.includes(x.kind)).length]));
   return {
     ...world, openFrom, libraryItems, shelfSizes,
-    search: (o) => search.open(o),
+    /** يفتح على ما كنت فيه: عالم «اكتشف» الظاهر، وإلا قسم التطبيق، و«الكل» حين يكون المحتوى موحّدًا. */
+    search: (o) => search.open({ world: ctx.currentPage() === 'discover' ? world.state().world : ctx.root.dataset.content === 'unified' ? 'all' : ctx.root.dataset.section, ...o }),
     /** صفحة «آخر التحديثات» لكل الأقسام، من أي مكان كان يفتحها. */
     news: (section) => { news.open(section); return true; },
     destroy() { world.destroy(); search.destroy(); news.destroy(); },

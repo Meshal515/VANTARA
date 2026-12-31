@@ -18,6 +18,7 @@ import { joinStill } from '../join.js';
 import { mountDepth } from '../depth.js';
 import { applyLocalMarks } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
+import { logoImage, logoReady, savedLogo } from '../../lib/work-logos.js';
 
 export function createAnimeWorkPage($ctx) {
   const { MONTHS_AR, account, animeAddonIdentity, bindLongPress, button, controlsFor, deps, el, genreAr, image, inList, isMovie, localWatch, locateWork, minutesLeft, openAnime, openEpisodeMenu, openMarkSheet, openPreviousSheet, pageFor, paintEpisodeHead, paintSources, playEpisode, posterCard, progress, q, rail, renderEpisodes, saveWatch, seriesBackdrop, shareCurrent, signedIn, state, swapWhenReady, tint, toast, toggleList, toggleSeen, unitLabel, withSeasonHint } = $ctx;
@@ -482,28 +483,18 @@ export function createAnimeWorkPage($ctx) {
   /** شعار العنوان (IMDb ← metahub) في صندوقه المحجوز، ونسخة صغيرة للترويسة. */
   function paintLogo(m) {
     const v = state.view;
-    const src = artOf(m)?.logo;
+    // ما عُرف في البنر أو في فتح سابق يظهر مع الصفحة، قبل أن تصل خريطة العمل
+    const src = artOf(m)?.logo ?? savedLogo(`anime:${m?.id}`);
     if (!v || v.id !== m?.id || !src || v.mark.querySelector('.an-mark-logo')) return;
-    const logo = new Image();
-    logo.alt = m.title;
-    logo.className = 'an-mark-logo';
-    logo.decoding = 'async';
-    logo.onload = () => {
-      const ready = () => {
-        logo.classList.add('loaded');
-        v.mark.classList.add('has-logo');
-        const small = new Image();
-        small.alt = '';
-        small.className = 'aw-bar-logo';
-        small.src = logo.src;
-        v.barTitle.prepend(small);
-        v.barTitle.classList.add('has-logo');
-      };
-      logo.decode ? logo.decode().catch(() => {}).then(ready) : ready();
-    };
-    logo.onerror = () => logo.remove();
-    logo.src = src;
+    const logo = Object.assign(new Image(), { alt: m.title, className: 'an-mark-logo', decoding: 'async', src });
     v.mark.prepend(logo);
+    const ready = () => {
+      logo.classList.add('loaded');
+      v.mark.classList.add('has-logo');
+      v.barTitle.prepend(Object.assign(new Image(), { alt: '', className: 'aw-bar-logo', src }));
+      v.barTitle.classList.add('has-logo');
+    };
+    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (ok) ready(); else logo.remove(); });
   }
 
   /** الغلاف قطعة مستقلة (لا يُدمج مع البنر). بلا غلاف: يختفي ويعيد التكوين ترتيب نفسه. */

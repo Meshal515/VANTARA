@@ -5,6 +5,8 @@
 import { flipKeyed, track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { cardWork } from '../card-life.js';
+import { liveMark } from '../logo-mark.js';
+import { askAnimeLogo } from '../../lib/anime-art.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
@@ -60,20 +62,21 @@ export function createParts({ el, glyph, genreAr }) {
     for (const b of bits) n.append(el('span', null, b));
     return n;
   }
-  /** الشعار إن وُجد، وإلا الاسم. شعار تعذّر تحميله يعود اسمًا في مكانه. */
+  /** الشعار إن وُجد، وإلا الاسم. المكان حيّ (logo-mark.js): شعار تأخر يحل محل الاسم حين يصل. */
   function mark(x, logo = x.logo) {
-    const box = el('div', 'dw-mark');
-    const name = () => { const t = text('h2', `dw-name${x.title.length > 26 ? ' dw-name--long' : ''}`, x.title); box.replaceChildren(t); };
-    if (!logo) { name(); return box; }
-    const i = el('img', 'dw-logo');
-    i.alt = x.title; i.decoding = 'async'; i.referrerPolicy = 'no-referrer';
-    // شعار داكن على سواد لا يُقرأ: يُقاس مرة، والداكن يُعرض أبيض. مصدر الشعارات يسمح بالقراءة (CORS)
-    i.crossOrigin = 'anonymous';
-    i.onload = () => { if (darkInk(i)) i.classList.add('is-dark'); };
-    i.onerror = () => { if (i.crossOrigin) { i.removeAttribute('crossorigin'); i.src = logo; } else name(); };
-    i.src = logo;
-    box.append(i);
-    return box;
+    return liveMark(el('div', 'dw-mark'), {
+      ref: x.ref, logo, ask: x.kind === 'anime' ? () => askAnimeLogo(x.n) : null,
+      name: () => text('h2', `dw-name${x.title.length > 26 ? ' dw-name--long' : ''}`, x.title),
+      picture: (src) => {
+        const i = Object.assign(el('img', 'dw-logo'), { alt: x.title, decoding: 'async', referrerPolicy: 'no-referrer' });
+        // شعار داكن على سواد لا يُقرأ: يُقاس مرة، والداكن يُعرض أبيض. مصدر الشعارات يسمح بالقراءة (CORS)
+        i.crossOrigin = 'anonymous';
+        i.onload = () => { if (darkInk(i)) i.classList.add('is-dark'); };
+        i.onerror = () => { if (i.crossOrigin) { i.removeAttribute('crossorigin'); i.src = src; } };
+        i.src = src;
+        return i;
+      },
+    });
   }
 
   /** ما تعرفه البطاقة عن عملها، لنافذتها (card-life.js). */
@@ -123,11 +126,26 @@ export function createParts({ el, glyph, genreAr }) {
     run(next, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, onDone: () => old.forEach((n) => n.remove()) });
   }
   // ───── الوصل: ما تتشاركه صفحات «اكتشف» فوق shared-element.js ─────
+  /** ضوء من ألوان الغلاف: يُموّه مرة في لوحة صغيرة وتُمدّ، فلا مرشّح حي بعرض الشاشة يُحسب مع كل إطار. */
+  function light(src) {
+    const c = el('canvas', 'dw-amb in'), from = el('img');
+    c.width = 48; c.height = 72;
+    from.referrerPolicy = 'no-referrer';
+    from.decoding = 'async';
+    from.onload = () => {
+      const g = c.getContext?.('2d');
+      if (!g) return;
+      const k = Math.max(60 / from.naturalWidth, 84 / from.naturalHeight), w = from.naturalWidth * k, h = from.naturalHeight * k;
+      g.filter = 'blur(5px) saturate(1.25)';
+      g.drawImage(from, (48 - w) / 2, (72 - h) / 2, w, h);
+    };
+    if (src) from.src = src;
+    return c;
+  }
   /** ضوء الغلاف خلف كل شيء: لا ينقطع بين عمل والذي يليه. */
   function glow() {
     const node = el('div', 'dw-glow');
     let next = null;
-    const light = (src) => { const i = pic(src, 'dw-amb', { eager: true }); i.classList.add('in'); return i; };
     return {
       node,
       set(src) { node.replaceChildren(light(src)); next = null; },
@@ -149,7 +167,6 @@ export function createParts({ el, glyph, genreAr }) {
   function stackKeep(box, fresh) { const keep = fresh ?? box.firstElementChild; for (const n of [...box.children]) if (n !== keep) n.remove(); keep?.classList.remove('is-old'); }
   /** تبديل نص وحده بلا نافذة (رقم القمة، سطر معلوماتها). */
   function stackTurn(box, fresh, o) { if (reduced() || !box.childElementCount) { box.replaceChildren(fresh); return; } const states = stackStates(box); box.turn?.drop(); box.turn = track(stackSwap(box, fresh, states, o), { onEnd: () => stackKeep(box, fresh) }); }
-  function logoIn(box, logo, x) { const now = box.lastElementChild?.querySelector('.dw-mark'); if (!now || now.querySelector('.dw-logo')) return; const m = mark(x, logo); now.replaceWith(m); run(m, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big }); }
   /** المشترك بين القائمتين يمشي إلى مكانه، والجديد يدخل بعده بترتيبه. */
   function join(root, mutate, { rise = 22, stagger = SHIFT.stagger, leave = true } = {}) {
     const { fresh, tracks } = flipKeyed(root, mutate, { leave });
@@ -188,5 +205,5 @@ export function createParts({ el, glyph, genreAr }) {
     return s;
   }
 
-  return { glow, stackStates, stackSwap, stackKeep, stackTurn, logoIn, join, section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, names };
+  return { glow, light, stackStates, stackSwap, stackKeep, stackTurn, join, section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, names };
 }

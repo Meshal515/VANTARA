@@ -40,8 +40,7 @@ export function createLinks({ sync, send = transport, now = Date.now, pause }) {
     const all = readAll(), mine = { ...(all[space] ?? {}) };
     if (change) mine[id] = { ...(mine[id] ?? {}), ...change }; else delete mine[id];
     all[space] = mine;
-    localStorage.setItem(KEY, JSON.stringify(all));
-    tell();
+    try { localStorage.setItem(KEY, JSON.stringify(all)); } finally { tell(); }
   }
   const secret = (id, space) => `link.${id}.${space}`;
   const saveKey = async (id, space, key) => { if (!(await putSecret(secret(id, space), JSON.stringify(key)))) throw new LinkError('storage'); };

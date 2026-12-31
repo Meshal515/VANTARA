@@ -6,6 +6,8 @@ import { countLabel, leftLabel, wideCards } from './plural.js';
 import { officialArt, officialBackdrops } from '../lib/official-art.js';
 import { createWorkFlow } from './flow.js';
 import { DUR, EASE, reduced, run } from './motion-system.js';
+import { liveMark } from './logo-mark.js';
+import { logoImage, savedLogo } from '../lib/work-logos.js';
 /**
  * رئيسية الأنمي — التصميم المعتمد (2026-11): البنر من جدول اليوم، ثم «تابع المشاهدة»، ثم جدول البث.
  *
@@ -20,6 +22,8 @@ import { DUR, EASE, reduced, run } from './motion-system.js';
  */
 
 const SOON_MS = 5 * 60_000;
+/** كم ينتظر البنر شعاره قبل أن يظهر باسمه. ما وصل بعدها يحل محل الاسم (logo-mark.js). */
+const LOGO_WAIT = 2500;
 const DAY_AR = new Intl.DateTimeFormat('ar', { weekday: 'long', timeZone: 'Asia/Riyadh' });
 
 /** حالة حلقة اليوم بالنسبة إلى «الآن». */
@@ -91,7 +95,8 @@ export function createAnimeToday(h) {
   const { el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory = null, side = null, onHero = null, seriesBackdrop = null } = h;
   const artCache = new Map();
   const artFor = (m) => {
-    if (!artCache.has(m.id)) artCache.set(m.id, loadAnimeArt(m.id).catch(() => null));
+    // انقطاع عابر لا يُحفظ: من يسأل بعده يسأل المصدر من جديد
+    if (!artCache.has(m.id)) artCache.set(m.id, loadAnimeArt(m.id).catch(() => null).then((art) => { if (!art) artCache.delete(m.id); return art; }));
     return artCache.get(m.id);
   };
   /** صورة عريضة بجودتها: الصورة العريضة الأصلية، ثم صورة الحلقة. بانر AniList (400px) يُكبَّر فيضعف فلا يُستعمل هنا. */
@@ -124,16 +129,9 @@ export function createAnimeToday(h) {
     img.onerror = () => resolve(null);
     img.src = src;
   });
-  // الشعارات المفكوكة محفوظة (حتى 48): لا تُطلب ولا تُفك مرتين، ولا يرجع الاسم مكان شعار سبق عرضه
-  const logoCache = new Map();
-  const logoFor = (url) => {
-    if (!url) return Promise.resolve(null);
-    if (!logoCache.has(url)) {
-      logoCache.set(url, decoded(url).then((img) => (img ? url : null)));
-      if (logoCache.size > 48) logoCache.delete(logoCache.keys().next().value);
-    }
-    return logoCache.get(url);
-  };
+  /** شعار العمل جاهزًا للعرض من ذاكرة الشعارات الواحدة (lib/work-logos.js). ما تأخر عن المهلة يركّبه المكان الحيّ حين يصل. */
+  const logoFor = (url) => logoImage(url).then((ok) => (ok ? url : null));
+  const logoSoon = (m) => { const now = savedLogo(`anime:${m.id}`); return now ? logoFor(now) : artFor(m).then((a) => logoFor(a?.logo)); };
   // تصنيف من إضافة بلا اسم عربي عندنا لا يُكتب إنجليزيًا بين العربي
   const genresLine = (m) => (m.genres ?? []).map(genreAr).filter((g) => !/[A-Za-z]/.test(g)).slice(0, 2).join('، ');
 
@@ -143,7 +141,7 @@ export function createAnimeToday(h) {
     // وهو غلاف العمل نفسه الذي تراه في التشكيلة تحته
     if (portraitHero() && m.poster) {
       const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-      const [logo] = await Promise.all([wait(artFor(m).then((a) => logoFor(a?.logo)), 6000), wait(decoded(m.poster), 6000)]);
+      const [logo] = await Promise.all([wait(logoSoon(m), LOGO_WAIT), wait(decoded(m.poster), 6000)]);
       return { src: m.poster, logo, cover: true };
     }
     // بيانات العمل (ومنها معرّف IMDb الذي يأتي منه الشعار والخلفية) قد تتأخر ثواني: كانت المهلة 1.5 ثانية
@@ -151,8 +149,11 @@ export function createAnimeToday(h) {
     // الجديد كله (والغلاف المختار ينبض). بعدها فقط البديل: الغلاف، أو الاسم.
     const deadline = Date.now() + 6000;
     const late = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), Math.max(0, deadline - Date.now())))]);
+    // الشعار والصورة يُطلبان معًا: كان الشعار يبدأ بعد الصورة فيطول الانتظار بمجموعهما
+    let logo = null;
+    const mark = Promise.race([logoSoon(m).then((got) => { logo = got; }), new Promise((r) => setTimeout(r, LOGO_WAIT))]);
     const art0 = await late(artFor(m));
-    let [src, logo] = await Promise.all([late(firstDecoded(wideCandidates(m, art0))), late(logoFor(art0?.logo))]);
+    let [src] = await Promise.all([late(firstDecoded(wideCandidates(m, art0))), mark]);
     // موسم بلا خلفية خاصة: خلفية عمله الأب كما في صفحة العمل (تحتاج علاقاته، وهي في تفاصيله فقط)
     if (!src && seriesBackdrop && m.relations?.length) src = await late(seriesBackdrop(m).then((b) => (b ? decoded(b).then((ok) => (ok ? b : null)) : null)));
     // ما ظهر يُحفظ لصفحة العمل وللمرة القادمة؛ لقطة الحلقة وبنر AniList ليسا خلفية العمل فلا يُحفظان
@@ -186,14 +187,14 @@ export function createAnimeToday(h) {
   function bodyFor(m, logoSrc) {
     // عمل يكمل المتوسّع وليس من جدول اليوم: لا يُقال عنه إنه نزل
     const st = m.airingAt ? airingStatus(m.airingAt, Date.now()) : null;
-    const mark = el('div', `ah-mark${logoSrc ? ' ah-mark--logo' : ''}`);
-    if (logoSrc) mark.append(Object.assign(new Image(), { src: logoSrc, alt: m.title, className: 'ah-logo', decoding: 'sync' }));
-    else {
-      const name = el('h2', `ah-name${m.title.length > 26 ? ' ah-name--long' : ''}`, m.title);
-      name.dir = 'auto';
-      mark.append(name);
-    }
     const meta = el('div', 'ah-meta');
+    const mark = liveMark(el('div', 'ah-mark'), {
+      ref: `anime:${m.id}`, logo: logoSrc, ask: async () => { const art = await artFor(m); return art ? art.logo ?? null : undefined; },
+      name: () => Object.assign(el('h2', `ah-name${m.title.length > 26 ? ' ah-name--long' : ''}`, m.title), { dir: 'auto' }),
+      picture: (src) => Object.assign(new Image(), { src, alt: m.title, className: 'ah-logo', decoding: 'sync' }),
+      // شعارات TVDB يابانية في الغالب: لا تقول أي عمل هذا، فالاسم أول السطر معها
+      on: (src) => { if (src.includes('thetvdb.com')) meta.prepend(Object.assign(el('span', 'ah-said', m.title), { dir: 'auto' })); },
+    });
     if (st) meta.append(el('span', `ah-st ah-st--${st.kind}`, st.kind === 'aired' ? `نزلت اليوم ${clock12(m.airingAt)}` : st.kind === 'now' ? 'ينزل الآن' : `التالية اليوم · ${st.text}`));
     else if (m._why !== '') meta.append(el('span', 'ah-st', m._why ?? 'من أفضل الموسم'));
     if (st && !isMovie(m)) meta.append(el('span', null, unitLabel(m, m.episode)));
@@ -315,11 +316,27 @@ export function createAnimeToday(h) {
     // شعارًا أمام العين. ما لم يجهز يبقى البنر الحالي ثابتًا والغلاف المختار يُعلَّم «يجهز».
     const prepared = new Map();
     const img = (src, cls) => Object.assign(new Image(), { src, alt: '', className: cls, decoding: 'async' });
+    /** الصورة العريضة تأخرت فظهر الغلاف مكانها: تُسأل مرتين بعد حين، وإن وصلت حلّت محله في الطبقة نفسها. */
+    async function lateWide(m, layer) {
+      for (const ms of [6000, 20_000]) {
+        await new Promise((r) => setTimeout(r, ms));
+        if (!s.isConnected) return;
+        const known = await artFor(m), src = known && await firstDecoded(wideCandidates(m, known));
+        if (!src) { if (known) return; continue; }
+        if (!s.isConnected) return;
+        const old = [...layer.children], wide = img(src, 'ah-art-img');
+        layer.classList.remove('ah-art-layer--poster');
+        layer.append(wide);
+        run(wide, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move, fill: 'none', onDone: () => { for (const n of old) n.remove(); } });
+        return;
+      }
+    }
     function build(i) {
       const m = order[i], { src, logo } = prepared.get(i);
       const layer = el('div', `ah-art-layer${src ? '' : ' ah-art-layer--poster'}`);
       // بلا صورة عريضة: ضوء من ألوان الغلاف، والغلاف نفسه واضحًا في الطرف
       layer.append(...(src ? [img(src, 'ah-art-img')] : [img(m.poster, 'ah-art-amb'), img(m.poster, 'ah-art-poster')]));
+      if (!src && !cover) void lateWide(m, layer);
       const root = el('div', 'ah-body');
       const all = bodyFor(m, logo);
       root.append(...all);

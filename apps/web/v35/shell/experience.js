@@ -116,13 +116,7 @@ export function createExperience(ctx) {
   }
 
   // الرئيسية الموحدة المعتمدة (unified-view.js): القشرة تملك البيانات والتنقل، والعرض هناك
-  const unifiedData = { anime: null, cinema: null, series: [], movieUpdates: [], animeUpdates: [], logos: new Map(), asked: false };
-
-  /** شعارات أنمي البنر من مصدر صفحة العمل نفسه (ani.zip ← metahub)، لأول سبعة رائجة فقط. */
-  async function loadHeroLogos(trending) {
-    const { loadAnimeArt } = await import('../../lib/anime-art.js');
-    await Promise.all((trending ?? []).slice(0, 7).map((x) => loadAnimeArt(x.id).then((art) => { if (art?.logo) unifiedData.logos.set(x.id, art.logo); }).catch(() => {})));
-  }
+  const unifiedData = { anime: null, cinema: null, series: [], movieUpdates: [], animeUpdates: [], asked: false };
 
   // ‹3› stateful statements in between stay in shell.js
   function loadUnifiedData() {
@@ -142,7 +136,6 @@ export function createExperience(ctx) {
       });
       ctx.unifiedView.refresh();
       ctx.unifiedDiscover.refreshTrending(); // «اكتشف» الظاهر قبل وصول البيانات لا يبقى على «نجهّز الرائج…» (#323 U-05)
-      return loadHeroLogos(d?.trending).then(() => ctx.unifiedView.refresh());
     }).catch(() => { unifiedData.asked = false; });
     void import('../../lib/cinema-meta.js').then(({ catalog }) => Promise.all([catalog('movie', 'top'), catalog('series', 'top')]))
       .then(([movie, series]) => {

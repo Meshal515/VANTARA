@@ -69,6 +69,21 @@ export function createDiscoverWorld(ctx) {
   /** الجديد الآن: لقطات عريضة، والغلاف يطل من الزاوية (لغة «آخر المشاهدات» في مكتبتي). الأولى أكبر على الكمبيوتر. */
   function latest(items) {
     const s = section('dw-latest', 'آخر التحديثات', { more: () => ctx.openUpdates(world === 'all' ? 'anime' : world) });
+    // المانجا غلاف كتاب لا لقطة شاشة: لا صورة عريضة لها، فكان مكانها أسود (المالك، 31 ديسمبر 2026)
+    if (world === 'manga') {
+      const rail = el('div', 'dw-rail');
+      for (const x of items) {
+        const b = parts.btn('dw-po', null, () => open(x, b)), art = el('span', 'dw-art2'), line = el('span', 'dw-sub');
+        b.dataset.kind = x.kind;
+        b.dataset.ref = x.ref;
+        ctx.mangaCover(art, x);
+        line.append(el('b', null, `الفصل ${x.unit}`), el('span', null, agoAr(x.at)));
+        b.append(art, parts.text('span', 'dw-t', x.title), line);
+        rail.append(b);
+      }
+      s.append(rail);
+      return s;
+    }
     const row = el('div', 'dw-stills');
     for (const x of items) {
       const b = parts.btn('dw-still', null, () => open(x, b));
@@ -77,9 +92,9 @@ export function createDiscoverWorld(ctx) {
       const art = el('span', 'dw-still-art');
       art.dataset.joinArt = '';
       void ratioOf(x.wide);
-      art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' }));
       const cover = el('span', 'dw-still-cover');
-      cover.append(parts.pic(x.small ?? x.cover));
+      if (x.kind === 'manga') { ctx.mangaCover(cover, x); art.append(parts.light(x.small ?? x.cover)); }
+      else { art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' })); cover.append(parts.pic(x.small ?? x.cover)); }
       const info = el('span', 'dw-still-info');
       const line = el('span', 'dw-sub');
       line.append(el('b', null, x.kind === 'manga' ? `الفصل ${x.unit}` : x.unit ? `الحلقة ${x.unit}` : 'جديد'), el('span', null, agoAr(x.at)));

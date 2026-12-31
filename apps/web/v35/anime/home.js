@@ -4,7 +4,7 @@ import { glyph } from '../icons.js';
 import { meccaDay } from '../../lib/anime-meta.js';
 import { anilistFailureText } from '../anime-discover.js';
 import { report as reportUpdate } from '../../lib/update-engine.js';
-import { episodeStill, loadAnimeArt } from '../../lib/anime-art.js';
+import { askAnimeLogo, episodeStill, loadAnimeArt } from '../../lib/anime-art.js';
 import { officialBackdrops } from '../../lib/official-art.js';
 import { moreButton } from '../watch-menu.js';
 import { createAnimeToday } from '../anime-today.js';
@@ -48,7 +48,7 @@ export function createAnimeHome($ctx) {
   const HOME_HISTORY = 13;
 
   const stage = createHomeStage({ el });
-  const withLead = (w, section) => stage.lead(section, section.querySelector('.an-strip'), { title: w.title, logo: async () => (await loadAnimeArt(w.id).catch(() => null))?.logo ?? null });
+  const withLead = (w, section) => stage.lead(section, section.querySelector('.an-strip'), { title: w.title, ref: `anime:${w.id}`, logo: () => askAnimeLogo(w.id) });
 
   const listName = () => (signedIn() ? 'أتابعها' : 'قائمتي');
 
@@ -61,8 +61,7 @@ export function createAnimeHome($ctx) {
   // صورة العمل العريضة وشعاره: الرسمي أولًا (lib/official-art.js)، ثم بانر AniList
   const artOf = (id) => loadAnimeArt(id).catch(() => null);
   const wideOf = (m) => async () => { const a = await artOf(m.id); return [...officialBackdrops(a, ['medium']), m.banner]; };
-  const logoOf = (m) => async () => (await artOf(m.id))?.logo ?? null;
-  const asScene = (m, more) => ({ id: m.id, title: m.title, logo: logoOf(m), wide: wideOf(m), cover: m.poster, open: () => openAny(m), cta: 'شاهد',
+  const asScene = (m, more) => ({ id: m.id, title: m.title, ref: `anime:${m.id}`, logo: () => askAnimeLogo(m.id), wide: wideOf(m), cover: m.poster, open: () => openAny(m), cta: 'شاهد',
     facts: [stage.rate(m.score), m.year ? String(m.year) : null, (m.genres ?? []).slice(0, 2).map(genreAr).join('، ')], ...more });
 
   // ───── كتالوجات الإضافات في الأنمي ─────

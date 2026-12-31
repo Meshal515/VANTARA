@@ -5,7 +5,7 @@ import { createSearchPage } from './search.js';
 import { createDiscoverWorld } from './world.js';
 import { reelFrames, reelPose } from './pick.js';
 
-vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null }));
+vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null, askAnimeLogo: async () => null }));
 vi.mock('../depth.js', () => ({ mountDepth: () => () => {} }));
 const net = vi.hoisted(() => ({ search: null, related: async () => null, browse: async () => ({ items: [], hasNext: false }) }));
 vi.mock('../../lib/discover-feed.js', async (orig) => ({ ...await orig(), loadFeed: async () => JSON.parse(localStorage.getItem('vantara.discover.feed.v1')), searchAll: (...a) => net.search(...a), related: (...a) => net.related(...a), browse: (...a) => net.browse(...a) }));
@@ -59,18 +59,59 @@ describe('«اكتشف» الواحد', () => {
     world.show();
     expect(root.querySelector('.dw-genres')).toBe(first);
   });
-  it('البحث صفحة وحده للعوالم كلها، و«اكتشف» بلا حقل بحث وبابه أيقونة تفتحها', () => {
+  // تغيّر مقصود (المالك، 31 ديسمبر 2026): كان البحث يفتح على «الكل» دائمًا، وصار يفتح على القسم الذي أنت فيه، ولا صفحة فارغة
+  it('البحث صفحة وحده يفتح على القسم الذي أنت فيه، وقبل الكتابة عشرة بترتيبها وأبواب التصنيف', () => {
     const { ctx, world, root, page } = setup();
+    ctx.browse = vi.fn();
     const search = createSearchPage(ctx);
-    ctx.openSearch = () => search.open({ focus: false });
+    ctx.openSearch = () => search.open({ focus: false, world: world.state().world });
     world.show();
     expect(root.querySelector('input')).toBeNull();
     root.querySelector('.dw-worlds [data-v=anime]').click();
     root.querySelector('.dw-find-open').click();
     expect(page()).toBe('search');
-    // عالم «اكتشف» لا يضيّق البحث: زر البحث للكل
-    expect(search.state().world).toBe('all');
-    expect(document.querySelectorAll('#worldSearch .dw-hot-b').length).toBeGreaterThan(3);
+    expect(search.state().world).toBe('anime');
+    const ten = () => [...document.querySelectorAll('#worldSearch .dw-ten-b')];
+    expect(ten().length).toBeGreaterThanOrEqual(8);
+    expect(ten().every((n) => n.dataset.kind === 'anime')).toBe(true);
+    for (const w of ['manga', 'cinema', 'all']) {
+      document.querySelector(`#worldSearch .dw-worlds [data-v=${w}]`).click();
+      expect(ten().length, w).toBeGreaterThanOrEqual(8);
+      expect(new Set(ten().map((n) => n.dataset.kind)).size, w).toBe(w === 'all' ? 3 : 1);
+    }
+    document.querySelector('#worldSearch .dw-worlds [data-v=manga]').click();
+    document.querySelector('#worldSearch .dw-ask-b').click();
+    expect(ctx.browse.mock.calls[0][0].world).toBe('manga');
+  });
+  it('العمل في قسم آخر: النتائج تقول أين هو ولمسة تنقلك إليه', async () => {
+    const { ctx } = setup();
+    ctx.browse = vi.fn();
+    net.search = async (q, { onWorld }) => { onWorld('anime', [item('anime', 77)]); onWorld('manga', []); onWorld('cinema', []); };
+    const search = createSearchPage(ctx);
+    search.open({ focus: false, world: 'manga' });
+    const input = document.querySelector('#worldSearch input');
+    input.value = 'anime 77';
+    input.dispatchEvent(new Event('input'));
+    const door = () => [...document.querySelectorAll('#worldSearch .dw-ask-b')].find((b) => /أنمي/.test(b.textContent));
+    await vi.waitFor(() => expect(document.querySelector('#worldSearch .dw-note') && door()).toBeTruthy());
+    door().click();
+    expect(search.state().world).toBe('anime');
+    expect(document.querySelector('#worldSearch').textContent).toContain('anime 77');
+  });
+  it('تخزين الجهاز ممتلئ: «اختر لي» يدور ويهبط، والزر لا يبقى مقفلًا', async () => {
+    document.documentElement.dataset.motion = 'off';
+    const { world } = setup();
+    world.show();
+    const write = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try {
+      world.pick('anime');
+      const page = document.getElementById('discoverPick');
+      await vi.waitFor(() => expect(page.dataset.state).toBe('landed'));
+      const first = page.querySelector('.dw-name').textContent;
+      page.querySelector('.dw-pick-copy .dw-side:last-child').click();
+      await vi.waitFor(() => { expect(page.dataset.state).toBe('landed'); expect(page.querySelector('.dw-name').textContent).not.toBe(first); });
+    } finally { localStorage.setItem = write; delete document.documentElement.dataset.motion; }
   });
   it('نتيجة استعلام قديم لا تكتب فوق الجديد، وأقرب نتيجة أول ما يُرى', async () => {
     vi.useFakeTimers();

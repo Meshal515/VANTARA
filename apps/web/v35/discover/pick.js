@@ -30,7 +30,8 @@ export function reelFrames(index, turns = TURNS, start = 0) {
 export function createPick(ctx) {
   const { el, glyph, parts, q, feed, open, owned, inList, toggleList, haptic, routes } = ctx;
   let world = 'all', mood = 'any', spinning = false, token = 0, items = [], landed = null, ui = null;
-  const recent = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { return []; } };
+  let lately = null; // ما وقف عنده في هذه الجلسة، ولو لم يُحفظ
+  const recent = () => { if (lately) return lately; try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { return []; } };
 
   const pool = () => {
     const mine = owned();
@@ -102,8 +103,14 @@ export function createPick(ctx) {
     win.go({ id: x.ref, image: { src, a, x: 0.5, y: 0.3 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 40 } }, { from, turn: 14, lift: 80 });
   }
 
+  /** ما وقف عنده مؤخرًا لا يعود قريبًا. تخزين ممتلئ لا يوقف العجلة: كانت هذه الكتابة ترمي فيبقى الزر «يدور» بلا حركة. */
+  function remember(ref) { lately = [ref, ...recent().filter((r) => r !== ref)].slice(0, 30); try { localStorage.setItem(LAST_KEY, JSON.stringify(lately)); } catch { /* تبقى لهذه الجلسة */ } }
   async function spin() {
     if (spinning) return;
+    const mine = token + 1;
+    try { await turn(); } catch (e) { console.warn('pick', e); if (token === mine) idle(); } finally { if (token === mine) spinning = false; }
+  }
+  async function turn() {
     const plan = next ?? draw();
     next = null;
     if (!plan) return idle();
@@ -117,7 +124,7 @@ export function createPick(ctx) {
     for (let i = 0; strip.length < mid + TURNS + SPAN + 1; i++) strip.push(deck[1 + (i % Math.max(1, deck.length - 1))] ?? deck[0]);
     const stop = mid + TURNS;
     strip[stop] = chosen;
-    localStorage.setItem(LAST_KEY, JSON.stringify([chosen.ref, ...recent().filter((r) => r !== chosen.ref)].slice(0, 30)));
+    remember(chosen.ref);
     ui.page.dataset.state = 'spin';
     ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'لحظة…'));
     closeScene();

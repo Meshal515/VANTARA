@@ -5,6 +5,8 @@ import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { cachedCover } from '../covers.js';
 import { settled } from '../motion-system.js';
+import { liveMark } from '../logo-mark.js';
+import { logoOfImdb } from '../../lib/together/art.js';
 
 export function createCinemaBits(ctx) {
   const { el, openWork, rememberType, runtimeAr } = ctx;
@@ -74,18 +76,11 @@ export function createCinemaBits(ctx) {
   /** شعار العنوان الرسمي إن وُجد، وإلا العنوان نصًا. */
   function titleMark(m, cls) {
     const box = el('div', `cn-mark ${cls}${displayTitle(m).length > 26 ? ' cn-mark--long' : ''}`);
-    const name = text('h2', 'cn-mark-text', displayTitle(m));
-    box.append(name);
-    if (m.logo) {
-      const logo = image(m.logo, 'cn-mark-logo', { eager: true });
-      logo.alt = displayTitle(m);
-      logo.onload = () => {
-        logo.classList.add('loaded');
-        box.classList.add('has-logo');
-      };
-      box.prepend(logo);
-    }
-    return box;
+    return liveMark(box, {
+      ref: `cinema:${m.id}`, logo: m.logo || logoOfImdb(m.id), stay: true,
+      name: () => text('h2', 'cn-mark-text', displayTitle(m)),
+      picture: (src) => Object.assign(el('img', 'cn-mark-logo loaded'), { alt: displayTitle(m), src, decoding: 'sync' }),
+    });
   }
 
   /** نجمة IMDb ورقمها: الشيء الوحيد الملوّن في السطر. */
