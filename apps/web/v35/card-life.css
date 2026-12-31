@@ -214,7 +214,6 @@
   :is(.v35, #cl #cl) [data-shelf] > * > .uv-slot-title { margin-top: 2px; }
 
   /* تشكيلة اليوم تحت بنر الأنمي: أعمدة كاملة على هامش الصفحة. وحين يتسع نصيب الغلاف يقف اسمه بجانبه بدل أن يتضخم */
-  .v35 .ah-cover-name { display: none; }
   :is(.v35, #cl #cl) .ah-lineup {
     --gap: 14px;
     container: lineup / inline-size;
