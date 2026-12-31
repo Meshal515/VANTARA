@@ -397,15 +397,17 @@ export function createProfile(ctx) {
   }
   /** بطاقة عمل. `was` بطاقته الباقية: يتغيّر كلامها وحده وغلافها كما هو. */
   function workCard({ work, view }, was = null) {
-    const kind = sectionOfRef(String(work.id)), b = was ?? cardWork(tagWork(el('button', `pf-card pf-card--${kind}`), work.id), { ref: String(work.id), work });
+    const kind = sectionOfRef(String(work.id)), b = was ?? tagWork(el('button', `pf-card pf-card--${kind}`), work.id);
     if (!was) {
       b.type = 'button';
       const f = el('span', 'pf-card-frame');
       f.append(poster(work, ''));
       b.append(f, el('bdi', 'pf-card-title'), el('span', 'pf-card-meta'));
+      cardWork(b, { ref: String(work.id), work });
     }
     const place = view?.chapter_label || (view?.chapter_number != null ? `${kind === 'manga' ? 'الفصل' : 'الحلقة'} ${view.chapter_number}` : null);
-    const [, title, meta] = b.children, say = (n, text) => { if (n.textContent !== text) n.textContent = text; };
+    // بالصنف لا بالترتيب: رمز «شوهد» يُضاف إلى البطاقة، فكان الاسم يُكتب مكان الغلاف ويمسحه في كل عمل شاهده (المالك، 31 ديسمبر 2026)
+    const title = b.querySelector('.pf-card-title'), meta = b.querySelector('.pf-card-meta'), say = (n, text) => { if (n.textContent !== text) n.textContent = text; };
     say(title, shortTitle(titleOf(work)));
     say(meta, place ?? KIND_WORD[kind]);
     b.onclick = () => ctx.openWork(work);

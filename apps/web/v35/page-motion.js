@@ -8,9 +8,9 @@
  * لا صفحتان شبه شفافتين فوق بعضهما، ولا غلاف ولا مشهد ولا حقل يطير بين صفحتين. ولا ملف آخر يكتب انتقال صفحة
  * (motion-owner.test.js). والثمن طبقتان: الصفحة المتحركة، وستار مصمت لا يأخذ ذاكرة رسوم. وتُزال الترقية بعد الوصول.
  */
-// 400ms بمنحنى واحد للاتجاهين (قرار المالك، 13 نوفمبر): المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
-import { DUR, installSizeSwap, installTabMotion } from './motion-system.js';
-export const MOTION = Object.freeze({ ms: 400, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+// 300ms بمنحنى واحد للاتجاهين (كانت 400 بقرار 13 نوفمبر؛ «سرعة سرعة سرعة»، المالك، 31 ديسمبر 2026): المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
+import { DUR, installSizeSwap, installTabMotion, run } from './motion-system.js';
+export const MOTION = Object.freeze({ ms: DUR.page, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
 const MS = MOTION.ms;
 const EASE = MOTION.exit;
 const EASE_IN = MOTION.enter;
@@ -30,6 +30,11 @@ const playing = new WeakSet();
  * أو وهي تدخل والحركة جارية. أما انتظار البوابة قبل الدخول فهو بالضبط وقت الرسم: الصفحة ما زالت لا تُرى.
  */
 export const motionActive = (page) => Boolean(page && (playing.has(page) || page.classList?.contains('page-out')));
+/**
+ * هل يُرسم ما وصل الآن؟ نعم في صفحة ساكنة، وفي صفحة تدخل ولم يظهر منها نصفها بعد: ما يُكتب فيها يدخل معها ولا يُرى يقفز. كان كل
+ * ما يصل بعد بدء الدخول ينتظر آخره، فتتأخر الفصول حتى 0.4 ث وهي عندنا.
+ */
+export const paintable = (page) => !motionActive(page) || Boolean(page.classList?.contains('page-in') && Number(globalThis.getComputedStyle?.(page)?.opacity ?? 1) < 0.5);
 /**
  * لا يُعاد بناء صفحة وهي تتحرك: ما يصل من بيانات أثناء دخولها أو خروجها يُرسم حين تنتهي الحركة. كان الرسم
  * يستبدل محتواها في منتصف الحركة، فيقفز ما فيها أو يختفي، ويختلف الخروج من مرة لأخرى بحسب وصول الشبكة.
@@ -178,6 +183,32 @@ function curtain(page, r) {
   return { node, remove: () => { node.remove(); if (veilNode === node) veilNode = null; } };
 }
 
+/**
+ * جواب الضغطة: القديمة تبدأ تعتم في أول إطار بعد اللمسة، قبل أن يُبنى شيء من صفحة العمل. كان البناء كله يجري أولًا فتبقى الشاشة
+ * ساكنة (‎84 و133ms في مقطع المالك، 31 ديسمبر 2026). يعيد وعدًا يُوفى بعد رسم ذلك الإطار، أو null بلا حركة فيكمل الفتح مكانه.
+ */
+let pressed = null;
+export function pressPage(page, doc = globalThis.document) {
+  if (!page?.animate || !page.before || motionReduced(doc) || active.has(page) || typeof globalThis.requestAnimationFrame !== 'function' || doc?.hidden) return null;
+  if (pressed?.page !== page) {
+    dropPress();
+    const veil = curtain(page, page.getBoundingClientRect());
+    if (!veil) return null;
+    pressed = { page, veil, dim: fade(veil.node, [{ v: 0 }, { v: DIM }], { ...TIMING, duration: DUR.small }), timer: setTimeout(dropPress, 900) };
+  }
+  return new Promise((done) => { const late = setTimeout(done, 100); globalThis.requestAnimationFrame(() => { clearTimeout(late); setTimeout(done, 0); }); });
+}
+/** لم تفتح الضغطة صفحة (عمل محذوف، خطأ): يرتفع التعتيم من حيث وصل. */
+function dropPress() {
+  if (!pressed) return;
+  const { veil, dim, timer } = pressed, now = Number(globalThis.getComputedStyle(veil.node).opacity);
+  pressed = null;
+  clearTimeout(timer);
+  dim.cancel();
+  const up = fade(veil.node, [{ v: now }, { v: 0 }], { ...TIMING, duration: DUR.small });
+  up.onfinish = up.oncancel = () => veil.remove();
+}
+
 const isScrollLinked = (a) => Boolean(a.timeline) && a.timeline !== globalThis.document?.timeline && a.timeline?.constructor?.name !== 'DocumentTimeline';
 /** قراءة قيم الطبقات المربوطة بالتمرير قبل أي كتابة (بلا Forced Reflow). */
 function readScrollLayers(animations) {
@@ -238,12 +269,22 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
   // بلا transform ولا contain عليها، فأشرطتها الثابتة تبقى على الشاشة كما هي دون أي تثبيت يدوي.
   Object.assign(page.style, { position:'fixed', top: `${finalTop}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${boxHeight}px`, minHeight: '0', overflow: 'hidden' });
   page.scrollTop = targetScroll;
-  const veil = curtain(page, r);
+  // ضغطة أجابت قبل البناء: ستارها هو الستار، ويكمل من حيث وصل
+  const held = !back && pressed?.page === page ? pressed : null;
+  if (pressed) { clearTimeout(pressed.timer); pressed = null; }
+  const veil = held?.veil ?? curtain(page, r);
   if (back) page.classList.add('page-over');
   // المغطّاة تبدأ من مقدار ما يغطيها الآن، والذاهبة من شفافيتها ومقياسها: لا قفزة عند المقاطعة
   const wait = Boolean(!back && gate && veil);
-  if (wait) fade(veil.node, [{ v: visual?.cover ?? 0 }, { v: Math.max(DIM, visual?.cover ?? 0) }], { ...TIMING, duration: DUR.small });
-  const cover = () => (veil ? [fade(veil.node, from(COVER, wait ? Number(globalThis.getComputedStyle(veil.node).opacity) : visual?.cover))] : []);
+  const dim = held ? held.dim : wait ? fade(veil.node, [{ v: visual?.cover ?? 0 }, { v: Math.max(DIM, visual?.cover ?? 0) }], { ...TIMING, duration: DUR.small }) : null;
+  // حركة واحدة على الستار في كل وقت: المحرك لا يسرّع حركة تبدأ والأولى جارية على الخاصية نفسها، فكان الستار يقف في نصفه
+  // ما دام المعالج يبني صفحة العمل ثم يقفز، والقديمة ظاهرة تحت الجديدة (مقطع المالك، 31 ديسمبر 2026)
+  const cover = () => {
+    if (!veil) return [];
+    const now = wait || held ? Number(globalThis.getComputedStyle(veil.node).opacity) : visual?.cover;
+    dim?.cancel();
+    return [fade(veil.node, from(COVER, now))];
+  };
   const animations = back
     ? [fade(page, from(back$(SHOW), visual?.opacity)), ...push(page, from(back$(PUSH), visual?.scale), plan), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
     : wait ? [] : cover();
@@ -279,7 +320,7 @@ export function pageIn(page, { back = false, alone = false, gate = null, from: s
  */
 export function settleIn(node, { doc = globalThis.document } = {}) {
   if (!node?.animate || motionReduced(doc)) return;
-  node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN, fill: 'backwards' });
+  run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN, fill: 'backwards' });
 }
 
 /**

@@ -12,6 +12,7 @@ import { workStyleOf } from '../appearance.js';
 import { buildMarkSheet } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
 import { holdMenu, releaseMenu } from '../watch-menu.js';
+import { weave } from '../motion-system.js';
 import { createSeasonFirst, episodesAr, seasonNext } from './season-first.js';
 
 export function createCinemaHeaderTools(ctx) {
@@ -264,7 +265,6 @@ export function createCinemaHeaderTools(ctx) {
   }
 
   let unbindHero = null;
-  let unbindSwipe = null;
 
   function renderDetail(m, { partial = false } = {}) {
     const page = q('cinema');
@@ -274,10 +274,12 @@ export function createCinemaHeaderTools(ctx) {
     const unified = deps.unifiedLook?.() ?? false;
     const look = unified ? 'current' : workStyleOf('cinema');
     wrap.dataset.style = look;
-    // «الموسم أولًا»: الصفحة عالم الموسم المفتوح (season-first.js)؛ والفيلم في النمط نفسه مشهد واحد بلا مواسم
+    // «الموسم أولًا»: المواسم علب على رف (season-first.js)؛ والفيلم في النمط نفسه مشهد واحد بلا مواسم
     const world = look === 'series' && !unified;
     const seasons = world && m.type === 'series' && !partial ? (m.seasons ?? []).filter((s) => s.episodes.length) : [];
     const season = seasons.find((s) => s.n === ctx.state.season) ?? seasons[0] ?? null;
+    // تفاصيله لم تصل: مكان الرف محجوز بملصق البطاقة، فلا تتبدل الصفحة من مشهد إلى رف أمام العين
+    const waits = world && partial && m.type === 'series';
     if (unified) wrap.dataset.unified = '';
 
     const bar = el('div', 'cn-detail-bar');
@@ -333,7 +335,7 @@ export function createCinemaHeaderTools(ctx) {
         if (!unified && (!partial || remembered)) cinemaStorageSection().heroPick.set(m.id, backdrop.currentSrc || backdrop.src);
       }, { once: true });
     }
-    if (season) seasonFirst.scene(art, m, season, seasons.length < 2);
+    if (season) art.replaceChildren(); // الرف بصوره مكان المشهد
     else if (world) {
       const scene = el('div', 'cn-sw-scene');
       if (backdrop) scene.append(backdrop);
@@ -352,14 +354,15 @@ export function createCinemaHeaderTools(ctx) {
       if (m.poster) card.append(image(m.poster, 'cn-img', { eager: true }));
       body.append(card);
     }
-    body.append(titleMark(m, 'cn-detail-mark'));
+    const mark = titleMark(m, 'cn-detail-mark');
+    body.append(season || waits ? seasonFirst.head(m, mark) : mark);
     // قبل حسم النوع لا يُكتب «فيلم/مسلسل» من البطاقة (قد تكون محفوظة بنوع خاطئ)، فلا ينقلب أمامك
     const line = facts(partial && !ctx.types[m.id] ? { ...m, type: null } : m, { runtime: true });
     if (m.type === 'series' && m.seasons) line.append(el('span', null, seasonsAr(m.seasons.filter((s) => s.n !== 0).length)));
-    if (season) body.append(el('div', 'cn-sw-touch'), seasonFirst.copy()); else body.append(line);
+    if (season) body.append(seasonFirst.shelf(m, seasons, (n) => openSeason(body.querySelector('#cinemaEpisodes'), m, n))); else if (waits) body.append(seasonFirst.waiting(m)); else body.append(line);
     // سطر الأنواع محجوز حتى قبل وصول التفاصيل (لا يظهر فجأة فيدفع زر المشاهدة)
     const genres = el('p', 'cn-genre-line', m.genres?.length ? m.genres.slice(0, 4).map(ctx.genreAr).join(' · ') : '');
-    if (!season) body.append(genres);
+    if (!season && !waits) body.append(genres);
     // «الشريط العريض»: كريدت العمل بدل سطر الحقائق (السنة، المدة أو المواسم، التقييم، الإخراج)
     if (look === 'marquee') body.append(creditsOf(m));
 
@@ -467,21 +470,20 @@ export function createCinemaHeaderTools(ctx) {
       const eps = body.querySelector('#cinemaEpisodes');
       if (season && eps) eps.after(about);
       wrap.classList.add('cn-sw');
-    } else if (world) wrap.classList.add('cn-sw');
+      wrap.classList.toggle('cn-sp-page', Boolean(season));
+    } else if (world) { wrap.classList.add('cn-sw'); wrap.classList.toggle('cn-sp-page', waits); }
     wrap.append(bar, art, body);
     page.replaceChildren(wrap);
-    unbindSwipe?.();
-    unbindSwipe = null;
-    if (season) {
-      seasonFirst.paint(wrap, m, season, seasons.length < 2);
-      const eps = wrap.querySelector('#cinemaEpisodes');
-      unbindSwipe = seasonFirst.swipe(wrap, m, seasons, () => ctx.state.season, (n) => openSeason(eps, m, n, null, { joined: true }));
+    const shelf = season ? body.querySelector('#cinemaSeason') : null;
+    if (shelf) {
+      seasonFirst.paint(wrap, m, seasons, season);
+      seasonFirst.center(shelf, false);
     }
     unbindHero?.();
     // العمق مع التمرير من depth.js (نفس محرك الأنمي): CSS على المؤلِّف + طبقات الانزلاق من الصف نفسه
     unbindHero = mountDepth('cinema', unified ? 'unified' : look, {
-      hero: art, bar, scope: unified ? '.v35 .cn-detail[data-style][data-unified]' : `.v35 .cn-detail[data-style='${look}']`, styleId: 'cn-motion', prefix: 'cn',
-      hostOf: (h) => h?.closest('.cn-detail'), spanOf: () => (unified ? art.offsetHeight || 300 : Math.max(1, art.offsetHeight - bar.offsetHeight)),
+      hero: shelf ?? art, bar, scope: unified ? '.v35 .cn-detail[data-style][data-unified]' : `.v35 .cn-detail[data-style='${look}']`, styleId: 'cn-motion', prefix: 'cn',
+      hostOf: (h) => h?.closest('.cn-detail'), spanOf: () => (unified ? art.offsetHeight || 300 : Math.max(1, (shelf ?? art).offsetHeight - bar.offsetHeight)),
       active: () => deps.currentPage() === 'cinema' && ctx.state.detail?.id === m.id,
     });
     if (!partial && ctx.state.local?.ref !== refOf(m.id)) {
@@ -555,8 +557,8 @@ export function createCinemaHeaderTools(ctx) {
     }, { tone: 'cinema' });
   }
 
-  /** تبديل الموسم من القائمة، أو من بابه في «الموسم أولًا» (`from`): حلقاته وتعريبها ومصادره. */
-  function openSeason(host, m, n, from = null, { joined = false } = {}) {
+  /** تبديل الموسم من القائمة، أو من علبته في «الموسم أولًا»، أو من آخر الحلقات (`far`): حلقاته وتعريبها ومصادره. */
+  function openSeason(host, m, n, far = false) {
     if (n === ctx.state.season) return;
     const change = () => {
       ctx.state.season = n;
@@ -565,18 +567,20 @@ export function createCinemaHeaderTools(ctx) {
       void arabize(m, n);
       void paintSources(m, n);
     };
-    const page = host.closest('.cn-detail');
-    if (!page?.querySelector('#cinemaSeason')) return change();
-    // وصل بالسحب: لوح الموسم صار مكان الأول، فلا دخول من الرقم ولا رفع للصفحة
-    if (joined) { change(); seasonFirst.center(host.querySelector('.cn-sf-rail'), true); return; }
-    // غادر الصفحة والرقم ما زال يكبر: لا يتبدل شيء، ولا تُرفع صفحة أخرى إلى أولها
+    const page = host.closest('.cn-detail'), shelf = page?.querySelector('#cinemaSeason');
+    if (!shelf) return change();
+    if (!far) {
+      // العلب تتبادل العرض، والحلقات تحتها توصل بما كان
+      seasonFirst.turn(shelf, () => { weave(host, change); seasonFirst.center(shelf, false); });
+      return;
+    }
+    // غادر الصفحة وهي تخفت: لا يتبدل شيء، ولا تُرفع صفحة أخرى إلى أولها
     const still = () => page.isConnected && deps.currentPage() === 'cinema' && ctx.state.detail?.id === m.id;
-    seasonFirst.enter(page, from, () => {
+    seasonFirst.leap(page, () => {
       if (!still()) return;
       change();
       globalThis.window?.scrollTo?.(0, 0);
-      seasonFirst.center(host.querySelector('.cn-sf-rail'), false);
-      seasonFirst.arrive(page);
+      seasonFirst.center(shelf, false);
     });
   }
 
@@ -592,7 +596,7 @@ export function createCinemaHeaderTools(ctx) {
     const p = seriesFirst ? seasonFirst.progressOf(m, season) : null;
     const nextUp = seriesFirst ? seasonNext(season, p) : null;
     const isNext = (e) => Boolean(nextUp?.started && !nextUp.again && nextUp.episode === e.n);
-    // تتسع حلقتك مشهدًا في مكانها، إلا إن كانت لقطتها هي مشهد الموسم فوقها: لا صورة مرتين
+    // تتسع حلقتك مشهدًا في مكانها، إلا إن كانت لقطتها على علبة الموسم فوقها: لا صورة مرتين
     const sceneOf = seriesFirst ? seasonFirst.artOf(m, season, seasons.length < 2).src : null;
     const head = el('header', 'cn-eps-head');
     head.append(el('h2', null, 'الحلقات'));
@@ -680,19 +684,12 @@ export function createCinemaHeaderTools(ctx) {
     }
     if (seriesFirst) {
       if (query && !shown.length) list.append(el('li', 'cn-note', 'لا حلقة بهذا الاسم أو الرقم في هذا الموسم.'));
-      const enter = (n, from) => openSeason(host, m, n, from);
-      const rail = seasonFirst.rail(host, m, seasons, season, enter);
       const top = el('header', 'cn-sf-head');
       top.append(el('h2', null, 'الحلقات'), seriesTools(m, host));
-      const onward = query ? null : seasonFirst.onward(m, seasons, season, enter);
-      // الشريط نفسه يبقى في مكانه: إخراجه وإرجاعه يصفّر تمريره
-      if (rail && rail.parentElement === host) { while (rail.nextSibling) rail.nextSibling.remove(); host.append(...[top, list, onward].filter(Boolean)); }
-      else {
-        host.replaceChildren(...[rail, top, list, onward].filter(Boolean));
-        requestAnimationFrame(() => seasonFirst.center(rail, false));
-      }
-      const page = host.closest?.('.cn-detail'), art = page?.querySelector('.cn-detail-art');
-      if (art) { seasonFirst.scene(art, m, season, seasons.length < 2); seasonFirst.paint(page, m, season, seasons.length < 2); }
+      const onward = query ? null : seasonFirst.onward(m, seasons, season, (n, far) => openSeason(host, m, n, far));
+      host.replaceChildren(...[top, list, onward].filter(Boolean));
+      const page = host.closest?.('.cn-detail');
+      if (page) seasonFirst.paint(page, m, seasons, season);
     } else host.replaceChildren(head, counter, list);
     host.dataset.painted = '1';
     if (first) stripIn([...list.children].slice(0, 6));

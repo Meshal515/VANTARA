@@ -40,8 +40,10 @@ const genreKey = (text) =>
   String(text).trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .split(/\s+/).map((word) => word.replace(/^ال(?=..)/, '')).join(' ');
 const GENRE_BY_KEY = new Map(Object.entries(GENRE_SPELLINGS).flatMap(([name, keys]) => keys.map((key) => [key, name])));
+/** تصنيف واحد بإملائنا، من أي مصدر جاء. */
+export const genreSpelled = (g) => GENRE_BY_KEY.get(genreKey(g)) ?? String(g).trim();
 /** بلا تكرار: «مدرسي» و«الحياة المدرسية» تصنيف واحد. */
-export const genreNames = (genres) => [...new Set((genres ?? []).filter(Boolean).map((g) => GENRE_BY_KEY.get(genreKey(g)) ?? String(g).trim()))];
+export const genreNames = (genres) => [...new Set((genres ?? []).filter(Boolean).map(genreSpelled))];
 
 /** «الفصول» في المعلومات بنفس عدّ الرأس: الصحيحة، والجانبية (128.1) بجانبها لا فوقها. */
 export const chapterFact = (total, main) => (main < total ? `${main} + ${total - main} جانبي` : String(total));

@@ -107,6 +107,9 @@ export function createCinemaBits(ctx) {
     return box;
   }
 
+  /** تفاصيل وصلت من قبل (لمسة سبقت الضغطة، أو عمل فُتح): تُبنى صفحته بها مباشرة، لا هيكل ثم صفحة. */
+  const arrived = new Map(), knows = (m) => arrived.has(String(m.id)) && ctx.state.details.has(String(m.id));
+
   /** يبدأ جلب التفاصيل مع أول لمسة، فتفتح الصفحة جاهزة غالبًا. */
   function prefetch(m) {
     if (!m?.id) return undefined;
@@ -120,7 +123,7 @@ export function createCinemaBits(ctx) {
       if (work && certain) rememberType(work);
       return work;
     })().then((full) => {
-      if (!full) ctx.state.details.delete(key);
+      if (full) arrived.set(key, full); else ctx.state.details.delete(key);
       return full;
     });
     ctx.state.details.set(key, p);
@@ -137,5 +140,5 @@ export function createCinemaBits(ctx) {
     return node;
   };
 
-  return { emptyBox, facts, image, opener, prefetch, removed, text, titleMark };
+  return { emptyBox, facts, image, knows, opener, prefetch, removed, text, titleMark };
 }

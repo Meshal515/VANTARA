@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MOTION, WORK_READY_MS, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, readyGate, settleIn, veil } from './page-motion.js';
+import { MOTION, WORK_READY_MS, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, pressPage, readyGate, settleIn, veil } from './page-motion.js';
 
 afterEach(() => { finishPageMotion(); vi.unstubAllGlobals(); });
 
@@ -40,7 +40,7 @@ const doc = (motion) => ({ documentElement: { dataset: motion ? { motion } : {} 
 // قرار المالك (31 ديسمبر 2026): «فيد إن فيد أوت، مع اندفاع للداخل واندفاع للخارج. هذه معتمدة». وكانت الصفحتان تتلاشيان معًا فوق
 // بعضهما فيُقرأ نصهما مختلطًا، وكل كتلة من المحتوى تندفع طبقةً وحدها. هذه الاختبارات بُدّلت مع السلوك عن قصد.
 describe('one page transition: the old page never moves, a solid veil covers it, the new page fades in as it pushes in', () => {
-  it('open: nothing on the old page animates; the veil fills before the new page is half visible; 400ms, one curve', () => {
+  it('open: nothing on the old page animates; the veil fills before the new page is half visible; one duration, one curve', () => {
     const a = page(); const b = page();
     pageOut(a, { doc: doc() }); pageIn(b, { doc: doc() });
     expect(a.anims).toEqual([]);
@@ -68,6 +68,50 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     expect(track(a.veils[0].anims[0], 'opacity')).toEqual([[null, 1], [0.6, 1], [null, 0]]);
     finishPageMotion();
     expect([a.classes.size, b.classes.size, a.veils[0].isConnected]).toEqual([0, 0, false]);
+  });
+  // مقطع المالك (31 ديسمبر 2026، 1:21 ظهرًا): العمل الجديد ظهر كاملًا والقديمة باقية تحته 0.4 ث ثم اختفت. المحرك لا يسرّع حركة
+  // تبدأ والأولى جارية على الخاصية نفسها (compositeFailed 64، قيس)، فيقف الستار ما دام المعالج يبني الصفحة
+  it('the veil never carries two running fades: the press fade is cancelled as the cover takes over from where it stood', async () => {
+    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.3' }));
+    const a = page(), gate = readyGate(5000);
+    pageOut(a, { gate: gate.promise, doc: doc() });
+    const shade = a.veils[0], [dim] = shade.anims;
+    expect([shade.anims.length, dim.cancel.mock.calls.length]).toEqual([1, 0]);
+    gate.ready();
+    await gate.promise;
+    await Promise.resolve();
+    expect(shade.anims).toHaveLength(2);
+    expect(dim.cancel).toHaveBeenCalledOnce();
+    expect(track(shade.anims[1], 'opacity')).toEqual([[null, 0.3], [0.4, 1], [null, 1]]);
+  });
+  it('a press is answered before anything is built: the dim starts at once, and the page that opens takes over the same veil', async () => {
+    vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
+    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.2' }));
+    const a = page(), painted = pressPage(a, doc());
+    expect([a.veils.length, track(a.veils[0].anims[0], 'opacity')]).toEqual([1, [[null, 0], [null, 0.5]]]);
+    await painted;
+    const gate = readyGate(5000);
+    pageOut(a, { gate: gate.promise, doc: doc() });
+    gate.ready();
+    await gate.promise;
+    await Promise.resolve();
+    expect(a.veils).toHaveLength(1);
+    expect(a.veils[0].anims[0].cancel).toHaveBeenCalledOnce();
+    expect(track(a.veils[0].anims[1], 'opacity')[0]).toEqual([null, 0.2]);
+  });
+  it('a press that opens nothing lifts its dim by itself; without motion nothing waits', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
+    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.5' }));
+    const a = page();
+    void pressPage(a, doc());
+    vi.advanceTimersByTime(1000);
+    const up = a.veils[0].anims[1];
+    expect(track(up, 'opacity')).toEqual([[null, 0.5], [null, 0]]);
+    up.onfinish();
+    expect(a.veils[0].isConnected).toBe(false);
+    expect(pressPage(page(), doc('off'))).toBeNull();
+    vi.useRealTimers();
   });
   it('two moving layers at most: the page and its veil', () => {
     const a = page(); const b = page();
@@ -291,8 +335,8 @@ describe('Back keeps the bottom bar on screen (no hide-then-pop)', () => {
 
 // عقد حركة واحد (#323، قرار المالك): لا قسم مستثنى بالاسم؛ السينما تندفع كالبقية
 describe('one motion contract for every section', () => {
-  it('400ms both ways with one curve: entry no faster than exit (owner, 13 Nov)', () => {
-    expect(MOTION).toMatchObject({ ms: 400, push: 0.96 });
+  it('300ms both ways with one curve: entry no faster than exit (400 until the owner asked for speed, 31 Dec 2026)', () => {
+    expect(MOTION).toMatchObject({ ms: 300, push: 0.96 });
     expect(MOTION.enter).toBe(MOTION.exit);
   });
   it('cinema gets the same push in and out as any work page', () => {

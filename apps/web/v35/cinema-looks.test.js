@@ -84,63 +84,64 @@ it('قبل وصول العربي يُقرأ الأصل (قصة العمل وحل
   expect(lines.map((line) => line.textContent)).toEqual(['Nine noble families.', 'A lord rides north.']);
 });
 
-it('«الموسم أولًا»: الصفحة عالم الموسم المفتوح، ورقم كل موسم بابه، والاختيار يبدّل المشهد والفعل والحلقات ولا يعيد بناء الأبواب', async () => {
-  const eps = (s, count) => Array.from({ length: count }, (_, i) => ({ n: i + 1, title: `S${s}E${i + 1}`, released: 1, thumb: `s${s}e${i + 1}.jpg` }));
+it('«الموسم أولًا»: المواسم علب على رف، والمفتوحة بصورته وحقائقه، والاختيار يبدّل الفعل والحلقات ولا يعيد بناء الرف', async () => {
+  const eps = (s, count) => Array.from({ length: count }, (_, i) => ({ n: i + 1, title: `S${s}E${i + 1}`, released: Date.UTC(2007 + s, 5, 1), thumb: `s${s}e${i + 1}.jpg` }));
   fetched = { ...series, id: 'tt0000002', seasons: [{ n: 1, episodes: eps(1, 2) }, { n: 2, episodes: eps(2, 11) }] };
   const page = await open('series', fetched);
   const host = page.querySelector('#cinemaEpisodes');
-  const doors = [...host.querySelectorAll('.cn-sf-season')];
-  const scene = () => page.querySelector('.cn-sw-plate').dataset.src;
+  const spines = [...page.querySelectorAll('.cn-sp')];
+  const art = (i) => spines[i].querySelector('.cn-sp-pic').dataset.src, facts = (i) => spines[i].querySelector('.cn-sp-open small').textContent;
   const label = () => page.querySelector('#cinemaPlay span').textContent;
-  expect(doors.map((c) => c.querySelector('.cn-sf-no').textContent)).toEqual(['1', '2']);
-  expect(doors.map((c) => c.getAttribute('aria-label'))).toEqual(['الموسم 1', 'الموسم 2']);
-  expect(doors.map((c) => c.querySelector('.cn-sf-sub').textContent)).toEqual(['حلقتان', '11 حلقة']);
-  // المشهد صورة الموسم المفتوح لا خلفية العمل، والاسم والفعل له
-  expect(scene()).toBe('s1e1.jpg');
-  expect(page.querySelector('.cn-sw-name').textContent).toBe('الموسم 1');
+  expect(spines.map((c) => c.querySelector('.cn-sp-side').textContent)).toEqual(['الموسم الأول', 'الموسم الثاني']);
+  expect(spines.map((c) => c.getAttribute('aria-label'))).toEqual(['الموسم الأول', 'الموسم الثاني']);
+  expect(spines.map((c) => c.classList.contains('active'))).toEqual([true, false]);
+  // كل علبة بصورة موسمها لا خلفية العمل، والاسم والفعل للمفتوحة
+  expect([art(0), art(1)]).toEqual(['s1e1.jpg', 's2e1.jpg']);
+  expect([facts(0), facts(1)]).toEqual(['حلقتان · 2008', '11 حلقة · 2009']);
   expect(label()).toBe('ابدأ الموسم');
-  expect(page.querySelectorAll('.cn-sf-ticks i')).toHaveLength(2);
-  // الحلقات قبل القصة، والأبواب وحدها تبدّل الموسم: لا قائمة منسدلة تكرر اسمه
-  const kids = [...page.querySelector('#cinemaBody').children];
-  expect(kids.indexOf(host)).toBeLessThan(kids.indexOf(page.querySelector('.cn-about')));
+  // الرف ثم الزر ثم الحلقات ثم القصة، والعلب وحدها تبدّل الموسم: لا قائمة منسدلة تكرر اسمه
+  const kids = [...page.querySelector('#cinemaBody').children], at = (sel) => kids.indexOf(page.querySelector(sel));
+  expect([at('.cn-sp-shelf'), at('#cinemaPlay'), at('#cinemaEpisodes'), at('.cn-about')]).toEqual([1, 2, 5, 6]);
   expect(page.querySelector('.cn-season-btn')).toBeNull();
-  // آخر الموسم باب الذي بعده
-  expect(host.querySelector('.cn-sw-onward b').textContent).toBe('الموسم 2');
+  // آخر الموسم علبة الذي بعده
+  expect(host.querySelector('.cn-sw-onward b').textContent).toBe('الموسم الثاني');
 
   host.querySelectorAll('.cn-ep-seen')[0].onclick();
-  expect(host.querySelector('.cn-sf-sub').textContent).toBe('1 من 2');
-  expect(page.querySelectorAll('.cn-sf-ticks i.seen')).toHaveLength(1);
+  expect(facts(0)).toBe('شاهدت 1 من 2 · 2008');
   expect(label()).toBe('تابع الحلقة 2');
-  // المشهد حلقتك التالية، فصفها معلَّم لا مكبّر: لا صورة مرتين
-  expect(scene()).toBe('s1e2.jpg');
+  // العلبة على حلقتك التالية، فصفها معلَّم لا مكبّر: لا صورة مرتين
+  expect(art(0)).toBe('s1e2.jpg');
   expect(host.querySelector('.cn-ep.here').dataset.ep).toBe('2');
 
-  doors[1].onclick();
-  expect([...host.querySelectorAll('.cn-sf-season')]).toEqual(doors);
-  expect(doors.map((c) => c.classList.contains('active'))).toEqual([false, true]);
-  expect(page.querySelector('.cn-sw-name').textContent).toBe('الموسم 2');
-  expect(scene()).toBe('s2e1.jpg');
+  spines[1].onclick();
+  expect([...page.querySelectorAll('.cn-sp')]).toEqual(spines);
+  expect(spines.map((c) => c.classList.contains('active'))).toEqual([false, true]);
   expect(host.querySelectorAll('.cn-ep')).toHaveLength(11);
-  // الفعل للموسم الذي دخلته، لا للذي وقفت فيه
+  // الفعل للموسم الذي فتحته، لا للذي وقفت فيه
   expect(label()).toBe('ابدأ الموسم');
   expect(host.querySelector('.cn-sw-onward')).toBeNull();
+
+  // من آخر الحلقات إلى الموسم التالي: يتبدل كما لو ضُغطت علبته
+  spines[0].onclick();
+  host.querySelector('.cn-sw-onward').onclick();
+  expect(spines.map((c) => c.classList.contains('active'))).toEqual([false, true]);
 });
 
-it('«الموسم أولًا» بموسم واحد وبلا صور: لا باب وحيد ولا «الموسم 1»، والحلقة بلا لقطة رقمها مكانها', async () => {
+it('«الموسم أولًا» بموسم واحد وبلا صور: علبة واحدة بلا «الموسم الأول»، والحلقة بلا لقطة رقمها مكانها', async () => {
   fetched = { ...series, id: 'tt0000003', background: null, poster: null, seasons: [{ n: 1, episodes: [{ n: 1, title: 'A', released: 1 }] }] };
   const page = await open('series', fetched);
-  expect(page.querySelector('.cn-sf-rail')).toBeNull();
-  expect(page.querySelector('.cn-sw-name').hidden).toBe(true);
+  expect(page.querySelectorAll('.cn-sp')).toHaveLength(1);
+  expect(page.querySelector('.cn-sp-open b').hidden).toBe(true);
   expect(page.querySelector('#cinemaPlay span').textContent).toBe('ابدأ المشاهدة');
   expect(page.querySelectorAll('.cn-ep.bare')).toHaveLength(1);
 });
 
-it('«الموسم أولًا»: القادم بتاريخه في الأعلى، والموسم الذي لم يُعرض منه شيء لا زر تشغيل يعمل فيه', async () => {
+it('«الموسم أولًا»: القادم بتاريخه تحت الزر، والموسم الذي لم يُعرض منه شيء لا زر تشغيل يعمل فيه', async () => {
   const soon = Date.now() + 3 * 86_400_000;
   fetched = { ...series, id: 'tt0000004', seasons: [{ n: 1, episodes: [{ n: 1, title: 'A', released: 1, thumb: 'a.jpg' }, { n: 2, title: 'B', released: soon, thumb: 'b.jpg' }] }, { n: 2, episodes: [{ n: 1, title: 'C', released: soon, thumb: 'c.jpg' }] }] };
   const page = await open('series', fetched);
-  expect(page.querySelector('.cn-sw-soon').textContent).toMatch(/^الحلقة 2 /);
-  page.querySelectorAll('.cn-sf-season')[1].onclick();
+  expect(page.querySelector('.cn-sp-soon').textContent).toMatch(/^الحلقة 2 /);
+  page.querySelectorAll('.cn-sp')[1].onclick();
   expect(page.querySelector('#cinemaPlay').disabled).toBe(true);
   expect(page.querySelector('#cinemaPlay span').textContent).toBe('لم يُعرض بعد');
 });

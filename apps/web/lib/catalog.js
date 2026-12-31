@@ -476,13 +476,23 @@ export function slugName(manga) {
 // تعلّم)، فتُجهَّز مرة لكل خريطة. كانت تُعاد مع كل فهرس: فتح «مكتبتي» يبني سبعة فهارس (عدد كل تبويب)، فيُطبَّع
 // جدول الأسماء كله سبع مرات على الخيط الرئيسي (≈400ms بإبطاء ×4) لحظة اللمس.
 const preparedCache = new WeakMap();
+// وكل عمل يُفتح لأول مرة يتعلّم أسماءه فتُبنى خريطة جديدة: كان جدول الأعمال كله يُطبَّع من جديد مع كل فتحة (81ms بإبطاء ×4)
+// في منتصف الانتقال. أسماء عمل لم تتغير تُؤخذ كما طُبِّعت
+const preparedNames = new Map();
+function namesOf(owner, names) {
+	const key = names.join('\n'), was = preparedNames.get(owner);
+	if (was?.key === key) return was.list;
+	const list = prepareNames(names);
+	preparedNames.set(owner, { key, list });
+	return list;
+}
 function preparedAliases(aliases) {
 	let hit = preparedCache.get(aliases);
 	if (hit) return hit;
 	const prepared = new Map();
 	const byWord = new Map();
 	for (const [owner, names] of aliases) {
-		const list = prepareNames(names);
+		const list = namesOf(owner, names ?? []);
 		prepared.set(owner, list);
 		for (const { words } of list) for (const w of words) {
 			const k = singular(w);

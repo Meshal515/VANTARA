@@ -19,6 +19,8 @@
   background-size: 100% var(--pf-gradient-height);
   background-repeat: no-repeat;
   color: var(--text-1);
+  /* لون الملف يكمل خلف الشريط السفلي إلى آخر الشاشة: كان ينتهي بحد أسود فوقه. ظل بلا ضباب، فلا يزيد طول الصفحة */
+  box-shadow: 0 240px 0 var(--pf-background-end, var(--bg));
 }
 
 /* Cards get their own foreground: a light card on a dark profile stays readable. */

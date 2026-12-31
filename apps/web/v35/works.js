@@ -1562,7 +1562,7 @@ function matchLocalSourceEditions(v35work, list, runnable, title) {
  * `only`: مصادر بعينها تُسأل من جديد (تحقق المستخدم من موقعها الآن)، والبقية كما هي في `v35work` المعروض بلا أي طلب.
  * @returns {Promise<object>} العمل بعد أن ردّ كل ما يمكن أن يردّ
  */
-export async function loadWork(v35work, { onUpdate = () => {}, discover = true, requestedChapter = null, arabicOnly = false, pinnedSource = null, fresh = false, only = null } = {}) {
+export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => {}, discover = true, requestedChapter = null, arabicOnly = false, pinnedSource = null, fresh = false, only = null } = {}) {
   // WB1: فتح صريح من المستخدم يطلب قائمة الفصول طازجة (الويب وويندوز)، لا من كاش قد يعود لنصف ساعة
   const listOpts = fresh ? [{ fresh: true }] : [];
   const id = String(v35work.id);
@@ -1621,6 +1621,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
     return full;
   };
   if (editions.some((e) => e.chapters?.length)) emit();
+  onStored(); // قُرئ ما على الجهاز: رُسم إن وُجد، وما بعده من الشبكة
 
   let readingDetail = false;
   let firstDetails = null;
@@ -1777,6 +1778,19 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
     discoveryRetryAt: retries,
   });
   return full;
+}
+
+/**
+ * بداية مبكرة لفتح عمل: يُقرأ محفوظه وتُسأل مصادره من لحظة الضغطة، وصفحته تُبنى في أثنائها. كان السؤال يبدأ بعد بناء الصفحة كلها.
+ * `attach` يسلّم ما وصل حتى الآن ثم كل ما بعده.
+ */
+export function startWork(v35work, opts) {
+  let last = null, stored = false, sink = null;
+  const promise = loadWork(v35work, { ...opts,
+    onUpdate: (full, at) => { if (sink) sink.onUpdate(full, at); else last = [full, at]; },
+    onStored: () => { stored = true; sink?.onStored(); } });
+  promise.catch(() => {}); // يعالجه من يستلمه
+  return { promise, attach(next) { sink = next; if (last) next.onUpdate(...last); if (stored) next.onStored(); return promise; } };
 }
 
 /** فتحٌ واحد لكل عمل في نفس الوقت: البطاقة والتسخين المسبق لا يسألان مرتين. */

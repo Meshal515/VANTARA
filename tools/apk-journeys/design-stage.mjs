@@ -178,39 +178,76 @@ export async function openSeasons() {
     const cinema = createCinema({ q: (id) => host.querySelector(inside[id] ?? `#${id}`), el, toast() {}, showPage() {}, currentPage: () => 'cinema', openSheet() {}, closeSheet() {} });
     // المحاكي المزدحم أبطأ من مهلة ثابتة: ننتظر النتيجة نفسها، وما لم يحدث خلال 15 ث عطل حقيقي
     const until = async (done) => { const end = performance.now() + 15_000; while (!done() && performance.now() < end) await wait(100); };
-    // رقم الموسم نافذة على صورته: تُرى حين تُفك (lit) وخلفية الرقم هي الصورة. المفتوح رقمه أبيض وصورته المشهد
-    const shown = (c) => { const n = c.querySelector('.cn-sf-no'), s = n && getComputedStyle(n); return Boolean(n?.classList.contains('lit') && (c.classList.contains('active') || /^url/.test(s.backgroundImage)) && Number(s.opacity) > 0.5); };
+    // كعب كل موسم بصورته واسمه: تُرى حين تُفك
+    const shown = (c) => { const i = c.querySelector('.cn-sp-pic .cn-img'), b = c.querySelector('.cn-sp-box').getBoundingClientRect(); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5 && b.width > 20 && b.height > 100); };
     await cinema.openWork(work);
-    await until(() => { const all = [...host.querySelectorAll('.cn-sf-season')]; return all.length === 3 && all.every(shown); });
-    const cards = [...host.querySelectorAll('.cn-sf-season')];
-    const before = { cards: cards.length, images: cards.filter(shown).length, art: cards.map((c) => c.querySelector('.cn-sf-no')?.className ?? 'none'), ticks: host.querySelectorAll('.cn-sf-ticks i').length };
+    await until(() => { const all = [...host.querySelectorAll('.cn-sp')]; return all.length === 3 && all.every(shown); });
+    const cards = [...host.querySelectorAll('.cn-sp')], shelf = host.querySelector('.cn-sp-shelf');
+    const name = () => shelf.querySelector('.active .cn-sp-open b')?.textContent.trim();
+    const box = (c) => c.querySelector('.cn-sp-box').getBoundingClientRect(), still = () => !shelf.classList.contains('turning');
+    const before = { cards: cards.length, images: cards.filter(shown).length, words: cards.map((c) => Number(getComputedStyle(c.querySelector('.cn-sp-side')).opacity) > 0.5), wide: cards.map((c) => box(c).width > 120) };
+    // التبديل: العلبة تتسع والصورة خلفها بمقاسها. أكبر فرق في عرض الصورة عن مقاسها طوال الحركة
+    const full = cards[2].querySelector('.cn-sp-pic').offsetWidth;
+    let stretch = 0, frames = 0;
+    const watch = () => { stretch = Math.max(stretch, Math.abs(cards[2].querySelector('.cn-sp-pic').getBoundingClientRect().width - full) / full); frames += 1; if (!still() || frames < 3) requestAnimationFrame(watch); };
     cards[2].click();
-    const visible = () => { const b = cards[2].getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; };
-    await until(() => visible() && host.querySelectorAll('.cn-ep').length === 6);
-    // الدخول يكتمل: لا ستار باقيًا، والمشهد ظاهر
-    await until(() => !host.querySelector('.jw') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
-    await wait(600);
-    const r = cards[2].getBoundingClientRect();
-    // سحب المشهد: الموسم المجاور ملتصق بحافته، يتبع الإصبع، ويصير هو الصفحة حين يُترك بعد الثلث. سحبة قصيرة ترجع
-    const touch = host.querySelector('.cn-sw-touch'), w = innerWidth;
-    const send = (type, x) => touch.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, button: type === 'pointerdown' ? 0 : -1, clientX: x, clientY: 200 }));
-    const swipe = async (to) => { send('pointerdown', w * 0.8); let joined = 0; for (let i = 1; i <= 8; i += 1) { send('pointermove', w * 0.8 - w * to * (i / 8)); joined = Math.max(joined, host.querySelectorAll('.cn-sw-plate').length); await wait(30); } await wait(200); send('pointerup', w * 0.8 - w * to); return joined; };
-    const name = () => host.querySelector('.cn-sw-name')?.textContent.trim();
-    const third = { title: name(), action: host.querySelector('#cinemaPlay span')?.textContent, episodes: host.querySelectorAll('.cn-ep').length };
-    const joined = await swipe(0.12);
-    await until(() => host.querySelectorAll('.cn-sw-plate').length === 1);
+    requestAnimationFrame(watch);
+    await until(() => still() && host.querySelectorAll('.cn-ep').length === 6);
+    await wait(500);
+    const third = { title: name(), action: host.querySelector('#cinemaPlay span')?.textContent, episodes: host.querySelectorAll('.cn-ep').length, stretch: Number(stretch.toFixed(3)), opened: box(cards[2]).width > 120, closed: box(cards[0]).width < 80 };
+    // السحب على الرف يفتح الموسم المجاور، والسحبة القصيرة لا تبدّل
+    const send = (type, x) => shelf.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, button: type === 'pointerdown' ? 0 : -1, clientX: x, clientY: 200 }));
+    const swipe = async (by) => { const x = innerWidth * 0.7; send('pointerdown', x); for (let i = 1; i <= 6; i += 1) { send('pointermove', x + by * (i / 6)); await wait(30); } await wait(120); send('pointerup', x + by); };
+    await swipe(-20);
+    await wait(300);
     const stayed = name();
-    await swipe(0.6);
-    await until(() => name() === 'الموسم 2' && host.querySelectorAll('.cn-sw-plate').length === 1);
-    const drag = { joined, stayed, landed: name(), plates: host.querySelectorAll('.cn-sw-plate').length };
-    // الكلام يصل مكانه قبل أن يُقاس عرض الصفحة
-    await until(() => !host.querySelector('#cinemaSeason').getAnimations().length);
-    await wait(200);
-    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.jw').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
+    await swipe(-120);
+    await until(() => name() === 'الموسم الثاني' && still());
+    const drag = { stayed, landed: name() };
+    await wait(300);
+    const fits = (c) => { const r = box(c); return r.left >= -1 && r.right <= innerWidth + 1; };
+    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), onScreen: cards.every(fits), sideways: host.scrollWidth - host.clientWidth, overflow: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sp-box, .cn-sp-words, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);
   }
+}
+
+/**
+ * فتح عمل والمعالج مشغول ببنائه (مقطع المالك، 31 ديسمبر 2026: القديمة بقيت ظاهرة تحت الجديدة 0.4 ث ثم اختفت فجأة). المقياس ما
+ * يراه: التعتيم يُرسم قبل أن يبدأ البناء، وعلى الستار حركة جارية واحدة دائمًا (اثنتان لا يسرّعهما المحرك)، وآخرها ستار كامل.
+ */
+export async function openingUnderLoad() {
+  const { pageIn, pageOut, pressPage, readyGate } = await import('/v35/page-motion.js');
+  const host = document.createElement('div');
+  host.className = 'v35';
+  host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:#000';
+  host.innerHTML = '<section class="page active" style="display:block;min-height:100vh;background:#fff"></section><section class="page" style="min-height:100vh;background:#123"></section>';
+  document.body.append(host);
+  const [old, next] = host.children, frame = () => new Promise(requestAnimationFrame);
+  const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end); };
+  const running = () => (host.querySelector('.page-veil')?.getAnimations() ?? []).filter((a) => a.playState === 'running').length;
+  try {
+    await frame();
+    const t0 = performance.now(), painted = pressPage(old);
+    if (!painted) return { still: true };
+    await painted;
+    const answered = Math.round(performance.now() - t0), dimming = running();
+    const gate = readyGate(2000);
+    pageOut(old, { gate: gate.promise });
+    old.classList.remove('active'); next.classList.add('active');
+    pageIn(next, { gate: gate.promise });
+    busy(60); // بناء الصفحة أقصر من التعتيم: تبدأ الثانية والأولى لم تنته
+    gate.ready();
+    await gate.promise;
+    await Promise.resolve();
+    let most = running();
+    busy(200);
+    let cover = 0;
+    for (let i = 0; i < 40 && host.querySelector('.page-veil'); i += 1) { most = Math.max(most, running()); cover = Math.max(cover, Number(getComputedStyle(host.querySelector('.page-veil')).opacity)); await frame(); }
+    await new Promise((r) => setTimeout(r, 700));
+    return { answered, dimming, most, cover: Number(cover.toFixed(2)), left: host.querySelectorAll('.page-veil').length, clean: old.className === 'page' && next.className === 'page active' };
+  } finally { host.remove(); }
 }
 
 /** صفوف الإضافات في رئيسية السينما: بلا اختيار لا يُضاف شيء، والمختار يُرى بعد كل الأقسام. إضافة بديلة، والتخزين حقيقي. */

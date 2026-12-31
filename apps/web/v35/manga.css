@@ -514,7 +514,7 @@
   transform: scale(10);
   filter: blur(4px);
   opacity: 0;
-  transition: opacity 400ms ease-out;
+  transition: opacity 300ms ease-out;
 }
 .v35 #detail .mw-amb::after,
 .v35 #detail .mw-resume-bg::after { content: ''; position: absolute; inset: 0; }
@@ -863,7 +863,7 @@
 
 /* ═══ 3. الملف ═══ */
 .v35 #detail[data-look='profile'] .mw-ban { position: relative; z-index: 0; isolation: isolate; height: calc(210px + var(--safe-top)); overflow: hidden; background: var(--surface-1); }
-.v35 #detail[data-look='profile'] .mw-ban > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease-out; }
+.v35 #detail[data-look='profile'] .mw-ban > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms ease-out; }
 .v35 #detail[data-look='profile'] .mw-ban > img.ready { opacity: 1; }
 /* A portrait cover is background art, NOT a second giant poster.
  * Fill the wide header without visible portrait edges; the crisp real cover

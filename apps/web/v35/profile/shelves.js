@@ -18,7 +18,7 @@ export function sharedCards(from, to, view) {
   const seen = (r) => r.height > 0 && r.bottom > 0 && r.top < view;
   const out = [];
   for (const [id, one] of from) {
-    const a = one.firstElementChild, b = to.get(id)?.firstElementChild;
+    const face = (c) => c?.querySelector('.pf-card-frame') ?? null, a = face(one), b = face(to.get(id));
     if (!a || !b) continue;
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), img = b.querySelector('img');
     if (seen(ra) && seen(rb) && img?.complete && img.naturalWidth) out.push({ a, b, ra, rb });

@@ -8,9 +8,7 @@
 /* التبويب المختار يكبر من حافة البداية: كان يكبر من وسطه فتُقص حروفه الأولى عند حافة الشريط */
 .v35.v35 :is(.an-seasons, .aw-ranges, .mw-tabs) > :first-child { transform-origin: 100% 50%; }
 .v35.v35 .aw-episode-controls :is(.an-seasons, .aw-ranges) { padding-inline-start: 1px; }
-/* نص لاتيني مقصوص محاذى لليمين: «…» تُرسم بعد حافته، فلها هامش معلّق وإلا ظهرت منها نقطة */
-.v35 .wl :is( .tx > p, .tx > b, .wl-now-over, .wl-now h1):dir(ltr),
-.v35 .cn-ep-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }
+/* نص لاتيني مقصوص محاذى لليمين: clip-text.js يقصه داخل حافته. كان له هنا هامش معلّق يُظهر نقاطه خارجها */
 .v35 .wl .tx { overflow: visible; }
 .v35 .wl .tx > :is(b, p) { overflow: clip; }
 
@@ -69,7 +67,7 @@
 
 /* «كلاسيكي»: كتاب مفتوح. ضوء الغلاف خلفه، والعدد مرة واحدة كرقم صفحة، والأفعال الثلاثة كتلة واحدة */
 .v35 #detail[data-look='page'] .detail-glow { display: block; height: 430px; }
-.v35 #detail[data-look='page'] .detail-glow img { position: absolute; left: 0; top: 0; width: 10%; height: 10%; object-fit: cover; transform-origin: 0 0; transform: scale(10); filter: blur(4.4px) saturate(1.25); opacity: 0; transition: opacity 400ms ease-out; }
+.v35 #detail[data-look='page'] .detail-glow img { position: absolute; left: 0; top: 0; width: 10%; height: 10%; object-fit: cover; transform-origin: 0 0; transform: scale(10); filter: blur(4.4px) saturate(1.25); opacity: 0; transition: opacity 300ms ease-out; }
 .v35 #detail[data-look='page'] .detail-glow img.ready { opacity: 0.42; }
 .v35 #detail[data-look='page'] .detail-glow::after { background: linear-gradient(to bottom, rgb(var(--ink) / 0.35), var(--bg) 96%); }
 .v35 #detail[data-look='page'] .detail-cover { border-radius: var(--r-xs) var(--r-md) var(--r-md) var(--r-xs); box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); }
@@ -141,7 +139,6 @@
 /* ═══════════ الأنمي ═══════════ */
 /* عنوان الحلقة سطران قبل أن يُقص */
 .v35 .aw .an-er-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: var(--fs-body-lg); line-height: var(--lh-title); }
-.v35 .aw .an-er-title:dir(ltr), .v35 .wl-card .sp > b:dir(ltr) { padding-right: 1em; margin-right: -1em; }
 .v35 .aw .an-er-copy { overflow: visible; }
 .v35 .aw :is(.an-er-sub, .an-er-meta) { font-size: var(--fs-meta); color: var(--text-2); }
 .v35 .wl .tx > b { font-size: var(--fs-body-lg); line-height: var(--lh-title); }
@@ -223,10 +220,8 @@
 /* «الملصق»: الضوء ينتهي في الأسود قبل الزر بلا حد */
 .v35 .cn-detail[data-style='poster'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); background: none; }
 .v35 .cn-detail[data-style='poster'] .cn-detail-art::after { content: none; }
-/* «الشريط العريض»: الصورة تبدأ من أعلى الشاشة خلف الأزرار، وتذوب في الأسود من أسفلها */
-.v35.v35 .cn-detail[data-style='marquee'] .cn-detail-art { margin-top: 0; }
-.v35 .cn-detail[data-style='marquee'] .cn-detail-bar:not(.collapsed) { background: linear-gradient(to bottom, rgb(var(--ink) / 0.7), transparent); }
-.v35 .cn-detail[data-style='marquee'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 54%, transparent); mask-image: linear-gradient(to bottom, #000 0, #000 54%, transparent); background: none; }
+/* «الشريط العريض» كلاسيكي كما اعتمده المالك: إطار صريح تحت الشريط، وخطان وفواصل لبياناته (cinema.css). أُزيل إطاره هنا في 30
+   ديسمبر ليذوب في الأسود كغيره، فصار كأي صفحة، وأُعيد في 31 */
 
 /* ═══════════ الآيباد والكمبيوتر ═══════════ */
 @media (min-width: 700px) {
@@ -243,10 +238,6 @@
   /* الأنماط الوسطية: خط ما بقي تحت زره بعرضه، لا في الطرف */
   .v35.v35 .cn-detail:is([data-style='poster'], [data-style='marquee']) .cn-detail-body > .cn-resume { max-width: 420px; margin-inline: auto; }
   .v35.v35 .wl-episode .wl-series .wl-meta { gap: var(--sp-2) var(--sp-8); }
-  /* «الشريط العريض»: الشعار يُقرأ فوق أي صورة */
-  .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 34%, transparent 92%); mask-image: linear-gradient(to bottom, #000 0, #000 34%, transparent 92%); }
-  .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-mark { height: 104px; }
-  .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-logo { max-height: 104px; }
   /* «الموحد»: سطر الحقائق سطر واحد، فلا يقع آخره على سطر الأنواع */
   .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts { flex-wrap: nowrap; white-space: nowrap; gap: var(--sp-8); font-size: var(--fs-meta); }
   .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts > *::before { margin-inline-end: var(--sp-8); }
@@ -300,8 +291,7 @@
 /* تباين ومقاس قيسا من الصفحة المرسومة: لا نص دون 12px، ولا أقل من 4.5 إلى 1 فوق أفتح لقطة */
 .v35 :is(.cn-detail, .aw, #detail) .work-insights-line { font-size: var(--fs-meta); color: var(--text-2); }
 .v35 .cn-detail .cn-imdb b { font-size: var(--fs-badge); }
-.v35 .cn-look-credits dt { font-size: var(--fs-meta); color: var(--text-2); }
-.v35 .cn-look-credits dd { font-size: var(--fs-title-sm); }
+.v35 .cn-look-credits dt { font-size: var(--fs-caption); color: var(--text-2); }
 .v35.v35 .aw-episode-controls .an-season:not(.active) { color: var(--text-2); }
 .v35.v35 .aw-episode-controls .an-season :is(small, span) { font-size: var(--fs-caption); }
 .v35 .aw-still .aw-still-cap { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9); }
@@ -309,5 +299,3 @@
 /* رقم الحلقة في الشريط المصغّر يُقرأ فوق أي لقطة */
 .v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px var(--sp-4); border-radius: var(--r-xs); background: var(--shade-3); font-size: var(--fs-badge); font-weight: var(--fw-title); text-shadow: none; }
 .v35 .cn-look-still .cn-still-art::after { background: linear-gradient(to top, rgb(var(--ink) / 0.9), rgb(var(--ink) / 0.5) 40%, transparent 78%); }
-/* اسم أطول من أربعة أسطر: علامة القصّ كاملة */
-.v35 #detail[data-look='profile'] .mw-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }

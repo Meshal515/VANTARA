@@ -12,7 +12,8 @@
  */
 
 /** المدد (ms): الخروج أقصر من الدخول دائمًا. */
-export const DUR = Object.freeze({ tap: 120, small: 200, exit: 240, enter: 360, page: 400, big: 420, expand: 560, join: 780 });
+import { spoken, uncut } from './clip-text.js';
+export const DUR = Object.freeze({ tap: 120, small: 200, exit: 240, enter: 360, page: 300, big: 420, expand: 560, join: 780 });
 /** المنحنيات: دخول ناعم، خروج حاسم، انتقال متناظر، ونابض للضغط والاختيار فقط. */
 export const EASE = Object.freeze({
   enter: 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -174,7 +175,7 @@ function sight(roots) {
   return out;
 }
 /** كلام العنصر نفسه لا ما بداخله: يُكتب في مكانه (رقم، حالة، قصة وصلت) بلا عقدة تدخل أو تخرج. */
-const wordsOf = (n) => { let s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
+const wordsOf = (n) => { let s = uncut(n); if (s !== null) return s.trim(); s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
 const visible = (r) => r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
 /** شفافية العنصر من أسلوبه: بند قائمة مغلقة أو صورة لم تصل مخفيان، والوصل لا يُظهر ما أخفاه أسلوبه. */
 const ownOpacity = (n) => { const v = parseFloat(globalThis.getComputedStyle?.(n)?.opacity); return Number.isFinite(v) ? v : 1; };
@@ -182,7 +183,7 @@ const artOf = (n) => [...(n.matches('img') ? [n] : n.querySelectorAll('img'))];
 /** بصمة ما يراه المستخدم: كلامه وصوره وأيقوناته. فارغة لحاوية كبيرة: يُبحث عن المشترك داخلها. */
 function signature(n) {
   if (n.querySelectorAll('*').length > LIMIT.unit) return '';
-  const text = n.textContent.trim().replace(/\s+/g, ' '), art = artOf(n).map((i) => i.currentSrc || i.getAttribute('src')).join(), icons = [...(n.matches('svg') ? [n] : n.querySelectorAll('svg'))].map((i) => i.innerHTML).join();
+  const text = spoken(n).trim().replace(/\s+/g, ' '), art = artOf(n).map((i) => i.currentSrc || i.getAttribute('src')).join(), icons = [...(n.matches('svg') ? [n] : n.querySelectorAll('svg'))].map((i) => i.innerHTML).join();
   return (text || art || icons) && text.length < 240 ? `${n.localName}|${text}|${art}|${icons}` : '';
 }
 export function hold(roots, { dir = 0 } = {}) {
@@ -307,7 +308,8 @@ export function repaint(host, says, change, options) {
  */
 export function redraw(host, draw) {
   // حال الخانة والمفتاح لا يُكتب في HTML: مفتاح تغيّر من جهاز آخر لا يبقى على حاله القديم
-  const look = (n) => n.outerHTML + [...(n.matches('input, select, textarea') ? [n] : n.querySelectorAll('input, select, textarea'))].map((i) => `|${Boolean(i.checked)}|${i.value ?? ''}|${Boolean(i.disabled)}`).join('');
+  const full = (n) => { let html = n.outerHTML; for (const x of [n, ...n.querySelectorAll('[title]')]) { const text = uncut(x); if (text) html = html.replace(` title="${text}"`, '').replace(x.textContent, () => text); } return html; };
+  const look = (n) => full(n) + [...(n.matches('input, select, textarea') ? [n] : n.querySelectorAll('input, select, textarea'))].map((i) => `|${Boolean(i.checked)}|${i.value ?? ''}|${Boolean(i.disabled)}`).join('');
   const blocks = [...host.children], html = new Map(blocks.flatMap((b) => [b, ...b.children]).map((n) => [n, look(n)])), kept = new Set();
   draw();
   const keep = (fresh, olds) => {

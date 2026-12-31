@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { uncut } from '../clip-text.js';
 import { foldStory } from '../story.js';
 import { detailMarkup, genreNames, mangaLook, TABBED_LOOKS } from '../manga-work.js';
 import { mountDepth } from '../depth.js';
@@ -228,7 +229,7 @@ export function createWorkPage(ctx) {
   function renderDetail(w) {
     // الاسم الذي فتحت به العمل يبقى: كان اسم المصدر يحل محله بعد ثوانٍ (Teenage Mercenary ← Mercenary Enrollment)
     const name = ctx.q('detailTitle'), given = [w.title?.english, w.title?.romaji, w.title].some((t) => typeof t === 'string' && t.trim());
-    const title = name.dataset.for === String(w.id) ? name.textContent : titleOf(w);
+    const title = name.dataset.for === String(w.id) ? uncut(name) ?? name.textContent : titleOf(w);
     if (given) name.dataset.for = String(w.id);
     name.textContent = title;
     ctx.q('detailTopTitle').textContent = title;

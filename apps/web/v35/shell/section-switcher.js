@@ -16,7 +16,7 @@ export function createSectionSwitcher(ctx) {
       current: ctx.root.dataset.section ?? 'manga',
       label: createCrossfade(ctx.q('brandSection')),
       wordOf: (id) => SECTIONS[id]?.word ?? id.toUpperCase(),
-      onStandby: (view, y) => idle(() => warmFirstScreen(view, y)),
+      onStandby: (view, y) => quiet(() => warmFirstScreen(view, y)),
       onSettle: (shown, from) => {
         // سحب أُلغي: الهوية ترجع للقسم الظاهر
         if (ctx.root.dataset.section !== shown) applySection(shown);
@@ -30,9 +30,15 @@ export function createSectionSwitcher(ctx) {
    */
   function warmFirstScreen(view, y = 0) {
     const box = view.getBoundingClientRect(), wide = globalThis.innerWidth, high = globalThis.innerHeight;
-    const inside = (n) => { const r = n.getBoundingClientRect(); return r.height > 0 && r.bottom - box.top > y && r.top - box.top < y + high && r.right > box.left && r.left < box.left + wide; };
-    const lazy = [...view.querySelectorAll('img[loading="lazy"]')].filter((img) => !img.complete && inside(img.parentElement ?? img));
-    const waiting = [...(ctx.nearWaiters ?? [])].filter(([node]) => view.contains(node) && inside(node));
+    const level = (r) => r.bottom - box.top > y && r.top - box.top < y + high;
+    const inside = (n) => { const r = n.getBoundingClientRect(); return r.height > 0 && level(r) && r.right > box.left && r.left < box.left + wide; };
+    // الصفوف أولًا ثم ما في صفوف الشاشة وحدها: كل صف بعيد نائم بذاته، وسؤاله عن صورة فيه يوقظه ويحسبه كله. كانت كل صفوف القسم
+    // تُحسب واحدًا واحدًا، 316ms بإبطاء ×4 في منتصف التمرير (31 ديسمبر 2026)
+    const rows = [];
+    const visit = (n, depth) => { for (const c of n.children) { const r = c.getBoundingClientRect(); if (r.height && !level(r)) continue; if (depth && c.children.length) visit(c, depth - 1); else rows.push(c); } };
+    visit(view, 1);
+    const lazy = rows.flatMap((row) => [...(row.matches('img[loading="lazy"]') ? [row] : row.querySelectorAll('img[loading="lazy"]'))]).filter((img) => !img.complete && inside(img.parentElement ?? img));
+    const waiting = [...(ctx.nearWaiters ?? [])].filter(([node]) => rows.some((row) => row.contains(node)) && inside(node));
     for (const img of lazy) img.loading = 'eager';
     for (const [node, go] of waiting) { ctx.nearWaiters.delete(node); go(); }
   }
@@ -41,6 +47,11 @@ export function createSectionSwitcher(ctx) {
   const afterFirstFrame = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
 
   const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 60));
+
+  /** لا تجهيز والإصبع يمرر: يُؤجَّل حتى يهدأ. و`idle` وحدها تعمل بعد مهلتها ولو كان المعالج مشغولًا بالتمرير. */
+  let scrolledAt = -1e9;
+  ctx.listen?.(globalThis, 'scroll', () => { scrolledAt = performance.now(); }, { passive: true });
+  const quiet = (fn) => idle(() => { if (performance.now() - scrolledAt < 250) setTimeout(() => quiet(fn), 300); else fn(); });
 
   /** ارسم رئيسية القسم بمحتواها (تحديث «آخر المشاهدات» وما شابه). */
   function renderSection(id) {
@@ -146,5 +157,5 @@ export function createSectionSwitcher(ctx) {
     }
   }
 
-  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen, showHome, warmFirstScreen, warmed };
+  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, quiet, sectionsOpen, setSectionsOpen, showHome, warmFirstScreen, warmed };
 }

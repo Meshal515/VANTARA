@@ -241,9 +241,10 @@ export function createMarkChapters(ctx) {
   // ‹2› stateful statements in between stay in shell.js
   function openChapter(w, row, { inviteTogether = false } = {}) {
     // المصدر المختار يقرأ فصوله هو؛ الذكي يمرّ على الأفضل لكل فصل
-    const rows = ctx.state.chapterSource ? editionRows(w, ctx.state.chapterSource) : w._chapters;
-    // آخر نسخة من العمل نفسه: المصادر تصل والقارئ مفتوح (#323 U-27)
+    // آخر نسخة من العمل نفسه: المصادر تصل والقارئ مفتوح (#323 U-27)، والصف قد يكون رُسم قبلها
     const getWork = () => (ctx.state.current && String(ctx.state.current.id) === String(w.id) ? ctx.state.current : w);
+    w = getWork();
+    const rows = ctx.state.chapterSource ? editionRows(w, ctx.state.chapterSource) : w._chapters;
     const local = ctx.state.localManga && String(ctx.state.localManga.ref) === String(w.id) ? ctx.state.localManga : null;
     deps.openReader({ seriesRef: String(w.id), title: titleOf(w), work: w, getWork, rows, row, sourceLocked: Boolean(ctx.state.chapterSource) || Boolean(local), inviteTogether, ...(local ? { engine: local.engine, offline: true } : {}) });
   }

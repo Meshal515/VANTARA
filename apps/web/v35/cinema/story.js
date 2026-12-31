@@ -38,14 +38,17 @@ export function createCinemaStory(ctx) {
     }
     if (Object.keys(found).length) rememberOverviews(found, texts);
     if (ctx.state.detail?.id !== m.id) return;
+    const told = [];
     for (const node of q('cinema')?.querySelectorAll('[data-overview].cn-pending') ?? []) {
       const key = node.dataset.overview;
       const ar = found[key] ?? cachedOverview(key, texts.get(key) ?? '');
       node.classList.remove('cn-pending');
       node.textContent = ar ?? texts.get(key) ?? '';
       node.dir = ar ? 'rtl' : 'ltr';
-      measureStory(node);
+      if (node.classList.contains('story')) told.push(node);
     }
+    // بعد كل الكتابات، مرة واحدة: كان كل سطر من قصص الحلقات يُقاس بعد كتابته فتُحسب الصفحة مع كل حلقة
+    told.forEach(measureStory);
   }
 
   return { arabize, cachedOverview };

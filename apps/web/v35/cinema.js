@@ -759,6 +759,8 @@ export function createCinema(deps) {
     if (removed(m)) { toast('هذا العمل غير متاح'); return; }
     // نوع مؤكد سابقًا (resolveWork) يغلب نوع البطاقة: بطاقة «أكمل المشاهدة» حُفظت أحيانًا بنوع رد خاطئ
     if (!local && types[m.id] && types[m.id] !== m.type) m = { ...m, type: types[m.id] };
+    const answered = deps.answerTap?.('cinema');
+    if (answered && !(await answered)) return;
     const token = ++state.token;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة ومواسم/حلقات المحمّل وحده، والتشغيل من الملف
     state.local = local;
@@ -768,7 +770,7 @@ export function createCinema(deps) {
     state.season = m.type === 'series' ? (watchAll()[m.id]?.season ?? null) : null;
     deps.showPage('cinema', { work: { key: `${m.id}${local ? '|local' : ''}`, again: () => void openWork(m, { local }) } });
     window.scrollTo?.(0, 0);
-    renderDetail(m, { partial: true });
+    if (local || !cinemaBitsSection().knows(m)) renderDetail(m, { partial: true });
     let fetched;
     try { fetched = local || m._sourceCopy ? m : String(m.id).startsWith("addon-") ? await deps.restoreSourceWork(`cinema:${m.id}`, m) : await prefetch(m); }
     catch (error) { if (token === state.token) toast(error.message); return; }

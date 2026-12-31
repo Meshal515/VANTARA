@@ -121,7 +121,7 @@
 .v35 .dw-score .icon { color: var(--gold); }
 .v35 .dw-score b { font-weight: var(--fw-title); font-variant-numeric: tabular-nums; }
 /* نجمة التقييم أول السطر: لا فاصلة قبلها، والفاصلة التالية على جهتها الصحيحة */
-.v35 .dw-about { display: none; }
+.v35 .dw-about, .v35 .dw-scene .dw-about.dw-about { display: none; } /* بقوة `.story` (core.css): كانت تغلبه فتظهر القصة على الجوال وترفع الاسم فوق الغلاف */
 .v35 .dw-acts { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-16); }
 .v35 .dw .dw-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); height: 50px; min-width: 176px; padding-inline: var(--sp-24); border-radius: var(--r-pill); font-size: var(--fs-title-sm); font-weight: var(--fw-title); transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .dw .dw-btn:active, .v35 .dw .dw-side:active { transform: scale(0.95); }
@@ -156,7 +156,10 @@
 .v35 .dw-sh h2 { font-size: var(--fs-title-lg); font-weight: var(--fw-title); line-height: var(--lh-body); }
 .v35 .dw-sh p { font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-2); }
 .v35 .dw .dw-more { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-2); }
-.v35 .dw-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: var(--fs-body); font-weight: var(--fw-strong); line-height: 20px; color: var(--text-1); unicode-bidi: plaintext; text-align: right; padding-right: 1em; margin-right: -1em; }
+.v35 .dw-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: var(--fs-body); font-weight: var(--fw-strong); line-height: 20px; color: var(--text-1); unicode-bidi: plaintext; text-align: right; }
+/* الفصل ثم وقته سطران كالرئيسية: في سطر واحد كانا أعرض من الغلاف فيدخلان على جاره */
+.v35 .dw-sub--two { flex-direction: column; align-items: flex-start; }
+.v35 .dw-sub.dw-sub--two > * + *::before { content: none; }
 .v35 .dw-sub { display: flex; align-items: center; min-width: 0; margin-top: var(--sp-4); font-size: var(--fs-meta); font-weight: var(--fw-label); line-height: 18px; color: var(--text-2); white-space: nowrap; }
 .v35 .dw-sub > * + *::before { content: '·'; margin-inline: var(--sp-6); color: var(--text-4); }
 .v35 .dw-sub .dw-score { font-size: var(--fs-meta); gap: var(--sp-2); }
@@ -343,7 +346,7 @@
 .v35 .dw-newsline .up-art { flex: none; margin-bottom: var(--sp-8); border-radius: var(--r-lg); background: var(--dw-sk); }
 .v35 .dw-newsline [data-kind='manga'].up-art { border-radius: var(--r-sm); }
 .v35 .dw-newsline [data-kind='cinema'].up-art { border-radius: var(--r-cinema); }
-.v35 .dw-newsline .up-title { -webkit-line-clamp: 3; font-size: var(--fs-body); font-weight: var(--fw-strong); line-height: 20px; color: var(--text-1); text-align: right; unicode-bidi: plaintext; padding-right: 1em; margin-right: -1em; }
+.v35 .dw-newsline .up-title { -webkit-line-clamp: 3; font-size: var(--fs-body); font-weight: var(--fw-strong); line-height: 20px; color: var(--text-1); text-align: right; unicode-bidi: plaintext; }
 .v35 .dw-newsline .up-line { margin-top: var(--sp-4); }
 .v35 .dw-newsline .up-unit { font-size: var(--fs-meta); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 .dw-newsline .up-plus { font-size: var(--fs-caption); font-weight: var(--fw-strong); color: var(--text-2); }

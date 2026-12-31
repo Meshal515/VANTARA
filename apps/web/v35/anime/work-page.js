@@ -165,6 +165,9 @@ export function createAnimeWorkPage($ctx) {
     };
   }
 
+  /** بعد أن تهدأ الصفحة ويفرغ المعالج. */
+  const later = (fn) => { if (typeof requestIdleCallback !== 'function' || !deps.afterMotion) return fn(); requestIdleCallback(() => deps.afterMotion(q('anime'), fn), { timeout: 500 }); };
+
   /** التفاصيل وصلت: كل مكان يُملأ في موضعه. */
   function fillWork(m) {
     const v = state.view;
@@ -181,7 +184,9 @@ export function createAnimeWorkPage($ctx) {
     paintTools(m);
     paintAbout(m);
     renderEpisodes(v.eps, m);
-    if (!v.lw) paintBelow(m);
+    // ما تحت الحلقات (الشخصيات والمشابه) بعد أن تظهر الصفحة: لا يُرى الآن، وكان بناؤه وتخطيطه يؤخرانها. والرجوع إلى موضع أسفلها
+    // يحتاجه من أوله
+    if (!v.lw) { if (v.below || state.returning) paintBelow(m); else later(() => { if (state.view === v && v.id === m.id) paintBelow(state.detail ?? m); }); }
     paintHero(m);
     paintLogo(m);
     if (!String(m.id).startsWith('addon-')) void paintWorkInsights(v.insightHost, { sync: deps.sync, ref: `anime:${m.id}`, openProfile: deps.openProfile });
@@ -991,6 +996,7 @@ export function createAnimeWorkPage($ctx) {
   function paintBelow(m) {
     const v = state.view;
     if (!v) return;
+    v.below = true;
     const blocks = [];
     if (m.characters?.length) {
       const s = el('section', 'aw-cast');

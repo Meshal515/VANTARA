@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { GLASS, engineRefracts, glassTier, noteSession, syncGlass } from './glass.js';
 import { createDock } from './dock.js';
-import { dockIn, dockOut } from './page-motion.js';
+import { MOTION, dockIn, dockOut } from './page-motion.js';
 
 /**
  * التأثير الزجاجي (قرار المالك، 21 نوفمبر؛ docs/audits/GLASS_UI_PLACEMENT.md): خيار مستقل، والحالي بلا أي أثر.
@@ -217,11 +217,11 @@ describe('دخول الشريط وخروجه في Glass: بلا opacity على �
     const onNav = anims.filter((a) => a.el === nav);
     expect(onNav).toHaveLength(1);
     expect(onNav[0].keys.every((k) => !('opacity' in k))).toBe(true);
-    expect(onNav[0].opts.duration).toBe(400);
+    expect(onNav[0].opts.duration).toBe(MOTION.ms); // مدة الصفحات: 300 منذ طلب المالك السرعة (31 ديسمبر 2026)
     expect(anims.filter((a) => a.opts.pseudoElement === '::before')).toHaveLength(2);
     expect(anims.filter((a) => a.opts.pseudoElement === '::after')).toHaveLength(2);
     expect(anims.some((a) => a.el.classList?.contains('g-lens') && a.keys[0].opacity === 0)).toBe(true);
-    expect(anims.every((a) => a.opts.duration === 400)).toBe(true);
+    expect(anims.every((a) => a.opts.duration === MOTION.ms)).toBe(true);
   });
   it('الحالي: كما كان حرفيًا (opacity وscale على الشريط وحده)', () => {
     const { nav, anims } = setup(false);

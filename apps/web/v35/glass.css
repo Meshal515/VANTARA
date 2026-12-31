@@ -321,7 +321,7 @@ html[data-material='glass'] .v35 .g-seg {
   backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   /* نابض CSS بتجاوز خفيف كعدسة v9، على المؤلِّف (transform) */
-  transition: transform 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), height 400ms ease, --tint 360ms ease;
+  transition: transform 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), height 300ms ease, --tint 360ms ease;
 }
 html[data-material='glass'] .v35 .g-seg[data-init] {
   transition: none;

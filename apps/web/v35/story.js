@@ -33,8 +33,8 @@ export function foldStory(p, more = null) {
   if (more) more.hidden = true;
   const first = !known.has(p);
   known.set(p, { more });
-  measureStory(p);
-  if (first) watch(p);
+  // المراقب يقيسها أول مرة في إطارها نفسه قبل أن تُرسم، والتخطيط جاهز: القياس هنا كان يحسب الصفحة كلها في منتصف بنائها
+  if (first && globalThis.ResizeObserver) watch(p); else measureStory(p);
 }
 
 /** «المزيد» و«أقل». يعيد هل صارت مطوية. */

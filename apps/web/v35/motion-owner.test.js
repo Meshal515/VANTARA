@@ -40,7 +40,7 @@ describe('no file writes its own page transition', () => {
     expect(users.filter((f) => f !== 'page-motion.js').sort()).toEqual(['frame-viewer.js', 'messages/hub.js', 'messages/thread.js', 'shell.js', 'unified-discover.js', 'unified-search.js', 'unified-view.js']);
     // لقطة الحلقة كانت تطير وتكبر إلى ورقة التشغيل وترجع. الورقة تُفتح بحركة الأوراق وحدها («بدل ما يكبر الغلاف»)
     const through = files.filter((f) => f.endsWith('.js') && f !== 'join.js' && /\bjoin(?:Through|Still)\b/.test(source(f)));
-    expect(through, 'the season number is the one studied exception').toEqual(['cinema/season-first.js']);
+    expect(through, 'the season number was the one exception; the shelf replaced it (31 December 2026)').toEqual([]);
     const joints = files.filter((f) => f.endsWith('.js') && f !== 'shared-element.js' && /\bcreateJoint\b|\bcreateFlight\b/.test(source(f)));
     expect(joints, 'the card window on desktop and tablet is the only one, inside its own page').toEqual(['card-window.js']);
   });

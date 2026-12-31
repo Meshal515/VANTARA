@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { boot as mountShell } from '../ui-qa/rig.mjs';
 import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
-import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
@@ -1084,8 +1084,10 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   if (layout.headingEdges.length !== 1) throw new Error('عناوين صفحة العمل ليست على حافة واحدة: ' + JSON.stringify(layout));
   if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
+  const opening = await page.evaluate(openingUnderLoad);
+  if (!opening.still && (opening.dimming !== 1 || opening.most !== 1 || opening.cover < 0.95 || opening.left || !opening.clean || opening.answered > 1500)) throw new Error('فتح عمل والمعالج مشغول: ' + JSON.stringify(opening));
   const seasons = await page.evaluate(openSeasons);
-  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.action !== 'ابدأ الموسم' || !seasons.scene || seasons.gate || seasons.drag.joined !== 2 || seasons.drag.stayed !== 'الموسم 3' || seasons.drag.landed !== 'الموسم 2' || seasons.drag.plates !== 1 || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
+  if (seasons.cards !== 3 || seasons.images !== 3 || String(seasons.words) !== 'false,true,true' || String(seasons.wide) !== 'true,false,false' || !seasons.same || seasons.title !== 'الموسم الثالث' || seasons.action !== 'ابدأ الموسم' || seasons.episodes !== 6 || !seasons.opened || !seasons.closed || seasons.stretch > 0.06 || seasons.drag.stayed !== 'الموسم الثالث' || seasons.drag.landed !== 'الموسم الثاني' || !seasons.onScreen || seasons.overflow.length || seasons.sideways > 1) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };
 });
 

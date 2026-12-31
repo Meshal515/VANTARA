@@ -490,6 +490,8 @@ export function createAnime(deps) {
      * فتحها وترجعه إلى أولها وتومض، أربع مرات على شبكة ضعيفة (كشفها المحاكي، 31 ديسمبر 2026).
      */
     const inPlace = quiet && state.view?.id === m.id && deps.currentPage() === 'anime';
+    const answered = inPlace ? null : deps.answerTap?.('anime');
+    if (answered && !(await answered)) return;
     const token = ++state.detailToken;
     state.detailController?.abort();
     const detailController = new AbortController();
@@ -562,6 +564,7 @@ export function createAnime(deps) {
     // لمسة أو عجلة أثناء التحميل = المستخدم يتصفّح؛ لا نعيده للأعلى بعدها
     let userScrolled = false;
     const returning = inPlace || Boolean(deps.isReopening?.());
+    state.returning = returning;
     const touched = () => (userScrolled = true);
     const INPUT = ['touchstart', 'wheel', 'keydown'];
     for (const ev of INPUT) window.addEventListener?.(ev, touched, { once: true, passive: true });
@@ -582,11 +585,11 @@ export function createAnime(deps) {
         // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
         const late = deps.workShown?.() ?? false;
         fillWork(full);
-        if (late && state.view?.id === m.id) deps.settleIn?.(state.view.body);
+        if (late && !deps.motionActive?.(q('anime')) && state.view?.id === m.id) deps.settleIn?.(state.view.body);
         if (state.view?.id === m.id) { state.view.filled = true; settleWork(state.view); }
       };
       const page = q('anime');
-      if (deps.motionActive?.(page)) deps.afterMotion(page, fill);
+      if (deps.motionActive?.(page) && !deps.paintable?.(page)) deps.afterMotion(page, fill);
       else fill();
       if (!local) void locateWork(full, token);
       // لحظة أرسلها صديق: ورقة سيرفرات الحلقة جاهزة من ثانيتها

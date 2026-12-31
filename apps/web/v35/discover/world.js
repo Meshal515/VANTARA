@@ -62,7 +62,7 @@ export function createDiscoverWorld(ctx) {
       const rail = el('div', 'dw-rail');
       rail.dataset.shelf = '';
       for (const x of items) {
-        const b = parts.btn('dw-po', null, () => open(x, b)), art = el('span', 'dw-art2'), line = el('span', 'dw-sub');
+        const b = parts.btn('dw-po', null, () => open(x, b)), art = el('span', 'dw-art2'), line = el('span', 'dw-sub dw-sub--two');
         b.dataset.kind = x.kind;
         b.dataset.ref = x.ref;
         ctx.mangaCover(art, x);

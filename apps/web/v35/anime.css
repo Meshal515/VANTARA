@@ -835,7 +835,7 @@
   object-position: right bottom;
   opacity: 0;
   /* الاسم يخفت أولًا ثم يظهر الشعار: لا يتراكبان لحظة التبديل */
-  transition: opacity 400ms ease 120ms;
+  transition: opacity 300ms ease 120ms;
 }
 .v35 .an-mark-logo.loaded {
   opacity: 1;
@@ -1213,7 +1213,7 @@
   padding: var(--sp-8) var(--sp-8);
   border-radius: var(--r-md);
   transition:
-    background-color 400ms ease,
+    background-color 300ms ease,
     opacity 240ms ease,
     transform 240ms ease;
 }
