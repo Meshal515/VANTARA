@@ -340,6 +340,8 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     if(event.type==='playback/audio'&&event.why==='outside'&&playerInfo?.tune?.ask&&!playerInfo.together&&!playerInfo.clip&&askedFor!==event.session+(playerInfo.candidate??'')){askedFor=event.session+(playerInfo.candidate??'');askAudio=true;void command('pause',true);}
     if(event.type==='playback/audio'){audioTrackList=(event.tracks??[]).map(({id,label,lang,selected})=>({id,label,lang,selected}));link?.push(true);tracks(audio,event.tracks??[]);}
     if(event.type==='playback/error'){ready=false;failed=true;tell(event.message,true);viewport();update();}
+    // حلّ محله تشغيل جديد (الحلقة التالية، سيرفر أو جودة أخرى): المشغّل يبقى بملء شاشته. كان يختفي ثواني ويرجع في النافذة
+    if(event.type==='playback/closed'&&event.replaced)return;
     if(event.type==='playback/closed'){if(failed||roomState?.visible&&roomState.failed){viewport();return;}viewport(true);dismiss();if(fullscreen){fullscreen=false;void bridge.playerFullscreen({enabled:false});}}
   });
   /** البطاقة نفسها تكبر إلى المشغّل: مستطيل الفيديو يتحرك من مكانها إلى الشاشة، ونافذة mpv تتبعه في كل إطار، والفيديو يعمل. */

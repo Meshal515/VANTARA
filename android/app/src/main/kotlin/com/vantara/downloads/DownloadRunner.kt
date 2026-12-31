@@ -102,7 +102,7 @@ class DownloadRunner(
         var job = start
         val part = File(dir, "video.part")
         val validator = job.etag?.takeIf { !it.startsWith("W/") } ?: job.lastModified
-        val (size, etag, modified) = transfers.file(job.url, job.headers, part, validator) { bytes, total ->
+        val (size, etag, modified) = transfers.file(job.url, job.headers, part, validator, if (part.exists()) job.total else -1) { bytes, total ->
             job = job.copy(bytes = bytes, total = total)
             save(job, listener, force = false)
         }

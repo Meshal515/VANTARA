@@ -47,3 +47,27 @@ describe('رف AniList: «تعذّر الجلب» لا يُرى لشيء وصل 
   });
   it('مفتاحان مختلفان لطلبين مختلفين', () => { expect(shelfKey(ask('query A').body)).not.toBe(shelfKey(ask('query B').body)); });
 });
+
+// قراءة الكود (31 ديسمبر 2026): قاعدة متصفح معلّقة كانت توقف كل طلبات الأنمي قبل أن تخرج إلى الشبكة
+describe('قاعدة لا ترد أبدًا', () => {
+  it('الطلب يخرج بعد لحظة، والذي بعده فورًا بلا انتظار، وتُجرَّب القاعدة بعد دقيقة', async () => {
+    vi.useFakeTimers();
+    try {
+      const open = vi.fn(() => ({}));
+      const shelf = createShelf({ idb: { open } }), sent = [];
+      const gate = { anilistFetch: async (url) => { sent.push(url); return new Response('{"data":{"a":1}}', { status: 200 }); }, state: () => ({ pausedUntil: 0 }) };
+      const { createShelvedFetch } = await import('./anilist.js');
+      const ask = createShelvedFetch({ gate, shelf }), body = { method: 'POST', body: '{"query":"query{a}"}' };
+      const first = ask('https://graphql.anilist.co', body);
+      await vi.advanceTimersByTimeAsync(1600);
+      expect((await first).status).toBe(200);
+      const second = ask('https://graphql.anilist.co', body);
+      await vi.advanceTimersByTimeAsync(0);
+      expect([sent.length, (await second).status]).toEqual([2, 200]);
+      const tries = open.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(61_000);
+      void shelf.get('x');
+      expect(open.mock.calls.length).toBe(tries + 1);
+    } finally { vi.useRealTimers(); }
+  });
+});

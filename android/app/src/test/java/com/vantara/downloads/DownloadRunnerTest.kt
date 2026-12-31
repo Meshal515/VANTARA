@@ -34,6 +34,7 @@ class DownloadRunnerTest {
     }
     private val served = AtomicInteger(0)
     @Volatile private var ignoreRange = false
+    @Volatile private var slow = false
     @Volatile private var expired = false
     @Volatile private var sidecarUnavailable = false
     @Volatile private var cutAfter = -1
@@ -46,7 +47,7 @@ class DownloadRunnerTest {
                 if (expired) return MockResponse().setResponseCode(403)
                 if (sidecarUnavailable && path.endsWith(".vtt")) return MockResponse().setResponseCode(503)
                 return when {
-                    path.startsWith("/video.mkv") -> rangeResponse(video, request.getHeader("Range"))
+                    path.startsWith("/video.mkv") -> rangeResponse(video, request.getHeader("Range")).apply { if (slow) throttleBody(video.size / 4L + 1, 500, java.util.concurrent.TimeUnit.MILLISECONDS) }
                     path.startsWith("/page") -> MockResponse().setHeader("Content-Type", "text/html").setBody("<!DOCTYPE html><html>nope</html>")
                     path == "/master.m3u8" -> MockResponse().setBody(
                         "#EXTM3U\n" +
@@ -148,6 +149,26 @@ class DownloadRunnerTest {
         File(store.dir("dl_test1").apply { mkdirs() }, "video.part").writeBytes(ByteArray(999) { 7 })
         DownloadRunner(store, transfers()).run(job("/video.mkv")) {}
         assertArrayEquals(video, File(store.dir("dl_test1"), "video.mkv").readBytes())
+    }
+
+    // قراءة الكود (31 ديسمبر 2026): سقف الدقيقتين في عميل المصادر كان يقطع كل ملف أطول منه كل دقيقتين
+    @Test fun `a file that takes longer than the client's whole-call limit still finishes in one request`() {
+        slow = true
+        val limited = OkHttpClient.Builder().callTimeout(1, java.util.concurrent.TimeUnit.SECONDS).build()
+        val started = System.nanoTime()
+        val done = DownloadRunner(store(), Transfers { _, _ -> limited }).run(job("/video.mkv")) {}
+        assertEquals("ready", done.state)
+        assertTrue("الملف وصل قبل السقف فلا يثبت شيئًا", System.nanoTime() - started > 1_200_000_000L)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `a resume never glues two halves of different files`() {
+        val store = store()
+        val dir = store.dir("dl_test1").also { it.mkdirs() }
+        File(dir, "video.part").writeBytes(ByteArray(500_000) { 7 }.also { video.copyInto(it, 0, 0, 64) }) // بداية فيديو صحيحة وبقيته ملف آخر
+        val stopped = runCatching { DownloadRunner(store, transfers()).run(job("/video.mkv").copy(total = 9_999_999, bytes = 500_000)) {} }
+        assertFalse(stopped.getOrNull()?.state == "ready")
+        assertFalse("النصف القديم يُحذف فتبدأ المحاولة التالية من أول الملف", File(dir, "video.part").exists())
     }
 
     @Test fun `a cancelled transfer keeps its partial data for resume`() {

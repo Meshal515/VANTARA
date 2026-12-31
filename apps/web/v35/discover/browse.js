@@ -169,7 +169,8 @@ export function createBrowse(ctx) {
         if (tries < 4) { tries += 1; retry = setTimeout(again, wait); globalThis.addEventListener?.('online', again, { once: true }); }
         return;
       } finally { busy = false; }
-      if (!done && mine === token && tail.getBoundingClientRect().top < innerHeight + 700) void more();
+      // صفحة غادرها إلى عمل: لا تكمل خلفه. كان موضعها المخفي يُقرأ صفرًا فتُجلب كل صفحات التصنيف دفعة، مئة طلب
+      if (!done && mine === token && ctx.currentPage() === 'discoverList' && tail.getBoundingClientRect().top < innerHeight + 700) void more();
     };
     io = globalThis.IntersectionObserver ? new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) void more(); }, { rootMargin: '700px 0px' }) : null;
     await more();

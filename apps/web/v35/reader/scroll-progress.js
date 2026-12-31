@@ -203,7 +203,8 @@ export function createReaderScroll($ctx) {
     readerTogetherSection().state.progressTimer = null;
     let fresh = 0;
     for (const part of readerTogetherSection().segs) {
-      writePosition(part);
+      // الفصل التالي يُلحق تحت الحالي قبل أن تصله: لم يُقرأ منه شيء، وكتابته كانت تصفّر موضعك المحفوظ فيه
+      if (part === readerTogetherSection().state.seg || part.activeMs > 0 || part.furthest > 0) writePosition(part);
       const credit = Math.floor((part.activeMs ?? 0) - (part.creditedMs ?? 0));
       if ($ctx.nativeTime || credit <= 0) continue;
       part.creditedMs = (part.creditedMs ?? 0) + credit;

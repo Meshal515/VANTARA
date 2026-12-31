@@ -2157,6 +2157,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function openUpdates() { return updatesSection().openUpdates.apply(this, arguments); }
   function rememberSearch() { return updatesSection().rememberSearch.apply(this, arguments); }
   function searchFor() { return updatesSection().searchFor.apply(this, arguments); }
+  /** بحث باسم معروف من خارج صفحة البحث. كان يُكتب في الحقل القديم المخفي فتُفتح صفحة بحث فارغة. */
+  function findByName(title) {
+    if (discoverShell()) return void discoverShell().search({ query: title, world: 'manga', focus: false });
+    showPage('search');
+    searchFor(title);
+  }
   function showSearchIdle() { return updatesSection().showSearchIdle.apply(this, arguments); }
   function timelineOptions() { return updatesSection().timelineOptions.apply(this, arguments); }
   /** عمل مانجا من حدث: من الحساب إن عُرف، وإلا من مصادر الحدث نفسها. */
@@ -2685,6 +2691,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
    */
   const openWorks = new Map(), trail = [];
   let reopening = false;
+  /** رئيسيتا الأنمي والسينما بما شوهد الآن، الظاهرة والتي خلف المبدّل: ما لم يتغيّر لا يُمس (anime/home.js: refreshHome). */
+  function homeBack() {
+    if (root.dataset.content === 'unified') return;
+    anime.back?.();
+    cinema.back?.();
+  }
   function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, root: fromBar = false } = {}) {
     if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
@@ -2803,6 +2815,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         void refreshHomeUpdates();
       });
     }
+    if (id === 'home' && from !== 'home') afterDock(homeBack);
     sectionOf.set(id, root.dataset.section);
     // رفيق بلا شريط سفلي: لا مساحة محجوزة له تحت خانة الكتابة
     root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
@@ -4553,8 +4566,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       writeSection('manga');
       applySection('manga');
       buildDrawer();
-      openSearch();
-      searchFor(title);
+      findByName(title);
     },
     restoreSourceWork: restoreAddonWork,
     openProfile,
@@ -4627,8 +4639,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         return String(found.id);
       }
       toast('لم نجده باسمه نفسه في مصادرنا. هذه نتائج البحث');
-      showPage('search');
-      searchFor(card.title);
+      findByName(card.title);
       return null;
     },
     // مكتبتك وآخر ما فتحت: وين وصل العربي والإنجليزي، من المحفوظ بلا شبكة
@@ -4742,6 +4753,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ونبضة واحدة تجمعها مع مسح الفصول (PF3) فلا يعمل مؤقتان مستقلان على المصادر نفسها؛ و«آخر التحديثات» يبقى طازجًا
   // بفتحها (latestFirstPage) وبالنبض والخادم.
   const HOME_REFRESH_MS = 10 * 60_000;
+  // المشغّل يكتب ما شوهد بعد أن يرجع التطبيق إلى الواجهة بلحظة: مرة الآن ومرة بعد أن يصل
+  const watchedOverHome = () => { if (document.hidden || currentPage() !== 'home') return; homeBack(); setTimeout(() => { if (currentPage() === 'home') homeBack(); }, 1800); };
+  document.addEventListener('visibilitychange', watchedOverHome);
   const refreshChapters = () => {
     if (document.hidden) return;
     if (currentPage() === 'home' && root.dataset.section === 'manga' && Date.now() - homeCheckedAt >= HOME_REFRESH_MS) {
@@ -4824,6 +4838,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       downloadsUI.destroy?.();
       for (const off of teardown.splice(0)) { try { off?.(); } catch { /* فكّ واحد لا يمنع الباقي */ } }
       document.removeEventListener('visibilitychange', refreshChapters);
+      document.removeEventListener('visibilitychange', watchedOverHome);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);
       // مستمعات القسمين الدائمة (#311 D-011، D-013)

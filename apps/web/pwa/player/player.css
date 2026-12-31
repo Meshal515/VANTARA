@@ -387,7 +387,7 @@ html.pwa-playing body {
 }
 .pwa-player .pp-pill-btn--primary {
   background: var(--accent) !important;
-  color: var(--on-accent);
+  color: var(--on-accent) !important;
 }
 .pwa-player .pp-pill-btn--wide {
   width: 100%;
@@ -1252,7 +1252,7 @@ html.pwa-playing body {
 .pl-ep-text { display: grid; gap: var(--sp-4); min-width: 0; }
 .pl-ep-text b { font-size: var(--fs-body-lg); }
 .pl-ep-text small { font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-ep-text em { justify-self: start; font-style: normal; font-size: var(--fs-badge); font-weight: var(--fw-title); padding: 1px var(--sp-6); border-radius: var(--r-sm); background: var(--pl-accent, var(--accent)); }
+.pl-ep-text em { justify-self: start; font-style: normal; font-size: var(--fs-badge); font-weight: var(--fw-title); padding: 1px var(--sp-6); border-radius: var(--r-sm); background: var(--pl-accent, var(--accent)); color: var(--on-accent); }
 
 /* ═══════════════════ Glass: أدوات المشغّل (المرحلة 5، الخطة 8.7؛ تشتت 10 على الحافة، الأوراق 0) ═══════════════════
  * تحت html[data-material='glass'] وحدها: المظهر الحالي لا يتغير. الويب: الفيديو في الصفحة نفسها فيكسره الزجاج.

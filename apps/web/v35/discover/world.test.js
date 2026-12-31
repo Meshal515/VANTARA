@@ -163,6 +163,16 @@ describe('«اكتشف» الواحد', () => {
     search.destroy();
     vi.useRealTimers();
   });
+  it('بحث باسم معروف من خارج الصفحة («اقرأ المانجا»): الحقل مكتوب والنتائج تُطلب، لا صفحة فارغة', async () => {
+    const { ctx } = setup(), asked = [];
+    net.search = async (q, o) => { asked.push(q); for (const w of ['anime', 'manga', 'cinema']) o.onWorld(w, w === 'manga' ? [item('manga', 77, { title: 'Berserk' })] : []); };
+    const search = createSearchPage(ctx);
+    search.open({ query: 'Berserk', world: 'manga', focus: false });
+    const root = document.getElementById('worldSearch');
+    await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Berserk'), { timeout: 2000 });
+    expect([asked, root.querySelector('.dw-input').value, search.state().world]).toEqual([['Berserk'], 'Berserk', 'manga']);
+    search.destroy();
+  });
   it('التصنيف يفتح صفحته، والعالم يتبدّل داخلها بلا مغادرة', async () => {
     const asked = [];
     net.browse = async (spec) => { asked.push(spec.world); return { items: many(spec.world === 'all' ? 'anime' : spec.world, 1, 5), hasNext: false }; };

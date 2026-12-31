@@ -209,3 +209,14 @@ it('removes and restores retained cinema diagnostics without restarting source d
   expect(engine.search.mock.calls.length).toBe(calls);
   vi.restoreAllMocks();
 });
+
+// قراءة الكود (31 ديسمبر 2026): على شبكة سريعة تصل التفاصيل والصفحة تدخل، فكان «أكمل الفيلم» و«شاهد اللقطة» يقفان على الصفحة بلا تشغيل
+it('the details arrive while the page is still moving in: what was opened to be played still plays', async () => {
+  const { body, cinema, deps } = screen(), waiting = [];
+  Object.assign(deps, { motionActive: () => true, afterMotion: (_page, fn) => { waiting.push(fn); }, workReady() {}, settleIn() {} });
+  await cinema.openWork(title, { autoplay: true }); await vi.advanceTimersByTimeAsync(1);
+  expect([waiting.length, body.childElementCount]).toEqual([1, 0]);
+  waiting[0](); await vi.advanceTimersByTimeAsync(1);
+  expect(body.childElementCount).toBeGreaterThan(0);
+  expect(engine.prepare).toHaveBeenCalledTimes(1);
+});

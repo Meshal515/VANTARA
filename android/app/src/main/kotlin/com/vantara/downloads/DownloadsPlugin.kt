@@ -218,7 +218,7 @@ class DownloadsPlugin : Plugin() {
                 subtitleIdentity = previous.subtitleIdentity ?: fresh.subtitleIdentity, subtitleProviders = previous.subtitleProviders ?: fresh.subtitleProviders,
                 audio = previous.audio.ifEmpty { fresh.audio }, state = "queued", error = null, message = null)
         }
-        DownloadService.configure(call.getInt("parallel"), call.getBoolean("wifiOnly"))
+        DownloadService.configure(context, call.getInt("parallel"), call.getBoolean("wifiOnly"))
         DownloadService.start(context, next)
         call.resolve(JSObject().put("started", true).put("resumedFrom", next.bytes))
     }
@@ -263,7 +263,7 @@ class DownloadsPlugin : Plugin() {
     /** إعدادات طابور الجهاز (التوازي و«Wi-Fi فقط») حين تتغير في الواجهة. */
     @PluginMethod
     fun configure(call: PluginCall) {
-        DownloadService.configure(call.getInt("parallel"), call.getBoolean("wifiOnly"))
+        DownloadService.configure(context, call.getInt("parallel"), call.getBoolean("wifiOnly"))
         call.resolve()
     }
 

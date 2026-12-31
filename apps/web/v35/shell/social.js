@@ -239,7 +239,8 @@ export function createSocial(ctx) {
             // إجراء رمى (انقطاع غالبًا): كانت الورقة تُغلق كأنه تم
             toast('تعذّر تنفيذ الإجراء. تحقّق من الاتصال وحاول مجددًا');
           } finally {
-            ctx.closeSheet();
+            // إجراء فتح ورقته بنفسه (عنوان الخادم): كانت تُغلق في لحظتها كأن شيئًا لم يحدث
+            if (wrap.isConnected) ctx.closeSheet();
             onDone?.();
           }
         };

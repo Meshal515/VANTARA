@@ -998,12 +998,14 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     await device.shell('input keyevent 4'); await wait(700);
     // لمستان متتاليتان على محاكٍ بطيء قد تخفي إحداهما الأزرار بدل أن تُظهرها: يُعاد الفتح، والقائمة نفسها شرط النجاح
     let bar = await control('المزيد');
+    // متوقف الآن: لا يُبقي الشاشة مضاءة (كانت تبقى حتى تفرغ البطارية بعد مؤقت النوم). يُسجَّل ما يقوله النظام
+    steps.awakePaused = (await device.shell('dumpsys window windows | grep -A12 PlayerActivity | grep -c KEEP_SCREEN_ON')).toString().trim();
     for (steps.tries = 1; steps.tries < 3 && !(await screen()).some((x) => x.text === 'مؤقت النوم'); steps.tries += 1) bar = await control('المزيد');
     steps.jump = bar.map((x) => x.text).filter((t) => /^(?:تقديم|رجوع) \d/.test(t));
     steps.more = (await screen()).map((x) => x.text).filter(Boolean);
     await device.screenshot({ path: join(OUT, 'tune-player-more.png') });
     if (!steps.jump.includes('تقديم 30 ثانية') || !steps.more.includes('تعمل بعد 5 ثوانٍ') || !steps.more.includes('مؤقت النوم')) fail('ضبط المشاهدة لم يصل المشغّل');
-    return { first: steps.first, second: steps.second, third: steps.third, jump: steps.jump };
+    return { first: steps.first, second: steps.second, third: steps.third, jump: steps.jump, awakePaused: steps.awakePaused };
   } finally { await leave(); await page.evaluate(closeLanguages).catch(() => {}); await page.evaluate(forgetLanguages).catch(() => {}); }
 });
 

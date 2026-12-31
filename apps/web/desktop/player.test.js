@@ -283,3 +283,13 @@ it('شاشة التحميل تأخذ البنر والشعار (HTTPS فقط) و
  f.event({type:'playback/preparing',session:'one',title:'Frieren'});
  expect(last().loadProgress).toBe(0);expect(last().loadEpoch).toBe(epoch+1);
 });
+// قراءة الكود (31 ديسمبر 2026): «الحلقة التالية» وتبديل السيرفر كانا يخفيان المشغّل ويخرجان من ملء الشاشة
+it('إغلاق سببه تشغيل حلّ محله لا يخفي المشغّل، والإغلاق الحقيقي يخفيه',async()=>{
+ const f=fixture();
+ f.event({type:'playback/preparing',session:'one'});f.event({type:'playback/ready',session:'one'});
+ f.event({type:'playback/closed',session:'one',replaced:true});
+ expect(f.document.querySelector('.desktop-player')).toBeTruthy();
+ f.event({type:'playback/closed',session:'one'});
+ expect(f.document.querySelector('.desktop-player')).toBeFalsy();
+ f.player.dispose();
+});

@@ -84,23 +84,37 @@ export function createAccountSecurity(ctx) {
       title.textContent = 'نحذف حسابك…';
       text.textContent = '';
       await sync.commitDeletion().catch(() => {});
-      wrap.remove();
-      deps.switchAccount();
+      leave();
     }
+    const leave = () => { wrap.remove(); deps.switchAccount(); };
     undo.onclick = async () => {
       if (done) return;
       cancelAnimationFrame(raf);
       undo.disabled = true;
       undo.textContent = 'نرجّع حسابك…';
-      const out = await sync.restoreAccount().catch(() => ({ ok: false }));
-      if (out.ok && out.data?.restored) {
-        done = true;
-        wrap.remove();
-        toast('رجع حسابك كما كان');
-        return;
+      // قال «تراجع»: لا شيء بعدها يحذف حسابه من هذا الجهاز. كان خطأ شبكة واحد يذهب إلى الحذف النهائي وبقيت ثوانٍ من المهلة
+      done = true;
+      for (;;) {
+        const out = await sync.restoreAccount().catch(() => ({ ok: false }));
+        if (out.ok && out.data?.restored) { wrap.remove(); toast('رجع حسابك كما كان'); return; }
+        // الخادم أجاب أن المهلة انتهت: لا شيء يُسترجع
+        if (out.ok || (out.status >= 400 && out.status < 500 && out.status !== 408 && out.status !== 429)) break;
+        // الخادم يقبل التراجع بعد العشر بهامش للشبكة، وهو من يقول انتهت
+        const left = SECONDS * 1000 + 20_000 - (performance.now() - start);
+        text.textContent = 'الاتصال متعثر، نعيد المحاولة…';
+        if (left <= 0) {
+          undo.disabled = false;
+          undo.textContent = 'أعد المحاولة';
+          text.textContent = 'لم نصل إلى الخادم. إن لم يصله التراجع قريبًا أكمل الحذف، فأعد المحاولة فور عودة الاتصال.';
+          done = false;
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 900));
       }
-      text.textContent = 'تعذّر التراجع: انتهى الوقت أو انقطع الاتصال.';
-      void finish();
+      title.textContent = 'انتهت مهلة التراجع';
+      text.textContent = 'حُذف الحساب قبل أن يصل طلب التراجع.';
+      undo.hidden = true;
+      setTimeout(leave, 2500);
     };
   }
 

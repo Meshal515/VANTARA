@@ -716,7 +716,7 @@ class PlayerActivity : Activity() {
         handoffFrom?.get()?.takeIf { it !== this && it.handingOff && !it.isFinishing }?.finish()
         handoffFrom = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        screenAwake(true)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -990,6 +990,8 @@ class PlayerActivity : Activity() {
             main.removeCallbacksAndMessages(embeddedCues)
             if (BuildConfig.DEBUG && reason == Player.DISCONTINUITY_REASON_SEEK) diag.seekApplied(player.playbackState == Player.STATE_READY)
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                // رجع ليعيد المشهد الأخير: العدّ إلى الحلقة التالية يتوقف، وإلا نقله وهو يشاهد. تنتهي الحلقة فيبدأ من جديد
+                cancelCountdown()
                 seekRecovery.seeked(SystemClock.elapsedRealtime())
                 seekBudget.seek(current?.url, SystemClock.elapsedRealtime())
                 watchStall()
@@ -1006,6 +1008,7 @@ class PlayerActivity : Activity() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             sampleUsage()
+            screenAwake(wantsScreen())
             // متوقف: تُخفى الأدوات أيضًا لكن بعد مهلة أطول (قرار المالك: ترى اللقطة صافية؛ لمسة ترجعها)
             scheduleHide()
         }
@@ -1014,6 +1017,7 @@ class PlayerActivity : Activity() {
             // ExoPlayer يبلّغ كل setPlayWhenReady بسبب USER_REQUEST، حتى ما يضبطه الكود: الغرفة تسمع ضغطات المستخدم وحدها
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !programmaticPlay) together?.onUserPlayPause(playWhenReady)
             startup.active(usageForeground && playWhenReady)
+            screenAwake(wantsScreen())
             watchStall()
             // تحوّل سلس بين التشغيل والإيقاف بدل تبديل الأيقونة (PlayPauseMorph)
             playMorph.show(playWhenReady)
@@ -1208,7 +1212,9 @@ class PlayerActivity : Activity() {
             player.prepare()
         }
         // في غرفة لم تبدأ: لا تشغيل تلقائي (كان يُحسب ضغطة «تشغيل» من المضيف فيبدأ الغرفة قبل «ابدأ»)
-        setPlayingQuietly(clip == null && together?.mayAutoplay() != false)
+        val wanted = clip == null && together?.mayAutoplay() != false
+        startOnReturn = wanted && !usageForeground && !isInPictureInPictureMode
+        setPlayingQuietly(wanted && !startOnReturn)
         main.removeCallbacks(startupWatchdog)
         startup.active(usageForeground && player.playWhenReady)
         main.post(startupWatchdog)
@@ -1233,6 +1239,14 @@ class PlayerActivity : Activity() {
 
     /** تشغيل/إيقاف يقرّره الكود لا المستخدم: لا يصل الغرفة أمرًا (onPlayWhenReadyChanged يُستدعى متزامنًا). */
     private var programmaticPlay = false
+    /** جهز السيرفر والتطبيق في الخلفية: يبدأ حين يعود، لا صوتًا وحده والشاشة على غيره. */
+    private var startOnReturn = false
+
+    /** الشاشة تبقى مضاءة ما دام شيء يعمل أو يُجهَّز. متوقف أو انتهى (مؤقت النوم): لنظام الجوال أن يطفئها. */
+    private fun wantsScreen() = !::player.isInitialized || current == null || (player.playWhenReady && player.playbackState != Player.STATE_ENDED)
+    private fun screenAwake(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
     private fun setPlayingQuietly(on: Boolean) {
         programmaticPlay = true
         try { player.playWhenReady = on } finally { programmaticPlay = false }
@@ -1592,7 +1606,6 @@ class PlayerActivity : Activity() {
         video = PlayerView(this).apply {
             player = this@PlayerActivity.player
             useController = false
-            keepScreenOn = true
             setShutterBackgroundColor(Color.BLACK)
             resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
@@ -3256,6 +3269,7 @@ class PlayerActivity : Activity() {
         super.onResume()
         usageForeground = true
         together?.onForeground()
+        if (startOnReturn && ::player.isInitialized) { startOnReturn = false; setPlayingQuietly(true) }
         if (::player.isInitialized) startup.active(player.playWhenReady)
         watchStall()
         sampleUsage()

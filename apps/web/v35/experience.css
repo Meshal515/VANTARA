@@ -710,7 +710,7 @@ html .v35 :is(.ins-tabs button.on, .mw-tabs button[aria-selected='true'], .ss-ta
 .v35 .sp-row.is-busy { opacity: 0.55; }
 .v35 .sp-check { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; cursor: pointer; }
 .v35 .sp-check:checked { background: var(--paint); border-color: var(--paint); }
-.v35 .sp-check:checked::after { content: ''; width: 6px; height: 11px; margin-top: calc(-1 * var(--sp-2)); border: solid var(--line-strong); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.v35 .sp-check:checked::after { content: ''; width: 6px; height: 11px; margin-top: calc(-1 * var(--sp-2)); border: solid var(--on-paint); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .v35 .sp-check:disabled { opacity: 0.35; cursor: default; }
 .v35 .sp-cta { width: 100%; min-height: 52px; margin-top: var(--sp-12); border: 0; border-radius: var(--r-pill); background: var(--paint); color: var(--on-paint); font: inherit; font-size: var(--fs-body-lg); font-weight: var(--fw-title); cursor: pointer; }
 .v35 .sp-cta:disabled { background: var(--surface-2); color: var(--text-4); cursor: default; }

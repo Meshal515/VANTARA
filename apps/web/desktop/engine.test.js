@@ -552,3 +552,20 @@ describe('الحلقة التالية في ويندوز', () => {
     expect(f.warm).toEqual([]);
   });
 });
+// قراءة الكود (31 ديسمبر 2026): على ويندوز لم تُعلَّم حلقة «شوهدت» ولا مرة، لأن النسبة لم تكن تُرسل
+it('يرسل كم شوهد فعلًا: ما مشى به الفيديو من حيث استأنف، والقفز لا يُحسب', async () => {
+  const f = fixture(), seen = [];
+  await prepared(f); const best = await f.engine.best({ session: 's' });
+  f.engine.addListener('playback', (e) => seen.push(e));
+  await f.engine.play({ session: 's', candidate: best.candidate, position: 100_000 });
+  const at = (position) => f.emit({ type: 'playback/progress', session: 's', position, duration: 1_000_000 });
+  for (let p = 100_000; p <= 200_000; p += 10_000) at(p);
+  expect(seen.at(-1).watchedRatio).toBeCloseTo(0.2);
+  at(900_000); // قفز إلى النهاية
+  expect(seen.at(-1).watchedRatio).toBeCloseTo(0.2);
+  for (let p = 210_000; p <= 810_000; p += 10_000) at(p);
+  expect(seen.at(-1).watchedRatio).toBeGreaterThanOrEqual(0.79);
+  await f.engine.closeSession({ session: 's' });
+  expect(seen.at(-1)).toMatchObject({ final: true });
+  expect(seen.at(-1).watchedRatio).toBeGreaterThanOrEqual(0.79);
+});

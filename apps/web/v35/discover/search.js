@@ -227,9 +227,16 @@ export function createSearchPage(ctx) {
 
   return {
     /** `focus: false` من الشريط السفلي: لا تفتح لوحة المفاتيح حتى يلمس الحقل (قرار المالك). */
-    open({ focus = true, world: from = 'all' } = {}) {
+    /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي، بطاقة من رفيق): يُكتب في الحقل ويُطلب فورًا. */
+    open({ focus = true, world: from = 'all', query: asked = null } = {}) {
       if (!ui) build();
       ctx.showPage('search');
+      if (asked) {
+        world = WORLDS.some(([k]) => k === from) ? from : 'all';
+        ui.worlds.set(world);
+        ui.input.value = asked;
+        return void setQuery(asked, { now: true });
+      }
       if (!query) {
         world = WORLDS.some(([k]) => k === from) ? from : 'all';
         ui.worlds.set(world);

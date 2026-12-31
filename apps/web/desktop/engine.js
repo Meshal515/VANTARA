@@ -65,6 +65,15 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     if (!s || s.closed) throw new Error('الجلسة انتهت؛ افتح السيرفرات من جديد');
     return s;
   };
+  /**
+   * كم شوهد فعلًا: من حيث استأنف، وما مشى به الفيديو بعدها. القفز لا يُحسب. القسمان يعلّمان «شوهدت» عند 80%، وكان ويندوز لا يرسل
+   * النسبة فلا تُعلَّم حلقة ولا فيلم أبدًا (القراءة سطرًا سطرًا، 31 ديسمبر 2026).
+   */
+  function watchedOf(s, position) {
+    const c = (s.cover ??= { base: position, seen: 0, last: position }), step = position - c.last;
+    if (step > 0 && step <= 15_000) c.seen += step;
+    c.last = position;
+  }
   async function finish(s, { stop = false } = {}) {
     if (!current(s)) return;
     s.closed = true; dropNext(s); clearTimeout(s.prewarmTimer); s.controller.abort(); s.subtitleController?.abort(); sessions.delete(s.id);
@@ -118,8 +127,9 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     s.together?.progressEvent(event);
     emit('desktopPlayback', event);
     if (event.type === 'playback/progress') {
-      if(Number.isFinite(event.position))s.progress.position=event.position;
+      if(Number.isFinite(event.position)){watchedOf(s,event.position);s.progress.position=event.position;}
       if(Number.isFinite(event.duration))s.progress.duration=event.duration;
+      if(s.cover&&s.progress.duration>0)s.progress.watchedRatio=Math.min(1,(s.cover.base+s.cover.seen)/s.progress.duration);
       emit('playback', { ...s.context, ...s.progress, session: s.id, final: false });
       prepareNext(s);
     } else if (event.type === 'playback/error') {

@@ -36,6 +36,9 @@ class Transfers(private val client: (url: String, headers: Map<String, String>) 
     private fun execute(request: Request, headers: Map<String, String>): Response {
         check()
         val c = client(request.url.toString(), headers).newCall(request)
+        // عميل المصادر سقفه دقيقتان للنداء كله، وقراءة الجسم منه: كل ملف أطول من ذلك كان يُقطع كل دقيقتين، ولا يكتمل أبدًا على خادم بلا Range.
+        // الانقطاع الحقيقي تكشفه مهلة القراءة
+        c.timeout().clearTimeout()
         call = c
         val response = try { c.execute() } catch (e: IOException) { if (cancelled) throw Cancelled(); throw DownloadFailure("NETWORK", e.message ?: "انقطع الاتصال") }
         when (response.code) {
@@ -87,7 +90,7 @@ class Transfers(private val client: (url: String, headers: Map<String, String>) 
      * ينزّل `url` إلى `part` مكملًا من طوله الحالي. يرجع الحجم النهائي والمعرّفات المحدّثة.
      * `validator`: ETag أو Last-Modified من محاولة سابقة (للتأكد أن الملف عند المصدر لم يتغير).
      */
-    fun file(url: String, headers: Map<String, String>, part: File, validator: String?, progress: Progress): Triple<Long, String?, String?> {
+    fun file(url: String, headers: Map<String, String>, part: File, validator: String?, expected: Long = -1, progress: Progress): Triple<Long, String?, String?> {
         part.parentFile?.mkdirs()
         var offset = if (part.exists()) part.length() else 0L
         val response = execute(request(url, headers, range = "bytes=$offset-", ifRange = if (offset > 0) validator else null), headers)
@@ -107,6 +110,11 @@ class Transfers(private val client: (url: String, headers: Map<String, String>) 
             if (r.code == 206 && rangeOf(r)?.first != offset)
                 throw DownloadFailure("VERIFY", "بداية الجزء المستلم لا تطابق موضع الاستئناف")
             val total = totalOf(r, offset)
+            // حجم غير الذي بدأنا به: ملف آخر بالعنوان نفسه. لا يُلصق نصفان مختلفان ثم يُقال «تم التحقق»
+            if (offset > 0 && expected > 0 && total > 0 && total != expected) {
+                part.delete()
+                throw DownloadFailure("NETWORK", "تغيّر الملف عند المصدر، فيبدأ من أوله")
+            }
             ensureSpace(part, if (total > 0) total - offset else 64L * 1024 * 1024)
             val body = r.body ?: throw DownloadFailure("NETWORK", "رد بلا جسم")
             RandomAccessFile(part, "rw").use { out ->

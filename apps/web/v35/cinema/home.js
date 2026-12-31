@@ -70,6 +70,25 @@ export function createCinemaHome(ctx) {
     return rail(title, items, posterCard, opts);
   }
 
+  // صف المتابعة ظاهر، وما يقوله هو و«أتابعها»، والبيانات التي رُسمت منها الرئيسية (anime/home.js: refreshHome)
+  let contRow = null, contSays = '', painted = null;
+  const saysOf = () => JSON.stringify([ctx.state.kind, continuing()]);
+  const continueRow = (cont, plan) => {
+    if (!cont.length) return null;
+    const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
+    return stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) });
+  };
+  function refreshHome(data) {
+    if (!data) return;
+    const says = saysOf(), k = ctx.state.kind;
+    if (data === painted && says === contSays) return;
+    if (data !== painted || !contRow?.isConnected) return void renderHome(data);
+    const next = continueRow(continuing().filter((w) => k === 'all' || k === w.type), homePlan('cinema', deps.sync?.user?.userId ?? null));
+    if (next) contRow.replaceWith(next); else contRow.remove();
+    contRow = next;
+    contSays = says;
+  }
+
   function renderHome(data) {
     ctx.state.hero.tween?.kill?.();
     const page = el('div', 'cn-home');
@@ -88,10 +107,10 @@ export function createCinemaHome(ctx) {
     const rows = [];
     const list = (id, title, items, opts) => { if (items?.length && plan.shows(id)) rows.push([id, shaped(plan.shape(id), plan.title(id, title), items, opts)]); };
     const cont = continuing().filter((w) => wants(w.type));
-    if (cont.length) {
-      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
-      rows.push(['continue', stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) })]);
-    }
+    contSays = saysOf();
+    contRow = continueRow(cont, plan);
+    painted = data;
+    if (contRow) rows.push(['continue', contRow]);
     const later = shelf('later').filter((x) => !x.type || wants(x.type));
     list('later', 'أتابعها', later.slice(0, 16), { more: () => openLibrary('later') });
     const fresh = (ctx.state.updates ?? []).filter((g) => wants(g.kind === 'movie' ? 'movie' : 'series'));
@@ -190,5 +209,5 @@ export function createCinemaHome(ctx) {
     return c;
   }
 
-  return { fetchHome, loadUpdates, renderHome, renderSkeleton, stopAddonRows: addonRows.stop };
+  return { fetchHome, loadUpdates, refreshHome, renderHome, renderSkeleton, stopAddonRows: addonRows.stop };
 }

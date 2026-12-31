@@ -101,6 +101,24 @@ export function createAnimeHome($ctx) {
   const HERO_WHY = { season: 'من أفضل الموسم', trending: 'رائج هذا الأسبوع', popular: 'من الأشهر على الإطلاق', top: 'من الأعلى تقييمًا' };
   const heroWhy = (plan) => plan.title(plan.hero, HERO_WHY[plan.hero] ?? '');
 
+  // صف المتابعة ظاهر، وما يقوله، والبيانات التي رُسمت منها الرئيسية
+  let contRow = null, contSays = '', painted = null;
+  const continueRow = (cont, plan) => (cont.length && plan.shows('continue') ? withLead(cont[0], rail(plan.title('continue', 'تابع المشاهدة'), { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') })) : null);
+  /**
+   * عادت الرئيسية إلى عين المستخدم: صف المتابعة يُستبدل وحده إن تغيّر، والرئيسية كاملة فقط إن وصلت بيانات بعد رسمها. كانت تبقى
+   * على الحلقة القديمة والتقدّم القديم حتى يُقفل التطبيق (31 ديسمبر 2026).
+   */
+  function refreshHome(data) {
+    if (!data) return;
+    const cont = watching(), says = JSON.stringify(cont);
+    if (data === painted && says === contSays) return;
+    if (data !== painted || !contRow?.isConnected) return void renderHome(data);
+    const next = continueRow(cont, homePlan('anime', deps.sync?.user?.userId ?? null));
+    if (next) contRow.replaceWith(next); else contRow.remove();
+    contRow = next;
+    contSays = says;
+  }
+
   function renderHome(data) {
     const blocks = el('div', 'an-home');
     const plan = homePlan('anime', deps.sync?.user?.userId ?? null);
@@ -117,7 +135,10 @@ export function createAnimeHome($ctx) {
     const noWeek = !air && !data.week?.length;
     if (noWeek) list('now', 'رائج الآن', data.trending?.slice(0, 12), { more: () => $ctx.openCollection({ kind: 'trending' }) });
     const cont = watching();
-    if (cont.length && plan.shows('continue')) rows.push(['continue', withLead(cont[0], rail(plan.title('continue', 'تابع المشاهدة'), { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') }))]);
+    contSays = JSON.stringify(cont);
+    contRow = continueRow(cont, plan);
+    painted = data;
+    if (contRow) rows.push(['continue', contRow]);
     if (air) rows.push(['schedule', air]);
     // «حلقات جديدة» صارت داخل جدول البث (أمس واليوم)؛ تبقى شريطًا فقط لمحفوظ قديم بلا جدول
     if (noWeek && data.latest?.length) rows.push(['latest', rail(plan.title('latest', 'حلقات جديدة'), { sub: 'نزلت هذا الأسبوع', cls: 'an-rail--wide', items: data.latest.slice(0, 16), card: episodeCard, more: deps.openUpdates ? () => deps.openUpdates('anime') : undefined })]);
@@ -178,5 +199,5 @@ export function createAnimeHome($ctx) {
     }
   }
 
-  return { stopAddonRows: addonRows.stop, renderError, renderHome, renderSkeleton, senseAnime, today, watching };
+  return { stopAddonRows: addonRows.stop, refreshHome, renderError, renderHome, renderSkeleton, senseAnime, today, watching };
 }

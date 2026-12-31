@@ -712,7 +712,7 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 .vask__place { font-size: var(--fs-meta); color: var(--text-2); overflow-wrap: anywhere; text-align: right; }
 .vask__count { font-size: var(--fs-meta); color: var(--text-2); }
 .vask .vask__yes, .vask .vask__no { flex: none; min-width: 60px; height: 44px; padding: 0 var(--sp-16); border: 0; border-radius: var(--r-pill); color: var(--text-1); font-weight: var(--fw-strong); font-size: var(--fs-body); }
-.vask .vask__yes { background: var(--accent); }
+.vask .vask__yes { background: var(--accent); color: var(--on-accent); }
 .vask .vask__no { background: var(--veil-2); }
 .vask button:disabled { opacity: 0.6; }
 /* ───── شاشة التحديث الإجباري (force-update.js) — تصميم أوبسيديان أحادي اللون ───── */

@@ -1980,11 +1980,13 @@ export function createAnime(deps) {
   const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } animeHomeSection$?.stopAddonRows(); discover.destroy(); };
   /** ترتيب «رئيسيتي» تغيّر: الرئيسية المرسومة تُبنى من بياناتها نفسها. */
   function refreshHome() { if (state.home) renderHome(state.home); }
+  /** عادت رئيسيته إلى الشاشة (رجوع من صفحة أو من المشغّل). */
+  function back() { if (!state.home) return; animeHomeSection().refreshHome(state.home); void loadHome(); }
   /** العمل المفتوح لمن يكتب على صفحته من خارجها (extras/): معرّفه في MAL، وما لم يُشاهد من حلقاته المعروضة. */
   const openNow = () => {
     const m = state.detail;
     if (!m || isMovie(m)) return null;
     return { idMal: m.idMal ?? null, left: () => { const seen = seenCountOf(m); return { unseen: Math.max(0, episodeCount(m) - seen), minutes: m.duration ?? null, started: seen > 0 }; } };
   };
-  return { show, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, back, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

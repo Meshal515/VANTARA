@@ -13,11 +13,16 @@ export function shelfKey(body) {
   return `${body.length}:${a.toString(36)}:${b.toString(36)}`;
 }
 
+/** قاعدة لا ترد (يحدث على ويندوز وبعد تحديث WebView): لا يوقف مساعدٌ طلبًا. تُترك دقيقة ثم تُجرَّب من جديد. */
+const WAIT_MS = 1500, REST_MS = 60_000;
+const inTime = (work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('shelf_slow'), { slow: true })), WAIT_MS); })]).finally(() => clearTimeout(t)); };
+
 const asked = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 /** @param {{ name?: string, max?: number, idb?: IDBFactory|null, now?: () => number }} [o] `max`: كم ردًا يبقى، والأقدم يخرج */
 export function createShelf({ name = 'vantara-anilist', max = 260, idb = globalThis.indexedDB ?? null, now = () => Date.now() } = {}) {
-  let opening = null, puts = 0;
+  let opening = null, puts = 0, restUntil = 0;
+  const failed = (e) => { if (e?.slow) { restUntil = now() + REST_MS; opening = null; } };
   const open = () => {
     opening ??= (async () => {
       const r = idb.open(name, 1);
@@ -40,20 +45,21 @@ export function createShelf({ name = 'vantara-anilist', max = 260, idb = globalT
     /** بلا IndexedDB لا رف: الطلب يمر كما كان. */
     open: Boolean(idb),
     async get(body) {
+      if (now() < restUntil) return null;
       try {
-        const got = await asked((await open()).transaction(STORE).objectStore(STORE).get(shelfKey(body)));
+        const got = await inTime((async () => asked((await open()).transaction(STORE).objectStore(STORE).get(shelfKey(body))))());
         return got && now() - got.at < KEEP_MS ? got : null;
-      } catch { return null; }
+      } catch (e) { failed(e); return null; }
     },
     async put(body, text) {
-      if (!idb || text.length > 900_000) return false;
+      if (!idb || text.length > 900_000 || now() < restUntil) return false;
       try {
-        const base = await open();
-        await asked(base.transaction(STORE, 'readwrite').objectStore(STORE).put({ key: shelfKey(body), at: now(), text }));
+        const base = await inTime(open());
+        await inTime(asked(base.transaction(STORE, 'readwrite').objectStore(STORE).put({ key: shelfKey(body), at: now(), text })));
         puts += 1;
         if (puts % 20 === 1) await trim(base);
         return true;
-      } catch { return false; /* الرف مساعد: بلا مساحة يبقى الطلب كما كان */ }
+      } catch (e) { failed(e); return false; /* الرف مساعد: بلا مساحة يبقى الطلب كما كان */ }
     },
   };
 }

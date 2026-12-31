@@ -789,6 +789,13 @@ export function createCinema(deps) {
     state.detail = full;
     healStoredType(full);
     senseSeries(full);
+    // فُتحت لتُشغَّل («شاهد اللقطة»، «أكمل الفيلم»، غرفة): في الطريقين معًا. كان من تصل تفاصيله أثناء حركة الدخول يقف على الصفحة بلا تشغيل
+    const start = () => {
+      if (playAt) return play(full, full.type === 'series' ? (playAt.season ?? 1) : null, playAt.episode ?? 1, playAt.position ?? 0, { clip: playAt.clip ?? null });
+      if (!autoplay) return;
+      const r = resumePoint(full);
+      play(full, r.season, r.episode, r.position);
+    };
     // لا يُعاد بناء الصفحة وهي تتحرك (تدخل أو تغادر): الرسم بعد انتهاء الحركة، ولا رسم لصفحة غادرها المستخدم
     const page = q('cinema');
     if (deps.motionActive?.(page)) {
@@ -797,6 +804,7 @@ export function createCinema(deps) {
         renderDetail(full);
         deps.settleIn?.(q('cinemaBody'));
         deps.workReady?.();
+        start();
         // كان «قد يعجبك» يغيب كلما وصلت التفاصيل أثناء حركة الدخول (أي عند كل عمل محفوظ)
         if (!local) void similar(full, token);
       });
@@ -811,11 +819,7 @@ export function createCinema(deps) {
     const hero = q('cinema')?.querySelector('.cn-detail-art .cn-img');
     if (!hero || (hero.complete && hero.naturalWidth)) deps.workReady?.();
     else { hero.addEventListener('load', () => deps.workReady?.(), { once: true }); hero.addEventListener('error', () => deps.workReady?.(), { once: true }); }
-    if (playAt) play(full, full.type === 'series' ? (playAt.season ?? 1) : null, playAt.episode ?? 1, playAt.position ?? 0, { clip: playAt.clip ?? null });
-    else if (autoplay) {
-      const r = resumePoint(full);
-      play(full, r.season, r.episode, r.position);
-    }
+    start();
     if (!local) void similar(full, token);
   }
 
@@ -1498,6 +1502,8 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
+  /** عادت رئيسيته إلى الشاشة (رجوع من صفحة أو من المشغّل). */
+  function back() { if (!state.home) return; cinemaHomeSection().refreshHome(state.home); void loadHome(); }
   /** «اللحظة»: كما في الأنمي. صفحة سينما مفتوحة تملك الجلسة الدافئة الوحيدة، فلا تُنازَع (`null` = ليس الآن). */
   function prepareMoment(w, { season = null, episode = 1 }, clip, onUpdate) {
     if (deps.currentPage() === 'cinema') return null;
@@ -1521,5 +1527,5 @@ export function createCinema(deps) {
       return { unseen: aired.length - seen, minutes: Number.parseInt(m.runtime, 10) || null, started: seen > 0 };
     } };
   };
-  return { show, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, back, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

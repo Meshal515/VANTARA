@@ -268,7 +268,7 @@
 .rt-sheet .rt-pick b { font-size: var(--fs-body-lg); }
 .rt-sheet .rt-pick span { font-size: var(--fs-meta); color: var(--text-3); }
 .rt-sheet .rt-pick.is-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
-.rt-sheet .rt-pick.is-primary span { color: var(--text-1); }
+.rt-sheet .rt-pick.is-primary span { color: var(--on-accent); }
 .rt-sheet .rt-number { display: flex; gap: var(--sp-8); margin-bottom: var(--sp-12); }
 .rt-sheet .rt-number input { flex: 1; min-width: 0; }
 .rt-sheet .rt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: var(--sp-6); max-height: 38vh; overflow-y: auto; padding-bottom: var(--sp-6); }

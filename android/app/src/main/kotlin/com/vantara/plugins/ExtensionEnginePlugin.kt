@@ -816,6 +816,8 @@ class ExtensionEnginePlugin : Plugin() {
         // النسخ المحمّلة من هذه الحزمة قرأت القيمة القديمة: تُحمَّل من جديد عند أول طلب
         val pkg = splitSourceId(requireSourceId(call).substringBefore('#')).first
         loaded.keys.filter { splitSourceId(it.substringBefore('#')).first == pkg }.forEach { loaded.remove(it) }
+        // والحزمة نفسها: كائناتها قرأت القيمة مرة عند أول استعمال، فكان التغيير لا يسري حتى يُغلق التطبيق
+        packages.remove(pkg)
         SourcePreferences.read(themed(), id, source::setupPreferenceScreen)
     }
 

@@ -54,6 +54,7 @@ class DownloadService : Service() {
         // إعادة تشغيل النظام للخدمة (START_STICKY) من الخلفية قد يُرفض فيها الإشعار الأمامي (Android 12+،
         // ForegroundServiceStartNotAllowedException): لا انهيار؛ الطابور محفوظ ويكمل عند فتح التطبيق
         if (!runCatching { promote() }.isSuccess) { stopSelf(); return }
+        recallChoice(this)
         restoreQueue()
         watchNetwork()
         drainPending()
@@ -302,6 +303,12 @@ class DownloadService : Service() {
                 .take(progress.size - 150)
             for (e in drop) progress.remove(e.key, e.value)
         }
+        // التقدّم يصل مع كل قطعة، مئات في الثانية على شبكة سريعة، وكل حدث JSON يُنفَّذ في الواجهة فتتقطع: أربعة في الثانية تكفي العين
+        val now = android.os.SystemClock.elapsedRealtime()
+        val said = told[job.id]
+        if (said != null && said.first == job.state && now - said.second < TELL_EVERY_MS && job.state == "downloading" && (job.total <= 0 || job.bytes < job.total)) return
+        told[job.id] = job.state to now
+        if (job.state in setOf("ready", "error", "canceled", "paused")) told.remove(job.id)
         listeners.forEach { runCatching { it(job) } }
         updateNotification()
     }
@@ -373,6 +380,16 @@ class DownloadService : Service() {
         /** التوازي و«Wi-Fi فقط» من إعدادات الواجهة (manager.js)، يصلان مع كل تسليم. */
         @Volatile var maxParallel = 2
         @Volatile var wifiOnly = false
+        private const val TELL_EVERY_MS = 250L
+        /** آخر ما قيل للواجهة عن كل تنزيل: حالته ووقته. */
+        private val told = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+        private fun prefs(context: Context) = context.getSharedPreferences("vantara_downloads", Context.MODE_PRIVATE)
+        /** النظام يعيد الخدمة بلا واجهة: «Wi‑Fi فقط» من آخر اختيار، لا «أي شبكة» حتى تُفتح. كان يكمل على بيانات الجوال. */
+        internal fun recallChoice(context: Context) {
+            val saved = prefs(context)
+            maxParallel = saved.getInt("parallel", maxParallel).coerceIn(1, 4)
+            wifiOnly = saved.getBoolean("wifiOnly", wifiOnly)
+        }
         val listeners = java.util.concurrent.CopyOnWriteArraySet<(DownloadJob) -> Unit>()
 
         fun root(context: Context): File =
@@ -433,9 +450,10 @@ class DownloadService : Service() {
             if (waiting) runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
         }
 
-        fun configure(parallel: Int?, wifi: Boolean?) {
+        fun configure(context: Context, parallel: Int?, wifi: Boolean?) {
             parallel?.let { maxParallel = it.coerceIn(1, 4) }
             wifi?.let { wifiOnly = it }
+            prefs(context).edit().putInt("parallel", maxParallel).putBoolean("wifiOnly", wifiOnly).apply()
             instance?.drainPending()
         }
 
