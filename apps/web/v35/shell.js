@@ -75,7 +75,7 @@ import { hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js'
 import { installRemovedGate, isRemovedAny, removedChanged, restoreRemovedWork, setRemovedSource } from '../lib/removed-works.js';
 import './motion.js';
 import { installClip } from './clip-text.js';
-import { afterMotion, motionActive, paintable, bindTabMotion, finishPageMotion, handoffSurface, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
+import { afterMotion, motionActive, paintable, bindTabMotion, finishPageMotion, handoffSurface, layerOut, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
 import { haptic } from './dock.js';
 import { syncGlass } from './glass.js';
 import { canManageDangerZone } from '../lib/identity.js';
@@ -2508,9 +2508,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeDrawer();
     paintRail();
   });
-  function closeDrawer() {
-    if (!q('drawerBackdrop').classList.contains('open')) return false;
-    q('drawerBackdrop').classList.remove('open');
+  /** `withPage`: اختيار منها فتح صفحة. القائمة جزء من الشاشة المغادرة فتغيب معها بانتقالها، لا بانزلاقها فوقه: كانتا حركتين معًا. */
+  function closeDrawer({ withPage = false } = {}) {
+    const box = q('drawerBackdrop');
+    if (!box.classList.contains('open') || box.inert) return false;
+    if (!withPage) { box.classList.remove('open'); return true; }
+    box.inert = true;
+    // طبقة تُغلق كغيرها: ستارها تحتها، فلا تُقرأ الصفحة القديمة من خلالها وهي تتلاشى، ثم تنكشف الجديدة
+    layerOut(box, () => {
+      box.classList.add('is-gone'); // بلا انزلاق إغلاق: غابت
+      box.classList.remove('open');
+      void box.offsetWidth;
+      box.classList.remove('is-gone');
+      box.inert = false;
+    });
     return true;
   }
   // ‹3› shell/drawer-nav.js: declarations that were here moved with the section above
@@ -2784,6 +2795,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     anime.back?.();
     cinema.back?.();
   }
+  /** زر الوجهة مضاء في الشريط. */
+  function markNav(id) {
+    const page = id === 'discover' && root.dataset.discover !== 'world' ? 'search' : id;
+    root.querySelectorAll('.nav').forEach((n) => {
+      const on = n.dataset.page === page;
+      n.classList.toggle('active', on);
+      if (on) n.setAttribute('aria-current', 'page');
+      else n.removeAttribute('aria-current');
+    });
+  }
   function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, root: fromBar = false } = {}) {
     if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
@@ -2824,10 +2845,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
     const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
+    // وجهتان على الشريط: تلاشٍ في المكان بلا اندفاع (`still`، الانتقال الثالث من الستة)، ككل تبديل بين الأقسام الرئيسية
     const dockFirst = from !== id && dockPage(from) && dockPage(id) && !q('bottomNav').hidden;
     if (dockFirst) dockCtl?.activate(id);
-    const outgoing = from !== id && !sectionSwitch && !unifiedHandoff ? q(from) : null;
     finishPageMotion();
+    // اختيار من القائمة الجانبية: هي الشاشة المغادرة، وستارها يخفي الصفحة تحتها من أول إطار، فلا تغادر الصفحة أيضًا
+    const underDrawer = from !== id && closeDrawer({ withPage: true });
+    const outgoing = from !== id && !sectionSwitch && !unifiedHandoff && !underDrawer ? q(from) : null;
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
     const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate() : null;
@@ -2835,7 +2859,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
     if (gate && work) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
-    if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise });
+    if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
     const nav = q('bottomNav');
@@ -2844,23 +2868,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       nav.hidden = false;
       if (entering) dockIn(nav);
     } else if (!nav.hidden && !nav.inert) {
-      dockOut(nav, { onComplete: () => { if (!dockPage(currentPage())) nav.hidden = true; } });
+      dockOut(nav, { onComplete: () => { if (dockPage(currentPage())) return; nav.hidden = true; markNav(currentPage()); dockCtl?.activate(currentPage()); } });
     }
+    // الشريط المغادر يغيب كما هو: زره المضاء ولونه وقطعته لا تتبدّل وهو يغيب مع صفحته، بل بعد أن يختفي (onComplete فوق)
+    const leavingBar = !dockPage(id) && !nav.hidden;
     playDockMotion();
     if (!dockPage(id)) dockCtl?.close({ focus: false, instant: true });
     if (id !== 'home') layers?.finish();
     dockCtl?.repaint();
-    root.querySelectorAll('.nav').forEach((n) => {
-      const on = n.dataset.page === (id === 'discover' && root.dataset.discover !== 'world' ? 'search' : id);
-      n.classList.toggle('active', on);
-      if (on) n.setAttribute('aria-current', 'page');
-      else n.removeAttribute('aria-current');
-    });
-    // الدائرة تنتقل للوجهة الجديدة. والشريط المغادر (فتح عمل) لا يُقاس الآن: كان قياسه يحسب الصفحتين كلتيهما، 216ms بإبطاء ×4
-    if (!dockFirst) {
-      if (dockPage(id) || typeof requestAnimationFrame !== 'function') dockCtl?.activate(id);
-      else requestAnimationFrame(() => { if (request === pageMotionRequest) dockCtl?.activate(id); });
-    }
+    if (!leavingBar) markNav(id);
+    // الدائرة تنتقل للوجهة الجديدة
+    if (!dockFirst && !leavingBar) dockCtl?.activate(id);
     q('detailTop').classList.remove('collapsed');
     if (id !== 'detail') {
       closeDetailMenu();
@@ -2917,7 +2935,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
     if (id === 'settings' || id === 'settingsPane') {
       usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
+      wideEntering = from !== id;
       renderSettings();
+      wideEntering = false;
     }
     if (id === 'insights') void insights.show();
 
@@ -2951,7 +2971,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
-        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual });
+        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual, still: dockFirst });
       };
       if (WORK_PAGES.has(id)) queueMicrotask(enter);
       else enter();
@@ -3239,7 +3259,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const settingsOwner = () => !sync.localMode && canManageDangerZone(sync);
   const shownCategories = () => visibleCategories({ localMode: Boolean(sync.localMode), reading: tune.isTune('read') || (Boolean(deps.settings) && supports('translation')) });
   const upOf = (id) => parentOf(id, { owner: settingsOwner() });
-  let wideShown = null, lookTab = 'look';
+  let wideShown = null, wideEntering = false, lookTab = 'look';
   function wideSettingsPick(id) {
     if (!wideScreen?.matches || !categoryOf(id)) return false;
     state.settingsWide = id;
@@ -3329,7 +3349,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const content = el('div', 'settings-wide-content');
     main.replaceChildren(head, content);
     renderSettingsInto(pane, content, { wide: true });
-    if (wideShown !== pane) run(main, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
+    // والصفحة تدخل الآن: لوحتها معها، لا بظهور ثانٍ تحتها
+    if (wideShown !== pane && !wideEntering) run(main, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
     wideShown = pane;
   }
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */

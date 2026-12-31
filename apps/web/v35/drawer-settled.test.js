@@ -1,34 +1,23 @@
 import { readFileSync } from 'node:fs';
-import { parseHTML } from 'linkedom';
 import { expect, it } from 'vitest';
 import { createDrawerNav } from './shell/drawer-nav.js';
 
-it('a drawer rebuilt while open keeps its items on screen: the entry animation belongs to opening only', () => {
-  const { document, Image } = parseHTML('<div id="drawerBackdrop"><div id="drawerContent"></div><div id="drawerMe"></div><div id="drawerVersion"></div><div id="drawerFooter"></div></div>');
-  const previous = { document: globalThis.document, Image: globalThis.Image };
-  Object.assign(globalThis, { document, Image });
-  try {
-    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
-    const ctx = {
-      q: (id) => document.getElementById(id), el, root: { dataset: { section: 'manga' } }, me: () => 'u',
-      sync: { rows: () => [], user: { username: 'qa' }, localMode: false }, deps: {}, state: {},
-      drawerGroups: [['', [['الرئيسية', 'home', 'home']]], ['', [['الإعدادات', 'settings', 'settings']]]],
-      avatarNode: () => el('span'), currentPage: () => 'home', syncLocalBottomNav: () => {}, mediaUrl: (x) => x,
-    };
-    const nav = createDrawerNav(ctx);
-    const scroll = document.getElementById('drawerContent');
-    nav.buildDrawer(); // يُبنى قبل أن يُضاف open: الفتح يتحرك
-    expect(scroll.hasAttribute('data-settled')).toBe(false);
-    document.getElementById('drawerBackdrop').classList.add('open');
-    nav.buildDrawer(); // تبديل القسم والقائمة مفتوحة
-    expect(scroll.hasAttribute('data-settled')).toBe(true);
-    document.getElementById('drawerBackdrop').classList.remove('open');
-    nav.buildDrawer(); // الفتح التالي يتحرك من جديد
-    expect(scroll.hasAttribute('data-settled')).toBe(false);
-  } finally {
-    Object.assign(globalThis, previous);
-  }
-  expect(readFileSync(new URL('./core.css', import.meta.url), 'utf8')).toContain('.drawer-scroll[data-settled] > * { animation: none; }');
+// كانت بنود القائمة تدخل بظهور ثانٍ فوق انزلاقها (خمس حركات 500ms)، ومعه علامة data-settled تمنع تكراره. حُذف الاثنان
+// (المالك، 31 ديسمبر 2026: حركة واحدة في اللحظة)
+it('the drawer moves as one piece: nothing inside it has an entrance of its own', () => {
+  const css = readFileSync(new URL('./core.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const own = [...css.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].filter(([, sel, body]) => /\.drawer-(scroll|footer|head|group)/.test(sel) && /(?<![\w-])animation\s*:/.test(body));
+  expect(own.map(([, sel]) => sel.trim())).toEqual([]);
+});
+
+it('a choice that opens a sheet closes the drawer; one that opens a page leaves it to the page transition', async () => {
+  const closed = [];
+  let open = true;
+  const close = (o) => { if (!open) return false; open = false; closed.push(o?.withPage ? 'with the page' : 'as a drawer'); return true; };
+  const nav = createDrawerNav({ currentPage: () => 'home', closeDrawer: close, showPage: () => close({ withPage: true }), confirmSwitchAccount: () => {}, state: {}, sync: {}, deps: {}, drawerGroups: [], el: () => null, q: () => null,
+    downloadsUI: { open: async () => { await null; close({ withPage: true }); } } });
+  for (const key of ['insights', 'switchAccount', 'downloads']) { open = true; nav.drawerNavigate(key); await Promise.resolve(); await new Promise((r) => { setTimeout(r); }); }
+  expect(closed).toEqual(['with the page', 'as a drawer', 'with the page']);
 });
 
 it('the wide rail shows that more items are below instead of hiding them silently', () => {

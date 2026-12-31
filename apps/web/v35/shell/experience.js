@@ -6,7 +6,6 @@ import { titlesMatch } from '../../lib/catalog.js';
 import { openProfileEditor } from '../profile-editor.js';
 import { SECTIONS, readSection } from '../sections.js';
 import { fetchAnimeHome } from '../../lib/anime-meta.js';
-import { glassDockLayers } from '../page-motion.js';
 import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { latestGroups } from '../updates-view.js';
 import { resolveServerMediaUrl, updateLocalAccount } from '../../lib/residency.js';
@@ -25,24 +24,15 @@ export function createExperience(ctx) {
   let experienceApplied = false;
 
   /**
-   * دمج الكبسولات الثلاث في واحدة (أو فصلها): قياس واحد للحالتين ثم Web Animations على transform وopacity
-   * وحدهما، فتبقى الحركة على المؤلِّف بـ120 إطارًا حتى والصفحة مشغولة. لا تحريك لـgap/width/radius.
+   * الشريط تغيّر شكله (دمج الكبسولات أو فصلها من الإعدادات): التحديد يُوضع على مركز وجهته بعرضه الجديد. والشريط يدخل مع صفحته
+   * (dockIn): كانت له حركة خاصة (320ms بمنحنى وحده) تعمل فوقها على الخاصيتين نفسيهما (31 ديسمبر 2026).
    */
   function playDockMotion() {
-    // خلل «يرتبط ثم يختفي ثم يرجع» (9 نوفمبر): الدمج كان يجعل الكبسولات الحقيقية شفافة وينتظر نسخًا خلفية
-    // تُرسم بعد الخمول، فيبقى الشريط بلا سطح لحظات. الآن الشريط بشكله الجديد مرسوم من أول إطار، وحركة
-    // واحدة عليه كله (opacity وscale فقط على المؤلِّف): لا لحظة بلا سطح، في الدمج والفصل.
     const nav = ctx.q('bottomNav');
     if (!dockMotion || !nav || nav.hidden) return;
     dockMotion = null;
     ctx.dockCtl?.activate(ctx.currentPage());
-    if (document.documentElement.dataset.motion === 'off' || matchMedia?.('(prefers-reduced-motion: reduce)').matches || !nav.animate) return;
-    const timing = { duration: 320, easing: 'cubic-bezier(.22,.8,.2,1)', fill: 'backwards' };
-    // Glass: opacity على الشريط تعزل زجاجه (الخطة 7.R1)، فالتلاشي نفسه على طبقاته، وscale على الشريط
-    const glass = glassDockLayers(nav, 0.35, 1, timing);
-    const a = nav.animate(glass ? [{ scale: '0.94' }, { scale: '1' }] : [{ opacity: 0.35, scale: '0.94' }, { opacity: 1, scale: '1' }], timing);
-    // بعد الحركة: الدائرة تُوضع من جديد على مركز وجهتها بلا حركة (الشريط تغيّر عرضه)
-    if (a) a.onfinish = () => ctx.dockCtl?.repaint?.(true);
+    ctx.dockCtl?.repaint?.(true);
   }
 
   function applyExperience() {

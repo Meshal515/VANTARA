@@ -13,15 +13,9 @@ const css = Object.fromEntries(CSS.map((f) => [f, source(f)]));
 const rules = (text) => [...text.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim().replace(/\s+/g, ' '), body }));
 const LAYOUT = /^(height|width|max-height|min-height|max-width|min-width|top|left|right|bottom|inset|inset-inline|inset-block|margin|margin-[a-z-]+|padding|padding-[a-z-]+|gap|flex|flex-basis|font-size|letter-spacing|line-height|grid-template-columns|grid-template-rows|all)$/;
 
-// الاستثناءات المعروفة (السبب في SYSTEM.ar.md): أكورديون يحتاج ارتفاعه الحقيقي، أشرطة تقدّم تتغيّر نادرًا، مؤشرات
-// صغيرة بأطراف مستديرة، والطيّ في الكمبيوتر (احتياطي حين لا تتوفر View Transitions). لا يُضاف إليها شيء.
+// الاستثناءات المعروفة (السبب في SYSTEM.ar.md): أشرطة تقدّم تتغيّر نادرًا، والطيّ في الكمبيوتر (احتياطي حين لا تتوفر View Transitions). لا يُضاف إليها شيء.
 const KNOWN_LAYOUT = new Set([
   'styles.css|.vfu__prog-fill|width',
-  'v35.css|.v35 .group-members|margin,max-height',
-  'v35.css|.v35 .majlis-members-strip|height,margin',
-  'v35.css|.v35 .majlis-top-members|height,margin',
-  'v35.css|.v35 .receipt-person span|max-width',
-  'v35/core.css|.v35 .dock-sq|width',
   'v35/core.css|.v35 .progress-bar > i|width',
   'v35/core.css|:is(.v35, .vacct) .switch-input::after|left,width', // المفتاح المشترك نفسه، ويقرؤه الآن الدخول أيضًا
   'v35/core.css|.v35 .tl-job__bar span|width',
@@ -29,7 +23,6 @@ const KNOWN_LAYOUT = new Set([
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::before|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::after|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .g-seg|height,width",
-  'v35/manga.css|.v35 .hero-dot|width',
   'v35/manga.css|.v35 #detail .mw-line i|width',
   "v35/manga.css|.v35 #detail[data-look='page'] .progress-bar > i|width",
   'v35/wide.css|.v35 .app|margin',

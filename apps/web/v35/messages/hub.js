@@ -7,7 +7,7 @@
  */
 import { momentOf } from '../../lib/moment.js';
 import { createPresencePace } from '../presence-pace.js';
-import { DUR, EASE, reveal, run } from '../motion-system.js';
+import { DUR, EASE, run } from '../motion-system.js';
 import { layerIn, layerOut } from '../page-motion.js';
 import { dayLabel, clockTime, el, people, shortAgo } from '../social-kit.js';
 import { ACTION_ICON, button, createBits, goMark, shortTitle } from './bits.js';
@@ -332,7 +332,6 @@ export function createMessages(ctx) {
   const onVisibility = () => { if (!document.hidden && ctx.active()) { void refreshPresence(); refreshRooms(); } };
   const onNet = () => { if (ctx.active()) render(); };
   let unsubscribe = null;
-  let entered = false;
 
   return {
     show() {
@@ -340,7 +339,6 @@ export function createMessages(ctx) {
       if (thread?.asleep && !wide()) cover(true);
       thread?.wake();
       render();
-      if (!entered && !thread) { entered = true; reveal(built.side.children); }
       void refreshPresence();
       refreshRooms();
       document.removeEventListener('visibilitychange', onVisibility);

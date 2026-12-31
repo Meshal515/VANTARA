@@ -1024,9 +1024,7 @@ html[data-motion='off'] .v35 .dock {
   height: 12px;
   border-radius: 4px;
   border: 2px solid var(--veil-4);
-  transition:
-    width 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 200ms ease;
+  transition: transform 200ms ease;
 }
 .v35 .dock-sq.current {
   width: 20px;
@@ -1273,7 +1271,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   justify-content: space-between;
   min-height: calc(var(--top-h) + var(--safe-top));
   padding: var(--safe-top) var(--sp-6) 0;
-  transition: background 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .detail-top.scrolled {
   background: color-mix(in srgb, var(--bg) 90%, transparent);
@@ -1291,7 +1288,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   overflow: hidden;
   text-overflow: ellipsis;
   opacity: 0;
-  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   unicode-bidi: plaintext;
 }
 .v35 .detail-top.scrolled .detail-top-title {
@@ -1421,7 +1417,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-1);
-  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .toggle-btn:active {
   background: var(--surface-3);
@@ -1689,7 +1684,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   border-radius: var(--r-pill);
   background: none;
   color: var(--text-4);
-  transition: color 120ms cubic-bezier(0.16, 1, 0.3, 1), background 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .chapter-eye:active {
   background: var(--surface-3);
@@ -1713,18 +1707,11 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--accent);
   color: var(--on-accent);
   box-shadow: 0 0 0 2px var(--bg);
-  animation: v35-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .chapter-eye__check .icon {
   width: 10px;
   height: 10px;
   stroke-width: 3;
-}
-@keyframes v35-pop {
-  from {
-    transform: scale(0.4);
-    opacity: 0;
-  }
 }
 .v35 .chapter-more {
   width: 100%;
@@ -2852,7 +2839,6 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 .v35 .system-toggle .chev {
   transform: rotate(-90deg);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .system-toggle.open .chev {
   transform: rotate(90deg);
@@ -2908,7 +2894,6 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .hist-list { display: flex; flex-direction: column; gap: var(--sp-16); padding-block: var(--sp-4) var(--sp-12); }
 .v35 .hist-row {
   display: flex; align-items: center; gap: var(--sp-8);
-  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .hist-row--gone { opacity: 0; transform: translateX(-24px); }
 .v35 .hist-open {
@@ -3182,9 +3167,6 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 
 /* الزر يدور بهدوء ما دامت فصول هذا العمل تُترجم في الخلفية */
-.v35 .detail-tl.detail-tl--busy { animation: tl-busy 1.6s ease-in-out infinite; }
-@keyframes tl-busy { 50% { opacity: 0.55; } }
-@media (prefers-reduced-motion: reduce) { .v35 .detail-tl.detail-tl--busy { animation: none; } }
 
 /* ترجمة الفصول مقدمًا: بطاقة مهمة (تقدّم + أزرار) وورقة الإعداد */
 .v35 .tl-job {
@@ -3681,7 +3663,6 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font-size: var(--fs-title);
   font-weight: var(--fw-strong);
   cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-avatar-ch {
   transform: translateY(-7px);
@@ -3996,10 +3977,10 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .drawer .drawer-item .badge { background: var(--paint); color: var(--on-paint); height: 18px; min-width: 18px; }
 .v35 .drawer .drawer-label { color: var(--text-4); font-weight: var(--fw-label); font-size: var(--fs-caption); margin: var(--sp-8) var(--sp-12) var(--sp-4); }
 .v35 .drawer .drawer-sections { display: flex; align-items: center; justify-content: space-between; gap: 0; padding: 0 0 var(--sp-8); }
-.v35 .drawer .drawer-section { display: flex; align-items: center; justify-content: center; gap: var(--sp-6); min-width: 0; min-height: 40px; padding: 0 var(--sp-4); background: none; box-shadow: none; color: var(--text-4); border-radius: var(--r-md); overflow: visible; transition: color 240ms; }
+.v35 .drawer .drawer-section { display: flex; align-items: center; justify-content: center; gap: var(--sp-6); min-width: 0; min-height: 40px; padding: 0 var(--sp-4); background: none; box-shadow: none; color: var(--text-4); border-radius: var(--r-md); overflow: visible; }
 .v35 .drawer .drawer-section b { color: inherit; font: var(--fw-label) var(--fs-body-lg) 'Vantara Sans', system-ui, sans-serif; margin: 0; letter-spacing: 0; white-space: nowrap; }
 /* الحجم يتغيّر فورًا، والعين ترى الانتقال بـtransform من نظام الحركة (installSizeSwap) */
-.v35 .drawer .drawer-section svg { flex: none; width: 20px; height: 20px; color: inherit; transition: color 240ms, transform 120ms; }
+.v35 .drawer .drawer-section svg { flex: none; width: 20px; height: 20px; color: inherit; transition: transform 120ms; }
 .v35 .drawer .drawer-section:active svg { transform: scale(.86); }
 .v35 .drawer .drawer-section[aria-checked='true'] { color: var(--tone); background: none; box-shadow: none; }
 .v35 .drawer .drawer-section[aria-checked='true'] b { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); }
@@ -4030,9 +4011,11 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 /* لا انتقال flex (تخطيط كل إطار): الحجم يتغيّر فورًا، والأزرار والتحديد ينتقلون معًا بـtransform (dock.js flipCaps) */
 .v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-cap--switch { flex: 1 1 0; }
-.v35 .brand-dock.open .dock-cap { flex: 1 1 0; }
+.v35 .brand-dock.open .dock-cap { flex: 1 1 0; overflow: visible; /* زر يمشي إلى مكانه يخرج من كبسولته: كان «مكتبتي» يُقص أوله حتى تنتهي الحركة */ }
 .v35 .brand-dock .cap-body { align-items: center; }
-.v35 .brand-dock .nav { min-width: 0; height: 60px; border-radius: var(--r-pill); color: var(--text-4); }
+/* لون الزر واسمه يتبدّلان في إطار اللمسة، والقطعة وحدها تنزلق: كانا يتلوّنان 200ms فوق انتقال الصفحة نفسه */
+.v35 .brand-dock .nav { min-width: 0; height: 60px; border-radius: var(--r-pill); color: var(--text-4); transition: none; }
+.v35 .dock.brand-dock:not(.d-compact) .nav.active .nav-label { opacity: 1; }
 .v35 .brand-dock .nav.active { color: var(--text-1); }
 .v35 .brand-dock:not(.open):not(.scrubbing) .nav.active, .v35 .brand-dock.scrubbing .nav.near { background: var(--surface-3); }
 .v35 .brand-dock .cap-ind, .v35 .brand-dock .dock-ind { visibility: hidden; }
@@ -4061,11 +4044,13 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .brand-dock .dock-section-glyphs { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity 240ms .08s; max-height: 4px; }
 .v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: var(--veil-4); }
+/* المبدّل مفتوح: رمز القسم تحت الخيارات لا يُرى، فيتبدّل فورًا ويظهر مع إغلاقه بحركته وحدها */
+.v35 .brand-dock.open .dock-section-icon { transition: none; }
 .v35 .brand-dock .dock-sq.current { width: 14px; background: var(--tone); }
 /* رمز القسم ينزل نصف الفجوة والخطوط ((6+3)/2) */
 .v35 .brand-dock.d-compact .dock-section-glyphs { transform: translateY(4.5px); }
 .v35 .brand-dock.d-compact .dock-section-lines { opacity: 0; transition: opacity 200ms; }
-.v35 .brand-dock .dock-opt { inset: 5px 3px; border-radius: 30px; background: none; box-shadow: none; }
+.v35 .brand-dock .dock-opt { inset: 5px 3px; border-radius: 30px; background: none; box-shadow: none; transition: none; }
 .v35 .brand-dock .dock-opt.current { background: var(--surface-3); box-shadow: none; }
 .v35 .brand-dock .dock-opt-label { display: flex; align-items: center; gap: 8px; color: var(--tone); }
 .v35 .brand-dock .dock-opt-label small { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-4); }
@@ -4153,34 +4138,19 @@ html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: 
 .v35 .digest-text small { font-size: var(--fs-meta); color: var(--text-3); }
 
 /* حركة الشريط الجانبي في الجوال (قرار المالك: إغلاق هادئ لا سريع، وفتح فخم):
- * الفتح 460ms بمنحنى دخول ناعم، والإغلاق 380ms بمنحنى متناظر لا يندفع، والمحتوى يدخل متتابعًا بخفة. */
+ * قطعة واحدة: اللوحة تدخل وما فيها معها. كانت بنودها تدخل بعدها بظهور ثانٍ 500ms (خمس حركات فوق حركة اللوحة، 31 ديسمبر 2026). */
 @media (max-width: 1023px) {
   .v35 .drawer-backdrop { transition: opacity 360ms cubic-bezier(0.4, 0, 0.2, 1); }
   .v35 .drawer-backdrop.open { transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1); }
   .v35 .drawer-backdrop .drawer { transition: transform 360ms cubic-bezier(0.4, 0, 0.2, 1); }
   .v35 .drawer-backdrop.open .drawer { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
-  .v35 .drawer-backdrop.open .drawer-scroll > *,
-  .v35 .drawer-backdrop.open .drawer-footer,
-  .v35 .drawer-backdrop.open .drawer-head { animation: drawer-item-in .5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(2) { animation-delay: 40ms; }
-  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(3) { animation-delay: 70ms; }
-  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(4) { animation-delay: 120ms; }
-  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(n+5),
-  .v35 .drawer-backdrop.open .drawer-footer,
-  .v35 .drawer-backdrop.open .drawer-head { animation-delay: 120ms; }
-  .v35 .drawer-backdrop.open .drawer-scroll[data-settled] > * { animation: none; }
+  .v35 .drawer-backdrop.is-gone, .v35 .drawer-backdrop.is-gone .drawer { transition: none; }
 }
-@keyframes drawer-item-in { from { opacity: 0; transform: translate3d(18px, 0, 0); } }
-@media (prefers-reduced-motion: reduce) {
-  .v35 .drawer-backdrop .drawer-scroll > *, .v35 .drawer-backdrop .drawer-footer, .v35 .drawer-backdrop .drawer-head { animation: none !important; }
-}
-html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-motion='off'] .v35 .drawer-backdrop .drawer-footer, html[data-motion='off'] .v35 .drawer-backdrop .drawer-head { animation: none !important; }
 
 /* مفتاح الأقسام في الشريط الجانبي بلا «لاق» (ملاحظة المالك): الحجم يتغير بـscale وحده على الـGPU،
  * لا بتغيير العرض والارتفاع وحجم الخط (كانت تعيد تخطيط الصف كل إطار). المقاسات ثابتة فلا يتزحزح الجيران. */
-.v35 .drawer .drawer-section { transition: color 240ms ease; }
 .v35 .drawer .drawer-section svg,
-.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; scale: .8; transition: color 240ms ease, scale 360ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms ease; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; scale: .8; transition: scale 360ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms ease; }
 .v35 .drawer .drawer-section[aria-checked='true'] svg { scale: 1; }
 .v35 .drawer .drawer-section b,
 .v35 .drawer .drawer-section[aria-checked='true'] b { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); scale: .84; transform-origin: center; transition: scale 360ms cubic-bezier(0.16, 1, 0.3, 1); }
@@ -4253,7 +4223,7 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 }
 
 /* بطاقة أمان الحساب في «الخصوصية» (قرار المالك، 4 ديسمبر 2026) */
-.v35 .sec-card { margin: var(--sp-4) 0 var(--sp-20); padding: var(--sp-16); border-radius: var(--r-xl); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line-strong); display: grid; gap: var(--sp-16); animation: secIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.v35 .sec-card { margin: var(--sp-4) 0 var(--sp-20); padding: var(--sp-16); border-radius: var(--r-xl); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line-strong); display: grid; gap: var(--sp-16); }
 .v35 .sec-card--bare { background: linear-gradient(160deg, var(--danger-soft), var(--danger-soft) 60%, var(--bg-raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 32%, transparent); }
 .v35 .sec-card__head { display: flex; gap: var(--sp-12); align-items: flex-start; }
 .v35 .sec-card__head > svg { flex: none; width: 26px; height: 26px; margin-top: var(--sp-2); color: var(--text-1); }
@@ -4261,8 +4231,9 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .sec-card strong { display: block; font-size: var(--fs-title-sm); font-weight: var(--fw-title); }
 .v35 .sec-card small { display: block; margin-top: var(--sp-4); color: var(--text-2); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .v35 .sec-card__acts { display: flex; gap: var(--sp-8); flex-wrap: wrap; }
-.v35 .sec-card__btn { flex: 1 1 140px; height: 46px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-1); font-weight: var(--fw-title); font-size: var(--fs-body-lg); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms; }
+.v35 .sec-card__btn { flex: 1 1 140px; height: 46px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-1); font-weight: var(--fw-title); font-size: var(--fs-body-lg); }
 .v35 .sec-card__btn.is-primary { background: var(--text-1); color: var(--on-paint); }
 .v35 .sec-card__btn:active { transform: scale(.97); }
-@keyframes secIn { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .v35 .sec-card { animation: none; } }
+
+/* صفحة تدخل: ما فيها يدخل معها. تحديد قسم أو توهج أو زر تبدّل لحظة الفتح يأخذ شكله فورًا، لا بحركة ثانية تحت حركة الصفحة */
+.v35 .page-in :is(.dw-n, #detailGlow, .quick-btn, .library-tab) { transition: none !important; }

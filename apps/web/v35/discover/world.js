@@ -10,7 +10,7 @@ import { catalogKey, catalogChoices, readAddonRows } from '../../lib/addon-rows.
 import { GENRES, catalogSpecs, catalogsOf, faceOf, fresh, kindScenes, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { MANGA_GROUPS } from '../../lib/manga-kinds.js';
 import { mountDepth } from '../depth.js';
-import { DUR, EASE, SHIFT, reduced, reveal, run } from '../motion-system.js';
+import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';
 import { KIND, WORLDS, createParts } from './parts.js';
@@ -38,7 +38,7 @@ export function createDiscoverWorld(ctx) {
   const parts = createParts({ el, glyph, genreAr });
   let world = 'all';
   try { const v = localStorage.getItem(WORLD_KEY); if (WORLDS.some(([w]) => w === v)) world = v; } catch { /* */ }
-  let feed = null, ui = null, bodySig = '', offDepth = null, watcher = null, loading = false, failed = false;
+  let feed = null, ui = null, bodySig = '', offDepth = null, loading = false, failed = false;
   /** فتح العمل صفحة كأي صفحة: انتقالها في page-motion.js وحده. */
   const open = (x) => ctx.openItem(x);
   const shared = {
@@ -255,24 +255,9 @@ export function createDiscoverWorld(ctx) {
     ].filter(Boolean);
     if (turning) crossBody(blocks, dir); else ui.body.replaceChildren(...blocks);
     if (top.length) summit.set(top);
-    watchSections(blocks);
     void becauseYou(slotFor);
     void addonCatalogs(slotAdd);
   }
-  /** المقطع يظهر مرة حين تصل إليه (M07)، لا كلها دفعة واحدة وهي تحت الشاشة. */
-  function watchSections(blocks) {
-    watcher?.disconnect();
-    if (!globalThis.IntersectionObserver) return;
-    watcher = new IntersectionObserver((entries) => {
-      const seen = entries.filter((e) => e.isIntersecting).map((e) => e.target);
-      for (const n of seen) watcher.unobserve(n);
-      reveal(seen);
-    }, { rootMargin: '0px 0px -8% 0px' });
-    // ما أمامك الآن دخل بالوصل: لا يدخل مرة ثانية
-    for (const b of blocks) if (b.matches('.dw-sec') && !(crossed && b.getBoundingClientRect().top < innerHeight)) watcher.observe(b);
-    crossed = false;
-  }
-  let crossed = false;
   /**
    * من عالم إلى عالم والصفحة واحدة: القديم يتلاشى في مكانه والجديد يظهر من جهته، بقاعدة التبويبات في التطبيق كله. والمقطع الذي
    * أمامك يبقى أمامك. كانت المقاطع تغوص وتميل والبطاقات تطير بين القائمتين، ومهمة 209ms على جهاز ضعيف (31 ديسمبر 2026).
@@ -287,7 +272,6 @@ export function createDiscoverWorld(ctx) {
     const inBody = anchor && at.get(anchor).top < line + 40, cls = anchor && [...anchor.classList].find((c) => c !== 'dw-sec');
     const seen = [...at.keys()].filter((n) => !blocks.includes(n) && at.get(n).height > 0 && at.get(n).bottom > 0 && at.get(n).top < innerHeight);
     body.replaceChildren(...blocks);
-    crossed = true;
     if (inBody) { const now = body.querySelector(`:scope > .${cls}`); if (now) scrollBy({ top: headTop(now) - was, behavior: 'instant' }); }
     if (reduced()) return;
     if (seen.length) {
@@ -380,6 +364,6 @@ export function createDiscoverWorld(ctx) {
     pick: (w) => pick.open(w ?? world, { now: true }),
     open,
     state: () => ({ world }),
-    destroy() { watcher?.disconnect(); offDepth?.(); browse.destroy(); summit.destroy(); },
+    destroy() { offDepth?.(); browse.destroy(); summit.destroy(); },
   };
 }

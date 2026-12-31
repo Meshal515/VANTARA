@@ -189,7 +189,7 @@ function signature(n) {
 export function hold(roots, { dir = 0 } = {}) {
   const list = typeof roots === 'function' ? roots : () => [...roots.children].filter((n) => !n.classList.contains(GHOSTS));
   const first = list();
-  if (reduced() || !first[0]?.getBoundingClientRect) return () => {};
+  if (reduced() || !first[0]?.getBoundingClientRect || first[0].closest?.('.page-in, .page-out, .layering > .home-view')) return () => {};
   const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map(), buttons = new Map();
   for (const n of before.keys()) { words.set(n, wordsOf(n)); if (n.localName === 'button') buttons.set(n, [n.disabled, n.disabled ? Number(getComputedStyle(n).opacity) : 1]); }
   for (const n of first) { had.add(n); for (const c of n.querySelectorAll('*')) had.add(c); }
@@ -262,7 +262,7 @@ export function hold(roots, { dir = 0 } = {}) {
     const covers = (n) => n.matches('img') && ghosts.some((g) => { const a = after.get(n).r, b = before.get(g).r; return g.matches('img') && Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
     // مخفي بأسلوبه (بند قائمة مغلقة): حركة ظهوره كانت تغلب إخفاءه، فيطفو «الترجمة التلقائية» فوق عدد الفصول
     const enter = (n) => { const to = ownOpacity(n); return covers(n) || to < 0.05 ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: to, transform: 'none' }], time); };
-    const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n)).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
+    const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n) && !(had.has(n) && [...n.children].some((c) => had.has(c)))).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
     swapped.forEach(enter);
     const inside = new Set(swapped);
     for (const n of tops(after, fresh, new Set(same.keys()))) if (!under(after, n, inside)) enter(n);

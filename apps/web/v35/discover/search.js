@@ -25,8 +25,8 @@ export function createSearchPage(ctx) {
     if (!next) { query = ''; controller?.abort(); groups = {}; idle(); return; }
     timer = setTimeout(() => { query = next; void seek(); }, now ? 0 : 300);
   }
-  /** قبل الكتابة: ما بحثت عنه، والرائج أسماءً كبيرة. */
-  function idle() {
+  /** قبل الكتابة: ما بحثت عنه، والرائج أسماءً كبيرة. `entering`: الصفحة تدخل الآن، فتدخل به كما هو لا بوصل ثانٍ تحت حركتها. */
+  function idle({ entering = false } = {}) {
     const out = [];
     const terms = ctx.recent.list().slice(0, 6);
     if (terms.length) {
@@ -48,7 +48,7 @@ export function createSearchPage(ctx) {
       s.append(row);
       out.unshift(s);
     }
-    if (ui.results.childElementCount) weave(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
+    if (ui.results.childElementCount && !entering) weave(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
   }
   /** عشرة أعمال بترتيبها: الرقم كبير خلف غلافه، تسحبها بإصبعك. */
   function topTen(items) {
@@ -243,7 +243,7 @@ export function createSearchPage(ctx) {
       if (!query) {
         world = WORLDS.some(([k]) => k === from) ? from : 'all';
         ui.worlds.set(world);
-        idle();
+        idle({ entering: true });
         if (!feed()) void readyFeed().then((got) => { starting = got; if (!query) idle(); }, () => {});
       }
       if (focus) setTimeout(() => ui.input.focus(), 60);

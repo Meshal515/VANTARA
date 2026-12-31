@@ -1,13 +1,14 @@
 import { createGlassLens } from './glass-lens.js';
 import { liveAccent, sectionNavColor } from './appearance.js';
+import { DUR, EASE } from './motion-system.js';
 import { holdDepth, readDepth } from './page-motion.js';
 /**
  * الشريط العائم: أربع وجهات ومبدّل الأقسام في قلبه، وانتقال الأقسام كطبقات.
  *
  * الأقسام ثلاث طبقات ثابتة الترتيب: السينما فوق، ثم الأنمي، ثم المانجا في القاع.
- * الصعود لطبقة أعلى يُدخلها من اليسار فوق الحالية، والحالية تنزاح 22% يمينًا وتعتم.
- * النزول يسحب الطبقة الحالية لليسار فيكشف ما تحتها. القفز بين المانجا والسينما حركة
- * واحدة لا يظهر فيها الأنمي. كل الحركة transform وopacity على مؤقت واحد قابل للمقاطعة:
+ * الاختيار بالضغط تلاشٍ في المكان بمدة الصفحات ومنحناها (الانتقال الثالث من الستة، المالك، 31 ديسمبر 2026): القديم
+ * يغيب خلف لون الخلفية ثم يظهر الجديد. والسحب بالإصبع على المبدّل يتبع الإصبع: الأعلى يدخل من اليسار والحالي ينزاح قليلًا.
+ * القفز بين المانجا والسينما لا يظهر فيه الأنمي. كل الحركة transform وopacity على مؤقت واحد قابل للمقاطعة:
  * اختيار جديد في منتصف الحركة يكمل من موضعه، بلا قفزة ولا تراكم.
  *
  * المؤقت يُكمل نفسه بمهلة احتياطية: إن توقف rAF في WebView لا تبقى طبقة معلّقة.
@@ -16,9 +17,8 @@ import { holdDepth, readDepth } from './page-motion.js';
 export const ORDER = ['manga', 'anime', 'cinema'];
 /** اسم القسم بالعربية لقارئ الشاشة (sections.js محمي بحارس النطاق، فلا يُضاف إليه). */
 const AR_NAMES = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' };
-// خفيف لا ثقيل: إزاحة وتعتيم قليلان، بلا ظل حافة، ومدد أقصر (رأي المالك: «ثقيل و3D»)
-// الأقسام: 420 صعودًا و380 نزولًا (رأي المالك: أسرع من أن تُرى)
-export const T = { open: 240, close: 200, enter: 430, exit: 430, travel: 380, reduced: 120 };
+// خفيف لا ثقيل: إزاحة وتعتيم قليلان، بلا ظل حافة (رأي المالك: «ثقيل و3D»). والمدة مدة الصفحات: لا إيقاع خاص بالأقسام
+export const T = { enter: DUR.page, exit: DUR.page };
 export const SHIFT = 8;
 export const DIM = 0.18;
 /** عتمة ستار المبدّل كما في core.css (.dock-scrim). */
@@ -57,8 +57,8 @@ export function bezier(x1, y1, x2, y2) {
 }
 export const easeOut = bezier(0.16, 1, 0.3, 1);
 export const easeInOut = bezier(0.4, 0, 0.2, 1);
-/** الذهاب والرجوع بمنحنى واحد متناظر وتسارع خفيف: الحركة نفسها بالعكس. */
-export const easeSwap = bezier(0.32, 0, 0.24, 1);
+/** الذهاب والرجوع بمنحنى الصفحات نفسه (EASE.move): الحركة نفسها بالعكس. */
+export const easeSwap = easeInOut;
 const linear = (x) => x;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const rank = (id) => ORDER.indexOf(id);
@@ -89,6 +89,20 @@ export function layerFrame(cover) {
       dim: DIM * above,
       z: i + 1,
     };
+  });
+  return out;
+}
+
+/**
+ * اللقطة نفسها تلاشيًا في المكان: لا إزاحة. ما تحت يغيب خلف لون الخلفية قبل أن تظهر الطبقة فوقه، فلا تُقرأ رئيسيتان معًا،
+ * والنزول عكسه نفسه. التوقيت توقيت الصفحات (page-motion.js: SHOW وCOVER).
+ */
+export function fadeFrame(cover) {
+  const ids = ORDER.filter((id) => id in cover);
+  const out = {};
+  ids.forEach((id, i) => {
+    const above = ids.slice(i + 1).reduce((m, a) => Math.max(m, clamp(cover[a])), 0);
+    out[id] = { x: 0, opacity: i ? clamp((clamp(cover[id]) - 0.3) / 0.7) : 1, dim: clamp(above / 0.4), z: i + 1 };
   });
   return out;
 }
@@ -202,7 +216,7 @@ export function haptic(kind = 'light') {
 export const isReduced = () =>
   globalThis.document?.documentElement?.dataset?.motion === 'off' ||
   (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-const cssEase = { swap: 'cubic-bezier(0.32, 0, 0.24, 1)', out: 'cubic-bezier(0.16, 1, 0.3, 1)', inOut: 'cubic-bezier(0.4, 0, 0.2, 1)', linear: 'linear' };
+const cssEase = { swap: EASE.move, out: 'cubic-bezier(0.16, 1, 0.3, 1)', inOut: 'cubic-bezier(0.4, 0, 0.2, 1)', linear: 'linear' };
 const clockNow = () => globalThis.performance?.now?.() ?? Date.now();
 const SAMPLES = 7;
 
@@ -292,6 +306,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
   let cover = null; // null = لا انتقال جارٍ
   let start = null, goal = null, motion = null, words = null;
   let offsets = {};
+  let slide = false; // الإصبع يمسك الطبقات: تتبعه. والضغط تلاشٍ في المكان. يُحسم عند أول الانتقال ولا يتبدّل في وسطه
+  const frameOf = (cover) => (slide ? layerFrame : fadeFrame)(cover);
   let standby = false;
   let pageViews = null, restorePage = null, queued = null, pageDrag = null;
   const viewOf = (id) => (pageViews ?? views)[id];
@@ -324,8 +340,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
         out.set(viewOf(id), { transform: `translate3d(0,${offsets[id] ?? 0}px,0)`, opacity: id === words.to ? String(e) : '1' });
       }
     } else {
-      for (const [id, f] of Object.entries(layerFrame(now))) {
-        out.set(viewOf(id), { transform: `translate3d(${f.x.toFixed(3)}%,${offsets[id] ?? 0}px,0)`, opacity: '1' });
+      for (const [id, f] of Object.entries(frameOf(now))) {
+        out.set(viewOf(id), { transform: `translate3d(${f.x.toFixed(3)}%,${offsets[id] ?? 0}px,0)`, opacity: (f.opacity ?? 1).toFixed(3) });
         const dim = dimOf(viewOf(id));
         if (dim) out.set(dim, { opacity: over(f.dim, veilAt(id, e)).toFixed(3) });
       }
@@ -333,13 +349,13 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const owner = headerOwner();
     if (header && owner !== 'both') {
       // تتبع صفحتها يمينًا ويسارًا، وتظهر أو تختفي قبل أن تغطيها الصفحة الأخرى أو تنكشف
-      const x = owner && !reduced() ? layerFrame(now)[owner]?.x ?? 0 : 0;
+      const x = owner && !reduced() ? frameOf(now)[owner]?.x ?? 0 : 0;
       const gone = headerFrom * (1 - Math.min(1, Math.max(0, e) / 0.35));
       const come = owner === words.to ? Math.min(1, Math.max(0, (e - 0.3) / 0.6)) : 0;
       out.set(header, { transform: `translate3d(${x.toFixed(3)}%,0,0)`, opacity: Math.max(gone, come).toFixed(3) });
     } else if (header) out.set(header, { transform: 'translate3d(0,0,0)', opacity: (headerFrom + (1 - headerFrom) * Math.min(1, Math.max(0, e))).toFixed(3) });
     const word = owner === 'both' || !words ? null : wordOf(owner ?? words.to);
-    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e, rank(words.to) > rank(words.from) ? 1 : -1)) out.set(el, s);
+    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e)) out.set(el, s);
     return out;
   };
   const coverAt = (e) => {
@@ -403,7 +419,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     scrolls[section] = scrollY;
     // نازل: ترويسته فوق الشاشة لا عليها، فلا تظهر حين تعود الصفحة لأعلاها
     headerFrom = scrollY > 8 ? 0 : 1;
-    if (header) header.style.opacity = String(headerFrom);
+    // وما لم تظهر لا تُلمس: زر القائمة تحت الإصبع ولا يُرى
+    if (header) { header.style.opacity = String(headerFrom); header.inert = !headerFrom; }
     host.style.minHeight = `${globalThis.innerHeight || 0}px`;
     host.style.setProperty('--layer-top', `${top}px`);
     host.classList.add('layering');
@@ -450,10 +467,11 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const from = section;
     section = shown;
     cover = start = goal = motion = words = null;
+    slide = false;
     offsets = {};
     veil = {};
     fade?.rest(wordOf(shown));
-    if (header) header.style.opacity = header.style.transform = '';
+    if (header) { header.style.opacity = header.style.transform = ''; header.inert = false; }
     headerFrom = 1;
     // رجع للقسم نفسه (سحب أُلغي أو اختيار عُكس): يعود القارئ لموضعه
     const back = shown === from ? savedScroll : scrolls[shown] ?? 0;
@@ -511,6 +529,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       duration: r ? 0 : duration * Math.max(0.35, span), // إيقاف الحركة: فوري تمامًا
       ease: r ? linear : ease,
       easing: r ? cssEase.linear : easing,
+      samples: 11, // أعشار: يقع فيها منعطفا الستار والظهور (0.3 و0.4) فلا يقطعهما الخط بين إطارين
       done: () => {
         cover = coverAt(to);
         settle();
@@ -596,6 +615,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       if (!views[to]) return;
       if (pageViews || pageDrag) { pageDrag = to; return; }
       if (!words) heal();
+      if (!cover) slide = true;
       if (!words || words.to !== to || motion) aim(to);
       const e = clamp(p);
       words.e = e;
@@ -628,10 +648,9 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
 }
 
 /**
- * اسم القسم تحت الشعار: القديم والجديد معًا بتقدّم الحركة نفسه، كلٌّ يمشي مع طبقته. مجموع ظهورهما ثابت فلا يخلو مكانهما
+ * اسم القسم تحت الشعار: القديم والجديد معًا بتقدّم الحركة نفسه، في المكان نفسه. مجموع ظهورهما ثابت فلا يخلو مكانهما
  * (كان القديم يختفي في النصف الأول ثم يظهر الجديد في الثاني). يعطي خصائص الإطار لـ createLayers.
  */
-const WORD = 10;
 export function createCrossfade(slot) {
   const make = () => {
     const s = document.createElement('span');
@@ -644,23 +663,21 @@ export function createCrossfade(slot) {
   b.style.opacity = '0';
   slot.append(b);
   return {
-    /** خصائص الكلمتين عند e (للحركة المركّبة). `dir`: 1 طبقة أعلى تدخل من اليسار، و-1 الحالية تخرج إليه. */
-    frame(fromText, toText, e, dir = 1) {
+    /** خصائص الكلمتين عند e (للحركة المركّبة). */
+    frame(fromText, toText, e) {
       if (a.textContent !== fromText) a.textContent = fromText;
       if (b.textContent !== toText) b.textContent = toText;
       const p = clamp(e);
       return new Map([
-        [a, { opacity: (1 - p).toFixed(3), transform: `translateX(${(WORD * dir * p).toFixed(2)}px)` }],
-        [b, { opacity: p.toFixed(3), transform: `translateX(${(-WORD * dir * (1 - p)).toFixed(2)}px)` }],
+        [a, { opacity: (1 - p).toFixed(3) }],
+        [b, { opacity: p.toFixed(3) }],
       ]);
     },
     /** الحالة الساكنة: كلمة واحدة في مكانها. */
     rest(text) {
       a.textContent = text;
       a.style.opacity = '';
-      a.style.transform = '';
       b.style.opacity = '0';
-      b.style.transform = '';
     },
   };
 }
@@ -914,7 +931,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     for (const o of opts) {
       if (brandDock) {
         const order = ['manga', 'anime', 'cinema'].indexOf(o.dataset.arg);
-        const p = clamp((e - order * .095) / (1 - order * .095));
+        // الأزرار تغيب قبل أن تُقرأ الأقسام، والعكس في الإغلاق: كانا معًا بنصف ظهور فوق بعضهما في الخانة نفسها
+        const p = clamp((e - .35 - order * .06) / (.65 - order * .06));
         out.set(o, { opacity: p.toFixed(3), transform: `translateY(${(6 * (1-p)).toFixed(2)}px) scale(${(.9+.1*p).toFixed(4)})` });
         continue;
       }
@@ -924,61 +942,46 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         ? { opacity: e.toFixed(3), transform: `scale(${(0.92 + 0.08 * e).toFixed(4)})` }
         : { opacity: Math.min(1, e * 1.6).toFixed(3), transform: `translate3d(${x.toFixed(2)}%,0,0)` });
     }
-    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
-    out.set(sw, { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
+    const navs = brandDock ? clamp(1 - e / .5) : 1 - e;
+    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: navs.toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
+    out.set(sw, { opacity: navs.toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
     if (veiled) out.set(scrim, { opacity: scrimAt(e).toFixed(3) });
     // التحديد جزء من حركة المبدّل نفسها: موضع زره (التخطيط + ما بقي من انتقاله)، مكبّرًا حول مركز كبسولة الزر بالمقياس
     // نفسه، ويتلاشى بالشفافية نفسها. إطارات مفتاحية واحدة على المركّب، لا حساب في كل إطار
     if (indTrack) {
-      const { c, dx, from, to, cx, cy, iy } = indTrack;
+      const { c, dx, end, from, to, cx, cy, iy } = indTrack;
       const q = to === from ? 1 : clamp((e - from) / (to - from));
       const sc = 1 + 0.08 * e;
-      const X = cx + (c + dx * (1 - q) - cx) * sc;
-      out.set(barInd, { opacity: (1 - e).toFixed(3), transform: `translate3d(${(X - IND / 2).toFixed(2)}px,${((iy - cy) * (sc - 1)).toFixed(2)}px,0) scale(${sc.toFixed(4)})` });
+      const X = cx + (c + dx + (end - dx) * q - cx) * sc;
+      out.set(barInd, { opacity: navs.toFixed(3), transform: `translate3d(${(X - IND / 2).toFixed(2)}px,${((iy - cy) * (sc - 1)).toFixed(2)}px,0) scale(${sc.toFixed(4)})` });
     }
     return out;
   };
   let indTrack = null;
   /**
-   * تغيير يعيد ترتيب الكبسولات (فتح المبدّل وإغلاقه): الحجم يتغيّر مرة واحدة فورًا، والأزرار والتحديد ينتقلون معًا
+   * فتح المبدّل يعيد ترتيب الكبسولات: الحجم يتغيّر مرة واحدة فورًا، والأزرار والتحديد ينتقلون معًا
    * بـtransform على المركّب (FLIP)، بالمدة والمنحنى نفسيهما ومن الإطار نفسه، فالتحديد على مركز زره في كل إطار.
    * قراءة واحدة قبل التغيير وواحدة بعده، لا حساب في كل إطار. المقاطعة تبدأ من الموضع الظاهر (لا قفزة).
    * كان انتقال flex بعد الإغلاق (تخطيط كل إطار) يحرّك الأزرار والتحديد يظهر في موضعه الأخير قبلها: مائلًا ثم يقفز.
    */
-  const FLIP_MS = 420, FLIP_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
   const navFlips = new Map();
-  let indFlip = null;
-  const visualIndX = () => {
-    const t = globalThis.getComputedStyle?.(barInd)?.transform;
-    if (!t || t === 'none' || typeof globalThis.DOMMatrix !== 'function') return stateOf(bar).x;
-    return new globalThis.DOMMatrix(t).m41 + IND / 2;
-  };
-  const flipCaps = (mutate, { duration = FLIP_MS, easing = FLIP_EASE, withInd = true, onNav = false } = {}) => {
-    const syncInd = withInd && brandDock && barInd && activePage && stateOf(bar).shown;
+  const flipCaps = (mutate, { duration, easing }) => {
     if (!brandDock || still() || typeof globalThis.Element?.prototype?.animate !== 'function') {
       mutate();
-      if (syncInd) reseat();
       return { dx: 0, c: null };
     }
     // من الموضع الظاهر الآن (يشمل حركة جارية إن قوطعت)
     const before = navs.map((n) => n.getBoundingClientRect());
-    // onNav: التحديد راكب على زره (نهاية المبدّل)، فيبدأ من موضع الزر الظاهر ولو بقيت للزر حركة لم تنتهِ
-    const riding = onNav ? navs.find((n) => n.dataset.page === activePage) : null;
-    const indFrom = syncInd ? (riding ? barCenter(riding) : visualIndX()) : null;
     for (const a of navFlips.values()) a.cancel();
     navFlips.clear();
-    indFlip?.cancel();
-    indFlip = null;
     mutate();
     // التخطيط الجديد بلا أي حركة عليه: موضع كل زر ومركز التحديد على الزر النشط
     const after = navs.map((n) => n.getBoundingClientRect());
     const current = activePage ? navs.find((n) => n.dataset.page === activePage) : null;
-    const active = syncInd ? current : null;
     const layoutC = current && brandDock ? barCenter(current) : null; // قبل أي حركة: موضع التخطيط
     // بالمركز لا بالحافة: عرض الزر نفسه يتغيّر بين الحالتين، فالحافة كانت تقفز الأيقونة نصف فرق العرض (3.4px)
     const mid = (r) => r.left + r.width / 2;
     const activeDx = current ? mid(before[navs.indexOf(current)]) - mid(after[navs.indexOf(current)]) : 0;
-    const indTo = active ? layoutC : null;
     navs.forEach((n, i) => {
       const dx = mid(before[i]) - mid(after[i]);
       if (!after[i].width || Math.abs(dx) < 0.5) return;
@@ -986,17 +989,32 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       navFlips.set(n, a);
       a.onfinish = a.oncancel = () => { if (navFlips.get(n) === a) navFlips.delete(n); };
     });
-    if (active) {
-      haltInd(bar);
-      stateOf(bar).x = indTo;
-      barInd.style.transform = indTransform(indTo);
-      if (indFrom != null && Math.abs(indFrom - indTo) >= 0.5) {
-        indFlip = barInd.animate([{ transform: indTransform(indFrom) }, { transform: indTransform(indTo) }], { duration, easing, fill: 'backwards' });
-        const mine = indFlip;
-        indFlip.onfinish = indFlip.oncancel = () => { if (indFlip === mine) indFlip = null; };
-      }
-    }
     return { dx: Math.abs(activeDx) < 0.5 ? 0 : activeDx, c: layoutC };
+  };
+
+  /**
+   * الإغلاق: الأزرار تمشي إلى أماكنها الأخيرة مع حركة المبدّل نفسها. كان ترتيب الكبسولات يتبدّل بعدها، فتنزلق الأزرار والتحديد
+   * 420ms أخرى وقد انتهى كل شيء (31 ديسمبر 2026). تُقاس أماكن الإغلاق الآن والترتيب المفتوح باقٍ، ويُسلَّم الترتيب عند الوصول
+   * في موضعه بالضبط. الإزاحة داخل الجسم المكبّر (`s0`)، فتُقاس بلا مقياسه.
+   */
+  const closeCaps = ({ duration, easing, s0 }) => {
+    if (!brandDock || still() || typeof globalThis.Element?.prototype?.animate !== 'function') return { dx: 0, end: 0, c: null };
+    const mid = (r) => r.left + r.width / 2;
+    const centers = () => navs.map((n) => { const cx = mid(n.closest('.cap-body').getBoundingClientRect()); return cx + (mid(n.getBoundingClientRect()) - cx) / s0; });
+    const seen = centers();
+    for (const a of navFlips.values()) a.cancel();
+    navFlips.clear();
+    const now = centers();
+    const at = navs.findIndex((n) => n.dataset.page === activePage), c = at < 0 ? null : barCenter(navs[at]);
+    bar.classList.remove('open');
+    const last = centers();
+    bar.classList.add('open');
+    navs.forEach((n, i) => {
+      const from = seen[i] - now[i], to = last[i] - now[i];
+      if (Math.abs(from) < 0.5 && Math.abs(to) < 0.5) return;
+      navFlips.set(n, n.animate([{ transform: `translateX(${from.toFixed(2)}px)` }, { transform: `translateX(${to.toFixed(2)}px)` }], { duration, easing, fill: 'both' }));
+    });
+    return at < 0 ? { dx: 0, end: 0, c: null } : { dx: seen[at] - now[at], end: last[at] - now[at], c };
   };
 
   // الستار معلّق ما دام المبدّل مفتوحًا بلا اختيار؛ والاختيار يسلّمه للطبقات (takeScrim)
@@ -1007,14 +1025,14 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     switchMotion = null;
     scrim.style.pointerEvents = to ? '' : 'none'; // الإغلاق يوقف لمس الستار فورًا
     const span = Math.abs(to - from);
-    const duration = still() ? 0 : (brandDock ? (to ? 420 : 280) : (to ? 340 : 260)) * span;
+    const duration = still() ? 0 : (to ? (brandDock ? DUR.big : 340) : DUR.page) * span;
     const easing = to ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)';
     // فُتح ثانيةً قبل أن يكتمل إغلاقه: الستار سُلّم، فيبدأ من صفر لا من تقدّم المبدّل
     if (to) { if (!veiled) veilBase = Math.min(from, 0.99); veiled = true; scrim.hidden = false; }
     // الأزرار تنتقل بتوقيت حركة المبدّل نفسه (والإغلاق المقاطِع يكمل من حيث وصلت)، والتحديد يركب الإطارات نفسها
     const track = brandDock && barInd && activePage && (stateOf(bar).shown || open || switchP > 0);
-    if (indTrack || indFlip) { indFlip?.cancel(); indFlip = null; }
-    const f = flipCaps(() => { if (to) bar.classList.add('open'); }, { duration: Math.max(duration, 1), easing, withInd: false });
+    const timing = { duration: Math.max(duration, 1), easing };
+    const f = to ? flipCaps(() => bar.classList.add('open'), timing) : closeCaps({ ...timing, s0: 1 + 0.08 * from });
     indTrack = null;
     if (track && f.c != null) {
       const nav = navs.find((n) => n.dataset.page === activePage);
@@ -1029,7 +1047,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         const cx = (cb.left - b.left + cb.width / 2) / k, s0 = 1 + 0.08 * from, ink = inkOffset(nav)[0];
         const c = cx + (f.c - ink - cx) / s0 + ink;
         stateOf(bar).x = c;
-        indTrack = { c, dx: f.dx / k / s0, from, to, cx, cy: (cb.top - b.top + cb.height / 2) / k, iy: (ir.top - b.top + ir.height / 2) / k };
+        indTrack = { c, dx: to ? f.dx / k / s0 : f.dx / k, end: to ? 0 : f.end / k, from, to, cx, cy: (cb.top - b.top + cb.height / 2) / k, iy: (ir.top - b.top + ir.height / 2) / k };
       }
     }
     const done = () => {
@@ -1039,16 +1057,17 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         indTrack = null;
         veilBase = 0;
         barInd && (barInd.style.opacity = '1');
-        // الستار يُخفى داخل التغيير نفسه: كتابته قبل قراءة «قبل» كانت تفرض تخطيطًا زائدًا
-        flipCaps(() => {
-          bar.classList.remove('open');
-          scrim.hidden = true;
-          scrim.style.opacity = '';
-        }, { onNav: true });
+        for (const a of navFlips.values()) a.cancel();
+        navFlips.clear();
+        bar.classList.remove('open');
+        scrim.hidden = true;
+        scrim.style.opacity = '';
         for (const el of [...opts, sw, ...caps.map((c) => c.querySelector('.cap-body'))]) {
           el.style.transform = '';
           el.style.opacity = '';
         }
+        // الأزرار وصلت أماكنها، والتحديد على مركز زره بالقياس الأخير
+        if (brandDock && barInd && activePage && stateOf(bar).shown) reseat();
       }
     };
     const m = drive({
@@ -1289,12 +1308,14 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   // فتعيده شفافًا فور الوصول (بلاغ المالك)، فتُتجاهل لحظة الانتقال.
   const FADE_AFTER = 40, CLEAR_AFTER = 12, SETTLE_MS = 700;
   let lastY = 0, run = 0, settleUntil = 0;
-  const clearDock = () => { bar.classList.remove('d-compact'); run = 0; };
+  // شريط يغادر مع صفحته (dockOut يجعله inert) لا يتبدّل فيه شيء: عودة التمرير إلى الأعلى كانت توسّعه من جديد وهو يغيب، 17 حركة معًا
+  // على فتح العمل (31 ديسمبر 2026). يعود واضحًا وهو مخفي (shell.js: showPage)
+  const clearDock = () => { if (!bar.inert) bar.classList.remove('d-compact'); run = 0; };
   const settle = () => { clearDock(); settleUntil = nowMs() + SETTLE_MS; };
   const plainScrolled = (y) => {
     const d = y - lastY;
     lastY = y;
-    if (open || nowMs() < settleUntil) { run = 0; return; }
+    if (open || bar.inert || nowMs() < settleUntil) { run = 0; return; }
     if (y < 24) return clearDock();
     run = d > 0 ? Math.max(0, run) + d : Math.min(0, run) + d;
     if (run <= -CLEAR_AFTER) clearDock();
