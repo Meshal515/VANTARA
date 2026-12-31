@@ -37,7 +37,8 @@ describe('the home page sleeps behind other pages instead of being thrown away (
   // واكتشف ومكتبتي والبحث: يُرجع إليها من العمل مثل الرئيسية (مهمة الرجوع 160 ← 85ms بمعالج ×6، 31 ديسمبر 2026)
   it('the home, discover, library and search pages out of view keep their styles and layout, are not painted, and add no scroll', () => {
     for (const id of ['home', 'discover', 'library', 'search']) {
-      const body = block(`.v35 #${id}.page:not(.active):not(.page-out)`);
+      // وهي تغادر مع تبديل القسم طبقة تتحرك (dock.js: page-leaving)، لا صفحة نائمة: كانت تختفي في أول إطار
+      const body = block(`.v35 #${id}.page:not(.active):not(.page-out)${id === 'home' ? '' : ':not(.page-leaving):not(.section-page-layer)'}`);
       expect(body).toMatch(/content-visibility:\s*hidden/);
       expect(body).toMatch(/display:\s*block/);
       expect(body).toMatch(/position:\s*absolute/);

@@ -162,11 +162,12 @@ html,
 }
 /* M04 (نظام الحركة): الرئيسية وجهة الرجوع من كل صفحة. لا تُرمى بـdisplay:none حين تُفتح صفحة أخرى، بل تنام
  * بأسلوبها وتخطيطها (content-visibility:hidden: لا رسم ولا لمس ولا تركيز ولا شجرة وصول)، بحجم الشاشة فلا تمدّ
- * تمرير الصفحة الظاهرة. كان الرجوع من العمل يعيد حساب أسلوب 1684 عنصرًا من الصفر في أول إطار (172ms بمعالج ×4). واكتشف ومكتبتي والبحث مثلها (31 ديسمبر). */
+ * تمرير الصفحة الظاهرة. كان الرجوع من العمل يعيد حساب أسلوب 1684 عنصرًا من الصفر في أول إطار (172ms بمعالج ×4). واكتشف ومكتبتي والبحث مثلها (31 ديسمبر)،
+ * إلا وهي تغادر مع تبديل القسم: طبقة تتحرك لا صفحة نائمة. */
 .v35 #home.page:not(.active):not(.page-out),
-.v35 #discover.page:not(.active):not(.page-out),
-.v35 #library.page:not(.active):not(.page-out),
-.v35 #search.page:not(.active):not(.page-out) {
+.v35 #discover.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer),
+.v35 #library.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer),
+.v35 #search.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer) {
   display: block;
   position: absolute;
   inset-inline: 0;
