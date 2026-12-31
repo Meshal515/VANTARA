@@ -37,6 +37,17 @@ class LetterStyleTest {
     @Test fun `threatening red keeps its own red`() {
         val p = Page(500, 160, 0xffffff); assertTrue(near(0xc01020, p.probe(p.letters(40, 50, 14, 40, 8, 0xc01020)).fill))
     }
+    // «ONE THOUSAND CAVALRYMEN!» (المالك، 31 ديسمبر 2026): أحمر داكن ينزل ذهبيًا، وكان يصل أسود
+    @Test fun `a colour that fades down the lettering is kept, top and bottom`() {
+        val p = Page(500, 220, 0xffffff); val a = p.letters(40, 30, 14, 60, 8, 0x000000); val b = p.letters(40, 120, 14, 60, 8, 0x000000)
+        for (l in listOf(a, b)) for (y in l.y1 until l.y2) for (x in l.x1 until l.x2) if (p.ink[x, y].toInt() != 0) { val t = (y - 30) / 150f; p.put(x, y, LetterStyleProbe.rgb((40 + 60 * t).toInt(), (5 + 70 * t).toInt(), (5 + 15 * t).toInt())) }
+        val f = p.probe(a, b).fade!!
+        assertTrue(LetterStyleProbe.diff(f.first, 0x280505) <= 16); assertTrue(LetterStyleProbe.diff(f.second, 0x644b14) <= 16)
+    }
+    @Test fun `plain lettering, and one coloured word, are not a fade`() {
+        val p = Page(500, 220, 0xffffff); assertNull(p.probe(p.letters(40, 30, 14, 60, 8, 0x101010), p.letters(40, 120, 14, 60, 8, 0x141212)).fade)
+        val q = Page(500, 220, 0xffffff); assertNull(q.probe(q.letters(40, 30, 14, 60, 8, 0xc01020), q.letters(40, 120, 14, 60, 8, 0xc01020)).fade)
+    }
     @Test fun `white letters with a black outline over art keep both`() {
         val p = Page(500, 160, 0x6f8fb0); for (y in 0 until 160) for (x in 0 until 500) if ((x / 23 + y / 17) % 2 == 0) p.put(x, y, 0xb0a070)
         val s = p.probe(p.letters(40, 50, 14, 44, 8, 0xffffff, edge = 4, edgeColor = 0x000000))

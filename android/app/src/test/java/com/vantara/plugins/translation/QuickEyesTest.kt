@@ -64,6 +64,23 @@ class QuickEyesTest {
         assertTrue(QuickEyes.layout(m, 0, 0, 20)!!.glyph <= 44)
     }
 
+    /** سطر حروف كثيف بعرض [w]، وخطوط رفيعة تسيل منه إلى السطر الذي تحته. */
+    private fun torn(m: ByteMask, y: Int, w: Int, drips: Int) { for (x in 20 until 20 + w step 26) m.fillRect(x, y, x + 18, y + 40); for (d in 0 until drips) m.fillRect(40 + d * 90, y + 40, 43 + d * 90, y + 60) }
+    // «ONE THOUSAND CAVALRYMEN!» (المالك، 31 ديسمبر 2026): سطران يصلهما خيط، فكان الحرف يُحسب بضعف ارتفاعه وتصل صورته إلى Luna بـ12 بكسل
+    @Test fun `two torn lines joined by a drip are two lines, and their picture keeps readable letters`() {
+        val m = ByteMask(320, 140); torn(m, 10, 260, 2); torn(m, 70, 230, 1)
+        val l = QuickEyes.layout(m, 0, 0, 120)!!
+        assertEquals(2, l.lines.size); assertEquals(40, l.glyph)
+        assertEquals(m.count(), l.lines.sumOf { b -> m.clipped(b.x1, b.y1, b.x2, b.y2).count() }) // لا حبر خارج سطره
+        assertEquals(listOf(40, 40), l.rows(listOf(Box(20, 10, 280, 130))).map { it.h })
+    }
+
+    @Test fun `one line of tall thin letters is never cut in two`() {
+        val m = ByteMask(420, 120) // EEEE: ثلاثة أضلاع وساق نحيلة بينها
+        for (i in 0 until 6) { val x = 20 + i * 60; m.fillRect(x, 10, x + 7, 100); for (y in listOf(10, 51, 92)) m.fillRect(x, y, x + 44, y + 8) }
+        assertEquals(1, QuickEyes.layout(m, 0, 0)!!.lines.size)
+    }
+
     @Test fun `vertical text is columns, right to left`() {
         val m = ByteMask(120, 300); for (i in 0 until 7) { block(m, 70, 20 + i * 28); if (i < 5) block(m, 30, 20 + i * 28) }
         val l = QuickEyes.layout(m, 0, 0)!!

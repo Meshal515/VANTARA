@@ -349,9 +349,9 @@ export const askLuna = (sync, page, options = {}) => textBatcher(sync).enqueueTe
 /** رسالة لسبب الرفض، بكلام الناس. */
 export const TRANSLATE_ERRORS = {
   translation_locked: 'لم يفتح لك مالك الخادم الترجمة',
-  translation_not_configured: 'لا مفتاح ترجمة هنا. ضعه من الإعدادات، قسم الترجمة',
+  translation_not_configured: 'لا مفتاح ترجمة يعمل هنا. راجعه من الإعدادات، قسم الترجمة',
   member_budget: 'وصلت سقفك لهذا الشهر على هذا الخادم. الصفحات المترجمة من قبل تعمل',
-  key_rejected: 'OpenAI رفض مفتاح الترجمة. استبدله من الإعدادات، قسم الترجمة',
+  key_rejected: 'مفتاح الترجمة منتهٍ أو مرفوض عند OpenAI. استبدله من الإعدادات، قسم الترجمة',
   key_unreadable: 'مفتاح الترجمة يحتاج إعادة إدخال من الإعدادات، قسم الترجمة',
   key_no_credit: 'رصيد مفتاح الترجمة في OpenAI منتهٍ. الصفحات المترجمة من قبل تعمل',
   models_missing: 'ملفات الترجمة غير محمّلة. حمّلها من الإعدادات ← الترجمة',

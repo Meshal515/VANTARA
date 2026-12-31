@@ -588,7 +588,8 @@ function dress(lines, style, look, rows, size, space, recipe) {
   const free = neutral(style.fill);
   let fill = style.fill;
   let gradient = null;
-  if (free && recipe?.ink.length) { const c = recipe.ink.map((i) => readable(i, ground)); if (c.length > 1) gradient = { from: c[0], to: c[1], flow: recipe.flow }; else [fill] = c; }
+  if (style.fade) gradient = { from: style.fade[0], to: style.fade[1], flow: 'down' };
+  else if (free && recipe?.ink.length) { const c = recipe.ink.map((i) => readable(i, ground)); if (c.length > 1) gradient = { from: c[0], to: c[1], flow: recipe.flow }; else [fill] = c; }
   else if (free && look.gradient) gradient = light(style.fill) ? { from: '#ff5a4d', to: '#b3121a', flow: 'across' } : { from: '#d80a12', to: '#1c0204', flow: 'across' };
   // البرق نور: على ورق فاتح خيط باهت يعبر الحروف، فيصير توهجًا بلونه. وعلى السواد صاعقة
   const shines = (f) => f.k === 'glow' || (f.k === 'lightning' && light(ground));

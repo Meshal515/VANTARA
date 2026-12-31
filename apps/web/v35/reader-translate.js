@@ -31,7 +31,7 @@ const RETRY_DELAYS_MS = [3_000, 10_000, 30_000, 90_000];
 const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'member_budget', 'key_rejected', 'key_no_credit', 'key_unreadable']);
 /** لماذا صفحة أمامك بلا عربي والترجمة متوقفة، بكلمات قليلة عليها. */
 const STOPPED = {
-  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'لا مفتاح ترجمة',
+  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح منتهٍ أو مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'لا مفتاح ترجمة',
   weekly_limit: 'انتهت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت إلى سقفك لهذا الشهر', models_missing: 'ملفات الترجمة غير محمّلة',
 };
 /** الأعمال التي فعّلتها بنفسك في وضع «عند الطلب»: للجلسة، وتُنسى بالخروج من العمل. */

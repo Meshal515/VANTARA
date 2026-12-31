@@ -15,6 +15,8 @@ import kotlin.math.tan
 class LetterInk(
     val fill: Int, val stroke: Edge?, val glow: Edge?, val slant: Float, val rotate: Float,
     val heft: Float, val cap: Int, val paper: Int, val flat: Boolean,
+    /** لون أعلى النص ثم لون أسفله، حين لوّنه الأصل بتدرّج ينزل عليه (أحمر داكن ينتهي ذهبيًا). */
+    val fade: Pair<Int, Int>? = null,
 ) {
     class Edge(val color: Int, val width: Float)
 }
@@ -74,7 +76,7 @@ object LetterStyleProbe {
             val seen = (if (core.n >= 12) core else whole).median()
             // حرف أرفع من بكسلين كله حافة: رماديه مزيج مع الورق لا لون
             val thin = heft * cap < 3.2f && contrast(seen, back) > 2.2
-            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) against(back) else snap(seen), null, null, slant, rotate, heft, cap, back, true) }
+            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) against(back) else snap(seen), null, null, slant, rotate, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back)) }
 
         // فوق الرسم: مسافة موقَّعة عن حافة الحرف، موجبة خارجه وسالبة داخله
         val d = distances(w, h, inside)
@@ -106,6 +108,25 @@ object LetterStyleProbe {
         }
         val (slant, rotate) = angles(ink, x0, y0, boxes, area)
         return LetterInk(fill, stroke, glow, slant, rotate, heft, cap, back, false)
+    }
+
+    /**
+     * تدرّج ينزل على النص كله: لون أول خُمس من ارتفاعه ولون آخر خُمس، وما بينهما يمشي من هذا إلى ذاك. القياس العادي يأخذ أعرض
+     * سطر وحده ويقرّب الداكن إلى الأسود، فضاع أحمر «ONE THOUSAND CAVALRYMEN!» وذهبيه (المالك، 31 ديسمبر 2026).
+     */
+    private fun fade(img: RgbImage, ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, back: Int): Pair<Int, Int>? {
+        val top = lines.minOf { it.y1 }; val tall = lines.maxOf { it.y2 } - top
+        if (tall < 20) return null
+        val bands = Array(5) { Ring() }; val step = max(1, tall * lines.maxOf { it.w } / 40_000)
+        fun on(x: Int, y: Int) = x - x0 in 0 until ink.width && y - y0 in 0 until ink.height && ink[x - x0, y - y0].toInt() != 0
+        for (l in lines) for (y in max(1, l.y1) until min(img.height - 1, l.y2) step step) for (x in max(1, l.x1) until min(img.width - 1, l.x2) step step)
+            if (on(x, y) && on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1) && far(img, x, y, back) > 60) bands[min(4, (y - top) * 5 / tall)].add(img, x, y)
+        val seen = bands.filter { it.n >= 24 }.map { it.median() }
+        if (seen.size < 3) return null
+        val a = seen.first(); val z = seen.last(); val span = diff(a, z)
+        // تدرّج لا اختلاف حروف: كل نطاق أقرب إلى آخره مما قبله، وأحد الطرفين له لون يُرى
+        if (span < 40 || (neutral(a, 24) && neutral(z, 24)) || seen.zipWithNext().any { (p, q) -> diff(q, z) > diff(p, z) + 8 }) return null
+        return a to z
     }
 
     /** ميل الحروف (أعمدة أحدّ) وميل السطور (صفوف أحدّ): أعلى مجموع مربعات بين زوايا قليلة على عيّنة نقاط. */
@@ -177,7 +198,7 @@ object LetterStyleProbe {
         return if (hi - lo > 38) c else if (hi < 84) BLACK else if (lo > 205) WHITE else c
     }
 
-    private fun neutral(c: Int) = (0..2).maxOf { ch(c, it) } - (0..2).minOf { ch(c, it) } <= 38
+    private fun neutral(c: Int, by: Int = 38) = (0..2).maxOf { ch(c, it) } - (0..2).minOf { ch(c, it) } <= by
 
     fun luminance(c: Int): Double {
         fun f(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
