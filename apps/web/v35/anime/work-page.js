@@ -953,12 +953,15 @@ export function createAnimeWorkPage($ctx) {
       v.about.hidden = true;
       return;
     }
+    // التفاصيل تصل مرة ثانية بالقصة نفسها: ما يُقرأ لا يُبنى من جديد (كان يغيب إطارًا ثم يظهر من الصفر، ويطوي ما فتحه القارئ)
+    if (v.aboutText === m.description && v.about.querySelector('p')) return;
+    v.aboutText = m.description;
     v.about.hidden = false;
     const p = el('p', 'an-synopsis clamped', m.description);
     p.dir = 'auto';
     const more = button('aw-link', 'المزيد', () => toggleStory(p, more));
     v.about.replaceChildren(p, more);
-    foldStory(p, more);
+    foldStory(p, more, { now: deps.workShown?.() === true });
   }
 
   /**

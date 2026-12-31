@@ -265,7 +265,9 @@ export function hold(roots, { dir = 0 } = {}) {
     const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n) && !(had.has(n) && [...n.children].some((c) => had.has(c)))).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
     swapped.forEach(enter);
     const inside = new Set(swapped);
-    for (const n of tops(after, fresh, new Set(same.keys()))) if (!under(after, n, inside)) enter(n);
+    // عنصر باقٍ لم يكن له مكان (فارغ أو مخفي) وصار يُرى: دخل مثل الجديد، لا يقفز كاملًا في إطار
+    const born = [...after.keys()].filter((n) => had.has(n) && !before.has(n));
+    for (const n of tops(after, [...fresh, ...born], new Set(same.keys()))) if (!under(after, n, inside)) enter(n);
     // ما بقي وأُزيح: ينزلق من مكانه، كلٌّ بما زاد على إزاحة أبيه. وحاوية شريط ثابت لا تأخذ إزاحة: تصير مرجعه بدل الشاشة
     const moved = new Map();
     let count = 0;

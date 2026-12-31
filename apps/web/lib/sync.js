@@ -1912,7 +1912,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
   /**
    * طلب بثّ (SSE): الرد كما هو ليُقرأ وهو يصل. الجلسة تتجدد كالعادة، والخطأ يرجع
-   * بحالته ورمز الخادم (`rafiq_locked`…).
+   * بحالته ورمز الخادم (`not_configured`…).
    */
   async function stream(path, body, { signal } = {}) {
     if (!token) return { status: 401, error: 'unauthorized' };

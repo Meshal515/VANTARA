@@ -44,11 +44,12 @@ const setup = ({ style, zip, banner = null, shown = false }) => {
     return { ok: false, json: async () => ({}) };
   }));
   const root = document.querySelector('main');
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const stories = [];
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (/an-synopsis/.test(cls ?? '')) stories.push(n); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const deps = { root, q: (id) => root.querySelector(`#${id}`), el, toast: vi.fn(), genreAr: (s) => s, openSheet: vi.fn(), closeSheet: vi.fn(), showPage() {}, currentPage: () => 'anime', sync: { user: null, rows: () => [], enqueue: vi.fn() }, ...(shown ? { workShown: () => true } : {}) };
   const anime = createAnime(deps);
   const heroImgs = () => made.filter((n) => /aw-bg-img/.test(n.className));
-  return { root, anime, heroImgs };
+  return { root, anime, heroImgs, stories };
 };
 const settle = async () => { for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(1); };
 const wait = (ms) => vi.advanceTimersByTimeAsync(ms);
@@ -168,4 +169,14 @@ it('and if it never comes, the banner is shown, once', async () => {
   await wait(3200);
   await settle();
   expect(root.querySelector('.aw-bg .aw-bg-img').src).toBe(BANNER);
+});
+
+// صفحة عمل الأنمي (31 ديسمبر 2026): التفاصيل تصل والصفحة تُرى، فكانت القصة نفسها تُبنى من جديد: تغيب إطارًا ثم تظهر من الصفر
+it('the story being read is not rebuilt when the details arrive again with the same words', async () => {
+  const { root, anime, stories } = setup({ style: 'core', shown: true, zip: { mappings: {}, episodes: {} } });
+  await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg', description: 'Heroes.' }); // البطاقة تعرف القصة
+  await wait(1500);
+  await settle();
+  expect(root.querySelector('.aw-about p').textContent).toBe('Heroes.');
+  expect(stories).toHaveLength(1);
 });

@@ -69,7 +69,6 @@ import {
 import type { CollectionRow, WorkDescriptor } from '@vantara/domain';
 
 import type { D1PreparedStatement, Env, ExecutionContext } from './types.ts';
-import { handleRafiqConversations, handleRafiqExternal, handleRafiqFeedback, handleRafiqUsage, handleRafiqMessage, handleRafiqNew, handleRafiqPrefs, handleRafiqState, type RafiqEnv } from './rafiq.ts';
 import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { ownerOpsAwaitingPassword } from './owner-proof.ts';
 import { bearerFrom, verifyToken } from './session.ts';
@@ -3772,20 +3771,8 @@ export default {
           return new Response(response.body, { status: response.status, headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': response.headers.get('cache-control') ?? 'no-cache', ...cors } });
         }
       }
-      // «رفيق»: الرسالة بث SSE يخرج كما هو (لا يُلفّ بترويسة JSON)
-      else if (path === '/v1/rafiq/message' && request.method === 'POST') {
-        const res = await handleRafiqMessage(request, env as RafiqEnv, userId, now, fetch, (p) => ctx?.waitUntil?.(p));
-        return new Response(res.body, { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? 'application/json; charset=utf-8', 'cache-control': 'no-cache', ...cors } });
-      }
-      else if (path === '/v1/rafiq/state' && request.method === 'GET') response = await handleRafiqState(url, env as RafiqEnv, userId, now);
-      else if (path === '/v1/rafiq/feedback' && request.method === 'POST') response = await handleRafiqFeedback(request, env as RafiqEnv, userId, now);
-      else if (path === '/v1/rafiq/prefs' && (request.method === 'GET' || request.method === 'DELETE')) response = await handleRafiqPrefs(request, url, env as RafiqEnv, userId);
-      else if (path === '/v1/rafiq/new' && request.method === 'POST') response = await handleRafiqNew(env as RafiqEnv, userId, now);
-      else if (path === '/v1/rafiq/external' && (request.method === 'POST' || request.method === 'DELETE')) response = await handleRafiqExternal(request, url, env as RafiqEnv, userId, now);
-      else if (path === '/v1/rafiq/usage' && request.method === 'GET') response = await handleRafiqUsage(env as RafiqEnv, userId, now);
       // قصص السينما بالعربية: محفوظة للجميع، والجديد يُترجم هنا بمفتاح الخادم
       else if (path === '/v1/cinema/overviews' && request.method === 'POST') response = await handleCinemaOverviews(request, env as CinemaEnv, userId, now);
-      else if (path === '/v1/rafiq/conversations' && (request.method === 'GET' || request.method === 'DELETE')) response = await handleRafiqConversations(request, url, env as RafiqEnv, userId);
       else if (path.startsWith('/v1/stats/') && request.method === 'GET') {
         response = await handleStats(env, userId, pathPart(path, '/v1/stats/'), now);
       }

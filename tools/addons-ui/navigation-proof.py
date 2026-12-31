@@ -8,7 +8,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*a): pass
  def do_GET(self):
   if self.path=='/__ui':
-   css=['styles.css','v35/core.css','v35.css','v35/reader.css','v35/majlis.css','v35/profile.css','v35/anime.css','v35/cinema.css','v35/server-sheet.css','v35/manga.css','v35/rafiq.css','v35/wide.css','v35/addons.css','v35/addons-v7.css','v35/together.css']
+   css=['styles.css','v35/core.css','v35.css','v35/reader.css','v35/majlis.css','v35/profile.css','v35/anime.css','v35/cinema.css','v35/server-sheet.css','v35/manga.css','v35/wide.css','v35/addons.css','v35/addons-v7.css','v35/together.css']
    body=('<html dir="rtl"><head><meta charset="utf-8">'+''.join('<link rel="stylesheet" href="/'+p+'">' for p in css)+'</head><body></body></html>').encode()
    self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.end_headers();self.wfile.write(body)
   else: super().do_GET()

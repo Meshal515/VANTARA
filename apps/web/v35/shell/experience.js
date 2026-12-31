@@ -1,8 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { capabilities as downloadCapabilities } from '../../lib/downloads/index.js';
-import { available, browse, scanLatestChapterUpdates } from '../works.js';
-import { titlesMatch } from '../../lib/catalog.js';
+import { available, scanLatestChapterUpdates } from '../works.js';
 import { openProfileEditor } from '../profile-editor.js';
 import { SECTIONS, readSection } from '../sections.js';
 import { fetchAnimeHome } from '../../lib/anime-meta.js';
@@ -260,26 +259,5 @@ export function createExperience(ctx) {
   };
 
   // ‹8› stateful statements in between stay in shell.js
-  /** عمل مانجا من بطاقة رفيق: مرجعك إن كان، وإلا بحث بعناوينه في مصادرنا. */
-  async function resolveManga(card) {
-    if (card.ref?.startsWith('ext:')) return workFromRef(card.ref, card.title, card.cover);
-    if (ctx.root.dataset.section !== 'manga') {
-      ctx.writeSection('manga');
-      applySection('manga');
-      showHome('manga');
-    }
-    const titles = [card.title, ...(card.titles ?? [])].filter(Boolean);
-    for (const t of [...new Set(titles)].slice(0, 3)) {
-      try {
-        const { items } = await browse({ query: t, keepWestern: true });
-        const found = items.find((w) => titles.some((x) => titlesMatch(titleOf(w), x)));
-        if (found) return found;
-      } catch {
-        // المصدر ما ردّ: العنوان التالي
-      }
-    }
-    return null;
-  }
-
-  return { applyExperience, browseSection, downloadsDeps, editProfile, loadUnifiedData, openRecentMenu, openTogetherMedia, openUnified, playDockMotion, refreshMovieUpdates, resolveManga, sweepLatest, unifiedData };
+  return { applyExperience, browseSection, downloadsDeps, editProfile, loadUnifiedData, openRecentMenu, openTogetherMedia, openUnified, playDockMotion, refreshMovieUpdates, sweepLatest, unifiedData };
 }

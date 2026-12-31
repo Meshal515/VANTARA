@@ -44,7 +44,6 @@ export const RELEASE = Object.freeze({
     cinema: ['apk', 'pwa', 'desktop'],
     updates: ['apk', 'pwa', 'desktop'],
 
-    rafiq: ['apk'],
     translation: ['apk'],
     autoTranslation: ['apk'],
     nativePlayer: ['apk', 'desktop'],

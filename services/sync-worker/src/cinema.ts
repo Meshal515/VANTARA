@@ -7,7 +7,7 @@
  * العناوين لا تُترجم: أسماء الأعمال تبقى كما هي.
  */
 
-import { chatJson, LlmError, type LlmEnv } from './rafiq-llm.ts';
+import { chatJson, LlmError, type LlmEnv } from './story-llm.ts';
 import type { D1Database } from './types.ts';
 
 export interface CinemaEnv extends LlmEnv {

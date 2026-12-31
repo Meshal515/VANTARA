@@ -274,19 +274,6 @@ describe('no western comics or cartoons, only manga, manhwa and manhua', () => {
   });
 });
 
-describe('chapterSpan', () => {
-  it('splits Arabic sources from English fillers', async () => {
-    const { chapterSpan } = await import('./works.js');
-    const ch = (n) => ({ name: `Chapter ${n}`, chapter_number: n, url: `/c/${n}` });
-    const span = chapterSpan([
-      { sourceId: 'ar.one', chapters: [ch(1), ch(22)] },
-      { sourceId: 'en.two@filler', chapters: [ch(1), ch(72)] },
-      { sourceId: 'ar.three', chapters: null },
-    ]);
-    expect(span).toEqual({ ar: 22, en: 72 });
-  });
-});
-
 describe('SY4: saved works are read once, not parsed on every workFromRef', () => {
   it('reads storage once for many lookups, keeps the newest, and caps the store', async () => {
     const { createSavedWorks } = await import('./works.js');

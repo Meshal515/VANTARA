@@ -13,7 +13,7 @@ import { withDeadline } from './deadline.js';
  * كم ينتظر كل نداء أول رده. كانت بلا مهلة: شاشة الخادم وكل زر يكلّمه يبقى معلقًا على شبكة ضعيفة (المالك، 31 ديسمبر 2026).
  * الترجمة ورفيق والرفع وإنشاء الخادم أعمال طويلة بطبيعتها، والكتابة تأخذ أكثر من القراءة.
  */
-const SLOW = /^\/v1\/(?:translate|rafiq|media|admin|server\/(?:bootstrap|recover-owner|owner-return))(?:\/|$|\?)/;
+const SLOW = /^\/v1\/(?:translate|media|admin|server\/(?:bootstrap|recover-owner|owner-return))(?:\/|$|\?)/;
 export const answerWithin = (path, method = 'GET') => (SLOW.test(path) ? 150_000 : /^(?:GET|HEAD)$/i.test(method) ? 20_000 : 40_000);
 
 /**

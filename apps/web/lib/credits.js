@@ -27,7 +27,7 @@ export const SERVICES = Object.freeze([
   { id: 'wikidata', name: 'Wikidata', use: 'صور الممثلين.', url: 'https://www.wikidata.org' },
   { id: 'opensubtitles', name: 'OpenSubtitles', use: 'ترجمات الأفلام والمسلسلات عبر إضافتها.', url: 'https://www.opensubtitles.com' },
   { id: 'openai', name: 'OpenAI', use: 'ترجمة الفصول، بمفتاحك أو مفتاح مالك خادمك.', url: 'https://openai.com' },
-  { id: 'deepseek', name: 'DeepSeek', use: 'ردود «رفيق» حين يشغّله مالك خادمك.', url: 'https://www.deepseek.com' },
+  { id: 'deepseek', name: 'DeepSeek', use: 'تعريب قصص الأفلام والمسلسلات، بمفتاح مالك خادمك.', url: 'https://www.deepseek.com' },
   { id: 'cloudflare', name: 'Cloudflare', use: 'خادمك الشخصي يعمل على حسابك فيها.', url: 'https://www.cloudflare.com' },
 ]);
 

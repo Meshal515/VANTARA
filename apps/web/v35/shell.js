@@ -35,7 +35,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { genreSpelled, chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, editionRows, loadWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
+import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
@@ -64,10 +64,9 @@ import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { createTogether } from './together.js';
 import { SECTIONS, readSection, writeSection as storeSection } from './sections.js';
-import { addToAnimeList, createAnime, readWatch } from './anime.js';
+import { createAnime } from './anime.js';
 import { createCinema } from './cinema.js';
 import { createAnimeAccount, isAnimeRef, isMediaRef } from './anime-account.js';
-import { createRafiq } from './rafiq.js';
 import { moment as engineMoment, momentRange, momentStart } from '../lib/anime-engine.js';
 import { fetchMangaGenre, fetchMangaPopular } from '../lib/manga-meta.js';
 import { createArtStore } from '../lib/art.js';
@@ -421,7 +420,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * (applySection) ولا يغيّر القسم الذي اختاره صاحبه، وإلا وجد نفسه في السينما حين يطفئ الموحد (#323 U-12).
    */
   const writeSection = (id) => { if (root.dataset.content !== 'unified') storeSection(id); };
-  // الشريط الجانبي للشاشات العريضة يُرسم بعد اكتمال الإقلاع (يقرأ رفيق والحساب)
+  // الشريط الجانبي للشاشات العريضة يُرسم بعد اكتمال الإقلاع (يقرأ الحساب)
   const wideScreen = globalThis.matchMedia?.('(min-width: 1024px)');
   let railReady = false;
 
@@ -2463,8 +2462,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function paintRail() { return drawerNavSection().paintRail.apply(this, arguments); }
   function unreadNotifications() { return drawerNavSection().unreadNotifications.apply(this, arguments); }
   function openDrawer() {
-    // رفيق ما تأكد بعد: نسأل الآن ونعيد بناء القائمة إن ظهر
-
     buildDrawer();
     q('drawerBackdrop').classList.add('open');
   }
@@ -2912,7 +2909,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       else if (inCinema) { if (push || !q('cinemaDiscover')?.childElementCount) cinema.showDiscover(); }
       else if (!state.catalog.length) void loadMoreDiscover();
     });
-    if (id === 'rafiq' && supports('rafiq')) void rafiq.show();
     // الرئيسية الموحدة لا تُبنى من جديد عند الرجوع إلا إن تغيّرت بياناتها (كانت تُبنى كل مرة: تضيع مواضع
     // الشرائط وتُفكّ الصور من جديد، فيبدو التطبيق كأنه يعيد التحميل)
     if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') afterDock(() => renderAllHome({ ifChanged: true }));
@@ -2930,8 +2926,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (from !== id && id === 'anime') afterDock(() => anime.returned?.());
     if (from !== id && id === 'cinema') afterDock(() => cinema.returned?.());
     sectionOf.set(id, root.dataset.section);
-    // رفيق بلا شريط سفلي: لا مساحة محجوزة له تحت خانة الكتابة
-    root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
     if (id === 'settings' || id === 'settingsPane') {
       usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
@@ -4207,7 +4201,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function openUnified() { return experienceSection().openUnified.apply(this, arguments); }
   function playDockMotion() { return experienceSection().playDockMotion.apply(this, arguments); }
   function refreshMovieUpdates() { return experienceSection().refreshMovieUpdates.apply(this, arguments); }
-  function resolveManga() { return experienceSection().resolveManga.apply(this, arguments); }
   function sweepLatest() { return experienceSection().sweepLatest.apply(this, arguments); }
 
   // الرئيسية المشتركة: كل العناصر تمر من unifiedFeed (منع التكرار عبر الأقسام)، والنوع يحدد صفحة التفاصيل
@@ -4321,9 +4314,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (e.target === q('drawerBackdrop')) closeDrawer();
     },
     drawerNavigate: (_e, t) => drawerNavigate(t.dataset.arg),
-    rafiqMemory: () => void rafiq.memory(),
-    rafiqNew: () => void rafiq.fresh(),
-    rafiqHistory: () => rafiq.history(),
     sheetBackdrop: (e) => {
       if (e.target === q('sheet')) closeSheet();
     },
@@ -4738,82 +4728,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب
   teardown.push(collectWatched(sync, { anime: anime.watchRecovery, cinema: cinema.watchRecovery }));
-  // «رفيق»: مساعد التوصيات. البطاقة تفتح العمل الحقيقي: الأنمي بمعرّفه، والمانجا
-  // بعنوانها في مصادرنا العربية (وإلا صفحة البحث بالعنوان)
-  const rafiq = createRafiq({
-    sync,
-    host: q('rafiqBody'),
-    el,
-    toast,
-    openSheet,
-    closeSheet,
-    genreAr,
-    readWatch: () => readWatch(sync.user?.userId ?? null),
-    section: () => (root.dataset.section === 'anime' ? 'anime' : 'manga'),
-    openAnime: (card) => openAnimeRef(card.workId, { title: card.title, cover: card.cover }),
-    openManga: async (card) => {
-      const found = await resolveManga(card);
-      if (found) {
-        void openWork(found);
-        return String(found.id);
-      }
-      toast('لم نجده باسمه نفسه في مصادرنا. هذه نتائج البحث');
-      findByName(card.title);
-      return null;
-    },
-    // مكتبتك وآخر ما فتحت: وين وصل العربي والإنجليزي، من المحفوظ بلا شبكة
-    gaps: async () => {
-      const seen = new Set();
-      const works = [...libraryWorks('all'), ...historyWorks().slice(0, 40)].filter((w) => String(w.id).startsWith('ext:') && !seen.has(w.id) && seen.add(w.id)).slice(0, 80);
-      const out = [];
-      for (const w of works) {
-        const span = await cachedSpan(w.id);
-        if (span && (span.ar || span.en)) out.push({ ref: String(w.id), title: titleOf(w), ...span });
-      }
-      return out;
-    },
-    // عمل ما جُمعت فصوله: يُبحث عنه ويُجمع من كل المصادر، ثم نرجع وين وصل كل لسان
-    checkChapters: async (card) => {
-      const w = await resolveManga(card);
-      if (!w) return null;
-      const full = await loadWorkOnce(w, {});
-      return { ref: String(full.id), ...chapterSpan(full._editions) };
-    },
-    translationOpen: () => !translationLocked(),
-    // «أضف» من بطاقة رفيق: نفس عمليات المكتبة في صفحة العمل (لا نظام موازٍ)
-    addManga: async (card, where) => {
-      const w = await resolveManga(card);
-      if (!w) return false;
-      const d = descriptorOf(w);
-      if (where === 'later') {
-        sync.enqueue('readLater.set', { ...d, member: true });
-        return 'في «أقرأ لاحقًا»';
-      }
-      if (!libraryEntry(d.seriesRef)?.row) sync.enqueue('library.add', d);
-      afterLibraryChange();
-      return 'أضيف لمكتبتك';
-    },
-    // الأنمي في حسابك (أتابعها / شاهد لاحقًا)، وقائمة الجهاز لمن لم يسجّل
-    addAnime: (card, where = 'library') => {
-      const id = Number(String(card.workId).slice('anime:'.length));
-      if (!Number.isFinite(id)) return false;
-      const m = { id, title: card.title, poster: card.cover, posterSmall: card.cover, banner: card.banner, color: card.color, score: card.score, status: card.status, episodes: card.count };
-      if (!sync.user?.userId) return addToAnimeList(m);
-      if (where === 'later') animeAccount.setCollection('read_later', m, true);
-      else if (!animeAccount.inLibrary(id)) animeAccount.setLibrary(m, true);
-      return true;
-    },
-    translateAhead: async (card, range) => {
-      const w = await resolveManga(card);
-      if (!w) return toast('لم نجد العمل في مصادرنا');
-      const full = await loadWorkOnce(w, {});
-      openTranslateAhead(full, range);
-    },
-  });
   // ‹8› shell/experience.js: declarations that were here moved with the section above
-  // الـPWA بلا رفيق (قرار المالك): لا سؤال للخادم ولا أثر في القائمة
-  if (supports('rafiq')) later(() => void rafiq.check(), 2500);
-
   const startSection = readSection();
   applySection(startSection);
   applyExperience();

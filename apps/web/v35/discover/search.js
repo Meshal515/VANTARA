@@ -230,7 +230,7 @@ export function createSearchPage(ctx) {
 
   return {
     /** `focus: false` من الشريط السفلي: لا تفتح لوحة المفاتيح حتى يلمس الحقل (قرار المالك). */
-    /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي، بطاقة من رفيق): يُكتب في الحقل ويُطلب فورًا. */
+    /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي): يُكتب في الحقل ويُطلب فورًا. */
     open({ focus = true, world: from = 'all', query: asked = null } = {}) {
       if (!ui) build();
       ctx.showPage('search');

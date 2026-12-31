@@ -27,14 +27,17 @@ const watch = (p) => { if (!globalThis.ResizeObserver) return; (watcher ??= new 
 /**
  * @param {HTMLElement} p فقرة القصة (بصنف `clamped` حين تُطوى)
  * @param {HTMLElement | null} [more] زر «المزيد»: يُخفى ما لم يفض النص
+ * @param {{ now?: boolean }} [opts] now: نص وصل إلى صفحة تُرى، ومن يصل محتواها يقيس أماكنه بعد هذا مباشرة. «المزيد» يُحسم الآن:
+ *   كان يغيب لحظة القياس ثم يعود، فيُحسب ما تحته أعلى بسطر ويبدأ حركته من خارج الشاشة («الفصول» ترمش، 31 ديسمبر 2026)
  */
-export function foldStory(p, more = null) {
+export function foldStory(p, more = null, { now = false } = {}) {
   p.classList.add('story');
   if (more) more.hidden = true;
   const first = !known.has(p);
   known.set(p, { more });
   // المراقب يقيسها أول مرة في إطارها نفسه قبل أن تُرسم، والتخطيط جاهز: القياس هنا كان يحسب الصفحة كلها في منتصف بنائها
-  if (first && globalThis.ResizeObserver) watch(p); else measureStory(p);
+  if (first && globalThis.ResizeObserver) watch(p);
+  if (now || !first || !globalThis.ResizeObserver) measureStory(p);
 }
 
 /** «المزيد» و«أقل». يعيد هل صارت مطوية. */
