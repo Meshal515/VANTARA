@@ -22,7 +22,7 @@ import { shownHere } from '../../lib/latest-threads.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
-  // live: addonHubContext, addonHubState, addonHubView, addonNavigation, addonSourcePending, addonViewGeneration, anime, cinema, closeSheet, currentPage, downloadsUI, mangaSourcesCtrl, me, openSheet, q, railReady, root, sourceSnapshot, sourceVerification, sourceView, state, wideScreen
+  // live: addonHubContext, addonHubState, addonHubView, addonNavigation, addonSourcePending, addonViewGeneration, anime, cinema, closeSheet, currentPage, downloadsUI, leaveSheet, mangaSourcesCtrl, me, openSheet, q, railReady, root, sourceSnapshot, sourceVerification, sourceView, state, wideScreen
 
   // ───────────────────────── الدرج والتنقّل ─────────────────────────
 
@@ -105,8 +105,9 @@ export function createDrawerNav(ctx) {
     const range = item.count > 1 && item.from != null && item.to != null && item.from !== item.to ? `${item.from}–${item.to}` : String(item.to ?? '');
     return `${season}${item.count > 1 ? `${item.count} ${unitWord(item)}` : unitWord(item)}${range ? ` · ${range}` : ''}`;
   };
-  async function openDigest() {
-    const { items } = await loadDigest();
+  /** `kept`: رجوع إليها من عمل فُتح منها، ببنودها وموضعها (قُرئت فلم تعد «جديدة»). */
+  async function openDigest(kept = null, top = 0) {
+    const { items } = kept ?? await loadDigest();
     ctx.openSheet((body) => {
       body.append(el('h2', 'digest-title', 'الموجز'), el('p', 'digest-sub', items.length ? 'الجديد في مفضلتك ومكتبتك منذ آخر مرة' : 'لا جديد في مفضلتك ومكتبتك منذ آخر مرة'));
       if (!items.length) return;
@@ -119,11 +120,13 @@ export function createDrawerNav(ctx) {
         const text = el('span', 'digest-text');
         text.append(el('strong', null, item.title ?? item.ref), el('small', null, digestLine(item)));
         row.append(art, text);
-        row.onclick = () => { ctx.closeSheet(); void openWork(ctx.workFromRef(item.ref, item.title, item.cover)); };
+        row.onclick = () => { ctx.leaveSheet((y) => openDigest({ items }, y)); void openWork(ctx.workFromRef(item.ref, item.title, item.cover)); };
         list.append(row);
       }
       body.append(list);
+      body.scrollTop = top;
     });
+    if (kept) return;
     if (ctx.latestStore) await markDigestSeen(ctx.latestStore).catch(() => {});
     digestCount = 0;
     ctx.q('drawerContent')?.querySelectorAll('.drawer-item[data-key="digest"]').forEach(paintDigestBadge);
