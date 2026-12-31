@@ -99,6 +99,11 @@ async function journey(name, run) {
 /** أطول رحلة سليمة دقيقتان. ما تجاوز أربعًا عالق: يسقط بدليله ولا يحبس ما بعده (رحلة علقت 12 دقيقة بلا سطر واحد، 31 ديسمبر 2026). */
 const JOURNEY_LIMIT = 240_000;
 const inTime = (work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error(`علقت أكثر من ${JOURNEY_LIMIT / 60_000} دقائق`)), JOURNEY_LIMIT); })]).finally(() => clearTimeout(t)); };
+/** خدمات جوجل تحدّث نفسها على المحاكي فيغلق النظام من يتصل بها: ليس حال التطبيق. الدليل من سجل النظام، لا من التخمين. */
+async function killedWithGoogle(started) {
+  const line = (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
+  return Boolean(line) && Number(line.split('.')[0]) * 1000 >= started - 2000;
+}
 async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
@@ -106,9 +111,8 @@ async function attempt(name, run, retry = false) {
     results.push({ name, ok: true, ms: Date.now() - started, ...detail });
     console.log(`✓ ${name} (${Date.now() - started}ms)`);
   } catch (error) {
-    // خدمات جوجل تحدّث نفسها على المحاكي فيغلق النظام من يتصل بها: ليس حال التطبيق. الرحلة تُعاد مرة، والسبب يُكتب
-    const killed = retry ? '' : (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
-    if (killed && Number(killed.split('.')[0]) * 1000 >= started - 2000) {
+    // الرحلة تُعاد مرة، والسبب يُكتب
+    if (!retry && await killedWithGoogle(started)) {
       console.log(`  أغلقه النظام مع خدمات جوجل، تُعاد: ${name.slice(0, 60)}`);
       await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
       return attempt(name, run, true);
@@ -135,8 +139,20 @@ if (process.env.APK) await device.installApk(process.env.APK);
 await device.shell(`pm clear ${PKG}`);
 // رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
 if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
-  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
+  const open = async (retry = false) => {
+    const started = Date.now();
+    await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+    try {
+      await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
+    } catch (error) {
+      // كان الجزء كله يسقط هنا بلا سطر واحد عن حال الجهاز (31 ديسمبر 2026)
+      if (!retry && await killedWithGoogle(started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); return open(true); }
+      console.log(`✗ فتح التطبيق قبل الرحلات: ${error?.message ?? error}`);
+      await evidence(0);
+      throw error;
+    }
+  };
+  await open();
 }
 
 await journey('تثبيت جديد: شاشة الترحيب تظهر للمستخدم بلا أخطاء، والتطبيق بلا خادم مدمج', async () => {
