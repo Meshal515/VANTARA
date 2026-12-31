@@ -74,17 +74,35 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     private val plain = HashMap<Map<String, String>, Map<String, String>>()
     /** وجوه الحزمة لكل صوت. معرّف ينتهي بـ«~» عمل هادئ: كلها خط الحوار، والصراخ أثقله. */
     private fun book(pack: String?): Map<String, String> {
-        val own = packs[pack?.removeSuffix("~")] ?: packs[fallback]!!; if (pack?.endsWith("~") != true) return own
+        val name = pack?.substringBefore('!'); val quiet = name?.endsWith("~") == true
+        val own = packs[name?.removeSuffix("~")] ?: packs[fallback]!!; val mine = voices(pack)["speech"]?.face
+        if (mine != null) {
+            val loud = faces[mine]!!.bold; val talk = own["speech"]
+            return if (quiet) own + VOICES.associateWith { mine } + mapOf("speech" to mine, "shout" to loud, "scream" to loud, "rage" to loud) else own.mapValues { (voice, face) -> if (voice == "speech" || face == talk) mine else face }
+        }
+        if (!quiet) return own
         return synchronized(plain) { plain.getOrPut(own) { val talk = own["speech"]!!; val loud = faces[talk]!!.bold; own + VOICES.associateWith { talk } + mapOf("shout" to loud, "scream" to loud, "rage" to loud) } }
+    }
+
+    private class Voice(val face: String?, val k: Double, val bold: Boolean)
+    private val spoken = HashMap<String, Map<String, Voice>>()
+    /** اختيار الشخص لكل صوت، من معرّف الحزمة نفسه: `murim~!shout=lalezar,120,b`. ما لا نعرفه يسقط وحده. نظيره `voicesOf` في lettering.js. */
+    private fun voices(pack: String?): Map<String, Voice> {
+        val text = pack?.substringAfter('!', "").orEmpty(); if (text.isEmpty()) return emptyMap()
+        return synchronized(spoken) { spoken.getOrPut(text) { text.split(';').mapNotNull { part ->
+            val (group, face, size, bold) = VOICE.matchEntire(part)?.destructured ?: return@mapNotNull null
+            if (group !in GROUPS || (face.isNotEmpty() && face !in faces)) null else group to Voice(face.ifEmpty { null }, size.toInt().coerceIn(80, 130) / 100.0, bold == "b")
+        }.toMap() } }
     }
 
     private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?): Look {
         val book = book(pack); val role = if (kind == "thought") "thought" else style.role
         val told = if (role == "thought" && (mood.isNullOrEmpty() || mood in INWARD)) null else LOOKS[mood]
         val base = told ?: if (mood == "calm" && role == "shout" && style.weight < 900) SPEECH else ROLES[role] ?: SPEECH
-        val id = book[base.face] ?: book["speech"]!!
+        val mine = voices(pack)[if (told != null) GROUP_OF[mood] else if (base === SPEECH) "speech" else ROLE_GROUP[role] ?: "speech"]
+        val light = mine?.face ?: book[base.face] ?: book["speech"]!!; val id = if (mine?.bold == true) faces[light]!!.bold else light
         // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
-        return Look(id, base.k, max(base.slant, style.slant.toDouble()), base.gradient, base.shadow, base.haze, faces[id]!!.bold)
+        return Look(id, if (mine != null && mine.k != 1.0) base.k * mine.k else base.k, max(base.slant, style.slant.toDouble()), base.gradient, base.shadow, base.haze, faces[id]!!.bold)
     }
 
     fun fit(style: BubbleStyle, arabic: String, tone: Tone, pack: String?, pageWidth: Int): LetterPlan? {
@@ -334,6 +352,11 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         private val DRAWN = setOf("angry", "rage", "vow", "shout", "epic", "lord", "playful")
         private val INWARD = setOf("calm", "tender", "broken")
         private val SPEECH = Look("speech")
+        private val VOICE = Regex("([a-z]+)=([a-z0-9-]*),(\\d{2,3}),(b?)")
+        private val GROUPS = setOf("speech", "thought", "narration", "shout", "rage", "whisper", "fun", "dread")
+        private val GROUP_OF = mapOf("shout" to "shout", "scream" to "shout", "angry" to "rage", "rage" to "rage", "menace" to "rage", "tender" to "whisper", "broken" to "whisper", "whisper" to "whisper", "playful" to "fun",
+            "inhuman" to "dread", "lord" to "dread", "epic" to "dread", "system" to "narration", "title" to "narration", "memory" to "thought", "vow" to "speech")
+        private val ROLE_GROUP = mapOf("shout" to "shout", "whisper" to "whisper", "thought" to "thought", "narration" to "narration", "sign" to "narration")
         private val LOOKS = mapOf(
             "tender" to Look("speech"), "playful" to Look("playful"), "broken" to Look("speech"), "angry" to Look("speech", 1.08), "rage" to Look("rage", 1.12),
             "vow" to Look("speech", 1.12, 10.0, gradient = true), "menace" to Look("speech"), "shout" to Look("shout", 1.14),

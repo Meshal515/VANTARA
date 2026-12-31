@@ -7,10 +7,13 @@ import './watching.js';
 import './extras.js';
 import './downloads.js';
 import './reading.js';
+import { VOICES } from './lettering.js';
 import { pref, prefDefs } from '../prefs.js';
 import { EXTRAS } from '../../v35/extras/index.js';
 
 const one = (id, extra = {}) => ({ prefs: [id], ...extra });
+/** صوت في الترجمة: خطه وحجمه وثقله في ضبط واحد، ومعاينته فقاعة بخطه. */
+const voice = (g) => ({ title: VOICES[g].title, prefs: ['face', 'size', 'bold'].map((k) => `tr.${g}.${k}`), view: 'bubble', voice: g, tools: true });
 export const TUNE_PAGES = Object.freeze({
   watch: {
     title: 'المشاهدة',
@@ -24,9 +27,16 @@ export const TUNE_PAGES = Object.freeze({
   read: {
     title: 'القراءة',
     groups: [
-      { title: 'الصفحة', rows: [one('read.mode', { view: 'reading' }), { title: 'ترتيبها', prefs: ['read.dir', 'read.fit', 'read.double', 'read.width', 'read.gap'], view: 'reading' }, { title: 'الخلفية والسطوع', prefs: ['read.bg', 'read.dim'], view: 'reading' }] },
+      { title: 'الصفحة', rows: [one('read.mode', { view: 'reading' }), { title: 'شكل الصفحات', prefs: ['read.dir', 'read.fit', 'read.double', 'read.width', 'read.gap'], view: 'reading' }, { title: 'الخلفية والسطوع', prefs: ['read.bg', 'read.dim'], view: 'reading' }] },
       { title: 'اللمس', rows: [one('read.tap'), one('read.edge'), { title: 'التكبير', prefs: ['read.zoom', 'read.pinch'] }, one('read.volume')] },
       { title: 'وأنت تقرأ', rows: [one('read.next'), one('read.awake')] },
+    ],
+  },
+  letters: {
+    title: 'خط الترجمة',
+    groups: [
+      { title: 'الكلام', rows: [one('tr.base', { view: 'bubble', voice: 'speech' }), ...['speech', 'thought', 'narration'].map(voice)] },
+      { title: 'النبرات', rows: ['shout', 'rage', 'whisper', 'fun', 'dread'].map(voice) },
     ],
   },
   // تحت «الإضافات» و«التحميلات» في الصفحة نفسها (settings/pages.js)
@@ -57,7 +67,9 @@ export function rowValue(row) {
   if (row.id === 'subs.langs' && pref('subs.when') === 'never') return 'لا تظهر وحدها';
   if (row.id === 'play.wifi' && row.defs.length > 1 && pref('play.mobile') !== 'same') return `${valueText(row.defs[0])}، و${valueText(row.defs[1])} بالجوال`;
   if (row.id === 'play.intro' && pref('play.outro') !== pref('play.intro')) return 'مختلفتان';
+  if (row.voice && row.id !== 'tr.base') { const [face, size, bold] = row.defs, bits = [valueText(face), pref(size.id) !== 100 ? withUnit(size, pref(size.id)) : null, pref(bold.id) ? 'أثقل' : null]; return bits.filter(Boolean).join('، '); }
   if (row.id === 'play.hold') return null;
+  if (row.id === 'read.dir' && pref('read.mode') !== 'paged') return pref('read.gap') === '0' ? 'متصلة' : 'بينها مسافة';
   if (row.id === 'read.zoom') return pref('read.zoom') && pref('read.pinch') ? 'مفعّل' : pref('read.zoom') ? 'بلمستين' : pref('read.pinch') ? 'بإصبعين' : 'مطفأ';
   if (row.id === 'read.bg' && pref('read.dim') < 100) return `${valueText(row.defs[0])}، ${pref('read.dim')}%`;
   return valueText(row.defs[0]);

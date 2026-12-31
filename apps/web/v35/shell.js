@@ -2892,6 +2892,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var socialSection$;
   function socialSection() {
     return (socialSection$ ??= createSocial({
+      get openSettingsPane() { return openSettingsPane; },
       get q() { return q; },
       get emptyState() { return emptyState; },
       get state() { return state; },
@@ -3165,7 +3166,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */
   function settingsIndex() {
     const out = [];
-    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), 'advanced']) {
+    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), ...(supports('translation') ? ['letters'] : []), 'advanced']) {
       if (tune.isTune(id)) out.push(...tuneIndex(id));
       if (!settingsPages().has(id)) continue;
       const box = el('div'), c = categoryOf(id);
