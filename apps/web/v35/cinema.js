@@ -26,6 +26,7 @@ import { isTorrentRoute } from '../lib/route-family.js';
 import { artMark, glyph } from './icons.js';
 import { revealIn } from './motion.js';
 import { paintSays } from './arrival.js';
+import { weave } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
 import { imdbBackdrop, officialArt } from '../lib/official-art.js';
@@ -829,10 +830,8 @@ export function createCinema(deps) {
       const draw = () => {
         if (token !== state.token) return;
         if (deps.currentPage() !== 'cinema') { state.whenBack = back; return; }
-        // وصلت التفاصيل والصفحة ظاهرة: المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
-        const late = deps.workShown?.() ?? false;
-        renderDetail(full);
-        if (late) deps.settleIn?.(q('cinemaBody'));
+        // وصلت التفاصيل والصفحة ظاهرة: موصولة بما فيها. الشعار باقٍ، والهيكل يخفت مع دخول ما حل محله، ولا شيء ظاهر يغيب ثم يعود
+        if (deps.workShown?.()) weave(page, () => renderDetail(full)); else renderDetail(full);
         settle();
         // كان «قد يعجبك» يغيب كلما وصلت التفاصيل أثناء حركة الدخول (أي عند كل عمل محفوظ)
         if (!local) void similar(full, token);

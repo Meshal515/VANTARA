@@ -156,7 +156,7 @@ export function depthMotion(section, look, { hero, dims, scope, hostOf = (h) => 
   const nodeOf = (l) => () => (l.at === 'self' ? hero : l.at === 'hero' ? hero?.querySelector(l.sel) : hostOf(hero)?.querySelector(l.sel));
   // الأبعاد تُقرأ في كل مرة: البطل يتغيّر ارتفاعه حين تصل صورته، فيُعاد توليد CSS بالأرقام نفسها
   const rangeOf = (l) => (l.span ? [0, dims.span] : l.range.map((r) => Math.round(r * dims.vh)));
-  const layers = spec.map((l) => ({ node: nodeOf(l), range: () => rangeOf(l), at: (t) => layerValue(l, t, dims.span) }));
+  const layers = spec.map((l) => ({ fades: Boolean(l.o), node: nodeOf(l), range: () => rangeOf(l), at: (t) => layerValue(l, t, dims.span) }));
   const css = () => `@supports (animation-timeline: scroll()){@media (prefers-reduced-motion: no-preference){${spec.map((l, i) => {
     const span = dims.span;
     const name = `${prefix}-${look}-${i}`;
@@ -164,8 +164,10 @@ export function depthMotion(section, look, { hero, dims, scope, hostOf = (h) => 
     const from = layerValue(l, 0, span);
     const to = layerValue(l, 1, span);
     const sel = l.at === 'self' ? `${scope} ${l.sel === '.aw-hero' ? '> .aw-hero' : l.sel}` : `${scope} ${l.sel}`;
+    // طبقة لا تتبدل شفافيتها لا تكتبها: كتابة 1 كانت تغلب إخفاء الصورة حتى تصل، فتظهر كاملة في إطار بلا تلاشٍ
+    const o = (v) => (l.o ? `;opacity:${v.opacity}` : '');
     const hold = l.hold == null ? '' : `${Math.round(l.hold * 100)}%{opacity:${from.opacity}}`;
-    return `@keyframes ${name}{from{transform:${from.transform};opacity:${from.opacity}}${hold}to{transform:${to.transform};opacity:${to.opacity}}}
+    return `@keyframes ${name}{from{transform:${from.transform}${o(from)}}${hold}to{transform:${to.transform}${o(to)}}}
 html:not([data-motion='off']) ${sel}{animation:${name} linear both;animation-timeline:scroll(root block);animation-range:${a}px ${Math.max(a + 1, b)}px}`;
   }).join('\n')}}}`;
   return { layers, css };

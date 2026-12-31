@@ -369,7 +369,9 @@ export function createAnimeWorkPage($ctx) {
     };
     function display(pick, img) {
       load.ready = null;
-      v.hero.classList.remove('aw-wait');
+      // هيكل البطل يبقى تحت صورته حتى تكتمل فوقه: رفعه لحظة وصولها كان يعتم مكانها قبل أن تظهر
+      v.hero.classList.replace('aw-wait', 'aw-seat');
+      setTimeout(() => v.hero.classList.remove('aw-seat'), 460);
       v.bg.append(img);
       load.shown = { ...pick, img, target };
       v.heroRank = v.heroShownRank = pick.rank;
@@ -391,14 +393,15 @@ export function createAnimeWorkPage($ctx) {
         if (!deps.workShown || deps.workShown() === false) v.hero.style.setProperty('--aw-ratio', ratio);
       }
       // An earlier transition's delayed cleanup must never remove a newer image.
-      requestAnimationFrame(() => {
+      // إطاران لا واحد: التلاشي يحتاج أن تُرسم وهي شفافة أولًا، والإطار الأول يسبق رسمها فكانت تظهر كاملة دفعة واحدة
+      requestAnimationFrame(() => requestAnimationFrame(() => {
         if (state.view !== v || load.shown?.img !== img) return;
         img.classList.add('in');
         setTimeout(() => {
           if (state.view !== v || load.shown?.img !== img) return;
           for (const oldImg of [...v.bg.querySelectorAll('.aw-bg-img')]) if (oldImg !== img) oldImg.remove();
         }, 600);
-      });
+      }));
       if (v.lw) paintLook(current());
       for (const pending of [...load.active.values()]) if (pending.rank >= pick.rank) pending.cancel();
       settleWork(v);
@@ -513,7 +516,7 @@ export function createAnimeWorkPage($ctx) {
       v.barTitle.prepend(Object.assign(new Image(), { alt: '', className: 'aw-bar-logo', src }));
       v.barTitle.classList.add('has-logo');
     };
-    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (ok) ready(); else logo.remove(); });
+    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (!ok) logo.remove(); else if (v.whenStill) v.whenStill(ready); else ready(); });
   }
 
   /** الغلاف قطعة مستقلة (لا يُدمج مع البنر). بلا غلاف: يختفي ويعيد التكوين ترتيب نفسه. */

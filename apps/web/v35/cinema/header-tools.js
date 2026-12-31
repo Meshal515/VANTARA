@@ -8,6 +8,7 @@ import { pop, stripIn } from '../motion.js';
 import * as engine from '../../lib/anime-engine.js';
 import { castKey, castPhotos, catalog, displayTitle } from '../../lib/cinema-meta.js';
 import { whenSeen } from '../arrival.js';
+import { logoOfImdb } from '../../lib/together/art.js';
 import { mountDepth } from '../depth.js';
 import { workStyleOf } from '../appearance.js';
 import { buildMarkSheet } from '../episode-marks.js';
@@ -279,7 +280,7 @@ export function createCinemaHeaderTools(ctx) {
 
   function renderDetail(m, { partial = false } = {}) {
     const page = q('cinema');
-    const wrap = el('article', 'cn-detail');
+    let wrap = el('article', 'cn-detail');
     // نمط الصفحة (الإعدادات ← المظهر): الوظائف والعناصر واحدة، والنمط يرتّبها ويلبسها (cinema-looks.css)
     // «النمط الموحد» (الإعدادات): هيكل «الحالي» بلبوس unified-look.css، بلا عمق تمرير
     const unified = deps.unifiedLook?.() ?? false;
@@ -355,9 +356,14 @@ export function createCinemaHeaderTools(ctx) {
       art.replaceChildren(scene);
     }
     else if (backdrop !== prior || art.querySelector(':scope > .cn-sw-scene')) art.replaceChildren(...(backdrop ? [backdrop] : []));
-    art.classList.toggle('cn-wait', !backdrop && !season);
+    // هيكل الخلفية يبقى تحتها حتى تكتمل فوقه: رفعه لحظة وصولها كان يعتم مكانها قبل أن تظهر
+    if (!backdrop || season) art.classList.toggle('cn-wait', !season);
+    else if (art.classList.contains('cn-wait')) {
+      const off = () => setTimeout(() => { if (backdrop.isConnected) art.classList.remove('cn-wait'); }, 460);
+      if (backdrop.complete && backdrop.naturalWidth) off(); else backdrop.addEventListener('load', off, { once: true });
+    }
 
-    const body = el('div', 'cn-detail-body');
+    let body = el('div', 'cn-detail-body');
     body.id = 'cinemaBody';
     // «الملصق» و«العرض الأول» (نسخة المحور): ملصق العمل نفسه في الوسط على حافة الخلفية (مقاس محجوز)
     if (look === 'poster' || look === 'premiere') {
@@ -365,7 +371,10 @@ export function createCinemaHeaderTools(ctx) {
       if (m.poster) card.append(image(m.poster, 'cn-img', { eager: true }));
       body.append(card);
     }
-    const mark = titleMark(m, 'cn-detail-mark');
+    // الشعار نفسه في الرسم الثاني (البطاقة ثم التفاصيل): عقدته تنتقل كما هي. كان يُبنى من جديد فيغيب وهو ظاهر ثم يعود
+    const told = JSON.stringify([m.id, displayTitle(m), m.logo || logoOfImdb(m.id) || '']), before = q('cinema')?.querySelector('.cn-detail-mark');
+    const mark = before?.dataset.told === told ? before : titleMark(m, 'cn-detail-mark');
+    mark.dataset.told = told;
     body.append(season || waits ? seasonFirst.head(m, mark) : mark);
     // قبل حسم النوع لا يُكتب «فيلم/مسلسل» من البطاقة (قد تكون محفوظة بنوع خاطئ)، فلا ينقلب أمامك
     const line = facts(partial && !ctx.types[m.id] ? { ...m, type: null } : m, { runtime: true });
@@ -483,8 +492,19 @@ export function createCinemaHeaderTools(ctx) {
       wrap.classList.add('cn-sw');
       wrap.classList.toggle('cn-sp-page', Boolean(season));
     } else if (world) { wrap.classList.add('cn-sw'); wrap.classList.toggle('cn-sp-page', waits); }
-    wrap.append(bar, art, body);
-    page.replaceChildren(wrap);
+    // رسم ثانٍ للعمل نفسه بالنمط نفسه: صفحته وجسمها باقيان، ويدخلهما ما تغيّر. تبديل الجسم كله كان يُدخل الباقي منه من الصفر
+    const live = page.querySelector(':scope > .cn-detail');
+    if (live && art === priorArt && live.contains(art) && live.dataset.style === look && ('unified' in live.dataset) === unified) {
+      const at = live.querySelector(':scope > .cn-detail-body');
+      at.replaceChildren(...body.childNodes);
+      live.className = wrap.className;
+      live.querySelector(':scope > .cn-detail-bar').replaceWith(bar);
+      wrap = live;
+      body = at;
+    } else {
+      wrap.append(bar, art, body);
+      page.replaceChildren(wrap);
+    }
     const shelf = season ? body.querySelector('#cinemaSeason') : null;
     if (shelf) {
       seasonFirst.paint(wrap, m, seasons, season);

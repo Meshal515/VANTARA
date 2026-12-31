@@ -567,7 +567,7 @@ export function createAnime(deps) {
       window.scrollTo?.({ top: 0, behavior: 'instant' });
     };
     if (inPlace) state.view.token = token; else open();
-    void artworkLoading.then((art) => whenStill(() => artCame(art)));
+    void artworkLoading.then((art) => whenStill(() => { if (state.view?.id === m.id && deps.workShown?.() && token === state.detailToken && !artHere) weave(state.view.wrap, () => artCame(art)); else artCame(art); }));
     // Available artwork starts immediately; independent metadata may upgrade it after decode.
     if (state.view?.id === m.id) state.view.artSettled = true;
     paintHero(state.detail ?? m);
@@ -593,10 +593,10 @@ export function createAnime(deps) {
         // غادرها قبل أن تصل (إعدادات، ملف): تُملأ حين يعود. كانت تبقى هيكلًا بلا حلقات
         if (deps.currentPage() !== 'anime') { state.whenBack = fill; return; }
         // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
-        const late = deps.workShown?.() ?? false;
+        // موصولة بما فيها: ما هو ظاهر يبقى، والهيكل يخفت مع دخول ما حل محله. كان الجسم كله يغيب ثم يظهر، والقصة منه مقروءة
+        const late = (deps.workShown?.() ?? false) && !deps.motionActive?.(q('anime')) && state.view?.id === m.id;
         filled = full;
-        fillWork(full);
-        if (late && !deps.motionActive?.(q('anime')) && state.view?.id === m.id) deps.settleIn?.(state.view.body);
+        if (late) weave(state.view.wrap, () => fillWork(full)); else fillWork(full);
         if (state.view?.id === m.id) { state.view.filled = true; settleWork(state.view); }
       };
       const page = q('anime');
