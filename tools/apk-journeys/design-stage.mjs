@@ -216,7 +216,8 @@ export async function openSeasons() {
 
 /**
  * فتح عمل والمعالج مشغول ببنائه (مقطع المالك، 31 ديسمبر 2026: القديمة بقيت ظاهرة تحت الجديدة 0.4 ث ثم اختفت فجأة). المقياس ما
- * يراه: التعتيم يُرسم قبل أن يبدأ البناء، وعلى الستار حركة جارية واحدة دائمًا (اثنتان لا يسرّعهما المحرك)، وآخرها ستار كامل.
+ * يراه: لا تعتيم قبل أن تذهب الصفحة (كان يخفت للنصف عند الضغطة ثم يعود كاملًا لحظة قبل الانتقال: وميض، وحُذف في اليوم نفسه)،
+ * وعلى الستار حركة جارية واحدة دائمًا (اثنتان لا يسرّعهما المحرك)، وآخرها ستار كامل.
  */
 export async function openingUnderLoad() {
   const { pageIn, pageOut, pressPage, readyGate } = await import('/v35/page-motion.js');
@@ -244,9 +245,10 @@ export async function openingUnderLoad() {
     await Promise.resolve();
     let most = running();
     // إلى أين تذهب الحركة الجارية: على محاكٍ بطيء تنتهي كلها بين إطارين، فلا تُقرأ من شفافية لحظة
-    const cover = Number((host.querySelector('.page-veil')?.getAnimations() ?? []).find((a) => a.playState === 'running')?.effect.getKeyframes().at(-1).opacity ?? 0);
+    const reach = () => Number((host.querySelector('.page-veil')?.getAnimations() ?? []).find((a) => a.playState === 'running')?.effect.getKeyframes().at(-1).opacity ?? 0);
+    let cover = reach();
     busy(200);
-    for (let i = 0; i < 40 && host.querySelector('.page-veil'); i += 1) { most = Math.max(most, running()); await frame(); }
+    for (let i = 0; i < 40 && host.querySelector('.page-veil'); i += 1) { most = Math.max(most, running()); cover = Math.max(cover, reach()); await frame(); }
     await new Promise((r) => setTimeout(r, 700));
     return { answered, dimming, most, cover, left: host.querySelectorAll('.page-veil').length, clean: old.className === 'page' && next.className === 'page active' };
   } finally { host.remove(); }

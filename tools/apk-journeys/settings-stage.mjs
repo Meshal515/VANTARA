@@ -32,21 +32,25 @@ export async function openLook({ visibleSrc, shotMs = 0 }) {
 }
 export const leaveLook = () => window.__leaveLook();
 
-/** نسبة رسوم المعاينة (شرط الرخصة): «المساعدة» ← «رسوم المعاينة»، بالضغط كما يصلها المستخدم، ومرئية لا موجودة فقط. */
-export async function openArtCredit(visibleSrc) {
+/**
+ * «الحقوق والتراخيص» (المالك، 31 ديسمبر 2026: «أهم شيء وضّح أننا لا نرتبط بها ولا نحظى بتأييدها»): «المساعدة» ← السطر، بالضغط كما
+ * يصلها المستخدم. أول ما يُقرأ عدم الارتباط، والخدمات بأسمائها وشعاراتها، ونسبة الرسامين (شرط رخصتهم) تصلها بالتمرير. ثم يعود إلى
+ * الرئيسية: رحلة تركت الإعدادات مفتوحة أسقطت أربعًا بعدها.
+ */
+export async function openRights(visibleSrc) {
   const visible = new Function(`return (${visibleSrc})`)();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const press = (sel, text) => [...document.querySelectorAll(sel)].find((b) => b.querySelector('strong')?.textContent === text).click();
-  document.querySelector('#bottomNav [data-arg="settings"]').click();
-  await wait(700);
-  press('.sg-row', 'المساعدة');
-  await wait(900);
-  press('.setting', 'رسوم المعاينة');
-  await wait(600);
-  const links = [...document.querySelectorAll('#sheetBody .st-credits a')].filter(visible).map((a) => a.textContent);
-  document.querySelector('#sheet').click();
-  await wait(400);
-  return links;
+  const press = (sel, text) => { const n = [...document.querySelectorAll(sel)].find((b) => b.querySelector('strong')?.textContent === text); if (!n) throw new Error(`لا سطر «${text}»`); n.click(); };
+  try {
+    document.querySelector('#bottomNav [data-arg="settings"]').click(); await wait(900);
+    press('.sg-row', 'المساعدة'); await wait(1100);
+    press('.setting', 'الحقوق والتراخيص'); await wait(1100);
+    const lead = document.querySelector('.rg-lead'), first = lead && visible(lead) ? lead.textContent : null;
+    const rows = [...document.querySelectorAll('.rg-row')], services = rows.map((r) => r.querySelector('strong').textContent), marks = rows.filter((r) => r.querySelector('.rg-mark')?.getBoundingClientRect().width > 20).length;
+    const artist = [...document.querySelectorAll('.page.active a, .page.active button, .page.active strong')].find((n) => n.textContent.includes('David Revoy'));
+    artist?.scrollIntoView({ block: 'center', behavior: 'instant' }); await wait(500);
+    return { first, services, marks, artist: Boolean(artist && visible(artist)) };
+  } finally { document.querySelector('#bottomNav [data-arg="home"]')?.click(); await wait(1200); }
 }
 
 /** «رئيسيتي»: يختار مصدر البنر ويخفي صفًا بضغطات على أزراره، ويرجع المحفوظ على الجهاز. */

@@ -2514,7 +2514,9 @@
   text-align: center;
   color: var(--text-1);
 }
+/* بعرض العمود كاملًا ومحتواه في الوسط: صف يضيق ويتسع بمحتواه كان ينزلق من جانبه حين تصل حقائقه */
 .v35 .aw-stage :is(.aw-meta, .aw-genres) {
+  justify-self: stretch;
   justify-content: center;
   column-gap: var(--sp-12);
   row-gap: var(--sp-2);
@@ -3337,9 +3339,9 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
   .v35 .aw[data-style='core'] .aw-main > .aw-body,
   .v35 .aw[data-style='core'] .aw-main .aw-below { display: contents; }
   .v35 .aw[data-style='core'] .aw-main .aw-cover,
-  .v35 .aw[data-style='core'] .aw-main .an-mark,
+  .v35 .aw[data-style='core'] .aw-main .an-mark { grid-column: 1 / -1; justify-self: center; position: relative; z-index: 2; }
   .v35 .aw[data-style='core'] .aw-main .aw-meta,
-  .v35 .aw[data-style='core'] .aw-main .aw-genres { grid-column: 1 / -1; justify-self: center; position: relative; z-index: 2; }
+  .v35 .aw[data-style='core'] .aw-main .aw-genres { grid-column: 1 / -1; justify-self: stretch; position: relative; z-index: 2; }
   .v35 .aw[data-style='core'] .aw-main .aw-cover { grid-row: 1; margin-top: calc(var(--cover-w) * -0.92); }
   .v35 .aw[data-style='core'] .aw-main .an-mark { grid-row: 2; }
   .v35 .aw[data-style='core'] .aw-main .aw-meta { grid-row: 3; margin-top: var(--sp-12); }

@@ -30,7 +30,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { openArtCredit, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
+import { openRights, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
 import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
@@ -1107,7 +1107,7 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
   const opening = await page.evaluate(openingUnderLoad);
-  if (!opening.still && (opening.dimming !== 1 || opening.most !== 1 || opening.cover < 0.95 || opening.left || !opening.clean || opening.answered > 1500)) throw new Error('فتح عمل والمعالج مشغول: ' + JSON.stringify(opening));
+  if (!opening.still && (opening.dimming !== 0 || opening.most !== 1 || opening.cover < 0.95 || opening.left || !opening.clean || opening.answered > 1500)) throw new Error('فتح عمل والمعالج مشغول: ' + JSON.stringify(opening));
   const seasons = await page.evaluate(openSeasons);
   if (seasons.cards !== 3 || seasons.images !== 3 || String(seasons.words) !== 'false,true,true' || String(seasons.wide) !== 'true,false,false' || !seasons.same || seasons.title !== 'الموسم الثالث' || seasons.action !== 'ابدأ الموسم' || seasons.episodes !== 6 || !seasons.opened || !seasons.closed || seasons.stretch > 0.06 || seasons.drag.stayed !== 'الموسم الثالث' || seasons.drag.landed !== 'الموسم الثاني' || !seasons.onScreen || seasons.overflow.length || seasons.sideways > 1) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };
@@ -1350,6 +1350,13 @@ await journey('تحديث إضافة مانجا معطوب (30 ديسمبر): ا
     return page;
   };
   const inside = async (command) => (await device.shell(`run-as ${PKG} sh -c '${command}'`)).toString();
+  // محاولة سابقة أغلقها النظام في منتصفها تركت الإصدار المعطوب (99.0.0) مثبتًا، فيرفض المحرك «الرجوع» إلى الحقيقي: يُرفع أولًا
+  const left = JSON.parse(await inside(`cat ${state} 2>/dev/null || echo {}`) || '{}');
+  if (left.extensions?.some((x) => x.pkg === pkg && x.versionName === '99.0.0')) {
+    await device.shell(`am force-stop ${PKG}`);
+    await inside(`echo ${Buffer.from(JSON.stringify({ ...left, extensions: left.extensions.filter((x) => x.pkg !== pkg) })).toString('base64')} | base64 -d > ${state}`);
+    await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  }
   const real = await (await open()).evaluate(installRealSource, pkg);
   await device.shell(`am force-stop ${PKG}`);
   // ما يتركه تحديث معطوب: الإصدار الحالي ملف كامل ببصمته الصحيحة لا يصلح إضافة، والسليم محفوظ قبله
@@ -1381,13 +1388,13 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
 // تنشئ حسابًا محليًا وتعيد تشغيل التطبيق: ما بعدها يعمل من داخل الحساب، لا على شاشة الترحيب
 await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
 
-await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط، ونسبة رسوم المعاينة في «المساعدة»', async () => {
+await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط، و«الحقوق والتراخيص» في «المساعدة» أولها أننا لا نرتبط بأحد', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   const local = await page.evaluate(reportFromSettings);
-  // «المساعدة» نفسها: نسبة رسوم المعاينة شرط رخصتها. هنا لأن هذه الرحلة وحدها تصل الإعدادات بحساب
-  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
-  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
+  // «المساعدة» نفسها: هنا لأن هذه الرحلة وحدها تصل الإعدادات بحساب
+  const rights = await page.evaluate(openRights, VISIBLE_FN);
+  if (rights.first !== 'لا ترتبط فانتارا بأي خدمة أو مشروع مذكور هنا، ولا تحظى بتأييده.' || rights.services.length < 14 || rights.marks !== rights.services.length || !['AniList', 'TheTVDB', 'Cloudflare'].every((n) => rights.services.includes(n)) || !rights.artist) throw new Error('صفحة الحقوق ناقصة: ' + JSON.stringify(rights));
   const server = await page.evaluate(reportToServer);
   judgeReport(local, server);
   return { local, said: server.after };

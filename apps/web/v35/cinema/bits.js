@@ -45,7 +45,9 @@ export function createCinemaBits(ctx) {
     img.className = cls;
     img.decoding = 'async';
     if (!eager) img.loading = 'lazy';
-    img.onload = () => whenSeen(img, () => img.classList.add('loaded'));
+    const show = () => whenSeen(img, () => img.classList.add('loaded'));
+    // الخلفية الكبيرة تُفك قبل أن يبدأ تلاشيها: كان فكّها يأكل أوله فتظهر من نصف شفافيتها في إطار
+    img.onload = () => (hero && img.decode ? void img.decode().then(show, show) : show());
     img.onerror = () => {
       // تعثّر شبكة عابر: محاولة ثانية واحدة قبل البديل (الشعار والخلفية خصوصًا)
       if (first && !img.dataset.retried && img.src === new URL(first, location.href).href) {
