@@ -61,12 +61,15 @@ function createSourceBrowser({ BrowserWindow, session, net, userAgent, isChallen
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         win.webContents.on('will-navigate', (event, next) => { if (!publicHttpUrl(next)) event.preventDefault(); });
         win.webContents.on('will-redirect', (event, next) => { if (!publicHttpUrl(next)) event.preventDefault(); });
-        await win.loadURL(url, { userAgent }).catch(() => {});
+        // المهلة من أول الطلب: صفحة لا تكمل تحميلها (إعلان معلّق) كانت تحجز نافذة من اثنتين وتوقف كل المصادر حتى إعادة التشغيل.
+        // و`executeJavaScript` ينتظر اكتمال الصفحة أيضًا، فكلاهما داخل المهلة
         const deadline = Date.now() + solveMs;
+        const inTime = (work) => { let t; return Promise.race([Promise.resolve(work).catch(() => null), new Promise((r) => { t = setTimeout(r, Math.max(0, deadline - Date.now()), null); })]).finally(() => clearTimeout(t)); };
+        await inTime(win.loadURL(url, { userAgent }));
         while (Date.now() < deadline && !win.isDestroyed()) {
-          const page = await win.webContents.executeJavaScript(
+          const page = await inTime(win.webContents.executeJavaScript(
             '({title: document.title, html: document.documentElement ? document.documentElement.outerHTML.slice(0, 6000) : ""})', true,
-          ).catch(() => null);
+          ));
           if (page && page.html && !isChallenge({ status: 200, headers: {}, text: `<title>${page.title}</title>${page.html}` })) return true;
           await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         }

@@ -200,3 +200,17 @@ test('صفحة التحقق الظاهرة: تعذّر الوصول للموقع
   const browser = createSourceBrowser({ ...e, userAgent: 'UA', isChallenge });
   assert.deepEqual(await browser.verify({ url: 'https://mangalek.com/' }), { host: 'mangalek.com', state: 'failed', reason: 'unconfirmed' });
 });
+
+// قراءة الكود (31 ديسمبر 2026): صفحة لا تكمل تحميلها كانت تحجز نافذة من اثنتين، ويوقف مصدران معلّقان كل المصادر حتى إعادة التشغيل
+test('a page that never finishes loading gives its window back within the time limit', async () => {
+  const { session, net, BrowserWindow, log } = fakeElectron([]);
+  class Stuck extends BrowserWindow { loadURL(url, opts) { this.loaded = { url, opts }; return new Promise(() => {}); } }
+  Stuck.prototype.constructor = Stuck;
+  const make = (options) => { const w = new Stuck(options); w.webContents.executeJavaScript = () => new Promise(() => {}); return w; };
+  const browser = createSourceBrowser({ BrowserWindow: function Win(options) { return make(options); }, session, net, userAgent: 'UA', isChallenge, solveMs: 60 });
+  const started = Date.now();
+  const all = await Promise.all(['a', 'b', 'c'].map((h) => browser.solve(`https://${h}.example/`)));
+  assert.deepEqual(all, [false, false, false]);
+  assert.ok(Date.now() - started < 2000);
+  assert.equal(log.windows.every((w) => w.destroyed), true);
+});

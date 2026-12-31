@@ -22,7 +22,9 @@ import { isSourceChallenge } from './source-verification.js';
 import { normalizeTitle } from './catalog.js';
 
 export const SLOW_HOST_MS = 1_500;
-export const MAX_CARRY = 1_500;
+export /** كم دورة يُعاد فيها فصل جديد فشل فحصه قبل أن يُترك. */
+const MAX_DUE_TRIES = 5;
+const MAX_CARRY = 1_500;
 export const PLAN_600_DEFAULTS = Object.freeze({
   SOFT_TARGET_WORKS: 600,
   MAX_EXPAND_PAGES: 3,
@@ -714,7 +716,7 @@ export function createLatestEngine({
    * عمل وجد فحصه الأول جديدًا انتشر لنظرائه، فلا يُعاد. وعمل لم يجد فحصه الأول شيئًا يُفحص ثانية من
    * مصدر صعد فيه العمل (أولوية 0 أو 1): مرآة متأخرة لا تُخفي فصلًا نزل عند غيرها.
    */
-  async function check(p, item, all, stats, seen, affinity, { bootstrap = false, inFlightWorks = null, failedWorkSources = null, priority = 2 } = {}) {
+  async function check(p, item, all, stats, seen, affinity, { bootstrap = false, inFlightWorks = null, failedWorkSources = null, failedItems = null, priority = 2 } = {}) {
     if (aborted) return;
     if (!allow(p, item)) {
       stats.skipped++;
@@ -759,6 +761,7 @@ export function createLatestEngine({
         if (stats.trace) stats.trace.unitsReturned += (units?.length ?? 0);
       } catch (err) {
         failedWorkSources?.add(`${p.key}|${work}`);
+        failedItems?.add(`${p.key}|${item.url}`);
         if (stats.trace) stats.trace.dropReasons.unitErrors++;
         throw err;
       }
@@ -937,6 +940,20 @@ export function createLatestEngine({
     const inFlightWorks = new Map();
     const touched = new Set();
     const failedWorkSources = new Set();
+    const failedItems = new Set();
+    /**
+     * جديد لم تُفحص فصوله بعد يُكتب «مستحقًا» (due = كم مرة فشل) داخل اللقطة نفسها. كانت اللقطة تُحفظ قبل الفحص، فعنصر
+     * فشل طلب فصوله أو أُغلق التطبيق قبله يُرى في الدورة التالية قديمًا، ولا يظهر فصله أبدًا حتى ينزل الذي بعده.
+     */
+    const due = new Map(); // المصدر ← (الرابط ← المرات)
+    const written = new Map(); // المصدر ← آخر لقطة كُتبت في هذه الدورة
+    const saveSnapshot = async (p, fetchedAt) => {
+      const owed = due.get(p.key);
+      written.set(p.key, { p, fetchedAt });
+      const items = (p.snapshot?.items ?? []).map(({ due: _old, ...x }) => (owed?.has(x.url) ? { ...x, due: owed.get(x.url) } : x));
+      await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: { ...p.snapshot, items }, fetchedAt }]);
+    };
+    const owe = (p, item, tries = 0) => { if (!due.has(p.key)) due.set(p.key, new Map()); due.get(p.key).set(item.url, tries); };
     const unifiedWorkKeys = new Set();
     const sourceWorkSets = new Map();
     const overflowedSources = new Set();
@@ -999,7 +1016,7 @@ export function createLatestEngine({
         const c = streamingQueue.shift();
         activeStream++;
         const job = Promise.resolve()
-          .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, priority: c.priority }))
+          .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, failedItems, priority: c.priority }))
           .catch(() => { stats.errors++; })
           .finally(() => {
             activeStream--;
@@ -1126,7 +1143,12 @@ export function createLatestEngine({
           trace.latestItems += items.length;
           p.snapshot = { items: items.map(({ ref, title, url, cover, work, kind }) => ({ ref, title, url, cover, ...(work ? { work } : {}), ...(kind ? { kind } : {}) })) };
           const fetchedAt = now();
-          await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
+          const owedBefore = new Map((prev?.items ?? []).filter((x) => x.due != null).map((x) => [x.url, Number(x.due) || 0]));
+          if (prev) {
+            const known = new Map((prev.items ?? []).map((x, i) => [x.url, i]));
+            items.forEach((item, i) => { const was = known.get(item.url); if (was == null || was > i || owedBefore.has(item.url)) owe(p, item, owedBefore.get(item.url) ?? 0); });
+          }
+          await saveSnapshot(p, fetchedAt);
 
           const workKeys = new Set(items.map((x) => identityKey(x.title)).filter(Boolean));
           sourceWorkSets.set(p.key, workKeys);
@@ -1185,7 +1207,7 @@ export function createLatestEngine({
           let streamedForSource = 0;
           items.forEach((item, i) => {
             const was = before.get(item.url);
-            const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
+            const priority = owedBefore.has(item.url) ? 0 : !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
             if (priority != null) {
               const cand = { p, item, priority, rank: i, sourceOrder, bootstrap: needsSeed(p) };
               // Streaming Enrichment: حتى لو وُجدت لقطات سابقة (`prev !== null`)، إن كان قسم المصدر ما زال يحتاج التأسيس
@@ -1246,10 +1268,11 @@ export function createLatestEngine({
             if (!prevUrls.has(item.url)) {
               prevUrls.add(item.url);
               leader.snapshot.items.push({ ref: item.ref, title: item.title, url: item.url, cover: item.cover });
+              owe(leader, item);
               candidates.push({ p: leader, item, priority: overflowedSources.has(leader.key) ? 1 : 2, rank: leader.snapshot.items.length, sourceOrder: 0, bootstrap: false });
             }
           }
-          await store.putSnapshots([{ sourceId: `latest:${leader.key}`, payload: leader.snapshot, fetchedAt: now() }]);
+          await saveSnapshot(leader, now());
           // إيقاف التوسع فورًا عندما تصبح العوائد ضعيفة
           if (newlyAdded / extraItems.length < minNewYieldRatio) break;
         }
@@ -1347,7 +1370,7 @@ export function createLatestEngine({
           if (isSlow) activeSlowWorkers++;
           activeHosts.set(h, (activeHosts.get(h) ?? 0) + 1);
           Promise.resolve()
-            .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, priority: c.priority }))
+            .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, failedItems, priority: c.priority }))
             .catch(() => { stats.errors++; })
             .finally(() => {
               activeWorkers--;
@@ -1371,6 +1394,13 @@ export function createLatestEngine({
       item: { ref: c.item.ref, title: c.item.title, url: c.item.url, cover: c.item.cover ?? null, ...(c.item.work ? { work: c.item.work } : {}), ...(c.item.kind ? { kind: c.item.kind } : {}) },
     }))].slice(0, MAX_CARRY);
     await store.setMeta('engine.carry', carryPayload);
+    // المفحوص والمؤجَّل المحفوظ لم يعودا مستحقَّين. ما فشل يُعاد في الدورات التالية (MAX_DUE_TRIES)، ودورة أُوقفت تترك كل ما فيها مستحقًا
+    if (!aborted) for (const { p, fetchedAt } of written.values()) {
+      const owed = due.get(p.key);
+      if (!owed?.size) continue;
+      for (const [url, tries] of owed) if (failedItems.has(`${p.key}|${url}`) && tries + 1 < MAX_DUE_TRIES) owed.set(url, tries + 1); else owed.delete(url);
+      await saveSnapshot(p, fetchedAt);
+    }
     stats.carried = later.length + held.length;
 
     if (aborted) return stats;
