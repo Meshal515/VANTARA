@@ -173,3 +173,32 @@ it('صورة مجلد من هذا الجهاز يُحفظ معها بديل من
   await sheet.querySelector('.hc-setter-foot button').onclick();
   expect(readHomeLayout('cinema', 'me', storage).own[0].spec.folders[0].art).toMatchObject({ src: local, from: 'device', alt: 'https://p.example/wide.jpg' });
 });
+
+// «خليني أقدر أرتبها» (المالك، 31 ديسمبر 2026): كان الترتيب بترتيب الضغط وحده، ومن أراد غيره ألغى وأعاد
+it('كتالوجات المجلد ومجلدات المجموعة تُرتَّب من مقبضها، وكتالوج أزيلت إضافته يظهر ويُحذف', async () => {
+  globalThis.CSS ??= { escape: (x) => x };
+  const part = (i, on = 0) => ({ on, type: i % 2 ? 'series' : 'movie', id: `c${i}`, world: 'cinema', title: `كتالوج ${i}` });
+  const art = { src: 'https://p.example/a.jpg', kind: 'image', from: 'link' };
+  const id = addOwnCatalog('cinema', 'me', { title: 'نجم', spec: { addons: ['k', 'gone'], folders: [{ id: 'a', title: 'سهرة', view: 'rows', all: true, art, parts: [part(0), part(1), part(2), part(9, 1)] }, { id: 'b', title: 'رعب', view: 'rows', all: true, art, parts: [part(3)] }, { id: 'c', title: 'أنمي', view: 'rows', all: true, art, parts: [part(4)] }] } }, storage);
+  const body = doc.createElement('div'), sheet = doc.createElement('div'); doc.body.append(body);
+  renderHomeStudio(body, { el, glyph, storage, toast: vi.fn(), onChange: vi.fn(), section: 'cinema', account: 'me', getRuntime, genreAr: (g) => g, openSheet: (build) => { sheet.replaceChildren(); build(sheet); }, closeSheet: vi.fn() });
+  body.querySelector('.ls-section[data-arg="cinema"]').onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  const row = [...body.querySelectorAll('.hs-item[data-id]')].find((n) => n.dataset.id === id);
+  row.querySelector('.hs-main').onclick();
+  [...body.querySelectorAll('.hs-do')].find((b) => b.textContent === 'عدّل اسمها ومجلداتها').onclick();
+  const key = (n, k) => n.querySelector('.hs-grip').dispatchEvent(Object.assign(new doc.defaultView.Event('keydown'), { key: k }));
+  const folders = () => [...sheet.querySelectorAll('.hc-folder')], order = () => [...sheet.querySelectorAll('.hc-order .tn-item')], names = (list) => list.map((n) => (n.querySelector('.hc-name') ?? n.querySelector('strong')).textContent);
+  key(folders()[2], 'ArrowRight'); key(folders()[1], 'ArrowRight');
+  expect(names(folders())).toEqual(['أنمي', 'سهرة', 'رعب']);
+  folders()[1].querySelector('.hc-tile').onclick();
+  expect(order()[3].querySelector('small').textContent).toBe('إضافته غير مثبّتة أو موقوفة');
+  order()[3].querySelector('.tn-off').onclick();
+  key(order()[2], 'ArrowUp'); key(order()[1], 'ArrowUp');
+  expect(names(order())).toEqual(['كتالوج 2', 'كتالوج 0', 'كتالوج 1']);
+  // رقمه في قائمة الاختيار يتبع مكانه الجديد
+  expect([...sheet.querySelectorAll('.hc-setter-list .hs-pick[aria-pressed="true"]')].map((b) => `${b.querySelector('strong').textContent}:${b.querySelector('.hs-plus').textContent}`)).toEqual(['كتالوج 0:2', 'كتالوج 1:3', 'كتالوج 2:1']);
+  sheet.querySelector('.hc-setter-foot button').onclick();
+  await sheet.querySelector('.hc-setter-foot button').onclick();
+  expect(readHomeLayout('cinema', 'me', storage).own[0].spec.folders.map((f) => [f.title, f.parts.map((p) => p.id)])).toEqual([['أنمي', ['c4']], ['سهرة', ['c2', 'c0', 'c1']], ['رعب', ['c3']]]);
+});

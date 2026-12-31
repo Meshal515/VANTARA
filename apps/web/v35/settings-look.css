@@ -577,6 +577,14 @@
 .v35 .hs-add-card small { font-size: var(--fs-meta); line-height: var(--lh-body); color: var(--text-3); }
 /* محرر المجموعة (set-editor.js): المجلدات صور كما ستظهر، وزر الحفظ يبقى أمام العين في آخر الورقة */
 .v35 .hc-folders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); }
+.v35 .hc-folder { position: relative; min-width: 0; }
+.v35 .hc-folders.is-sorting .hc-folder:not(.is-drag) { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .hc-folder.is-drag { z-index: 2; }
+.v35 .hc-folder > .hs-grip { position: absolute; inset: var(--sp-8) var(--sp-8) auto auto; z-index: 1; width: 44px; height: 44px; margin: 0; border-radius: 50%; background: var(--shade-3); }
+.v35 .hc-folder > .hs-grip i { background-image: radial-gradient(circle, var(--text-1) 1.9px, transparent 2.3px); }
+.v35 .hc-order.is-sorting .tn-item:not(.is-drag) { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .hc-order .tn-item { background: var(--bg-raised); }
+.v35 .hc-order .tn-item.is-drag { background: var(--surface-3); }
 .v35 .hc-folders .hc-tile { width: 100%; max-width: none; aspect-ratio: 1; }
 .v35 .hc-folders .hc-name { padding: 0 var(--sp-12) var(--sp-12); font-size: var(--fs-title-sm); }
 .v35 .hc-folder-new { all: unset; box-sizing: border-box; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; gap: var(--sp-8); border-radius: var(--r-xl); background: var(--surface-2); color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -592,7 +600,7 @@
 .v35 .hc-setter-list h4 { margin: var(--sp-16) 0 var(--sp-2); font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-3); }
 .v35 .hc-setter-list .hs-pick .hs-plus { font-size: var(--fs-body-lg); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; }
 /* أسفلها حشوة الورقة نفسها (وst-sheet فوقها): الأرضية تنزل حتى حافتها، فلا يُرى ما يمر تحت الزر */
-.v35 .hc-setter { padding-bottom: 0; }
+.v35 .hc-setter { padding-bottom: 0; overflow-anchor: none; }
 .v35 .hc-setter-foot { position: sticky; bottom: calc(-1 * (var(--safe-bottom, 0px) + 16px)); z-index: 2; margin: 0 calc(-1 * var(--sp-2)) calc(-1 * (var(--safe-bottom, 0px) + 16px)); padding: var(--sp-12) var(--sp-2) calc(var(--safe-bottom, 0px) + 16px); background: var(--bg-raised); }
 .v35 .hc-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); }
 .v35 :is(.hc-pick, .hc-pick-wait) { all: unset; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: var(--surface-2); cursor: pointer; }

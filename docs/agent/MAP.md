@@ -998,9 +998,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `rows.js` ~80L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows — tests: links.test.js
 - `scope.js` ~20L — نطاق كل مجموعة إعدادات: أين يُحفظ ما فيها فعلًا. «هذا الحساب» يتبعك لكل جهاز (settings.patch أو سجل الحساب … — exports: SCOPES, scopeOf, scopeTag — tests: scope.test.js
 - `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ومن فيه، وما يعمل عليه، ثم ما لا رجعة سهلة فيه في… — exports: renderServer
-- `set-editor.js` ~200L — محرر مجموعة الكتالوجات (المالك، 31 ديسمبر 2026): اسمها، وتحته مجلدات؛ لكل مجلد اسم وصورة من الجهاز أو رابط … — exports: draftOf, openSetEditor
+- `set-editor.js` ~250L — محرر مجموعة الكتالوجات (المالك، 31 ديسمبر 2026): اسمها، وتحته مجلدات؛ لكل مجلد اسم وصورة من الجهاز أو رابط … — exports: draftOf, openSetEditor
 - `sketch.js` ~40L — رسم مصغّر لكل شكل: توزيع الصفحة بخطوط قليلة فوق فن العمل التجريبي للقسم. يقول شكل الاختيار من نظرة، والمعاي… — exports: styleSketch
-- `sortable.js` ~50L — ترتيب صفوف بالسحب من المقبض، أو بالسهمين من لوحة المفاتيح. القائمة تنزل وحدها عند حافة الشاشة. — exports: sortable
+- `sortable.js` ~80L — ترتيب صفوف أو بلاطات بالسحب من المقبض، أو بالأسهم من لوحة المفاتيح. القائمة تنزل وحدها عند الحافة. — exports: sortable — tests: sortable.test.js
 - `source-settings.js` ~70L — إعدادات الإضافة التي كتبها صاحبها (ConfigurableSource في Mihon، وConfigurableAnimeSource في Aniyomi) بلغة إ… — exports: readSourceSettings, renderSourceSettings — tests: source-settings.test.js
 - `trust-page.js` ~150L — «الاسترداد والثقة»: من تثق به ليصدر لك رمز استرداد لمرة واحدة، ومن يثق بك. — exports: renderTrust
 - `tune.js` ~300L — صفحات الضبط: أسطر بقيمها، وكل سطر يفتح ضبطه وحده. على الجوال ورقة، وعلى الكمبيوتر عمود بجانب الأسطر مفتوح د… — exports: tuneIndex, tuneLine, pickColumns, renderTune — tests: pages.test.js, tune.test.js

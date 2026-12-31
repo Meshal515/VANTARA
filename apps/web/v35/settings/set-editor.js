@@ -9,10 +9,12 @@ import { ART_ERRORS, artFromFile, artFromLink } from '../../lib/catalog-art.js';
 import { MAX_FOLDERS, MAX_PARTS, VIEWS, packSet, partsOf } from '../../lib/catalog-sets.js';
 import { browseSpec, ownChoices } from '../../lib/home-catalogs.js';
 import { paintArt } from '../home-catalogs.js';
+import { sortable } from './sortable.js';
 
 const KIND = { movie: 'أفلام', series: 'مسلسلات', anime: 'أنمي' };
 const VIEW_NOTES = { rows: 'كل كتالوج صف', tabs: 'كتالوج واحد في كل مرة' };
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^\w]/g, '').slice(0, 12);
+const moved = (list, from, to) => { const next = [...list]; next.splice(to, 0, ...next.splice(from, 1)); return next; };
 const markOf = (p) => (p.spec ? JSON.stringify(p.spec) : p.key);
 
 /** مجموعة محفوظة مفتوحة للتعديل، أو فارغة. */
@@ -43,13 +45,32 @@ export function openSetEditor({ el, glyph, toast, openSheet, closeSheet, section
       return { nodes: [pic, el('span', 'hc-shade'), name], pic, name, cls };
     };
 
+    /** مقبض السحب: ثماني نقاط كما في «رئيسيتي». والأسهم من لوحة المفاتيح. */
+    const gripOf = (title) => { const g = el('button', 'hs-grip'); g.type = 'button'; g.setAttribute('aria-label', `رتّب ${title}: اسحب، أو الأسهم`); g.append(el('i')); return g; };
+    const cellsOf = () => [...root.querySelectorAll('.hc-folders .hc-folder')];
+
     // ───── المجموعة ─────
     function front() {
       const go = button('btn btn-primary btn-block', isNew ? 'أضفها إلى الرئيسية' : 'احفظ التعديل', done);
       const ready = () => { go.disabled = !draft.title.trim() || !draft.folders.length; };
       const name = field('اسم المجموعة، مثل: نجم', draft.title, 40, (v) => { draft.title = v; ready(); });
       const grid = el('div', 'hc-folders');
-      grid.append(...draft.folders.map((f) => { const b = el('button', 'hc-tile'), x = face(f); b.type = 'button'; b.dataset.folder = f.id; b.setAttribute('aria-label', `عدّل مجلد ${f.title}`); b.append(...x.nodes); b.onclick = () => folder(f); return b; }));
+      const cells = () => [...grid.querySelectorAll('.hc-folder')];
+      grid.append(...draft.folders.map((f) => {
+        const cell = el('div', 'hc-folder'), b = el('button', 'hc-tile'), x = face(f);
+        b.type = 'button';
+        b.dataset.folder = f.id;
+        b.setAttribute('aria-label', `عدّل مجلد ${f.title}`);
+        b.append(...x.nodes);
+        b.onclick = () => folder(f);
+        cell.append(b);
+        if (draft.folders.length > 1) {
+          const grip = gripOf(f.title);
+          cell.append(grip);
+          sortable(grid, { handle: grip, item: cell, items: cells, scroller: sheet, grid: true, drop: (from, to) => { draft.folders = moved(draft.folders, from, to); front(); cellsOf()[to]?.querySelector('.hs-grip')?.focus({ preventScroll: true }); } });
+        }
+        return cell;
+      }));
       if (draft.folders.length < MAX_FOLDERS) {
         const add = el('button', 'hc-folder-new');
         add.type = 'button';
@@ -133,15 +154,35 @@ export function openSetEditor({ el, glyph, toast, openSheet, closeSheet, section
       all.onclick = () => { f.all = !f.all; paintViews(); };
       paintViews();
 
-      // كتالوجاته: من إضافاته أولًا، ثم قوائم فانتارا
-      const count = el('h3', null), list = el('div', 'hc-setter-list');
+      // كتالوجاته: ما اختاره بترتيبه يسحبه حيث يشاء (المالك، 31 ديسمبر 2026)، ثم ما يُضاف: من إضافاته أولًا، ثم قوائم فانتارا
+      const count = el('h3', null), order = el('div', 'hc-order'), pickHead = el('h3', null), list = el('div', 'hc-setter-list');
       const own = ownChoices(section, { genreAr, shelves });
       const mine = [['قوائم جاهزة', own.lists], ['من مكتبتك', own.shelves], ['التصنيفات', own.genres]].flatMap(([from, items]) => items.map((c) => ({ from, title: c.title, note: c.note, part: { spec: c.spec, title: c.title } })));
       const theirs = choices.map((c) => ({ from: c.addonName, title: c.title, note: KIND[c.type] ?? c.type, part: { addonKey: c.addonKey, type: c.type, id: c.id, key: c.key, world: c.world, title: c.title, name: c.title } }));
       let word = '', open = !theirs.length;
+      const known = new Map([...theirs, ...mine].map((c) => [markOf(c.part), c]));
+      const paintOrder = () => {
+        count.hidden = order.hidden = !f.parts.length;
+        count.textContent = `كتالوجاته بالترتيب (${f.parts.length})`;
+        pickHead.textContent = f.parts.length ? 'أضف إليها' : 'الكتالوجات';
+        const rows = () => [...order.querySelectorAll('.tn-item')];
+        order.replaceChildren(...f.parts.map((p) => {
+          const c = known.get(markOf(p)), item = el('div', 'tn-item'), text = el('span', 'tn-own-text'), t = el('strong', null, p.name ?? p.title), off = el('button', 'tn-off'), grip = gripOf(p.title);
+          t.dir = 'auto';
+          text.append(t, el('small', null, c ? [c.from, c.note].filter(Boolean).join(' · ') : 'إضافته غير مثبّتة أو موقوفة'));
+          off.type = 'button';
+          off.setAttribute('aria-label', `احذف ${p.title}`);
+          off.innerHTML = glyph('close', { size: 18 });
+          off.onclick = () => { f.parts = f.parts.filter((x) => x !== p); paintList(); ready(); };
+          item.append(grip, text, off);
+          sortable(order, { handle: grip, item, items: rows, scroller: sheet, drop: (from, to) => { f.parts = moved(f.parts, from, to); paintList(); rows()[to]?.querySelector('.hs-grip').focus({ preventScroll: true }); } });
+          return item;
+        }));
+      };
       const paintList = () => {
+        paintOrder();
         const at = new Map(f.parts.map((p, i) => [markOf(p), i + 1]));
-        count.textContent = f.parts.length ? `الكتالوجات (${f.parts.length})` : 'الكتالوجات';
+        const buttons = new Map();
         const has = (c) => !word || `${c.title} ${c.from} ${c.note}`.toLowerCase().includes(word);
         const groups = Map.groupBy ? Map.groupBy([...theirs, ...(open || word ? mine : [])].filter(has), (c) => c.from) : [...theirs, ...(open || word ? mine : [])].filter(has).reduce((m, c) => m.set(c.from, [...(m.get(c.from) ?? []), c]), new Map());
         const nodes = [];
@@ -162,14 +203,19 @@ export function openSetEditor({ el, glyph, toast, openSheet, closeSheet, section
               if (n) f.parts = f.parts.filter((p) => markOf(p) !== key);
               else if (f.parts.length >= MAX_PARTS) return toast(`الحد ${MAX_PARTS} كتالوجًا في المجلد.`);
               else f.parts.push(c.part);
-              paintList(); ready();
+              // القائمة فوقه طالت أو قصرت صفًا: يبقى ما تحت إصبعه في مكانه
+              const top = (x) => x?.getBoundingClientRect?.().top ?? 0, was = top(b);
+              sheet.scrollTop += top(paintList().get(key)) - was;
+              ready();
             };
+            buttons.set(markOf(c.part), b);
             return b;
           }));
         }
         if (!groups.size) nodes.push(el('p', 'st-note', 'لا كتالوج بهذا الاسم.'));
         if (!open && !word) nodes.push(button('tn-add', 'قوائم وتصنيفات من فانتارا', () => { open = true; paintList(); }, 'plus'));
         list.replaceChildren(...nodes);
+        return buttons;
       };
       const find = theirs.length + mine.length > 12 ? field('ابحث في الكتالوجات', '', 60, (v) => { word = v.trim().toLowerCase(); paintList(); }) : null;
       paintList();
@@ -190,10 +236,9 @@ export function openSetEditor({ el, glyph, toast, openSheet, closeSheet, section
       });
       function ready() { go.disabled = !f.title.trim() || !f.parts.length; }
       ready();
-      const move = (by) => { const i = draft.folders.findIndex((x) => x.id === f.id); draft.folders.splice(i + by, 0, ...draft.folders.splice(i, 1)); front(); };
-      const at = draft.folders.findIndex((x) => x.id === f.id), tidy = el('div', 'hc-edit-acts');
-      if (was) tidy.append(...[at > 0 ? button('hs-do', 'قدّمه', () => move(-1), 'arrowUp') : null, at < draft.folders.length - 1 ? button('hs-do', 'أخّره', () => move(1), 'arrowDown') : null, button('hs-do', 'احذف المجلد', () => { draft.folders = draft.folders.filter((x) => x.id !== f.id); front(); }, 'trash')].filter(Boolean));
-      show([head, demo, name, acts, more, el('h3', null, 'طريقة العرض'), views, all, count, theirs.length ? null : el('p', 'st-note', 'ثبّت إضافة Stremio فيها كتالوجات (مثل AIOMetadata أو Anime Catalogs)، فتظهر كلها هنا.'), find, list, was ? tidy : null, foot(go)]);
+      const tidy = el('div', 'hc-edit-acts');
+      if (was) tidy.append(button('hs-do', 'احذف المجلد', () => { draft.folders = draft.folders.filter((x) => x.id !== f.id); front(); }, 'trash'));
+      show([head, demo, name, acts, more, el('h3', null, 'طريقة العرض'), views, all, count, order, pickHead, theirs.length ? null : el('p', 'st-note', 'ثبّت إضافة Stremio فيها كتالوجات (مثل AIOMetadata أو Anime Catalogs)، فتظهر كلها هنا.'), find, list, was ? tidy : null, foot(go)]);
     }
 
     /** صور من أول كتالوجاته: العريض أولًا. */

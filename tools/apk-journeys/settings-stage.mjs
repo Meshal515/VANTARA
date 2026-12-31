@@ -145,5 +145,26 @@ export async function seeSet({ visibleSrc, addon }) {
   home.destroy(); browse.destroy?.(); stage.remove();
   return { row, opened };
 }
+/** محرر مجلد فيه ثلاثة كتالوجات، داخل ورقة تُمرَّر: يرجع مكان مقبض الثالث والأول ليسحبه إصبع حقيقي (المالك، 31 ديسمبر 2026). */
+export async function mountSetOrder({ addon }) {
+  const [{ openSetEditor }, { glyph }] = await Promise.all([import('/v35/settings/set-editor.js'), import('/v35/icons.js')]);
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const stage = el('div', 'v35'), sheet = el('div', 'sheet');
+  stage.id = 'journeySetOrder';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000';
+  sheet.style.cssText = 'position:absolute;inset:0;width:100%;max-width:none;max-height:none;margin:0;transform:none;overflow:auto';
+  stage.append(sheet); document.body.append(stage);
+  const choices = ['Action', 'Detective', 'Trending', 'Romance', 'Sports', 'Top', 'New', 'Movies'].map((title, i) => ({ key: `${addon}:${i}`, addonKey: addon, addonName: 'Journey', type: 'series', id: `c${i}`, world: 'cinema', title }));
+  const draft = { title: 'نجم', folders: [{ id: 'one', title: 'anime', view: 'rows', all: true, parts: choices.slice(0, 3).map((c) => ({ ...c, name: c.title })) }] };
+  openSetEditor({ el, glyph, toast() {}, openSheet: (build) => build(sheet), closeSheet() {}, section: 'cinema', genreAr: (g) => g, shelves: {}, works: () => [], getRuntime: async () => { throw new Error('none'); }, choices, draft, isNew: true, save: () => true });
+  sheet.querySelector('.hc-folders .hc-tile').click();
+  await document.fonts?.ready;
+  sheet.querySelector('.hc-order').scrollIntoView({ block: 'center' });
+  await new Promise((r) => setTimeout(r, 500));
+  const at = (n) => { const r = sheet.querySelectorAll('.hc-order .hs-grip')[n].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  return { dpr: devicePixelRatio, from: at(2), to: at(0), scrolls: sheet.scrollHeight > sheet.clientHeight + 40 };
+}
+export const readSetOrder = () => { const s = document.querySelector('#journeySetOrder .sheet'); return { names: [...s.querySelectorAll('.hc-order strong')].map((n) => n.textContent), top: s.scrollTop, stuck: Boolean(s.querySelector('.is-drag, .is-sorting')) }; };
+export const closeSetOrder = () => document.querySelector('#journeySetOrder')?.remove();
 export const SET_JOURNEY = Object.freeze({ addon: SET_ADDON });
 export const forgetArranged = () => { for (const k of Object.keys(localStorage)) if (k.includes('journey-settings')) localStorage.removeItem(k); };

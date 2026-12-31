@@ -29,7 +29,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, placeSet, placeTile, readArranged, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
+import { openArtCredit, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -1138,6 +1138,18 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
   const saved = await page.evaluate(arrangeHome);
+  // إصبع حقيقي على مقبض داخل ورقة تُمرَّر: السحب يرتّب، ولا تأخذه الورقة تمريرًا
+  const grip = await page.evaluate(mountSetOrder, SET_JOURNEY), dot = (v) => Math.round(v * grip.dpr);
+  let order = await page.evaluate(readSetOrder);
+  const rest = order.top;
+  for (const ms of [900, 1600, 2400]) {
+    await device.shell(`input swipe ${dot(grip.from.x)} ${dot(grip.from.y)} ${dot(grip.to.x)} ${dot(grip.to.y - 8)} ${ms}`);
+    for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 200)); order = await page.evaluate(readSetOrder); if (!order.stuck) break; }
+    if (order.names[0] === 'Trending') break;
+  }
+  await page.screenshot({ path: join(OUT, 'settings-set-order.png') }).catch(() => {});
+  await page.evaluate(closeSetOrder);
+  if (!grip.scrolls || order.names.join() !== 'Trending,Action,Detective' || order.stuck || Math.abs(order.top - rest) > 2) throw new Error('ترتيب الكتالوجات بالإصبع: ' + JSON.stringify({ grip, rest, order }));
   await page.evaluate(placeTile);
   await page.evaluate(placeSet, SET_JOURNEY);
   // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
@@ -1155,7 +1167,7 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (set.opened.title !== 'anime' || !set.opened.seen || !set.opened.told || JSON.stringify(set.opened.shelves) !== JSON.stringify([['Action', 12, false], ['Gone', 0, true]])) throw new Error('صفحة المجلد: ' + JSON.stringify(set));
   await page.evaluate(forgetArranged);
   if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
-  return { look, after, read, set };
+  return { look, after, read, set, order };
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {
