@@ -5,6 +5,7 @@ import { saveServer, updateServerSnapshot } from '../lib/residency.js';
 import { requestNumber } from '../lib/request-number.js';
 import { SERVERS_LOOK_KEY, serverCards } from '../lib/servers-look.js';
 import { screenAccounts, screenServersGate } from './accounts.js';
+import { holdWorld } from './entry-world.js';
 import { openJoinServer } from './join-server.js';
 import { serverCard, serverState } from './server-card.js';
 
@@ -66,6 +67,16 @@ describe('السرعة بلا وميض', () => {
     expect(text('.gate__status')).toBe('لا يرد الآن · ما على جهازك يفتح');
     expect(document.querySelectorAll('.gate-card')[1].querySelector('.gate-card__live')).toBeNull();
   });
+});
+
+it('الخوادم من الإعدادات: الفن رُفع فوق الرئيسية ثم رُفعت هي، فيرجع خلف الشاشة ولا يغطيها', () => {
+  document.body.innerHTML = '<div id="root"><div class="v35"></div></div>';
+  const hold = holdWorld('gate');
+  expect(document.querySelector('.eworld').className).toContain('eworld--over');
+  saveServer(SERVER);
+  servers({ mount: (node) => document.querySelector('#root').replaceChildren(node) });
+  expect(document.querySelector('.eworld').className).not.toContain('eworld--over');
+  hold.release();
 });
 
 describe('الحال بأيقونته', () => {

@@ -95,4 +95,14 @@ export async function runJoinAndInvite() {
   return out;
 }
 
+/**
+ * بعد «الإعدادات ← الحساب والأمان ← الخوادم» بلمس حقيقي: هل جدار الفن خلف الشاشة أم فوقها؟ كان فوقها فلا يُرى إلا الفن.
+ * elementFromPoint لا يكشفه: الجدار لا يلتقط اللمس. الحكم على ترتيب الطبقات، ومعه لقطة شاشة.
+ */
+export function readGateLayer() {
+  const z = (n) => (n ? Number(getComputedStyle(n).zIndex) || 0 : null);
+  const gate = document.querySelector('.gate'), world = document.querySelector('.eworld');
+  return { gate: z(gate), world: z(world), covered: Boolean(gate && world && z(world) > z(gate)), title: gate?.querySelector('.gate__question')?.textContent ?? null };
+}
+
 export function closeEntryStage() { document.querySelector('#entryStage')?.remove(); }

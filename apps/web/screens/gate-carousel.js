@@ -157,6 +157,8 @@ function build({
   let currentIndex = -1;
 
   mount(gate);
+  // جاء من الإعدادات: الفن رُفع فوق الرئيسية، وهي رُفعت الآن. يرجع خلف هذه الشاشة، وإلا غطاها كلها وبقيت لا تُرى
+  if (world && !document.querySelector('.v35')) world.node.classList.remove('eworld--over');
   // الفن يذوب عند أول سطر في هذه الشاشة، ويتبعه حين يطول ما تحته أو يقصر
   world?.to('gate');
   if (world && typeof ResizeObserver === 'function') {
