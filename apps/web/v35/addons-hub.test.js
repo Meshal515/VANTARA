@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { renderAddonsHub, nativePackage, cloudstreamContent, remoteType, langName, P } from './addons-hub.js';
+import { renderAddonsHub, nativePackage, cloudstreamContent, remoteType, langName } from './addons-hub.js';
+import { glyph } from './icons.js';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -71,7 +72,7 @@ it('التثبيت يمر على المحرك ويتأكد من حفظه قبل 
   await tick();
   const btn = root.querySelector('[data-y="install"][data-id="mihon|eu.ext.ar.onma"]');
   expect(btn).toBeTruthy();
-  expect(btn.innerHTML).toContain('M12 3.9v9.5M7.75 9.4 12 13.65l4.25-4.25M5.5 17.9h13');
+  expect(btn.innerHTML).toContain(/ d="([^"]+)"/.exec(glyph('download'))[1]); // رمز التنزيل من عائلة التطبيق
   click(btn);
   await tick(30);
   expect(api.install).toHaveBeenCalledWith(REPO, 'eu.ext.ar.onma');
@@ -208,11 +209,10 @@ it('المساعدات: هوية الحزمة، ونوع CloudStream بالأغ�
 });
 
 it('زر التثبيت متمركز بصريًا: مركز الحبر بين مركز الصندوق ومركز الثقل عند منتصف الشبكة', () => {
-  // y للساق 3.9→13.4، والرأس حتى 13.65، والصينية 17.9
-  const ys = [...P.install.matchAll(/[ML]?([\d.]+)[ ,]([\d.]+)/g)].map((m) => +m[2]);
+  const ys = [...glyph('download').matchAll(/M[-\d.]+ ([-\d.]+)l([^z]*)z/g)].flatMap(([, y0, body]) => { const d = body.match(/-?\d*\.?\d+/g).map(Number); let y = Number(y0); const out = [y]; for (let i = 1; i < d.length; i += 2) out.push(y += d[i]); return out; });
   const box = (Math.min(...ys) + Math.max(...ys)) / 2;
-  expect(box).toBeLessThan(12);
-  expect(box).toBeGreaterThan(10.5);
+  expect(box).toBeLessThan(12.6);
+  expect(box).toBeGreaterThan(11.2);
 });
 
 it('فتح الإضافة يمرر للقشرة السجل الذي يحتاجه createNativeCatalog (النوع والمخزن والمحتوى)', async () => {

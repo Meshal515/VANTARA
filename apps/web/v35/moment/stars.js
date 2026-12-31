@@ -1,8 +1,8 @@
 /** النجوم: تُقرأ على البطاقة، وتُختار في ورقة «رشّح» وفي «اللحظة» داخل المشغّل. نجمة واحدة مختارة تُلغى بضغطها ثانية. */
+import { glyph } from '../icons.js';
 import { press } from '../motion-system.js';
 
-const PATH = 'M12 2.6l2.86 5.95 6.54.87-4.78 4.54 1.18 6.49L12 17.3l-5.8 3.15 1.18-6.49L2.6 9.42l6.54-.87L12 2.6Z';
-const svg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${PATH}" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+const svg = (size) => glyph('star', { size, solid: true, cls: 'mo-star' });
 const words = (n) => `${n} من 5`;
 
 export function starRow(n, size = 15) {

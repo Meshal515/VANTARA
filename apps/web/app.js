@@ -70,7 +70,7 @@ import { screenCatalog, screenExtReader, screenWork } from './screens/sources.js
 import { frameIdFromLink } from './lib/frame.js';
 import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/phone-notify.js';
 import './lib/extension-engine.js';
-import { icon } from './lib/icons.js';
+import { glyphNode } from './v35/icons.js';
 import { glyph } from './v35/icons.js';
 import { mountV35 } from './v35/shell.js';
 import { openSmartReader } from './v35/reader.js';
@@ -326,14 +326,14 @@ function topbar({ title = 'VANTARA', back = null } = {}) {
     const button = el('button', 'topbar__icon');
     button.type = 'button';
     button.setAttribute('aria-label', 'رجوع');
-    button.append(icon('back'));
+    button.append(glyphNode('back'));
     button.addEventListener('click', back);
     bar.append(button);
   } else {
     const menu = el('button', 'topbar__icon');
     menu.type = 'button';
     menu.setAttribute('aria-label', 'القائمة');
-    menu.append(icon('menu'));
+    menu.append(glyphNode('menu'));
     menu.addEventListener('click', openSidebar);
     bar.append(menu);
   }
@@ -345,7 +345,7 @@ function topbar({ title = 'VANTARA', back = null } = {}) {
   const actions = el('div', 'topbar__actions');
   const bell = el('button', 'topbar__icon');
   bell.type = 'button';
-  bell.append(icon('bell'));
+  bell.append(glyphNode('bell'));
   bell.setAttribute('aria-label', 'الإشعارات');
   bell.addEventListener('click', () => void go({ name: 'notifications' }));
   const unread = unreadCount(sync.rows('notifications', (row) => row.user_id === sync.user?.userId));
@@ -375,7 +375,7 @@ function bottomNav(active) {
     const button = el('button', `tabbar__item${entry.id === active ? ' tabbar__item--on' : ''}`);
     button.type = 'button';
     const glyph = el('span', 'tabbar__icon');
-    glyph.append(icon(entry.icon, 21));
+    glyph.append(glyphNode(entry.icon, { size: 21 }));
     button.append(glyph, el('span', 'tabbar__label', entry.label));
     button.addEventListener('click', () => void go({ name: entry.id }));
     nav.append(button);

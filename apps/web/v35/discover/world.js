@@ -4,6 +4,7 @@
  *
  * كل مقطع بتركيب مختلف عمدًا: لا رف أغلفة يتكرر. والبحث صفحة وحده (search.js).
  */
+import { glyph } from '../icons.js';
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
@@ -18,7 +19,7 @@ import { createScene } from './scene.js';
 import { createSummit } from './summit.js';
 
 const WORLD_KEY = 'vantara.discover.world.v1';
-export const DICE = '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.2c1.6 0 3 .8 3.900 2.100l3.800 5.800A4.600 4.600 0 0 0 17.800 17H21"/><path d="M3 17h3.200c1.600 0 3-.8 3.900-2.100M13.900 9.100A4.600 4.600 0 0 1 17.800 7H21"/><path d="m18.500 4.300 2.700 2.700-2.700 2.700M18.500 14.300l2.700 2.700-2.700 2.700"/></svg>';
+export const DICE = glyph('shuffle', { size: 22 });
 
 /** عمل أنمي من إضافة: صفحته بمعرّف AniList، وقد يُربط حين يُفتح. */
 const fromAddonAnime = (m) => ({ kind: 'anime', ref: typeof m.id === 'number' ? `anime:${m.id}` : `addon:${m.id}`, n: m.id, addonWork: typeof m.id === 'number' ? null : m, title: m.title, cover: m.poster, small: m.poster, wide: m.banner, logo: m.logo, color: null, genres: (m.genres ?? []).slice(0, 5), score: m.score ?? null, year: m.year ?? null, form: 'أنمي', count: null, status: null, popularity: 0, text: m.description ?? '' });

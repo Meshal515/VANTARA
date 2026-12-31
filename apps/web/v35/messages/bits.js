@@ -1,6 +1,6 @@
 /** قطع المحادثات المشتركة بين القائمة والمحادثة والأوراق: الوجوه، وبطاقة العمل، وعلامة الحضور. */
 import { tagWork } from '../../lib/removed-works.js';
-import { glyph } from '../icons.js';
+import { artMark, glyph } from '../icons.js';
 import { DUR, EASE, run } from '../motion-system.js';
 import { countLabel } from '../plural.js';
 import { el, nameNode, presenceState } from '../social-kit.js';
@@ -46,13 +46,8 @@ export const button = (cls, html = '', label = '', run = null) => {
  * أيقونة لكل فعل، ولا يستعير فعل أيقونة غيره: الطائرة لشخص، ومكبر الصوت لمجموعة، والشاشة الحية لغرفة، والوجوه
  * لمجموعة جديدة (محادثة)، والمشاركة للتحويل.
  */
-const solid = (d) => `<svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${d}</svg>`;
 export const ACTION_ICON = Object.freeze({
-  person: glyph('send', { size: 22 }),
-  group: solid('<path d="M4.3 9h3.8l8.2-4.6a1 1 0 0 1 1.5.9v13.4a1 1 0 0 1-1.5.9L8.1 15H4.3A1.3 1.3 0 0 1 3 13.7v-3.4A1.3 1.3 0 0 1 4.3 9Z"/><path d="M6.4 16.4h3l1 3.2a1 1 0 0 1-.9 1.3H8.1a1 1 0 0 1-1-.8Z"/><path d="M20 9.2a4.2 4.2 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
-  room: solid('<path fill-rule="evenodd" d="M6 5.4h8.6a4.1 4.1 0 0 0 6.2 3.3c.1.3.2.6.2.9v7.6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8.4a3 3 0 0 1 3-3Zm3.9 4.9v5.4a.7.7 0 0 0 1.1.6l4.3-2.7a.7.7 0 0 0 0-1.2L11 9.7a.7.7 0 0 0-1.1.6Z"/><circle cx="18.7" cy="5.1" r="2.7"/>'),
-  chat: glyph('users', { size: 22 }),
-  message: solid('<path d="M6 4h12a3 3 0 0 1 3 3v7.2a3 3 0 0 1-3 3h-6.2l-4.5 3.4a.8.8 0 0 1-1.3-.6v-2.8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/>'),
+  person: glyph('send'), group: glyph('announce'), room: glyph('room'), chat: glyph('users'), message: glyph('message'),
 });
 
 /** تنبيه من الخادم أو للكل: لا وجه له. */
@@ -67,10 +62,7 @@ export function everyone(size) {
 export function goMark(ref) {
   const box = el('span', 'mt-go');
   box.setAttribute('aria-hidden', 'true');
-  if (sectionOf(ref) === 'manga') {
-    const book = 'M12 6.8c-1.8-1.5-4.3-2.2-8-2v12.6c3.7-.2 6.2.5 8 2 1.8-1.5 4.3-2.2 8-2V4.8c-3.7-.2-6.2.5-8 2Z';
-    box.innerHTML = `<svg viewBox="-2.5 -2.5 29 29"><path d="${book}" fill="#f2f2f2" stroke="#000" stroke-width="4.4" stroke-linejoin="round" paint-order="stroke"/><path d="M12 7v12.2" stroke="#000" stroke-width="1.5" fill="none"/></svg>`;
-  } else box.innerHTML = '<svg viewBox="-2.5 -2.5 29 29"><path d="M7.2 5.9v12.2a1.5 1.5 0 0 0 2.27 1.29l9.9-6.1a1.5 1.5 0 0 0 0-2.58l-9.9-6.1A1.5 1.5 0 0 0 7.2 5.9Z" fill="#f2f2f2" stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>';
+  box.innerHTML = artMark(sectionOf(ref) === 'manga' ? 'manga' : 'play', { size: '100%' });
   return box;
 }
 

@@ -388,6 +388,30 @@ export function measure() {
   return { colors, purple, surfaces, scales, counts: { sizes: scales.size.size, weights: scales.weight.size, radii: scales.radius.size, spaces: scales.space.size, colorsDistinct: colors.size, colorsUses: [...colors.values()].reduce((n, l) => n + l.length, 0), surfaces: surfaces.size, purple: purple.length } };
 }
 
+// ───────────────────────── أيقونات من مصدر واحد ─────────────────────────
+
+/** رسم SVG خارج v35/icons.js، وسبب بقائه: شعار أو رسم يتحرك، لا رمز. لا يُضاف رمز: أضفه إلى docs/brand/icons ثم unify.py --write. */
+export const DRAWN = [
+  { file: 'v35/icons.js', why: 'العائلة نفسها' },
+  { file: 'lib/engine-marks.js', why: 'شعارات محركات الإضافات' },
+  { file: 'v35/addons-hub.js', why: 'إطار الشعارات نفسها', max: 1 },
+  { file: 'screens/welcome.js', why: 'كلمة VANTARA', max: 1 },
+  { file: 'v35/markup.js', why: 'كلمة VANTARA', max: 1 },
+  { file: 'v35/moment/card.js', why: 'علامة «اللحظة»: مثلث يمتلئ مع الوقت', max: 1 },
+  { file: 'desktop/overlay.js', why: 'زر يتحول من تشغيل إلى إيقاف', max: 1 },
+  { file: 'v35/work-looks.js', why: 'خط متقطع يتمدد، لا رمز', max: 1 },
+  { file: 'v35/latest-hub.js', why: 'سهم «الكل» في رئيسية المانجا على الجوال: مقفلة بأمر المالك', max: 1 },
+];
+export function drawnOutside() {
+  const hits = [];
+  for (const file of webFiles('.js')) {
+    const code = readFileSync(join(WEB, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const n = (code.match(/<svg [^>]*viewBox/g) ?? []).length + (code.match(/createElementNS\([^)]*,\s*['"]path['"]\)/g) ?? []).length;
+    const ok = DRAWN.find((x) => x.file === file); if (n > (ok ? ok.max ?? Infinity : 0)) hits.push(`${file}: ${n}`);
+  }
+  return hits;
+}
+
 // ───────────────────────── لا بنفسجي، في كل ما يُشحن ─────────────────────────
 
 /** أمر المالك (31 ديسمبر 2026): «احذف اللون البنفسجي… أي لون بنفسجي». الويب وويندوز وKotlin وموارد أندرويد، والصور نفسها. */

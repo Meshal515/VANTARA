@@ -7,36 +7,21 @@ import { adultSource } from '../lib/adult-filter.js';
 import { assessAddon, supportedCapabilities } from "../addons/assessment.js";
 
 import { configureLink } from "./addons-view.js";
+import { glyphNode } from "./icons.js";
 import { choosePackage, isBundled, packageOf } from "../lib/source-entitlement.js";
 import { manifestEndpoint } from "../addons/import.js";
 import { verificationMessage } from "../lib/source-verification.js";
 import { FORMAT as TRANSFER_FORMAT, GROUPS as TRANSFER_GROUPS, collectExtensions, fileName as transferFileName, installItem, planImport, serialize, extensionsFromFile } from "../lib/extensions-transfer.js";
 
-const icons = {
-  plus:'<path d="M12 5v14M5 12h14"/>',
-  back:'<path d="M19 12H5m7-7-7 7 7 7"/>',
-  chevron:'<path d="m14 6-6 6 6 6"/>',
-  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
-  down:'<path d="m6 9 6 6 6-6"/>',
-  trash:'<path d="M3 6h18M8 6V4h8v2m-10 0 1 15h10l1-15M10 10v7m4-7v7"/>',
-  open:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
-  box:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10h8M8 14h5"/>',
-  share:'<path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>',
-  check:'<path d="m5 12 5 5 9-10"/>'
-};
+// أسماء هذه الشاشة على عائلة التطبيق (icons.js)
+const NAME = Object.freeze({ down: 'chevronDown', open: 'external', box: 'addons', share: 'upload' });
 const el=(tag,cls,text)=>{
   const e=document.createElement(tag);
   if(cls)e.className=cls;
   if(text!==undefined)e.textContent=String(text);
   return e;
 };
-const ico=(key)=>{
-  const e=document.createElementNS("http://www.w3.org/2000/svg","svg");
-  e.setAttribute("viewBox","0 0 24 24");
-  e.setAttribute("aria-hidden","true");
-  e.innerHTML=icons[key]||icons.box;
-  return e;
-};
+const ico=(key)=>glyphNode(NAME[key]??key,{size:24,solid:true});
 const btn=(txt,cls,handler)=>{
   const e=el("button",cls,txt);
   e.type="button";if(handler)e.onclick=handler;

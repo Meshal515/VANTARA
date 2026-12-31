@@ -6,6 +6,7 @@
  * ليش؟». كانت للمشهد نافذة ثلاثية الأبعاد وحدها، وكل قلبة تبني طبقات بعرض الشاشة فوق طبقات، فنفدت ذاكرة الرسوم على جواله
  * وظهرت الصفحة قطعًا سوداء. الآن العمل وجاراه فقط، تُبنى مرة، وضوء الكتاب صورة صغيرة مموّهة لا مرشّح حي.
  */
+import { foldStory } from '../story.js';
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { knownRatio, ratioOf } from '../shared-element.js';
 import { createWorkFlow } from '../flow.js';
@@ -89,7 +90,9 @@ export function createScene(ctx) {
     const why = x.kind === 'cinema' ? (x.type === 'series' ? 'مسلسل رائج' : 'فيلم رائج') : `رائج في ال${KIND[x.kind]}`;
     const n = el('div', 'dw-text');
     n.dataset.ref = x.ref;
-    n.append(el('p', 'dw-why', why), parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), parts.text('p', 'dw-about', x.text));
+    const about = parts.text('p', 'dw-about clamped', x.text);
+    n.append(el('p', 'dw-why', why), parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), about);
+    foldStory(about);
     return n;
   }
 

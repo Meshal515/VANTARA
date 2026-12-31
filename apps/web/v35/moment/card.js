@@ -8,6 +8,7 @@
 import { tagWork } from '../../lib/removed-works.js';
 import { clock } from '../../lib/moment-time.js';
 import { unitOf } from '../../lib/moment.js';
+import { glyph } from '../icons.js';
 import { DUR, EASE, run } from '../motion-system.js';
 import { shortTitle } from '../messages/bits.js';
 import { starRow } from './stars.js';
@@ -23,7 +24,7 @@ const mark = () => {
     <g class="mo-tri"><path d="${TRI}" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round"/><path class="mo-tri-line" d="${TRI}" fill="none" stroke="#f2f2f2" stroke-width="1.5" stroke-linejoin="round"/><g clip-path="url(#${id})"><rect class="mo-tri-fill" x="6" y="3" width="16" height="18" fill="#f2f2f2"/></g></g>
     <g class="mo-pause" fill="#f2f2f2"><rect x="6.6" y="4.6" width="4" height="14.8" rx="1.3"/><rect x="13.4" y="4.6" width="4" height="14.8" rx="1.3"/></g></svg>`;
 };
-const EXPAND = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4H20v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5"/></svg>';
+const EXPAND = glyph('full', { size: 20 });
 
 const length = (m) => { const s = Math.max(1, Math.round((m.endMs - m.startMs) / 1000)); return `${s} ث`; };
 

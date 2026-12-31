@@ -1038,23 +1038,16 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-read);
   color: var(--text-2);
-  white-space: pre-line;
   text-align: start;
-}
-.v35 .an-synopsis.clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .v35 .aw-about .aw-link {
   margin-top: var(--sp-2);
 }
 .v35 .an-skel-text {
   display: block;
-  height: 5.1em;
+  height: calc(3 * var(--lh-read) * 1em);
   font-size: var(--fs-meta);
-  background: repeating-linear-gradient(to bottom, var(--surface-1) 0 0.95em, transparent 0.95em 1.7em);
+  background: repeating-linear-gradient(to bottom, var(--surface-1) 0 1em, transparent 1em calc(var(--lh-read) * 1em));
 }
 
 /* الحلقات */
@@ -2840,7 +2833,7 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
 .v35 .wl-meta b { color: var(--text-1); }
 .v35 .wl-logo { max-height: 70px; max-width: 260px; object-fit: contain !important; object-position: right; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5)); }
 .v35 .wl-name { margin: 0; font-size: var(--fs-title-lg); line-height: var(--lh-tight); }
-.v35 .wl-desc { margin: 0; color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-read); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v35 .wl-desc { margin: 0; color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-read); }
 .v35 .wl-ranges { display: flex; gap: var(--sp-8); margin: calc(-1 * var(--sp-2)) 0 var(--sp-12); }
 .v35 .wl-ranges button { padding: var(--sp-6) var(--sp-12); border-radius: var(--r-pill); font-size: var(--fs-meta); color: var(--text-2); background: var(--veil-1); }
 .v35 .wl-ranges button.on { background: var(--text-1); color: var(--on-paint); font-weight: var(--fw-strong); }
@@ -3037,7 +3030,7 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
 @container aw (min-width: 900px) {
   .v35 .wl { --wl-g: var(--sp-64); }
   .v35 .wl h2 { font-size: var(--fs-title-lg); margin-bottom: var(--sp-20); }
-  .v35 .wl-desc { font-size: var(--fs-title-sm); line-height: var(--lh-read); max-width: 880px; -webkit-line-clamp: 4; }
+  .v35 .wl-desc { font-size: var(--fs-title-sm); line-height: var(--lh-read); max-width: 880px; --story-lines: 4; }
   .v35 .wl-meta { font-size: var(--fs-title-sm); gap: var(--sp-16); }
   .v35 .wl-genres { font-size: var(--fs-body-lg); gap: var(--sp-12); }
   .v35 .wl-logo { max-height: 100px; max-width: 460px; }
@@ -3082,7 +3075,7 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
   .v35 .wl-card .wl-body { padding: 70px 0 90px; gap: 70px; }
   .v35 .wl-card .wl-body > * { padding: 0 90px; }
   .v35 .wl-card .wl-full > h2, .v35 .wl-card .wl-full > .wl-ranges { padding: 0 90px; }
-  .v35 .wl-card .wl-desc { font-size: var(--fs-title); line-height: var(--lh-read); max-width: 1000px; -webkit-line-clamp: 3; }
+  .v35 .wl-card .wl-desc { font-size: var(--fs-title); line-height: var(--lh-read); max-width: 1000px; --story-lines: 3; }
   .v35 .wl-card h2 { font-size: var(--fs-display); letter-spacing: 0; }
   .v35 .wl-card .wl-strip { gap: var(--sp-16); padding: 0 90px var(--sp-6); scroll-padding: 0 90px; }
   .v35 .wl-card .sp { flex-basis: 250px; gap: var(--sp-8); }
@@ -3311,7 +3304,6 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
 .v35 .wl-genres .wl-genre { color: inherit; font-size: inherit; }
 .v35 .wl-genres .wl-genre:hover { color: var(--text-1); }
 .v35 .wl-desc { cursor: pointer; }
-.v35 .wl-desc.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .v35 .wl-facts b { text-align: end; min-width: 0; overflow-wrap: anywhere; font-weight: var(--fw-text); }
 /* المنصة: على الجوال تحت اللوحة (الغلاف والمعلومات)، وعلى الكمبيوتر في العمود الثابت تحت التقدّم */
 .v35 .wl-platform .wl-aside > .wl-next, .v35 .wl-platform .wl-aside > .wl-social { margin: var(--sp-16) var(--wl-g) 0; }
@@ -3374,7 +3366,7 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
   .v35 .aw[data-style='core'] .aw-main .aw-side:not([hidden]) ~ .aw-cta { margin-top: var(--sp-16); }
   .v35 .aw[data-style='core'] .aw-main .aw-about { margin-top: var(--sp-20); }
   .v35 .aw[data-style='core'] .aw-main .an-synopsis { font-size: var(--fs-body-lg); line-height: var(--lh-read); }
-  .v35 .aw[data-style='core'] .aw-main .an-synopsis.clamped { -webkit-line-clamp: 5; }
+  .v35 .aw[data-style='core'] .aw-main .an-synopsis { --story-lines: 5; }
   .v35 .aw[data-style='core'] .aw-main .work-insights { margin-top: var(--sp-16); font-size: var(--fs-meta); }
   .v35 .aw[data-style='core'] .aw-main .aw-info { margin-top: var(--sp-24); padding: var(--sp-20) 0 0; border-top: 1px solid var(--line); }
   .v35 .aw[data-style='core'] .aw-main .aw-info h2 { font-size: var(--fs-title-sm); }
@@ -3910,14 +3902,13 @@ html[data-motion='off'] .v35 .ah-art--wait::after { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; } }
 html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; }
-/* القصة: ثلاثة أسطر محجوزة دائمًا وسطر «المزيد» تحتها (الهيكل بنفس المقاس) */
-.v35 .aw-about .an-synopsis.clamped { min-height: 5.1em; }
+/* القصة وصلت بعد الهيكل: مكانها محجوز فلا يقفز ما تحتها. وقصة معروفة من البداية تأخذ مقاسها بلا فراغ */
+.v35 .aw-about--held { min-height: calc(var(--fs-meta) * 3 * var(--lh-read) + 26px + var(--sp-2)); }
 .v35 .aw-about .aw-link { min-height: 26px; }
-.v35 .aw-about .aw-link--idle { visibility: hidden; pointer-events: none; }
 .v35 .aw-link-space { display: block; height: 26px; margin-top: var(--sp-2); }
 @media (min-width: 900px) {
-  .v35 .aw[data-style='core'] .aw-main .an-synopsis.clamped { min-height: 9em; }
-  .v35 .aw[data-style='core'] .aw-main .an-skel-text { height: 9em; font-size: var(--fs-body-lg); background: repeating-linear-gradient(to bottom, var(--surface-1) 0 1em, transparent 1em 1.8em); }
+  .v35 .aw[data-style='core'] .aw-main .aw-about--held { min-height: calc(var(--fs-body-lg) * 5 * var(--lh-read) + 26px + var(--sp-2)); }
+  .v35 .aw[data-style='core'] .aw-main .an-skel-text { height: calc(5 * var(--lh-read) * 1em); font-size: var(--fs-body-lg); background: repeating-linear-gradient(to bottom, var(--surface-1) 0 1em, transparent 1em calc(var(--lh-read) * 1em)); }
 }
 .v35 .wl-desc--wait {
   min-height: calc(3 * 1.75em);

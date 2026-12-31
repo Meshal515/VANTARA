@@ -1,3 +1,4 @@
+import { measureStory } from '../story.js';
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 
@@ -43,6 +44,7 @@ export function createCinemaStory(ctx) {
       node.classList.remove('cn-pending');
       node.textContent = ar ?? texts.get(key) ?? '';
       node.dir = ar ? 'rtl' : 'ltr';
+      measureStory(node);
     }
   }
 

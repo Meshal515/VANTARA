@@ -123,7 +123,6 @@ const SHELL = [
   '/lib/translate-perf.js',
   '/lib/translation-native.js',
   '/lib/chapter-store.js',
-  '/lib/icons.js',
   '/lib/config.js',
   '/lib/request-number.js',
   '/lib/entry-art.js',

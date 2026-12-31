@@ -1,3 +1,4 @@
+import { glyph, glyphNode } from './icons.js';
 import { publicUrl } from "../addons/manifest.js";
 import { isSourceChallenge, onSourceVerified, verificationCovers } from "../lib/source-verification.js";
 import { pulseView } from "../addons/source-pulse.js";
@@ -30,7 +31,7 @@ export function declaredKind(addon) {
   if (types.includes("anime")) return "anime";
   return "cinema";
 }
-const SEARCH_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SEARCH_ICON = glyph('search', { size: 20 });
 const node = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -41,18 +42,7 @@ export function sourceLogo(addon) {
   const mark = node("span", "addon-logo");
   mark.setAttribute("aria-hidden", "true");
   const fallback = () => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "28");
-    svg.setAttribute("height", "28");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM8 8h8M8 12h8M8 16h5");
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "1.5");
-    path.setAttribute("stroke-linecap", "round");
-    svg.append(path);
-    mark.replaceChildren(svg);
+    mark.replaceChildren(glyphNode('addons', { size: 28 }));
   };
   let url;
   for (const value of [addon.iconUrl, addon.logo, addon.icon, addon.imageUrl]) {

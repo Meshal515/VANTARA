@@ -1551,14 +1551,20 @@ html[data-motion='off'] .v35 .dock-scrim {
   line-height: var(--lh-read);
   unicode-bidi: plaintext;
   text-align: right;
-  white-space: pre-line;
 }
-.v35 .summary.clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
+/* القصة المطوية (story.js): أسطر كاملة بلا «…». حين يفيض النص يتلاشى آخر سطره في اتجاه قراءته */
+.v35 .story { --story-lh: var(--lh-read); white-space: pre-line; }
+.v35 .story:is(.clamped, .wl-desc:not(.open)) {
+  display: block;
   overflow: hidden;
+  white-space: normal;
+  max-height: calc(var(--story-lines, 3) * var(--story-lh) * 1em);
 }
+.v35 .story.is-over {
+  -webkit-mask: linear-gradient(#000, #000) 0 0 / 100% calc(100% - var(--story-lh) * 1em + 1px) no-repeat, linear-gradient(var(--story-end, to left), #000 35%, transparent 97%) 0 100% / 100% calc(var(--story-lh) * 1em) no-repeat;
+  mask: linear-gradient(#000, #000) 0 0 / 100% calc(100% - var(--story-lh) * 1em + 1px) no-repeat, linear-gradient(var(--story-end, to left), #000 35%, transparent 97%) 0 100% / 100% calc(var(--story-lh) * 1em) no-repeat;
+}
+.v35 .story.is-over[data-flow='ltr'] { --story-end: to right; }
 .v35 .more-toggle {
   margin-top: var(--sp-4);
   min-height: 36px;
