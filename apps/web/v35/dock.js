@@ -416,6 +416,12 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     }
   };
 
+  /**
+   * القسم الظاهر فعلًا هو المرجع، لا آخر ما أُبلغنا به: إبلاغ يصل أثناء حركة (sync) كان يضيع، فيُجهَّز القسم الظاهر نفسه كأنه
+   * غائب ويصير شفافًا: رئيسية سوداء كلها خلف المبدّل (صورة المالك، 31 ديسمبر 2026، 6:39).
+   */
+  const heal = () => { if (!cover && !pageViews) section = Object.keys(views).find((id) => views[id].hidden === false) ?? section; };
+
   const dropStandby = () => {
     if (!standby) return;
     standby = false;
@@ -526,6 +532,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
      */
     prepare() {
       if (cover || standby) return;
+      heal();
       standby = true;
       host.classList.add('layer-ready');
       host.style.setProperty('--layer-top', `${topOf(views[section])}px`);
@@ -547,6 +554,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       // The same layer model owns this transition. Rapid choices keep only
       // the latest destination; never snap the outgoing document away.
       if (pageViews) { queued = to; return; }
+      if (!outgoing) heal();
       if (outgoing && to !== section && !reduced()) {
         const previous = { style: outgoing.getAttribute('style'), home: outgoing.getAttribute('data-home'), scroll: outgoing.scrollTop };
         const css = globalThis.getComputedStyle?.(outgoing);
@@ -587,6 +595,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     drag(to, p) {
       if (!views[to]) return;
       if (pageViews || pageDrag) { pageDrag = to; return; }
+      if (!words) heal();
       if (!words || words.to !== to || motion) aim(to);
       const e = clamp(p);
       words.e = e;
