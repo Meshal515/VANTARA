@@ -67,7 +67,7 @@ const EYE = () => {
     for (const n of document.querySelectorAll('button, a[href], [role="button"], [role="link"], .work-card, input[type="search"]')) {
       if (n.closest(NO) || (W() > 1000 && n.closest('.drawer')) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
       const name = (n.getAttribute('aria-label') || n.textContent || n.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-      if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
+      if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|اخرج|الخوادم|بدّل الحساب|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
       const card = n.querySelector('img') || n.matches('.work-card, [data-ref], [data-work-id]'), cls = String(n.className?.baseVal ?? n.className).split(' ')[0];
       const kind = `${cls}|${n.dataset.act ?? ''}|${n.dataset.key ?? ''}|${card ? '' : name}`;
       if (!byKind.has(kind)) byKind.set(kind, { n, name, cls: cls || n.localName });
