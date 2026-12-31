@@ -1,5 +1,5 @@
 // حالتا صف التحميل الجديدتان في القشرة الحقيقية (Chromium، بيانات AniList حيّة): «يجهّز المصدر» بطوره
-// («نبحث في المصادر» ثم «سيرفر جاهز»)، ثم فشل من الجهاز بسببه الفعلي (HTTP 404) تحت الحالة.
+// («نبحث في المصادر» ثم «سيرفر جاهز» في ورقته)، ثم فشل من الجهاز بسببه في البطاقة.
 // المحرك والجهاز بديلان (__VANTARA_QA_DOWNLOADS__)؛ لا يثبت سلوك APK.
 // node tools/ui-qa/downloads-states.mjs <outDir>
 import { mkdir } from 'node:fs/promises';
@@ -58,13 +58,15 @@ await js(() => document.querySelector('[data-act="navTo"][data-arg="library"]')?
 await page.waitForSelector('#library.active');
 await page.locator('#library.active [data-act="openDownloads"]').first().click();
 await page.waitForSelector('#downloads.active .dl-row');
-await page.waitForFunction(() => /نبحث في المصادر|يُفحص/.test(document.querySelector('.dl-stage')?.textContent ?? ''), null, { timeout: 8000 });
+await page.locator('#downloads .dl-row').first().click();
+await page.waitForFunction(() => /نبحث في المصادر|يُفحص/.test(document.querySelector('.dl-sheet .dl-lead')?.textContent ?? ''), null, { timeout: 8000 });
 await page.screenshot({ path: `${out}/1-resolving-searching.png` });
-await page.waitForFunction(() => /سيرفر جاهز/.test(document.querySelector('.dl-stage')?.textContent ?? ''), null, { timeout: 12000 });
+await page.waitForFunction(() => /سيرفر جاهز/.test(document.querySelector('.dl-sheet .dl-lead')?.textContent ?? ''), null, { timeout: 12000 });
 await page.screenshot({ path: `${out}/2-resolving-ready.png` });
-await page.waitForFunction(() => document.querySelector('.dl-why'), null, { timeout: 30000 });
-const why = await js(() => document.querySelector('.dl-why').textContent);
-assert.match(why, /الملف غير موجود عند المصدر · \u2066HTTP\u00a0404\u2069/);
+await js(() => document.querySelector('.sheet-backdrop.show')?.click());
+await page.waitForSelector('.dl-row[data-state="failed"]', { timeout: 30000 });
+const why = await js(() => document.querySelector('.dl-row .dl-state').textContent);
+assert.equal(why, 'لم يعد موجودًا عند المصدر');
 await page.screenshot({ path: `${out}/3-failed-reason.png` });
 console.log('✓ stage + reason:', why);
 await rig.close?.();

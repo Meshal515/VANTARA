@@ -1,8 +1,9 @@
 // Extracted from downloads.js (createDownloadsUI) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
-import { STATES, countText, unitLabel } from '../../lib/downloads/model.js';
+import { STATES } from '../../lib/downloads/model.js';
 import { dropWorkArt } from '../../lib/downloads/art.js';
 import { formatBytes } from '../../lib/downloads/units.js';
+import { mixedCount, unitText } from './words.js';
 
 export function createDownloadsDelete($ctx) {
   const { closeSheet, deps, el, ltr, openSheet, openWork, toast, view } = $ctx;
@@ -12,21 +13,19 @@ export function createDownloadsDelete($ctx) {
 
   function confirmDelete(items, { title, all = false, ref = null, after = null }) {
     const bytes = items.reduce((s, i) => s + (Number(i.storage?.bytes ?? i.bytes) || 0), 0);
-    const kind = items[0]?.kind;
     openSheet((body) => {
       body.classList.add('dl-confirm');
       const h = el('h3', null, title);
       h.dir = 'auto';
       const p = el('p', 'dl-confirm-text');
-      p.append(el('span', null, `يُحذف ${countText(kind, items.length)} من هذا الجهاز`));
-      const size = formatBytes(bytes);
-      if (size) p.append(el('span', null, ' ويُحرَّر '), ltr(el, size));
-      p.append(el('span', null, '. حسابك ومكتبتك وتقدّمك لا يتأثرون.'));
-      const row = el('div', 'dl-confirm-actions');
-      const cancel = el('button', 'btn', 'إبقاء');
+      p.append(el('span', null, `${mixedCount(items)} ${items.length === 1 && items[0].kind !== 'episode' ? 'يُحذف' : 'تُحذف'} من هذا الجهاز`));
+      if (bytes > 0) p.append(el('span', null, '، ويتحرّر '), ltr(el, formatBytes(bytes)));
+      p.append(el('span', null, '. حسابك ومكتبتك وتقدّمك كما هي.'));
+      const row = el('div', 'sheet-actions');
+      const cancel = el('button', 'btn btn-secondary', 'أبقِه');
       cancel.type = 'button';
       cancel.onclick = () => closeSheet();
-      const del = el('button', 'btn btn-danger', 'حذف');
+      const del = el('button', 'btn btn-danger', 'احذف');
       del.type = 'button';
       del.onclick = async () => {
         del.disabled = true;
@@ -44,7 +43,7 @@ export function createDownloadsDelete($ctx) {
           if ($ctx.ctx.manager.list().some((i) => i.work.ref === ref0 && i.state === STATES.ready)) void openWork(ref0);
           else deps.goBack?.();
         }
-        const f = formatBytes(freed);
+        const f = freed > 0 ? formatBytes(freed) : null;
         toast(f ? `حُذف وتحرّر ${f}` : 'حُذف من الجهاز');
       };
       row.append(cancel, del);
@@ -55,19 +54,19 @@ export function createDownloadsDelete($ctx) {
   function confirmCancel(item) {
     openSheet((body) => {
       body.classList.add('dl-confirm');
-      body.append(el('h3', null, `إلغاء تنزيل ${unitLabel(item)}`));
-      const p = el('p', 'dl-confirm-text', item.bytes > 0 || item.pages > 0 ? 'يُحذف ما نُزّل منه حتى الآن ويخرج من الطابور. للإبقاء عليه استعمل «إيقاف مؤقت».' : 'يخرج من الطابور.');
-      const row = el('div', 'dl-confirm-actions');
-      const keep = el('button', 'btn', 'تراجع');
+      body.append(el('h3', null, `إلغاء تحميل ${unitText(item)}`));
+      const p = el('p', 'dl-confirm-text', item.bytes > 0 || item.pages > 0 ? 'يُحذف ما وصل منه ويخرج من الطابور. للإبقاء عليه استعمل «أوقف مؤقتًا».' : 'يخرج من الطابور.');
+      const row = el('div', 'sheet-actions');
+      const keep = el('button', 'btn btn-secondary', 'تراجع');
       keep.type = 'button';
       keep.onclick = () => closeSheet();
-      const go = el('button', 'btn btn-danger', 'إلغاء التنزيل');
+      const go = el('button', 'btn btn-danger', 'ألغِ التحميل');
       go.type = 'button';
       go.onclick = async () => {
         go.disabled = true;
         await $ctx.ctx.manager.cancel(item.id);
         closeSheet();
-        toast('أُلغي التنزيل');
+        toast('أُلغي التحميل');
       };
       row.append(keep, go);
       body.append(p, row);
