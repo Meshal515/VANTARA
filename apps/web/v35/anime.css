@@ -1968,6 +1968,7 @@
 /* «آخر المشاهدات» في مكتبتي والرئيسية: بطاقة سينمائية بهوية الأنمي */
 .v35 .an-hc-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* سطر لا ينكسر كان يوسّع العمود فتلصق البطاقة بحافة الشاشة */
   gap: var(--sp-24);
   padding-top: var(--sp-6);
 }
@@ -2190,9 +2191,14 @@
   display: none;
 }
 .v35 .an-hc-watched::before {
-  content: '·';
-  margin-inline-end: var(--sp-8);
-  color: var(--text-4);
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 4px;
+  height: 4px;
+  margin-inline: var(--sp-6);
+  border-radius: 50%;
+  background: var(--text-4);
 }
 .v35 .an-foot {
   margin-top: var(--sp-16);
@@ -3915,23 +3921,27 @@ html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; 
 
 /* ───── «آخر المشاهدات» بالتصميم المعتمد (docs/brand/library review-06): اللقطة نظيفة، والغلاف يسار وزر التشغيل يمين
    على حافتها، والمعلومات واضحة بينهما، بلا توهّج ───── */
-.v35 .an-hc { box-shadow: none !important; }
+.v35 .an-hc { --hc-play-end: 72px; --hc-poster-end: 86px; box-shadow: none !important; }
 .v35 .an-hc-stage { aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; box-shadow: none !important; }
 .v35 .an-hc-shade { display: none; }
-.v35 .an-hc-bar { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: var(--shade-2); }
-.v35 .an-hc-bar i { background: var(--paint) !important; box-shadow: none !important; }
+/* الشريط بين المثلث والملصق، بطرفيه كاملين: كان يمر خلف المثلث ثم تقصّه زاوية اللقطة (المالك، 31 ديسمبر 2026) */
+.v35 .an-hc-bar { position: absolute; inset-inline: var(--hc-play-end) var(--hc-poster-end); bottom: 0; height: 4px; border-radius: var(--r-xs); overflow: hidden; background: var(--veil-4); }
+.v35 .an-hc-bar i { border-radius: inherit; background: var(--paint) !important; box-shadow: none !important; }
 .v35 .an-hc-foot { position: relative; display: block; min-height: 64px; margin-top: 0; }
 .v35 .an-hc-poster { position: absolute; inset-inline-end: 12px; inset-inline-start: auto; top: -54px; width: 66px; height: auto; aspect-ratio: 2 / 3; margin: 0; border-radius: var(--r-md); box-shadow: 0 0 0 3px var(--bg); }
 .v35 .an-hc-play { position: absolute; inset-inline-start: 4px; inset-inline-end: auto; top: -31px; bottom: auto; width: 58px; height: 58px; padding: 0; background: none !important; box-shadow: none !important; border-radius: 0; display: block; }
 .v35 .an-hc-play svg { display: block; width: 58px; height: 58px; }
-.v35 .an-hc-info { margin-inline: 72px 92px; padding-top: var(--sp-8); display: flex; flex-direction: column; gap: 1px; }
+.v35 .an-hc-info { margin-inline: var(--hc-play-end) var(--hc-poster-end); padding-top: var(--sp-8); display: flex; flex-direction: column; gap: 1px; }
 .v35 .an-hc-title { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 .an-hc-meta { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-body); color: var(--text-1); font-weight: var(--fw-label); }
 .v35 .an-hc-meta .an-hc-chip { position: static; display: inline-flex; gap: var(--sp-4); padding: 0; background: none; font-weight: var(--fw-title); color: var(--text-1); }
 .v35 .an-hc-meta .an-hc-chip small, .v35 .an-hc-meta .an-hc-chip b { font: inherit; color: inherit; }
 .v35 .an-hc-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-4); }
 .v35 .an-hc-left, .v35 .an-hc-left.done { color: var(--text-1); }
-.v35 .an-hc-info .an-hc-when { position: static; font-size: var(--fs-meta); color: var(--text-3); background: none; padding: 0; }
+/* سطر واحد كامل: «شاهدت» الذي لا تسعه الشاشة يغيب كله، لا يُقصّ ولا يبدأ سطرًا وحده */
+.v35 .an-hc-time { display: flex; flex-wrap: wrap; height: calc(1em * var(--lh-body)); line-height: var(--lh-body); overflow: hidden; white-space: nowrap; font-size: var(--fs-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
+@media (min-width: 700px) { .v35 .an-hc-time { font-size: var(--fs-meta); } }
+.v35 .an-hc-info .an-hc-when { position: static; padding: 0; background: none; font: inherit; color: inherit; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .v35 .an-hc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* «الكل» بالهوية الجديدة (قرار المالك): العنوان كبير بلا شرح تحته، بمحاذاة عناوين الصفحات،

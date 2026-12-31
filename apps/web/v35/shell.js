@@ -4244,7 +4244,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!unifiedMounted || !host.firstChild) { unifiedView.mount(host); unifiedMounted = true; } else unifiedView.refresh({ ifChanged });
   }
 
-  const insights = createInsights({ sync, host: q('insightsBody'), mountImage, openWork, previewWork: (w) => previewWork(w), workFromRef, toast });
+  const insights = createInsights({ sync, host: q('insightsBody'), personHost: q('insightsPersonBody'), personTitle: q('insightsPersonTitle'), openPage: () => showPage('insightsPerson'), mountImage, openWork, previewWork: (w) => previewWork(w), workFromRef, toast, openSheet, closeSheet, mySettings, setMySettings, openPrivacy: () => openSettingsPane('privacy') });
 
   const actions = {
     openDownloads: () => void downloadsUI.open(),

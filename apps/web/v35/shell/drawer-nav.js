@@ -143,7 +143,7 @@ export function createDrawerNav(ctx) {
     ctx.q('drawerVersion').textContent = deps.version ? `VANTARA ${deps.version}` : 'VANTARA';
 
     const unread = unreadNotifications();
-    const here = ctx.currentPage();
+    const here = ctx.currentPage() === 'insightsPerson' ? 'insights' : ctx.currentPage();
     // في الوضع المحلي المستقل نُخفي قسم «الاجتماع» بالكامل ونضع زر «حسابي» بصورتك الحية (يدعم GIF)
     const groups = sync.localMode
       ? drawerGroups.filter(([label]) => label !== 'الاجتماع')
