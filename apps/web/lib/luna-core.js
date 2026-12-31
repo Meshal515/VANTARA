@@ -259,6 +259,12 @@ export const RECIPE_EDGES = ['clean', 'worn'];
 export const RECIPE_FX = ['drip', 'splatter', 'crack', 'frost', 'flame', 'lightning', 'smoke', 'glow'];
 /** الندرة هي القوة: لحظات بأثر، ومثلها مشاهد بلون المتكلمين وحده، لكل فصل. */
 export const MOMENTS_PER_CHAPTER = 3;
+/**
+ * خط الذروة الممزّق من القصة وحدها، حين يكون خط المصدر عاديًا: لمشهد لا رجعة منه، ومرة في الفصل. فصل بلا لحظة كهذه لا يأخذ شيئًا
+ * (المالك، 31 ديسمبر 2026: «أهم شيء توزيع ذكي… في مواضعها اللي مترجم حقيقي يحطها فيه»). أما حرف مزّقه رسام الأصل فيُتبع حيث كان.
+ */
+export const PEAK_WEIGHT = 8;
+export const markPeak = (regions, peak) => regions.map((r) => (r.recipe ? { ...r, recipe: { ...r.recipe, peak } } : r));
 /** فصول متتالية لا تضيف هوية جديدة = عُرف العمل، فلا تُطلب صوره بعدها. */
 export const LOOKS_IDLE_LIMIT = 3;
 /** أقل من هذا ليس لحظة، وإن أعادها النموذج. */

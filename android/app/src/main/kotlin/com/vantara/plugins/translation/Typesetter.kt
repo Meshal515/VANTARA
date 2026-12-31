@@ -14,11 +14,11 @@ class Tone(val mood: String? = null, val emphasis: List<String> = emptyList(), v
  * وصفة المخرج (العقد 6): لحظة نادرة قررتها Luna من القصة. بيانات لا أوامر: ما خرج عن مداه يُقصّ، وما لا نعرفه يسقط وحده.
  * اللون والميل والحجم يرسمها التنضيد نفسه؛ و[edge] و[fx] يرسمها [InkPress] من قناع الحروف.
  */
-class Recipe(val ink: List<Int>, val down: Boolean, val edge: String, val fx: List<Fx>, val grow: DoubleArray?, val hit: String?, val lean: Double, val rise: Double) {
+class Recipe(val ink: List<Int>, val down: Boolean, val edge: String, val fx: List<Fx>, val grow: DoubleArray?, val hit: String?, val lean: Double, val rise: Double, val peak: Boolean = false) {
     class Fx(val k: String, val amt: Double, val color: Int?)
     val pressed get() = edge != "clean" || fx.any { it.k != "glow" }
     /** حروف تسيل بنفسها: لا يرسم الحبر قطراته فوقها ثانية. */
-    fun dry() = Recipe(ink, down, edge, fx.filter { it.k != "drip" }, grow, hit, lean, rise)
+    fun dry() = Recipe(ink, down, edge, fx.filter { it.k != "drip" }, grow, hit, lean, rise, peak)
 
     companion object {
         private val EFFECTS = setOf("drip", "splatter", "crack", "frost", "flame", "lightning", "smoke", "glow")
@@ -36,7 +36,7 @@ class Recipe(val ink: List<Int>, val down: Boolean, val edge: String, val fx: Li
             val g = o.optJSONArray("grow"); val grow = if (g != null && g.length() == 2) doubleArrayOf(within(g.opt(0), 0.8, 1.5, 1.0), within(g.opt(1), 0.8, 1.5, 1.0)).takeIf { it[0] != it[1] } else null
             val edge = o.optString("edge").takeIf { mark == null && it == "worn" } ?: "clean"
             val hit = (o.opt("hit") as? String)?.takeIf { it.isNotBlank() }?.let(Typesetter::polish)
-            val r = Recipe(ink, o.optString("flow") == "down", edge, fx, grow, hit, within(o.opt("lean"), -12.0, 12.0, 0.0), within(o.opt("rise"), -8.0, 8.0, 0.0))
+            val r = Recipe(ink, o.optString("flow") == "down", edge, fx, grow, hit, within(o.opt("lean"), -12.0, 12.0, 0.0), within(o.opt("rise"), -8.0, 8.0, 0.0), o.opt("peak") as? Boolean ?: (within(o.opt("weight"), 0.0, 10.0, 0.0) >= 8.0))
             return r.takeIf { ink.isNotEmpty() || fx.isNotEmpty() || edge != "clean" || grow != null || hit != null || r.lean != 0.0 || r.rise != 0.0 }
         }
     }
@@ -101,9 +101,10 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     private fun peakOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?, recipe: Recipe?): String? {
         val hushed = pack?.substringBefore('!')?.endsWith("~") == true
         if (hushed || kind == "thought" || style.role == "thought" || (mood in INWARD && !style.torn)) return null
+        if (!style.torn && recipe?.peak != true) return null
         if (recipe != null && !recipe.fx.all { it.k in PLAIN_FX }) return null
         if (recipe != null && recipe.fx.any { it.k == "drip" }) return "bleed"
-        return (if (style.torn || recipe != null) PEAKS[mood] else null) ?: if (style.torn) "slash" else null
+        return PEAKS[mood] ?: if (style.torn) "slash" else null
     }
 
     private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?, recipe: Recipe? = null): Look {

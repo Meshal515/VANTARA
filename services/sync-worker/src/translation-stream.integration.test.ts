@@ -663,7 +663,7 @@ describe('the art director', () => {
     const events = await run(env, [page(0)], gpt.fetch);
     expect(regionsOf(events).some((e) => 'recipe' in e)).toBe(false);
     const [first, second] = pagesOf(events)[0]!.body!.regions!;
-    expect(first!.recipe).toEqual({ why: 'قسم الوريث', weight: 8, ink: ['#bb0000', '#120000'], flow: 'across', edge: 'clean', fx: [{ k: 'drip', amt: 1 }, { k: 'glow', amt: 0.4, color: '#330000' }], grow: [0.8, 1.5], hit: 'ترجمة', lean: 12, rise: 0 });
+    expect(first!.recipe).toEqual({ why: 'قسم الوريث', weight: 8, ink: ['#bb0000', '#120000'], flow: 'across', edge: 'clean', fx: [{ k: 'drip', amt: 1 }, { k: 'glow', amt: 0.4, color: '#330000' }], grow: [0.8, 1.5], hit: 'ترجمة', lean: 12, rise: 0, peak: true });
     expect(second).not.toHaveProperty('recipe');
     // والمحفوظ يحمله لكل من يفتح الصفحة بعدها
     expect(pagesOf(await run(env, [page(0)], gpt.fetch))[0]!.body!.regions![0]).toHaveProperty('recipe');
@@ -684,6 +684,14 @@ describe('the art director', () => {
     const made = await Promise.all(Array.from({ length: 7 }, (_, i) => run(env, [page(i)], gpt.fetch)));
     expect(made.filter((events) => JSON.stringify(events).includes('"recipe"'))).toHaveLength(3);
     expect(JSON.stringify(await run(env, [page(8, undefined, { chapterKey: 'work#2' })], gpt.fetch))).toContain('"recipe"');
+  });
+
+  // خط الذروة الممزّق (المالك، 31 ديسمبر 2026: «أهم شيء توزيع ذكي»): لمشهد وزنه 8 فأكثر، ومرة في الفصل، ولو جاء بعده أثقل
+  it('the torn lettering belongs to one turning point a chapter; a lighter moment keeps its colour and its clean face', async () => {
+    const { env } = setup(review);
+    const at = async (i: number, weight: number, chapterKey = 'work#1') => pagesOf(await run(env, [page(i, undefined, { chapterKey })], directed(recipeLine(1, { ink: ['#bb0000'] }), weight).fetch))[0]!.body!.regions![0]!.recipe?.['peak'];
+    expect([await at(0, 6), await at(1, 8), await at(2, 10)]).toEqual([false, true, false]);
+    expect(await at(3, 9, 'work#2')).toBe(true);
   });
 
   it('learns colours from a few faces it asked for, once a chapter, then each line wears its own speaker\'s', async () => {

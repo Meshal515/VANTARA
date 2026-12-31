@@ -9,7 +9,7 @@
  * (motion-owner.test.js). والثمن طبقتان: الصفحة المتحركة، وستار مصمت لا يأخذ ذاكرة رسوم. وتُزال الترقية بعد الوصول.
  */
 // 300ms بمنحنى واحد للاتجاهين (كانت 400 بقرار 13 نوفمبر؛ «سرعة سرعة سرعة»، المالك، 31 ديسمبر 2026): المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
-import { DUR, installSizeSwap, installTabMotion, run } from './motion-system.js';
+import { DUR, installSizeSwap, installTabMotion, run, woven } from './motion-system.js';
 export const MOTION = Object.freeze({ ms: DUR.page, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
 const MS = MOTION.ms;
 const EASE = MOTION.exit;
@@ -334,7 +334,7 @@ export function pageIn(page, { back = false, alone = false, still = false, gate 
  * دفعة. لا حركة موضع؛ عنصر واحد لكل دفعة.
  */
 export function settleIn(node, { doc = globalThis.document } = {}) {
-  if (!node?.animate || motionReduced(doc) || node.closest?.('.page-in')) return;
+  if (!node?.animate || motionReduced(doc) || woven() || node.closest?.('.page-in')) return;
   run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN, fill: 'backwards' });
 }
 

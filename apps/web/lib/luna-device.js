@@ -6,7 +6,7 @@
  * الترجمة كلها من النواة المشتركة (`luna-core.js`)؛ هنا ما كان يفعله الخادم: ذاكرة العمل، طابعه، والصرف، محليًا.
  */
 import { DIALOGUE_FACES } from './lettering-packs.js';
-import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LUNA_MODEL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, settlePresence } from './luna-core.js';
+import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LUNA_MODEL, lunaTierOf, matchSaved, mergeLooks, markPeak, MOMENTS_PER_CHAPTER, PEAK_WEIGHT, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, settlePresence } from './luna-core.js';
 
 const CALL_TIMEOUT_MS = 100_000;
 const PROFILE_MIN_LINES = 6;
@@ -164,10 +164,12 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
       const slot = result.moment?.fx ? 'fx' : 'colour';
       const allowed = Boolean(result.moment) && spent[slot] < MOMENTS_PER_CHAPTER;
       if (allowed) spent[slot] += 1;
+      const peak = allowed && result.moment.weight >= PEAK_WEIGHT && !spent.peak;
+      if (peak) spent.peak = 1;
       for (const { page, regions: seen, rest } of asked) {
         const out = result.pages.get(page.pageHash);
         if (out.error) continue;
-        const regions = harmonizeRegions(out.regions, pairs).map(({ recipe, ...plain }) => (recipe && allowed ? { ...plain, recipe } : plain));
+        const regions = markPeak(harmonizeRegions(out.regions, pairs).map(({ recipe, ...plain }) => (recipe && allowed ? { ...plain, recipe } : plain)), peak);
         done.push({ page, regions, summary: out.summary });
         held.set(`${engine}|${page.pageHash}`, [...rest, ...regions.map((r) => ({ ...r, at: seen.find((x) => x.id === r.id)?.at ?? null }))]);
         chapter[page.pageIndex] = { summary: out.summary, lines: regions.filter((r) => r.arabic).slice(-8).map((r) => ({ speaker: r.speaker, arabic: r.arabic })) };

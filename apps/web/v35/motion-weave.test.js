@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { DUR, EASE, hold, installTabMotion, redraw, repaint, reveal, settled, swapImage, weave } from './motion-system.js';
+import { settleIn } from './page-motion.js';
 
 let calls, frames;
 /** صف رأسي: كل ابن تحت الذي قبله بارتفاعه (data-h)، وداخله كذلك. */
@@ -69,6 +70,14 @@ describe('محتوى يتبدّل في مكانه', () => {
     weave(host(), () => { kick.textContent = 'مستمر'; });
     expect(of(kick)[0].keys.map((k) => k.opacity)).toEqual([0, 1]);
     expect(of(name)).toEqual([]);
+  });
+  // لوحة الفصول تظهر مكان هيكلها: كان الوصل يُظهر صفوفها و`settleIn` يُظهرها كلها معه (31 ديسمبر 2026)
+  it('ما يُكتب داخل وصل لا يُظهره صاحبه ثانية', () => {
+    const list = html('<section data-h="100"></section>')[0]; host().append(list);
+    weave(host(), () => { list.append(...html(card('a'))); settleIn(list); });
+    expect(of(list)).toEqual([]);
+    settleIn(list);
+    expect(of(list)).toHaveLength(1);
   });
   it('بعد الحركة لا أثر: القديم يخرج ويرجع أسلوبه كما كان', () => {
     host().append(...html(card('a')));

@@ -2,7 +2,8 @@
  * واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP.
  * الأسماء باقية كي لا تتغير الشاشات التي تستدعيها، والتنفيذ الوحيد في motion-system.js.
  */
-import { fill, press, reduced as reducedMotion, reveal, run, DUR, EASE } from './motion-system.js';
+import { arriving } from './arrival.js';
+import { fill, press, reduced as reducedMotion, reveal, revealedWithPage, run, DUR, EASE } from './motion-system.js';
 
 export const reduced = reducedMotion;
 
@@ -17,6 +18,8 @@ export function revealIn(container, delay = 0) {
 
 /** بطاقات شريط جديد: ظهور المحتوى الموحّد (M07)، مرة لكل عنصر. */
 export function stripIn(cards) {
+  // صفحة تُبنى مخفية قبل أن تدخل: بطاقاتها تدخل معها بحركتها، لا بظهور ثانٍ فوقها («مكتبتي» من الأنمي، 31 ديسمبر 2026)
+  if (arriving(cards?.[0]?.closest?.('.page'))) return revealedWithPage(cards);
   reveal(cards);
 }
 

@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function watchOne() {
   if (globalThis.__one) return;
   const from = new WeakMap(), real = Element.prototype.animate;
-  Element.prototype.animate = function (...a) { const x = real.apply(this, a); from.set(x, /page-motion\.js|dock\.js/.test(new Error().stack ?? '')); return x; };
+  Element.prototype.animate = function (...a) { const x = real.apply(this, a); from.set(x, /page-motion\.js|dock\.js/.test((new Error().stack ?? '').split('\n').slice(2, 3).join(''))); return x; }; // من شغّلها مباشرة: ما يناديه المحرك بعد أن ينتهي (وصول المحتوى) ليس من الانتقال
   const say = (n) => `${n.id ? `#${n.id}` : ''}.${String(n.className?.baseVal ?? n.className).trim().split(/\s+/).slice(0, 2).join('.')}`;
   globalThis.__one = (ms) => new Promise((done) => {
     const extra = new Map(), t0 = performance.now(); let moved = 0, most = 0;

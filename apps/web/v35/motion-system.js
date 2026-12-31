@@ -106,6 +106,8 @@ export function whenDone(animation, fn) {
 // ───── M07 ظهور المحتوى: مرة لكل عنصر ─────
 const revealed = new WeakSet();
 const reveals = new WeakSet(); // حركات ظهور جارية: محتوى يدخل موصولًا (hold) يُلغي ظهوره الخاص، فلا يدخل مرتين
+/** يدخل مع صفحته: عُدّ ظاهرًا، فلا يظهر وحده بعدها. */
+export const revealedWithPage = (nodes) => { for (const n of nodes ?? []) if (n && typeof n === 'object') revealed.add(n); };
 export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
   const list = [...(nodes ?? [])].filter((n) => n && typeof n === 'object' && !revealed.has(n) && n.isConnected !== false);
   for (const n of list) revealed.add(n);
@@ -157,6 +159,7 @@ export function fill(bar, ms, onDone) {
  * منها)، فصورها مفكوكة. `roots`: عنصر، أو دالة ترجع جذور المحتوى. و`dir`: تبويب، فالمحتوى كله يتبدّل من جهة الاختيار.
  */
 const GHOSTS = 'motion-ghosts';
+let joining = 0;
 let claimed = null; // تبويب ضُغط ومعالجه لم ينتهِ: وصل محتواه له وحده، فلا يُوصل مرتين
 const LIMIT = Object.freeze({ seen: 320, ghosts: 24, moved: 40, unit: 60 });
 /** ما على الشاشة وحولها، من الأعلى إلى الأدنى: العنصر ← مستطيله وأبوه. */
@@ -289,9 +292,12 @@ export function hold(roots, { dir = 0 } = {}) {
 /** غيّر محتوى `host` موصولًا بما كان فيه. */
 export function weave(host, change, options) {
   const release = claimed && (claimed.contains(host) || host.contains(claimed)) ? null : hold(host, options);
-  change();
+  joining += 1;
+  try { change(); } finally { joining -= 1; }
   release?.();
 }
+/** هل يُكتب المحتوى الآن داخل وصل؟ الوصل يُظهر الجديد بنفسه، فظهور ثانٍ من صاحبه حركتان على العنصر نفسه. */
+export const woven = () => joining > 0;
 const said = new WeakMap();
 /**
  * ارسم `host` إن تغيّر ما يقوله (`says`) وحده، موصولًا بما كان. بلا تغيّر لا تُمس عقدة ولا تُطلب صورة: الرجوع إلى شاشة كما

@@ -9,8 +9,8 @@ export async function peakFaces(page) {
     const base = { role: 'speech', size: 96, fill: '#111111', stroke: null, glow: null, slant: 0, rotate: 0, weight: 700, paper: '#ffffff', flat: true, align: 'center', rows };
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff;display:grid;grid-template-rows:repeat(6,1fr)'; document.body.append(host);
     const said = [];
-    const list = [['ألف فارس!', 'scream', { torn: true, fade: ['#7a0c08', '#4e3b14'] }, null, 'VT-slash'], ['سأنتقم منكم!', 'vow', { torn: true }, null, 'VT-wrath'], ['الدم بالدم', 'vow', {}, { ink: ['#c40a10'], fx: [{ k: 'drip', amt: 0.6 }] }, 'VT-bleed'],
-      ['اقترب أيها البشري', 'inhuman', {}, { ink: ['#4e9a1f', '#0f3d14'], flow: 'down' }, 'VT-claw'], ['اهجموا الآن!', 'shout', { torn: true }, null, 'VT-clash'], ['لا تتحركوا!', 'shout', {}, null, 'VT-lalezar']];
+    const list = [['ألف فارس!', 'scream', { torn: true, fade: ['#7a0c08', '#4e3b14'] }, null, 'VT-slash'], ['سأنتقم منكم!', 'vow', { torn: true }, null, 'VT-wrath'], ['الدم بالدم', 'vow', {}, { peak: true, ink: ['#c40a10'], fx: [{ k: 'drip', amt: 0.6 }] }, 'VT-bleed'],
+      ['اقترب أيها البشري', 'inhuman', {}, { weight: 9, ink: ['#4e9a1f', '#0f3d14'], flow: 'down' }, 'VT-claw'], ['اهجموا الآن!', 'shout', { torn: true }, null, 'VT-clash'], ['لا تتحركوا!', 'shout', {}, null, 'VT-lalezar']];
     await lettersReady('murim');
     for (const [i, [text, mood, over, recipe, want]] of list.entries()) {
       const style = { ...base, ...over };

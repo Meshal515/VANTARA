@@ -98,6 +98,8 @@ export function settlePresence(was: string | null | undefined, now: string | nul
 export function steadyVoices(regions: LunaRegionOut[], memory: Partial<LunaMemory> | null, cast?: Array<{ name: string; presence: string }>): LunaRegionOut[];
 export const LOOKS_MAX_PAGES: number;
 export const MOMENTS_PER_CHAPTER: number;
+export const PEAK_WEIGHT: number;
+export function markPeak(regions: LunaRegionOut[], peak: boolean): LunaRegionOut[];
 export const LOOKS_IDLE_LIMIT: number;
 export function pagesWorthALook(pages: Array<{ key: string; regions: LunaRegionOut[] }>, characters?: Array<{ name: string }>): string[];
 export function readLunaLooks(input: {

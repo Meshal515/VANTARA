@@ -20,7 +20,7 @@ function device(answer, { reply = null } = {}) {
       const asked = [...user.matchAll(/^(\d+) \[[^\]]*\] @\d+,\d+: ("(?:[^"\\]|\\.)*")/gm)].map((m) => ({ i: m[1], source: JSON.parse(m[2]) }));
       const review = user.includes('Review the regions above');
       const json = body.text.format.name === 'work_book' ? PROFILE
-        : { lines: review ? [] : asked.map((a) => `${a.i}|${a.source.split(' ').at(-1)}|xx|speech|calm|${answer(a.source)}`), details: [], new_terms: [], characters: review ? [] : (answer.characters?.(asked) ?? []), summaries: [] };
+        : { lines: review ? [] : asked.map((a) => `${a.i}|${a.source.split(' ').at(-1)}|xx|speech|calm|${answer(a.source)}`), details: [], new_terms: [], characters: review ? [] : (answer.characters?.(asked) ?? []), ...(review && answer.direction ? { direction: answer.direction(user) } : {}), summaries: [] };
       const wire = `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(json) })}\n\nevent: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: { usage: { input_tokens: 1000, output_tokens: 100 } } })}\n\n`;
       for (let at = 0; at < wire.length; at += 40) { onChunk(wire.slice(at, at + 40)); await null; }
       return { status: 200 };
@@ -72,6 +72,14 @@ describe('translation with the key on this device', () => {
     expect(after).toBeGreaterThan(before);
     expect((await d.batcher.enqueueTextPage(named(['HELLO THERE', 'A NEW ONE'], 'z'))).body.cached).toBe(true);
     expect(d.bodies).toHaveLength(after);
+  });
+
+  it('the torn lettering belongs to one turning point a chapter, here as on a server', async () => {
+    let weight = 0;
+    const answer = Object.assign((s) => `ترجمة ${s}`, { direction: () => [{ why: 'قسم', weight, lines: [{ i: 1, wears: null, ink: ['#bb0000'], flow: 'across', edge: 'clean', fx: [], grow: null, hit: null, lean: 0, rise: 0 }] }] });
+    const d = device(answer);
+    const at = async (i, w, chapterKey = 'c') => { weight = w; return (await d.batcher.enqueueTextPage(page(i, ['I WILL WASH IT WITH YOURS'], { chapterKey }))).body.regions[0].recipe?.peak; };
+    expect([await at(1, 6), await at(2, 8), await at(3, 10), await at(4, 9, 'c2')]).toEqual([false, true, false, true]);
   });
 
   it('parallel pages end with one spelling, and the work learns its character for later pages', async () => {

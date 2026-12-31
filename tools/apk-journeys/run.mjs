@@ -42,6 +42,7 @@ import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../u
 import { VISIBLE_FN } from './visible.mjs';
 import { oneMotion } from './ag3-motion-stage.mjs';
 import { staysSeen } from './steady-stage.mjs';
+import { openFast } from './ag3-build-stage.mjs';
 import { clearPeak, peakFaces } from './peak-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -1509,6 +1510,12 @@ await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح �
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return oneMotion({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
+});
+
+await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return openFast({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
 await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح عمل في كل قسم، وما وصل بعده لا يرمش ما رأيته', async () => {

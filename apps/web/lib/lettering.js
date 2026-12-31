@@ -184,16 +184,18 @@ const INWARD = new Set(['calm', 'tender', 'broken']);
 /**
  * خطوط الذروة (المالك، 31 ديسمبر 2026: «هذه نوع الخطوط اللي أبيها… كلها لها معنى، بس ما أبيها متكررة»): حرف ممزّق أو يسيل، ولكلٍّ
  * معنى. `slash` صدمة، `wrath` انتقام، `claw` وحش أو سيد، `clash` قتال وأمر، `bleed` دم. لا تأتي إلا إن كان حرف الأصل نفسه ممزّقًا
- * (`style.torn`)، أو قال المخرج إنها لحظة الفصل (`recipe`، ثلاث في الفصل على الأكثر). الصراخ العادي يبقى بخطه النظيف.
+ * (`style.torn`)، أو قال المخرج من القصة إنها ذروة الفصل (`recipe.peak`، مرة في الفصل: luna-core.js). لون الشخصية وحده، والصراخ
+ * العادي، بخطهما النظيف: ندرتها هي التي تجعلها تُرى.
  */
 const PEAKS = { scream: 'slash', shout: 'clash', angry: 'clash', rage: 'wrath', vow: 'wrath', menace: 'claw', inhuman: 'claw', lord: 'claw' };
 /** أثر يرسمه الحبر على الحرف (نار، صقيع، شرخ) يكفيه حرف نظيف: تمزيق فوقه زحمة. */
 const PLAIN_FX = new Set(['glow', 'drip']);
 export function peakOf(style, mood, pack, kind, recipe) {
   if (hushed(pack) || kind === 'thought' || style.role === 'thought' || INWARD.has(mood) && !style.torn) return null;
+  if (!style.torn && !recipe?.peak) return null;
   if (recipe && !recipe.fx.every((f) => PLAIN_FX.has(f.k))) return null;
   if (recipe?.fx.some((f) => f.k === 'drip')) return 'bleed';
-  return own(PEAKS, style.torn || recipe ? mood : null) ?? (style.torn ? 'slash' : null);
+  return own(PEAKS, mood) ?? (style.torn ? 'slash' : null);
 }
 
 export function lookOf(style, mood, pack, kind, recipe = null) {
@@ -228,7 +230,7 @@ export function recipeOf(raw) {
   const mark = fx.find((f) => f.k !== 'glow');
   const kept = fx.filter((f) => f === mark || f.k === 'glow');
   const grow = Array.isArray(raw.grow) && raw.grow.length === 2 ? raw.grow.map((v) => within(v, 0.8, 1.5, 1)) : null;
-  const out = { ink, flow: raw.flow === 'down' ? 'down' : 'across', edge: !mark && EDGES.has(raw.edge) ? raw.edge : 'clean', fx: kept, grow: grow && grow[0] !== grow[1] ? grow : null, hit: typeof raw.hit === 'string' && raw.hit.trim() ? polish(raw.hit) : null, lean: within(raw.lean, -12, 12, 0), rise: within(raw.rise, -8, 8, 0) };
+  const out = { ink, flow: raw.flow === 'down' ? 'down' : 'across', edge: !mark && EDGES.has(raw.edge) ? raw.edge : 'clean', fx: kept, grow: grow && grow[0] !== grow[1] ? grow : null, hit: typeof raw.hit === 'string' && raw.hit.trim() ? polish(raw.hit) : null, lean: within(raw.lean, -12, 12, 0), peak: typeof raw.peak === 'boolean' ? raw.peak : raw.weight >= 8, rise: within(raw.rise, -8, 8, 0) };
   return ink.length || kept.length || out.edge !== 'clean' || out.grow || out.hit || out.lean || out.rise ? out : null;
 }
 

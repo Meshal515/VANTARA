@@ -208,11 +208,14 @@ describe('النبرة والحزمة', () => {
     const torn = Object.fromEntries(['scream', 'shout', 'rage', 'vow', 'inhuman', 'lord', 'calm'].map((mood) => [mood, face({ torn: true }, { mood })]));
     expect(torn).toEqual({ scream: 'VT-slash', shout: 'VT-clash', rage: 'VT-wrath', vow: 'VT-wrath', inhuman: 'VT-claw', lord: 'VT-claw', calm: 'VT-slash' });
     for (const mood of ['scream', 'shout', 'rage', 'vow', 'inhuman']) expect(face({}, { mood }), mood).not.toMatch(/slash|clash|wrath|claw|bleed/);
-    expect(face({}, { mood: 'vow', recipe: { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } })).toBe('VT-bleed');
-    expect(face({}, { mood: 'inhuman', recipe: { ink: ['#7bd13a'] } })).toBe('VT-claw');
+    expect(face({}, { mood: 'vow', recipe: { peak: true, ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } })).toBe('VT-bleed');
+    expect(face({}, { mood: 'inhuman', recipe: { peak: true, ink: ['#7bd13a'] } })).toBe('VT-claw');
+    // لون الشخصية في مشهد عادي، ولحظة سبقتها ذروة الفصل: خطهما النظيف بلونه. وخادم لم يُحدَّث يُعرف من وزنه
+    for (const recipe of [{ ink: ['#7bd13a'], weight: 6 }, { ink: ['#7bd13a'], weight: 9, peak: false }]) expect(face({}, { mood: 'rage', recipe })).toBe('VT-rage');
+    expect(face({}, { mood: 'rage', recipe: { ink: ['#7bd13a'], weight: 9 } })).toBe('VT-wrath');
     // حروف تسيل بنفسها لا تُضغط قطراتها ثانية؛ والنار يرسمها الحبر على حرف نظيف
-    expect(set(texts.shout, {}, { mood: 'vow', recipe: { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } }).art).toBe(false);
-    expect(face({}, { mood: 'shout', recipe: { fx: [{ k: 'flame', amt: 0.6 }] } })).not.toMatch(/clash/);
+    expect(set(texts.shout, {}, { mood: 'vow', recipe: { peak: true, ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } }).art).toBe(false);
+    expect(face({}, { mood: 'shout', recipe: { peak: true, fx: [{ k: 'flame', amt: 0.6 }] } })).not.toMatch(/clash/);
     // عمل هادئ، وخط اختاره الشخص
     expect(face({ torn: true }, { mood: 'shout', pack: 'drama~' })).not.toMatch(/clash|slash/); expect(face({ torn: true }, { mood: 'shout', pack: 'murim!shout=rubik,110,b' })).toMatch(/rubik/);
   });
@@ -281,8 +284,9 @@ describe('وصفة المخرج', () => {
   it('اللون وحده لا يطلب رسمًا أصليًا، والحافة والأثر يطلبانه', () => {
     expect(set(texts.talk, {}, { recipe: { ink: ['#c1121f'], fx: [{ k: 'glow', amt: 0.4 }] } }).art).toBe(false);
     expect(set(texts.talk, {}, { recipe: { ink: ['#c1121f'], edge: 'worn' } }).art).toBe(true); expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'splatter', amt: 0.4 }] } }).art).toBe(true);
-    // القطرات صارت في الحرف نفسه (خط `bleed`)، فتظهر مع النص من أول لحظة بلا انتظار الجهاز (31 ديسمبر 2026)
-    expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'drip', amt: 0.4 }] } }).art).toBe(false);
+    // في ذروة الفصل القطرات من الحرف نفسه (خط `bleed`)، فتظهر مع النص بلا انتظار الجهاز (31 ديسمبر 2026)
+    expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'drip', amt: 0.4 }] } }).art).toBe(true);
+    expect(set(texts.talk, {}, { recipe: { peak: true, fx: [{ k: 'drip', amt: 0.4 }] } }).art).toBe(false);
   });
 });
 
@@ -321,7 +325,7 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     // خطوط الذروة: الأصل الممزّق، ولحظة المخرج، وما يُبقي الخط النظيف
     for (const mood of ['calm', 'shout', 'scream', 'rage', 'vow', 'inhuman', 'lord', 'angry', 'whisper']) add(`torn/${mood}`, texts.talk, { torn: true, rows: area(540, 600, 640, 420) }, { pack: 'murim', mood });
     add('torn/quiet', texts.shout, { torn: true }, { pack: 'drama~', mood: 'shout' }); add('torn/mine', texts.shout, { torn: true }, { pack: 'murim!shout=rubik,110,b', mood: 'shout' });
-    for (const [i, recipe] of [{ ink: ['#7bd13a', '#12501a'], flow: 'down' }, { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] }, { fx: [{ k: 'flame', amt: 0.6 }] }].entries()) for (const mood of ['inhuman', 'vow', 'shout']) add(`peak/${i}/${mood}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'hunter', mood, recipe });
+    for (const [i, recipe] of [{ peak: true, ink: ['#7bd13a', '#12501a'], flow: 'down' }, { weight: 9, ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] }, { peak: true, fx: [{ k: 'flame', amt: 0.6 }] }, { weight: 9, peak: false, ink: ['#d40c12'] }].entries()) for (const mood of ['inhuman', 'vow', 'shout']) add(`peak/${i}/${mood}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'hunter', mood, recipe });
     add('cramped', texts.long, { rows: area(540, 600, 260, 200) }, { pack: 'street' }); for (const w of [150, 180]) add(`narrow voice/${w}`, 'ابتعدوا عنه الآن!', { rows: area(540, 600, w, 130) }, { pack: 'hunter', mood: 'shout' });
     add('null', texts.long, { rows: area(540, 600, 130, 90) }, { pack: 'hunter' });
     add('tiny', 'ومن يحضر الجعة عند زيارة مريض في المستشفى؟', { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) }, { pack: 'hunter' });

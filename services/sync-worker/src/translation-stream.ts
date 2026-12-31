@@ -12,7 +12,7 @@
  * العميل إن انقطع لا يوقف شيئًا: العمل يكمل تحت `waitUntil` ويُحفظ، وإعادته تأخذ المحفوظ.
  */
 import { DIALOGUE_FACES } from '../../../apps/web/lib/lettering-packs.js';
-import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LOOKS_MAX_PAGES, LUNA_EFFORTS, LUNA_RESPONSES_URL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, type LunaBook, type LunaLook, type LunaMemory, type LunaRegionIn, type LunaRegionOut } from '../../../apps/web/lib/luna-core.js';
+import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LOOKS_MAX_PAGES, LUNA_EFFORTS, LUNA_RESPONSES_URL, lunaTierOf, matchSaved, mergeLooks, markPeak, MOMENTS_PER_CHAPTER, PEAK_WEIGHT, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, type LunaBook, type LunaLook, type LunaMemory, type LunaRegionIn, type LunaRegionOut } from '../../../apps/web/lib/luna-core.js';
 import { admit, chargeStatements, claimKeyOf, cleanTextRegionsIn, DEFAULT_MODEL, DEFAULT_MONTHLY_BUDGET_USD, enginesFor, monthOf, RESERVE_USD, savedPages, streamEngineOf, unanswered, withRest, type SavedPage, type TranslateDeps, type TranslationEnv } from './translate.ts';
 import type { D1PreparedStatement } from './types.ts';
 
@@ -425,6 +425,12 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
            ON CONFLICT (series_ref, chapter_key, page_index) DO NOTHING`,
         ).bind(seriesRef, chapterKey, at, fx ? 1 : 0, Math.round(weight), now, MOMENTS_PER_CHAPTER).run().catch(() => null);
         if (!Number(kept?.meta.changes ?? 0)) for (const d of done) d.regions = d.regions.map(({ recipe: _spent, ...plain }) => plain);
+        else {
+          // خط الذروة: مرة في الفصل، وهذه إن لم تسبقها لحظة بوزنها
+          const first = weight >= PEAK_WEIGHT && (await env.DB.prepare('SELECT COUNT(*) AS n FROM translation_moments WHERE series_ref = ? AND chapter_key = ? AND weight >= ?')
+            .bind(seriesRef, chapterKey, PEAK_WEIGHT).first<{ n: number }>().catch(() => null))?.n === 1;
+          for (const d of done) d.regions = markPeak(d.regions, first);
+        }
       }
 
       // المحرّر قد يكتب «Gwak» لمن حُفظ «Gwak Cheon»: يُردّ إلى اسمه المحفوظ
