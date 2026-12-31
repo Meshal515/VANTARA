@@ -82,7 +82,7 @@ jobs:
           APK_JOURNEYS_OUT: apk-journeys-evidence
           JOURNEYS: ${{ inputs.only }}
           JOURNEY_PART: ${{ matrix.part }}
-          JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || (inputs.api && inputs.api < 33) && 'old-phone.mjs' || 'run.mjs' }}
+          JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || startsWith(inputs.only, '@live') && 'live-freeze.mjs' || (inputs.api && inputs.api < 33) && 'old-phone.mjs' || 'run.mjs' }}
         # swangle (ANGLE فوق Vulkan): عارض swiftshader_indirect القديم يُسقط عملية المحاكي نفسها أثناء تبديل الأقسام
         with:
           api-level: ${{ inputs.api || '34' }}
