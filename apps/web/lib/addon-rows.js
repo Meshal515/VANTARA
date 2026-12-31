@@ -124,9 +124,9 @@ export async function loadAddonRows({ runtime, account, signal, onRow, storage =
 }
 
 /** كتالوج واحد عند فتحه من «اكتشف»: أعمال خام كما ردّت الإضافة بعد الترشيح نفسه. */
-export async function loadAddonCatalog(choice, getRuntime, { timeoutMs = ROW_TIMEOUT_MS } = {}) {
+export async function loadAddonCatalog(choice, getRuntime, { timeoutMs = ROW_TIMEOUT_MS, section = 'cinema' } = {}) {
   const runtime = await getRuntime();
   await runtime.ready;
   const metas = await withDeadline((signal) => runtime.adapter(choice.addonKey).catalog({ type: choice.type, id: choice.id, extra: choice.extra, signal }), timeoutMs);
-  return (metas ?? []).map(normalize).filter((w) => w && !adultTitle(w.title) && !adultGenre(w.genres));
+  return (metas ?? []).map(section === 'cinema' ? normalize : normalizeAddonMeta).filter((w) => w && !adultTitle(w.title) && !adultGenre(w.genres));
 }

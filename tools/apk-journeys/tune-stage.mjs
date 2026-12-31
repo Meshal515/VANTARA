@@ -2,7 +2,7 @@
 // أوله روسي (tools/fixtures/languages.mkv)، وتُقرأ من شاشته قائمة الصوت: أي صف مختار. سياسة الروابط تمنع العناوين المحلية،
 // فالملف من مستودع المشروع العام.
 
-/** صفحة «اللغات» كما هي في الإعدادات، فوق التطبيق. */
+/** صفحة «المشاهدة» كما هي في الإعدادات، فوق التطبيق، وسطر «صوت الأنمي» مفتوح. */
 export async function openLanguages() {
   const [{ renderTune }, { glyph }] = await Promise.all([import('/v35/settings/tune.js'), import('/v35/icons.js')]);
   document.getElementById('tuneStage')?.remove();
@@ -12,8 +12,10 @@ export async function openLanguages() {
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000;padding:16px';
   document.body.append(stage);
   const sheet = (build) => { const b = el('div'); b.id = 'tuneSheet'; b.style.cssText = 'position:fixed;inset:0;background:#000;overflow:auto;padding:16px'; stage.append(b); build(b); };
-  renderTune(stage, { el, glyph, page: 'languages', wide: false, localMode: true, section: 'anime', art: () => null, toast() {}, openSheet: sheet, closeSheet: () => document.getElementById('tuneSheet')?.remove() });
-  await new Promise((r) => setTimeout(r, 500));
+  renderTune(stage, { el, glyph, page: 'watch', wide: false, localMode: true, section: 'anime', art: () => null, toast() {}, openSheet: sheet, closeSheet: () => document.getElementById('tuneSheet')?.remove() });
+  await new Promise((r) => setTimeout(r, 300));
+  stage.querySelector('[data-row="audio.anime"]').click();
+  await new Promise((r) => setTimeout(r, 300));
 }
 /** ما في القائمة الآن، والمعاينة: ماذا تقول إنه سيعمل، وهل هي ظاهرة. */
 export function readLanguages({ visibleSrc }) {
@@ -24,8 +26,15 @@ export function readLanguages({ visibleSrc }) {
 /** يرفع لغة إلى أول القائمة بمقبضها (لوحة المفاتيح)، أو يضيفها من الورقة إن لم تكن فيها. */
 export async function raiseLanguage(id) {
   const stage = document.getElementById('tuneStage'), find = () => stage.querySelector(`[data-pref="audio.anime"] .tn-item[data-id="${id}"] .hs-grip`), wait = () => new Promise((r) => setTimeout(r, 120));
-  if (!find()) { stage.querySelector('[data-pref="audio.anime"] .tn-add').click(); await wait(); document.querySelector(`#tuneSheet .tn-lang[data-id="${id}"]`).click(); await wait(); document.getElementById('tuneSheet').remove(); }
+  if (!find()) { stage.querySelector('[data-pref="audio.anime"] .tn-add').click(); await wait(); document.querySelector(`#tuneSheet .tn-lang[data-id="${id}"]`).click(); await wait(); stage.querySelector('#tuneSheet .tn-back').click(); await wait(); }
   for (let i = 0; i < 8 && stage.querySelector('[data-pref="audio.anime"] .tn-item').dataset.id !== id; i++) { find().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); await wait(); }
+}
+/** «المشاهدة»: القفزة 30 ثانية، والحلقة التالية بعد 5، بالضغط على أسطرها. يرجع ما تقوله الأسطر بعدها. */
+export async function setWatching() {
+  const stage = document.getElementById('tuneStage'), wait = () => new Promise((r) => setTimeout(r, 200));
+  document.getElementById('tuneSheet')?.remove();
+  for (const [row, value] of [['play.skip', '30'], ['play.next', '5']]) { stage.querySelector(`[data-row="${row}"]`).click(); await wait(); stage.querySelector(`#tuneSheet [data-value="${value}"]`).click(); await wait(); }
+  return Object.fromEntries(['play.skip', 'play.next'].map((id) => [id, stage.querySelector(`[data-row="${id}"] .value`).textContent]));
 }
 export const closeLanguages = () => document.getElementById('tuneStage')?.remove();
 

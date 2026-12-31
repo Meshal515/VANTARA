@@ -16,7 +16,8 @@ import { closeFriends, openLongGroup, mountFriends, readFriends } from './friend
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
-import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
+import { closeCards, mountCards, readCards } from './cards-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
@@ -26,7 +27,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
+import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, placeTile, readArranged, seeTile } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -81,12 +82,22 @@ const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
 async function journey(name, run) {
   if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
+  await attempt(name, run);
+}
+async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
     const detail = await run();
     results.push({ name, ok: true, ms: Date.now() - started, ...detail });
     console.log(`✓ ${name} (${Date.now() - started}ms)`);
   } catch (error) {
+    // خدمات جوجل تحدّث نفسها على المحاكي فيغلق النظام من يتصل بها: ليس حال التطبيق. الرحلة تُعاد مرة، والسبب يُكتب
+    const killed = retry ? '' : (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
+    if (killed && Number(killed.split('.')[0]) * 1000 >= started - 2000) {
+      console.log(`  أغلقه النظام مع خدمات جوجل، تُعاد: ${name.slice(0, 60)}`);
+      await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+      return attempt(name, run, true);
+    }
     results.push({ name, ok: false, ms: Date.now() - started, error: String(error?.message ?? error) });
     console.log(`✗ ${name}: ${error?.message ?? error}`);
     await evidence(results.length);
@@ -865,7 +876,7 @@ await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتج
   } finally { await page.evaluate(closeMoment).catch(() => {}); }
 });
 
-await journey('«اللغات» (30 ديسمبر): الترتيب في الإعدادات هو ما يعمل في المشغّل من ملف أوله روسي، والاختيار من داخله يُحفظ للعمل وحده أو دائمًا', async () => {
+await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات في الإعدادات هو ما يعمل في المشغّل من ملف أوله روسي، والاختيار من داخله يُحفظ للعمل وحده، والقفزة والحلقة التالية كما ضُبطتا', async () => {
   const page = await appPage(device, PKG, 60_000);
   const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
@@ -902,7 +913,18 @@ await journey('«اللغات» (30 ديسمبر): الترتيب في الإع�
     steps.saved = await page.evaluate(savedLanguages);
     if (steps.saved.work[0] !== 'ru' || steps.saved.always[0] !== 'en' || steps.saved.other[0] !== 'en') fail('اختيار المشغّل لم يُحفظ لهذا العمل وحده');
     if ((steps.third = await plays(3, 'tune-player-work')) !== 'الروسية') fail('الحلقة التالية نسيت اختيار العمل');
-    return { first: steps.first, second: steps.second, third: steps.third };
+    // القفزة والحلقة التالية: ما ضبطه في الإعدادات مكتوب على زر المشغّل وفي «المزيد»
+    await leave();
+    steps.watching = await page.evaluate(setWatching);
+    await plays(4, 'tune-player-watching');
+    await device.shell('input keyevent 4'); await wait(700);
+    let bar = await screen(); if (!bar.some((x) => x.text === 'المزيد')) { await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); bar = await screen(); }
+    steps.jump = bar.map((x) => x.text).filter((t) => /^(?:تقديم|رجوع) \d/.test(t));
+    await press('المزيد');
+    steps.more = (await screen()).map((x) => x.text).filter(Boolean);
+    await device.screenshot({ path: join(OUT, 'tune-player-more.png') });
+    if (!steps.jump.includes('تقديم 30 ثانية') || !steps.more.includes('تعمل بعد 5 ثوانٍ') || !steps.more.includes('مؤقت النوم')) fail('ضبط المشاهدة لم يصل المشغّل');
+    return { first: steps.first, second: steps.second, third: steps.third, jump: steps.jump };
   } finally { await leave(); await page.evaluate(closeLanguages).catch(() => {}); await page.evaluate(forgetLanguages).catch(() => {}); }
 });
 
@@ -919,6 +941,43 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   return { layout, seasons };
 });
 
+await journey('بطاقات الآيباد (30 ديسمبر): ضغطة مطولة حقيقية تفتح نافذة العمل من غلافها ولا تفتحه، ولمسة خارجها تغلقها، والجوال كما كان', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
+  const px = (at, p) => `${Math.round(p.x * at.dpr)} ${Math.round(p.y * at.dpr)}`;
+  try {
+    // الجوال: الضغطة نفسها لا تفتح شيئًا
+    const phone = await page.evaluate(mountCards, { tablet: false });
+    await device.shell(`input swipe ${px(phone, phone)} ${px(phone, phone)} 1200`); await wait(1200);
+    steps.phone = await page.evaluate(readCards);
+    if (steps.phone.air || steps.phone.live) fail('نافذة البطاقة وصلت الجوال');
+    await page.evaluate(closeCards);
+    const at = await page.evaluate(mountCards, { tablet: true });
+    await page.evaluate(quietPage);
+    await device.shell(`input swipe ${px(at, at)} ${px(at, at)} 1200`);
+    for (let i = 0; i < 20 && !(steps.open = await page.evaluate(readCards)).air; i++) await wait(250);
+    await wait(900);
+    steps.open = await page.evaluate(readCards);
+    await page.screenshot({ path: join(OUT, 'card-window.png') }).catch(() => {});
+    if (!steps.open.air) fail('الضغطة المطولة لا تفتح نافذة البطاقة');
+    if (steps.open.opened) fail('رفع الإصبع بعد الضغطة المطولة فتح العمل');
+    if (!steps.open.inside || !steps.open.covers || !steps.open.scene || !steps.open.reach || steps.open.ink < 0.95) fail('النافذة ليست كما تُرى');
+    await device.shell(`input tap ${px(at, steps.open.go)}`); await wait(1000);
+    steps.play = await page.evaluate(readCards);
+    if (steps.play.played !== 1 || steps.play.air) fail('زر «أكمل» لا يعمل بلمسة، أو بقيت النافذة بعده');
+    await device.shell(`input swipe ${px(at, at)} ${px(at, at)} 1200`); await wait(1800);
+    await device.shell(`input tap ${px(at, at.outside)}`); await wait(1200);
+    steps.shut = await page.evaluate(readCards);
+    if (steps.shut.air || steps.shut.opened) fail('لمسة خارجها لا تغلقها');
+    await device.shell(`input tap ${px(at, at)}`); await wait(900);
+    steps.tap = await page.evaluate(readCards);
+    if (steps.tap.opened !== 1) fail('اللمسة لا تفتح العمل');
+    return steps;
+  } finally { await page.evaluate(closeCards).catch(() => {}); }
+});
+
 await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة الحية تظهر بفنها داخل WebView ولا يبقى منها إطار ولا ذاكرة بعد المغادرة، وترتيب الرئيسية يبقى بعد إعادة تشغيل التطبيق', async () => {
   let page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
@@ -928,9 +987,8 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
   if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
-  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
-  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const saved = await page.evaluate(arrangeHome);
+  await page.evaluate(placeTile);
   // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
   await device.shell('input keyevent HOME');
   await new Promise((r) => setTimeout(r, 2500));
@@ -939,6 +997,8 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const read = await page.evaluate(readArranged);
+  const tile = await page.evaluate(seeTile, { visibleSrc: VISIBLE_FN });
+  if (tile.name !== 'ليالي الرعب' || !tile.visible || !tile.image || tile.height < 100 || tile.script !== null || tile.opened?.genre !== 'Horror' || !tile.opened.art) throw new Error('بلاطة الكتالوج بعد إعادة التشغيل: ' + JSON.stringify(tile));
   await page.evaluate(forgetArranged);
   if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
   return { look, after, read };
@@ -1122,10 +1182,13 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
 // تنشئ حسابًا محليًا وتعيد تشغيل التطبيق: ما بعدها يعمل من داخل الحساب، لا على شاشة الترحيب
 await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
 
-await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط', async () => {
+await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط، ونسبة رسوم المعاينة في «المساعدة»', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   const local = await page.evaluate(reportFromSettings);
+  // «المساعدة» نفسها: نسبة رسوم المعاينة شرط رخصتها. هنا لأن هذه الرحلة وحدها تصل الإعدادات بحساب
+  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
+  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const server = await page.evaluate(reportToServer);
   judgeReport(local, server);
   return { local, said: server.after };

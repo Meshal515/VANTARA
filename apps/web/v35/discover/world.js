@@ -20,6 +20,9 @@ import { createSummit } from './summit.js';
 const WORLD_KEY = 'vantara.discover.world.v1';
 export const DICE = '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.2c1.6 0 3 .8 3.900 2.100l3.800 5.800A4.600 4.600 0 0 0 17.800 17H21"/><path d="M3 17h3.200c1.600 0 3-.8 3.900-2.100M13.900 9.100A4.600 4.600 0 0 1 17.800 7H21"/><path d="m18.500 4.300 2.700 2.700-2.700 2.700M18.500 14.300l2.700 2.700-2.700 2.700"/></svg>';
 
+/** عمل أنمي من إضافة: صفحته بمعرّف AniList، وقد يُربط حين يُفتح. */
+const fromAddonAnime = (m) => ({ kind: 'anime', ref: typeof m.id === 'number' ? `anime:${m.id}` : `addon:${m.id}`, n: m.id, addonWork: typeof m.id === 'number' ? null : m, title: m.title, cover: m.poster, small: m.poster, wide: m.banner, logo: m.logo, color: null, genres: (m.genres ?? []).slice(0, 5), score: m.score ?? null, year: m.year ?? null, form: 'أنمي', count: null, status: null, popularity: 0, text: m.description ?? '' });
+
 export function createDiscoverWorld(ctx) {
   const { el, glyph, q, genreAr, sync } = ctx;
   const parts = createParts({ el, glyph, genreAr });
@@ -54,7 +57,7 @@ export function createDiscoverWorld(ctx) {
   const shared = {
     ...ctx, parts, open, routes, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
     back: () => ctx.goBack(), openPick: () => pick.open(world, { now: true, fan: ui?.body.querySelector('.dw-fan') ?? null }),
-    loadCatalog: (choice) => loadAddonCatalog(choice, ctx.addonRuntime).then((l) => unique(l.map(fromCinema).filter(Boolean))),
+    loadCatalog: (choice, world) => loadAddonCatalog(choice, ctx.addonRuntime, { section: world }).then((l) => unique(l.map((m) => (world === 'anime' && !/^tt\d+$/.test(m.id) ? fromAddonAnime(m) : fromCinema(m))).filter(Boolean))),
   };
   const browse = createBrowse(shared);
   const pick = createPick(shared);
@@ -121,6 +124,7 @@ export function createDiscoverWorld(ctx) {
     const head = parts.btn('dw-because-head', null, () => open(x, back));
     head.append(el('span', 'dw-why', x.kind === 'manga' ? 'لأنك تقرأ' : 'لأنك تتابع'), parts.text('span', 'dw-because-t', x.title));
     const row = el('div', 'dw-rail');
+    row.dataset.shelf = 'cover';
     row.append(...r.items.map((i) => parts.poster(i, open, { key: 'like' })));
     s.append(back, head, row);
     return s;
@@ -354,6 +358,8 @@ export function createDiscoverWorld(ctx) {
     refreshNews() { if (ui && feed && ctx.currentPage() === 'discover' && scrollY < innerHeight * 0.4) paintBody(); },
     enter(w) { if (WORLDS.some(([k]) => k === w)) { world = w; try { localStorage.setItem(WORLD_KEY, w); } catch { /* */ } if (ui) { ui.worlds.set(w); ui.root.dataset.world = w; } } ctx.showPage('discover'); },
     browse: (spec) => { browse.open({ title: spec.genre ? genreAr(spec.genre) : 'الكل', ...spec }); },
+    /** كتالوج من الرئيسية: صورة بلاطته تكبر إلى رأس صفحته، وترجع إلى مكانها. */
+    catalog: (spec, from = null) => { if (from && imageIn(from.art)) routes.toHead(from.node, from); browse.open(spec); },
     pick: (w) => pick.open(w ?? world, { now: true }),
     /** القشرة تعلن تبديل الصفحة قبله وبعده: الوصل بين الصفحات (routes.js). */
     leaving: (from, to, push) => routes.leaving(from, to, push), arrived: () => routes.arrived(),

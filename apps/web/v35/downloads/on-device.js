@@ -4,6 +4,7 @@ import { countText } from '../../lib/downloads/model.js';
 import { artUrl, saveWorkArt } from '../../lib/downloads/art.js';
 import { glyph } from '../icons.js';
 import { tagWork } from '../../lib/removed-works.js';
+import { cardWork } from '../card-life.js';
 
 export function createDownloadsOnDevice($ctx) {
   const { el, openWork, selectable, storage } = $ctx;
@@ -55,7 +56,7 @@ export function createDownloadsOnDevice($ctx) {
   }
 
   function workCard(w) {
-    const a = tagWork(el('article', 'work-card dl-card'), w.ref, w.work?.ref, w.work?.id);
+    const a = cardWork(tagWork(el('article', 'work-card dl-card'), w.ref, w.work?.ref, w.work?.id), { ref: String(w.ref ?? ''), work: { title: w.work.title, poster: w.work.cover, color: w.work.color } });
     a.tabIndex = 0;
     a.setAttribute('role', 'link');
     a.setAttribute('aria-label', `${w.work.title} — ${countText(w.kind, w.count)} على الجهاز`);

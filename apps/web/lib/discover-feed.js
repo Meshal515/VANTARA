@@ -254,31 +254,30 @@ export function worldOf(feed, world) {
   return { hero: weave(w[1].hero, w[0].hero, w[2].hero), top: weave(w[0].top, w[1].top, w[2].top).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)), latest: f('aired'), pool: weave(...w.map((x) => x.pool)) };
 }
 
-/** كتالوجات فانتارا: كل واحد باب لقائمة لا تنتهي، ومعه أول أعماله (أغلفة الباب). */
-export function catalogsOf(feed, world, now = new Date()) {
+/** القوائم الجاهزة لكل عالم. `key` اسمها الثابت، و`from` ما يعرضها فورًا من صفحة «اكتشف». وصفها يُحسب الآن: الموسم والسنة يتغيران. */
+export function catalogSpecs(now = new Date()) {
   const { season, year } = seasonNow(now);
   const SEASON = { WINTER: 'شتاء', SPRING: 'ربيع', SUMMER: 'صيف', FALL: 'خريف' };
-  const all = {
-    anime: [
-      { title: `أنمي ${SEASON[season]} ${year}`, note: 'ما يُعرض هذا الموسم', world: 'anime', filters: { season, year }, items: feed?.aSeason },
-      { title: 'جواهر مخفية', note: 'تقييم عالٍ وقليل من يعرفها', world: 'anime', sort: 'score', filters: { popMax: 70_000, popMin: 12_000 }, items: feed?.aGems },
-      { title: 'أفلام الأنمي', note: 'سهرة واحدة تكفي', world: 'anime', filters: { format: 'MOVIE' }, items: feed?.aFilm },
-      { title: 'تنتهي في 13 حلقة', note: 'مكتملة وقصيرة', world: 'anime', filters: { epMax: 14, format: 'TV', status: 'FINISHED' }, items: feed?.aShort },
-    ],
-    manga: [
-      { title: 'مانهوا كورية', note: 'ملوّنة وتُقرأ نزولًا', world: 'manga', filters: { country: 'KR' }, items: feed?.mKr },
-      { title: 'مكتملة للنهاية', note: 'تقرؤها بلا انتظار', world: 'manga', filters: { status: 'FINISHED' }, items: feed?.mDone },
-      { title: 'كنوز مانجا', note: 'تقييم عالٍ وقليل من يعرفها', world: 'manga', sort: 'score', filters: { popMax: 25_000, popMin: 5000 }, items: feed?.mGems },
-    ],
-    cinema: [
-      { title: `أفلام ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'movie', sort: 'newest', items: feed?.newMovies },
-      { title: `مسلسلات ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'series', sort: 'newest', items: feed?.newSeries },
-      { title: 'أفلام القمة', note: 'أعلى المشهور تقييمًا على IMDb', world: 'cinema', type: 'movie', sort: 'score', items: feed?.topMovies },
-      { title: 'مسلسلات القمة', note: 'أعلى المشهور تقييمًا على IMDb', world: 'cinema', type: 'series', sort: 'score', items: feed?.topSeries },
-    ],
-  };
-  const pick = world === 'all' ? [all.anime[0], all.cinema[0], all.manga[0], all.anime[1], all.cinema[3], all.manga[1]] : all[world] ?? [];
-  return pick.filter((c) => c?.items?.length >= 3);
+  return [
+    { key: 'anime.season', from: 'aSeason', title: `أنمي ${SEASON[season]} ${year}`, note: 'ما يُعرض هذا الموسم', world: 'anime', filters: { season, year } },
+    { key: 'anime.gems', from: 'aGems', title: 'جواهر مخفية', note: 'تقييم عالٍ وقليل من يعرفها', world: 'anime', sort: 'score', filters: { popMax: 70_000, popMin: 12_000 } },
+    { key: 'anime.films', from: 'aFilm', title: 'أفلام الأنمي', note: 'سهرة واحدة تكفي', world: 'anime', filters: { format: 'MOVIE' } },
+    { key: 'anime.short', from: 'aShort', title: 'تنتهي في 13 حلقة', note: 'مكتملة وقصيرة', world: 'anime', filters: { epMax: 14, format: 'TV', status: 'FINISHED' } },
+    { key: 'manga.korean', from: 'mKr', title: 'مانهوا كورية', note: 'ملوّنة وتُقرأ نزولًا', world: 'manga', filters: { country: 'KR' } },
+    { key: 'manga.done', from: 'mDone', title: 'مكتملة للنهاية', note: 'تقرؤها بلا انتظار', world: 'manga', filters: { status: 'FINISHED' } },
+    { key: 'manga.gems', from: 'mGems', title: 'كنوز مانجا', note: 'تقييم عالٍ وقليل من يعرفها', world: 'manga', sort: 'score', filters: { popMax: 25_000, popMin: 5000 } },
+    { key: 'cinema.newMovies', from: 'newMovies', title: `أفلام ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'movie', sort: 'newest' },
+    { key: 'cinema.newSeries', from: 'newSeries', title: `مسلسلات ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'series', sort: 'newest' },
+    { key: 'cinema.topMovies', from: 'topMovies', title: 'أفلام القمة', note: 'أعلى المشهور تقييمًا على IMDb', world: 'cinema', type: 'movie', sort: 'score' },
+    { key: 'cinema.topSeries', from: 'topSeries', title: 'مسلسلات القمة', note: 'أعلى المشهور تقييمًا على IMDb', world: 'cinema', type: 'series', sort: 'score' },
+  ];
+}
+const FRONT = ['anime.season', 'cinema.newMovies', 'manga.korean', 'anime.gems', 'cinema.topSeries', 'manga.done'];
+/** كتالوجات فانتارا: كل واحد باب لقائمة لا تنتهي، ومعه أول أعماله (أغلفة الباب). */
+export function catalogsOf(feed, world, now = new Date()) {
+  const all = catalogSpecs(now);
+  const pick = world === 'all' ? FRONT.map((k) => all.find((c) => c.key === k)) : all.filter((c) => c.world === world);
+  return pick.map(({ from, ...c }) => ({ ...c, items: feed?.[from] })).filter((c) => c.items?.length >= 3);
 }
 
 // ───── صفحة تصنيف أو كتالوج: بلا نهاية ─────

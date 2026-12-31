@@ -390,8 +390,11 @@ html .v35 #majlis > .social-tabs > .social-tab.active { color: var(--text-1) !im
 .v35 .ms-danger { background: var(--danger); color: var(--on-paint); }
 .v35 .ms-sheet > .ms-send-row { margin-top: var(--sp-20); }
 /* الغرفة بلاطة حية حمراء النقطة، والمجموعة بلاطة هادئة: لا يشبه أحدهما الآخر قبل قراءة الكلمة */
-.v35 .ms-tiles { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); }
-.v35 .ms-tile { display: grid; align-content: space-between; gap: var(--sp-24); min-height: 148px; padding: var(--sp-16); border: 0; border-radius: var(--r-xl); background: var(--surface-2); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+.v35 .ms-tiles { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.v35 .ms-tile { display: grid; align-content: space-between; gap: 22px; min-height: 148px; padding: 16px; border: 0; border-radius: 22px; background: var(--surface-2); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+/* خيار واحد: بعرض الورقة، لا بطاقة في طرف وفراغ في الآخر */
+.v35 .ms-tiles:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.v35 .ms-tiles > :only-child { grid-auto-flow: column; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; min-height: 92px; }
 .v35 .ms-tile > .icon { width: 32px; height: 32px; }
 .v35 .ms-tile--live { background: var(--paint); color: var(--on-paint); }
 .v35 .ms-tile--live > .icon circle { fill: var(--danger); }

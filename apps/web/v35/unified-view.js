@@ -17,9 +17,13 @@ import { heroDots, heroSideButtons } from './home-look.js';
 import { paletteFromAccent } from '../lib/silk-palette.js';
 import { agoAr } from './updates-view.js';
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork, takesPress } from './card-life.js';
+import { episodeUnit, releaseNote, wideCards } from './plural.js';
 import { homePlan } from '../lib/home-layout.js';
 import { wideCard } from './home-rows.js';
 import { createAddonRowsHome } from './cinema/addon-rows-view.js';
+import { createHomeCatalogs } from './home-catalogs.js';
+import { mangaWork } from '../lib/discover-feed.js';
 
 export const UNIFIED_FILTERS = Object.freeze([['all', 'الكل'], ['manga', 'المانجا'], ['anime', 'الأنمي'], ['cinema', 'السينما']]);
 const FILTER_KEY = 'vantara.unified.filter.v1';
@@ -85,6 +89,11 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     rail: (title, items, card, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); const r = rail(); r.append(...items.map(card)); s.append(h, r); return s; },
     shaped: (shape, title, items, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); s.append(h, shapedRail(shape, items, null, openWork)); return s; },
   }) : null;
+  const catalogs = createHomeCatalogs({
+    section: 'unified', el, account: () => data.addons?.account() ?? null, getRuntime: data.addons?.getRuntime, works: (spec) => data.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => open.catalog?.(spec, from),
+    shaped: (shape, title, items, { more } = {}) => { const s = el('section', 'uv-sec'); s.append(head(title, more ?? null), shapedRail(shape, items, null, (x) => (x.type === 'manga' ? open.manga(x.work) : openWork(x)))); return s; },
+    adapt: (x) => ({ id: x.n, ref: x.ref, type: x.kind === 'cinema' ? x.type ?? 'movie' : x.kind, title: x.title, poster: x.cover, cover: x.cover, posterSmall: x.small, banner: x.wide, background: x.wide, score: x.score, year: x.year, genres: x.genres ?? [], work: x.kind === 'manga' ? x.work ?? mangaWork(x) : null }),
+  });
   const bodyKey = () => `${st.filter}:${st.filter === 'all' ? st.upd : ''}`;
   const trendIdentities = new WeakMap();
   let nextTrendIdentity = 0;
@@ -120,7 +129,8 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     if (go) { const b = el('button', 'uv-all'); b.type = 'button'; b.innerHTML = `${more}${glyph('chevron', { size: 16 })}`; b.onclick = go; h.append(b); }
     return h;
   };
-  const rail = (cls = '') => el('div', `uv-rail ${cls}`);
+  /** صف يُقلَّب بأسهمه يسع أكثر من صف يُسحب بالإصبع. */
+  const rail = (cls = '') => { const r = el('div', `uv-rail ${cls}`); r.dataset.shelf = /wide/.test(cls) ? 'wide' : 'cover'; return r; };
   const sk = (w, h, cls = '') => { const s = el('i', `uv-sk ${cls}`); s.style.width = typeof w === 'number' ? `${w}px` : w; s.style.height = `${h}px`; return s; };
 
   /* ───── البنر ───── */
@@ -253,9 +263,11 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     }
     return n;
   }
+  /** العمل كما تعرفه بطاقته: نافذة البطاقة (card-life.js) تقرأه من هنا بلا طلب. */
+  const lifeOf = (kind, x, fresh = 0) => (kind === 'manga' ? { ref: x.raw ? String(x.raw.id) : x.ref ?? null, work: x.raw ?? x, fresh: x._newCount ?? 0 } : { ref: `${kind === 'anime' ? 'anime' : 'cinema'}:${x.id}`, work: x, fresh });
   function airCard(e) {
     const t = now(); const done = e.airingAt <= t; const [hm, ap] = clock(e.airingAt);
-    const a = tagWork(el('button', `uv-po uv-ac${done ? ' done' : ''}`), `anime:${e.id}`); a.type = 'button';
+    const a = tagWork(el('button', `uv-po uv-ac${done ? ' done' : ''}`), `anime:${e.id}`); a.type = 'button'; cardWork(a, lifeOf('anime', e));
     const art = el('span', 'uv-art'); art.append(img(e.poster, 'uv-img', e.title));
     art.append(el('span', 'uv-ep', `حلقة ${e.episode}`));
     const line = el('span', 'uv-t2');
@@ -340,6 +352,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const aired = e.airingAt <= t;
     const c = el('button', `uv-slot${aired ? ' aired' : ''}`);
     c.type = 'button';
+    cardWork(c, lifeOf('anime', e));
     c.setAttribute('aria-label', `${e.title} — الحلقة ${e.episode}`);
     const art = el('span', 'uv-slot-art');
     if (e.color) art.style.setProperty('--art', e.color);
@@ -368,6 +381,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     if (!keys.includes(st.airDay)) st.airDay = keys.includes(today) ? today : keys[0];
     const tabs = el('nav', 'uv-air-days'); tabs.setAttribute('role', 'tablist');
     const strip = el('div', 'uv-rail uv-air-strip');
+    strip.dataset.shelf = 'wide';
     const showDay = (k, { scroll }) => {
       st.airDay = k;
       for (const b of tabs.children) { const on = b.dataset.day === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
@@ -436,26 +450,26 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   }
   function seriesItem(u) {
     const a = el('button', 'uv-po uv-up'); a.type = 'button';
-    a.dataset.updateKey = `series:${u.x.id}`;
+    a.dataset.updateKey = `series:${u.x.id}`; cardWork(a, lifeOf('cinema', { type: 'series', ...u.x }));
     const art = el('span', 'uv-art'); art.append(img(u.x.poster, 'uv-img', u.x.title));
-    const line = updateMeta(`م${u.season} ح${u.episode}`, ago(u.released, now()), u.released);
+    const line = updateMeta(episodeUnit(u.season, u.episode), ago(u.released, now()), u.released);
     a.append(art, txt('b', 'uv-t1', u.x.title), line);
     a.onclick = () => open.cinema(u.x);
     return a;
   }
   function animeItem(u) {
     const a = el('button', 'uv-po uv-up'); a.type = 'button';
-    a.dataset.updateKey = `anime:${u.x.id}`;
+    a.dataset.updateKey = `anime:${u.x.id}`; cardWork(a, lifeOf('anime', u.x, u.more));
     const art = el('span', 'uv-art'); art.append(img(u.x.poster, 'uv-img', u.x.title));
-    const extra = Number.isInteger(u.more) && u.more > 1 ? ` +${u.more - 1}` : '';
-    const line = updateMeta(u.episode != null ? `الحلقة ${u.episode}${extra}` : '', ago(u.at, now()), u.at);
+    const extra = Number.isInteger(u.more) && u.more > 1 && !wideCards() ? ` +${u.more - 1}` : '';
+    const line = updateMeta(u.episode != null ? `الحلقة ${u.episode}${extra}` : '', releaseNote(u.more, 'episode', ago(u.at, now())), u.at);
     a.append(art, txt('b', 'uv-t1', u.x.title), line);
     a.onclick = () => open.anime(u.x);
     return a;
   }
   function movieItem(u) {
     const a = el('button', 'uv-po uv-up'); a.type = 'button';
-    a.dataset.updateKey = `movie:${u.x.id}`;
+    a.dataset.updateKey = `movie:${u.x.id}`; cardWork(a, lifeOf('cinema', { type: 'movie', ...u.x }));
     const art = el('span', 'uv-art'); art.append(img(u.x.poster, 'uv-img', u.x.title));
     // An availability event is NOT proof that a film premiered today.
     const line = updateMeta('فيلم', `رُصد ${agoAr(u.at, now())}`, u.at);
@@ -465,21 +479,21 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   }
   function updItem(w) {
     const a = el('button', 'uv-po uv-up'); a.type = 'button';
-    a.dataset.updateKey = `manga:${w.raw?.id ?? w.title}`;
+    a.dataset.updateKey = `manga:${w.raw?.id ?? w.title}`; cardWork(a, lifeOf('manga', w));
     const art = fill(el('span', 'uv-art'), w, 'manga', w.cover, w.title);
     const ch = w._latestChapter?.chapterNumber;
-    const extra = Number.isInteger(w._newCount) && w._newCount > 1 ? ` +${w._newCount - 1}` : '';
+    const extra = Number.isInteger(w._newCount) && w._newCount > 1 && !wideCards() ? ` +${w._newCount - 1}` : '';
     const unit = ch != null ? `الفصل ${ch}${extra}` : '';
     const when = w._updateAt
       ? (w._updatePublishedAt > 0 ? agoAr(w._updateAt, now()) : `رُصد ${agoAr(w._updateAt, now())}`)
       : '';
-    const line = updateMeta(unit, when, w._updateAt);
+    const line = updateMeta(unit, releaseNote(w._newCount, 'chapter', when), w._updateAt);
     a.append(art, txt('b', 'uv-t1', w.title), line);
     a.onclick = () => open.manga(w);
     return a;
   }
   function poster(x, kind, go) {
-    const a = el('button', 'uv-po'); a.type = 'button';
+    const a = cardWork(el('button', 'uv-po'), lifeOf(kind, x)); a.type = 'button';
     const art = fill(el('span', 'uv-art'), x, kind, x.poster ?? x.cover, x.title);
     const score = x.score ?? x.rating;
     const meta = [kind === 'manga' ? (x.chapters ? `${x.chapters} فصل` : '') : (x.year ?? ''), score ? Number(score).toFixed(1) : ''].filter(Boolean).join(' · ');
@@ -490,12 +504,12 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   /** شريط أعمال بالشكل المختار: أغلفة، أو عريض، أو مرقّم. `kind` نوعها، أو null فلكل عمل نوعه. */
   function shapedRail(shape, list, kind, go) {
     const r = rail(shape === 'wide' ? 'hr-uv-wide' : shape === 'ranked' ? 'uv-ranked' : '');
-    list.slice(0, shape === 'ranked' ? 10 : 12).forEach((x, i) => {
+    list.slice(0, shape === 'ranked' ? 10 : wideCards() ? 24 : 12).forEach((x, i) => {
       const k = kind ?? x.type ?? 'anime';
       if (shape === 'wide') {
         const art = x.banner ?? x.background ?? x.raw?.wideBanner ?? null;
         const score = x.score ?? x.rating;
-        return void r.append(wideCard({ el, title: x.title, art, mount: art ? null : (f) => fill(f, x, k, x.poster ?? x.cover, ''), meta: [x.year, score ? `★ ${Number(score).toFixed(1)}` : null], open: () => go(x) }));
+        return void r.append(wideCard({ el, title: x.title, art, life: lifeOf(k, x), mount: art ? null : (f) => fill(f, x, k, x.poster ?? x.cover, ''), meta: [x.year, score ? `★ ${Number(score).toFixed(1)}` : null], open: () => go(x) }));
       }
       const card = poster(x, k, () => go(x));
       if (shape === 'ranked') { const n = el('span', 'uv-rank', String(i + 1)); n.setAttribute('aria-hidden', 'true'); card.prepend(n); }
@@ -513,7 +527,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const cancel = () => { clearTimeout(timer); timer = 0; };
     node.addEventListener('pointerdown', (e) => {
       held = false; x = e.clientX; y = e.clientY; cancel();
-      if (onHold) timer = setTimeout(() => { timer = 0; held = true; node.classList.remove('pressing'); onHold(); }, 480);
+      if (onHold) timer = setTimeout(() => { timer = 0; node.classList.remove('pressing'); if (takesPress(node)) return; held = true; onHold(); }, 480);
       node.classList.add('pressing');
     });
     node.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) { cancel(); node.classList.remove('pressing'); } });
@@ -523,7 +537,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     return node;
   }
   function recentCover(it) {
-    const a = el('button', 'uv-rv'); a.type = 'button';
+    const a = cardWork(el('button', 'uv-rv'), { ref: it.ref, work: { title: it.title, poster: it.cover, ...(it.kind === 'movie' || it.kind === 'series' ? { type: it.kind } : {}) }, options: open.itemMenu ? () => open.itemMenu(it) : null }); a.type = 'button';
     const art = fill(el('span', 'uv-rv-art'), it, it.section, it.cover, it.title);
     a.append(art, txt('b', 'uv-rv-t', it.title || 'عمل'), txt('span', 'uv-rv-s', [KIND_AR[it.kind] ?? KIND_AR[it.section] ?? '', it.label].filter(Boolean).join(' · ')));
     a.setAttribute('aria-label', `${it.title ?? ''}${it.label ? `، ${it.label}` : ''}`);
@@ -533,7 +547,9 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const s = el('section', 'uv-sec uv-sec--recent');
     s.append(head(planOf().title('recent', 'آخر المشاهدات'), open.recent ? () => open.recent() : null, 'عرض الكل'));
     const g = el('div', 'uv-rv-grid');
-    list.slice(0, 4).forEach((it) => g.append(recentCover(it)));
+    g.dataset.shelf = 'cover';
+    // أربعة على الجوال كما صُمّمت، وعلى العريض صف يملأ السطر ويُقلَّب
+    list.slice(0, wideCards() ? 16 : 4).forEach((it) => g.append(recentCover(it)));
     s.append(g);
     return s;
   }
@@ -602,7 +618,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     if (!list.length) s.append(el('p', 'uv-none', 'لا تحديثات موثّقة حاليًا'));
     else {
       const r = rail();
-      list.slice(0, 12).forEach((u) => r.append(u.node()));
+      list.slice(0, wideCards() ? 24 : 12).forEach((u) => r.append(u.node()));
       s.append(r);
     }
     return s;
@@ -634,10 +650,10 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       rows.push([kind, s]);
     }
     // كتالوجات إضافات المستخدم: بعد كل الصفوف، أو حيث رتّبها
-    const extra = addonRows?.mount((type) => passes(type ?? 'anime', st.filter), { layout: plan, split: plan.ordered });
-    if (plan.ordered) rows.push(...(extra ?? []));
-    body.append(...plan.arrange(rows));
-    if (extra && !plan.ordered) body.append(extra);
+    const extra = addonRows?.mount((type) => passes(type ?? 'anime', st.filter), { layout: plan, split: plan.split });
+    if (plan.split) rows.push(...(extra ?? []));
+    body.append(...catalogs.arrange(plan, rows));
+    if (extra && !plan.split) body.append(extra);
     if (extra) body.dataset.addons = '';
     return body;
   }

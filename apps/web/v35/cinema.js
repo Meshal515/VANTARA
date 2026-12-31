@@ -15,6 +15,7 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
  * `cinema:<IMDb>`)، والوقت يُحتسب لقسم السينما في الإحصاءات.
  */
 
+import { watchedHere } from '../lib/tune/downloads.js';
 import { quietHost } from './moment/quiet.js';
 import { nativeFollowTime, flushFollowTime } from '../lib/follow-time.js';
 import { cinemaPositionKey, createPositionSync } from '../lib/watch-position.js';
@@ -29,6 +30,7 @@ import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
 import { imdbBackdrop, officialArt } from '../lib/official-art.js';
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork } from './card-life.js';
 import { routeFailureMessage } from '../lib/source-states.js';
 import { mergeWork } from '../lib/cinema-identity.js';
 import { report as reportUpdate } from '../lib/update-engine.js';
@@ -360,7 +362,7 @@ export function createCinema(deps) {
 
   /** ملصق: الصورة نظيفة بلا شارات فوقها، والمعلومة تحتها. */
   function posterCard(m) {
-    const c = tagWork(el('button', 'cn-poster'), refOf(m.id));
+    const c = cardWork(tagWork(el('button', 'cn-poster'), refOf(m.id)), { ref: refOf(m.id), work: m });
     c.type = 'button';
     c.setAttribute('aria-label', displayTitle(m));
     const art = el('span', 'cn-poster-art');
@@ -386,6 +388,7 @@ export function createCinema(deps) {
     const c = asButton(el('div', 'cn-wide'), displayTitle(w));
     c.dataset.ref = refOf(w.id);
     tagWork(c, refOf(w.id));
+    cardWork(c, { ref: refOf(w.id), work: { title: displayTitle(w), type: w.type, poster: w.poster, background: w.background } });
     const art = el('span', 'cn-wide-art');
     // البطاقة عريضة: الخلفية العريضة دائمًا، لا الملصق الطولي مضغوطًا (ملاحظة المالك). الأعمال الآتية من الحساب
     // بلا خلفية محفوظة تأخذ خلفية IMDb الرسمية بمعرّفها، والملصق آخر بديل
@@ -1219,6 +1222,7 @@ export function createCinema(deps) {
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
       positions.record(`cinema:${cur.m.id}`, cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n)); cinemaStorageSection().positionClock.clear(); }
+      if (ratio >= 0.8) watchedHere(cur.m.type === 'series' ? { ref: `cinema:${cur.m.id}`, season: cur.season, number: n } : { ref: `cinema:${cur.m.id}` });
       if (ratio >= 0.8) completeOnce(cur.m, cur.m.type === 'series' ? cur.season : null, n);
     }
     cur.n = n;
@@ -1516,5 +1520,5 @@ export function createCinema(deps) {
       return { unseen: aired.length - seen, minutes: Number.parseInt(m.runtime, 10) || null, started: seen > 0 };
     } };
   };
-  return { show, loadHome, refreshHome, homeData: () => state.home, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

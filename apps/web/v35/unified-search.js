@@ -37,6 +37,8 @@ export function runSearch(query, engines, onGroup, isCurrent = () => true) {
   }));
 }
 
+import { cardWork } from './card-life.js';
+
 /**
  * @param {{ el: Function, glyph: Function, engines: Record<string, Function>, open: (item: object, group: string) => void,
  *   card: (item: object, group: string) => { title: string, cover: string|null, sub?: string }, mount: (node: HTMLElement) => void,
@@ -51,7 +53,7 @@ export function createUnifiedSearch({ el, glyph, engines, open, card, mount, deb
 
   function posterOf(item, group) {
     const c = card(item, group);
-    const b = el('button', 'us-po'); b.type = 'button';
+    const b = cardWork(el('button', 'us-po'), group === 'manga' ? { ref: String(item.id), work: item } : { ref: `${group}:${item.id}`, work: item }); b.type = 'button';
     const art = el('span', 'us-art');
     if (c.cover) {
       const i = el('img', 'us-img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async';
