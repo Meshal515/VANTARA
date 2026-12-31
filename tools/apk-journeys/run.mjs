@@ -893,8 +893,10 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     await wait(5_000);
     // قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة
     const mid = Math.round(size[0] / 2);
-    await device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`); await wait(500);
-    await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
+    for (let i = 0; i < 4 && !(await screen()).some((x) => x.text === 'تشغيل'); i++) {
+      await device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`); await wait(500);
+      await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
+    }
     await press('الصوت');
     const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
     await device.screenshot({ path: join(OUT, `${shot}.png`) });
