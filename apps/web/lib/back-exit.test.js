@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createExitGuard } from './back-exit.js';
 
 it('leaving the app from its root takes two back presses inside the window', () => {
@@ -74,4 +74,72 @@ it('the Android back button on «your membership ended» steps back; it never de
     expect(handled).toBe(false);
     expect(window.document.querySelector('main.vacct')?.textContent).toContain('انتهت عضويتك');
   } finally { vi.unstubAllGlobals(); }
+});
+
+// الإعدادات › الحساب والأمان › «الخوادم» (قرار 31 ديسمبر 2026): الرجوع إلى الإعدادات ما دامت الجلسة قائمة ولم يبدأ تبديل، من طريق زر
+// «ارجع إلى …» نفسه وبقفله. وما عدا ذلك زر الرجوع لا يدخل الرئيسية أبدًا.
+describe('الرجوع من «الخوادم» المفتوحة من الإعدادات', () => {
+  const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('const GATE_ROUTE_NAMES'), source.indexOf('function attachBackButton()'));
+  const setup = (over = {}) => {
+    const sync = { signedIn: true, localMode: false, serverId: 'srv-1', baseUrl: 'https://one.test', locked: false, user: { userId: 'u1', displayName: 'المالك' }, rows: () => [], ...over };
+    const went = [], locks = [];
+    const flow = new Function('sync', 'went', 'locks', `
+      const DEFAULT_SERVER_ID = 'default', RESIDENCY_MODES = {}, document = { querySelector: () => null, querySelectorAll: () => [] };
+      const getSavedServer = () => ({ url: 'https://one.test' }), getResidency = () => ({}), endpoints = () => ({}), resolveServerMediaUrl = () => null, setResidency = () => {}, getLocalAccount = () => null, enterLocalAccountAndGoHome = async () => {};
+      const rebindSync = async ({ serverId }) => { sync.serverId = serverId; };
+      const showLock = (done) => { locks.push(done); };
+      const go = async (route) => { noteSwitchRoute(route.name); went.push(route.name); };
+      ${body}
+      return { open: () => { startSwitchFlow({ keepActiveSession: true, direct: 'servers' }); return go({ name: 'servers' }); }, go, back: (name) => stepBackInSwitchPath(name), pill: () => resumeActiveSession(), session: () => activeSwitchSession() };
+    `)(sync, went, locks);
+    return { sync, went, locks, ...flow };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('حساب بلا رمز: إلى التطبيق حيث كان (الإعدادات)، لا إلى الترحيب', async () => {
+    const t = setup();
+    await t.open();
+    expect(t.back('servers')).toBe(true);
+    await settle();
+    expect(t.went).toEqual(['servers', 'v35']);
+    expect(t.locks).toEqual([]);
+  });
+  it('حساب مقفل برمز: الرمز أولًا ولا يُفتح شيء قبله، من الرجوع ومن زر الترحيب سواء', async () => {
+    for (const how of ['back', 'pill']) {
+      const t = setup();
+      await t.open();
+      t.sync.locked = true;
+      if (how === 'back') t.back('servers'); else await t.pill();
+      await settle();
+      expect(t.went).toEqual(['servers']);
+      expect(t.locks).toHaveLength(1);
+      t.locks[0]();
+      await settle();
+      expect(t.went).toEqual(['servers', 'v35']);
+    }
+  });
+  it('بعد بدء التبديل (فُتح خادم أو شاشة دخول أخرى): الرجوع خطوة داخل المسار، ولا يعيد إلى الحساب القديم', async () => {
+    const t = setup();
+    await t.open();
+    await t.go({ name: 'gate' });
+    t.back('gate'); await settle();
+    t.back('servers'); await settle();
+    expect(t.went).toEqual(['servers', 'gate', 'servers', 'welcome']);
+  });
+  it('الجلسة لم تعد قائمة (رُبط خادم آخر، أو خرج الحساب): الترحيب لا الحساب', async () => {
+    for (const change of [{ serverId: 'srv-2' }, { signedIn: false }, { user: { userId: 'u2' } }, { user: null }]) {
+      const t = setup();
+      await t.open();
+      Object.assign(t.sync, change);
+      t.back('servers'); await settle();
+      expect(t.went).toEqual(['servers', 'welcome']);
+    }
+  });
+  it('«الخوادم» من غير الإعدادات (من الترحيب أو تبديل الحساب): كما كانت، إلى الترحيب', async () => {
+    const t = setup();
+    await t.go({ name: 'servers' });
+    t.back('servers'); await settle();
+    expect(t.went).toEqual(['servers', 'welcome']);
+  });
 });

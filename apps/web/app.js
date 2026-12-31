@@ -812,7 +812,7 @@ function screenV35(page) {
           void go({ name: 'savedAccounts', returnToSession: true });
         },
         openServersGate: () => {
-          startSwitchFlow({ keepActiveSession: true });
+          startSwitchFlow({ keepActiveSession: true, direct: 'servers' });
           void go({ name: 'servers', returnToSession: true });
         },
         signOutAccount: () => void switchToAccountGate(),
@@ -863,6 +863,8 @@ const GATE_ROUTE_NAMES = new Set(['welcome', 'servers', 'localGate', 'savedAccou
  * - يحفظ سياق الحساب النشط (`activeSession`) ليتمكن زر «متابعة الحساب النشط» من إعادتك مباشرةً لجلستك.
  * - زر الرجوع لا يدخلك الرئيسية أبدًا؛ يعيدك خطوة واحدة للخلف داخل المسار الهرمي الحالي فقط:
  *   حسابات الخادم ← الخوادم ← الترحيب | الحسابات المحلية ← الترحيب | حساباتي ← الترحيب.
+ * - `direct`: شاشة فُتحت من إعدادات حساب جلسته قائمة، والمستخدم لم يغادرها: الرجوع منها إلى الإعدادات (قرار 31 ديسمبر 2026)
+ *   من طريق زر «ارجع إلى …» نفسه وبقفله. أول خطوة إلى أي شاشة أخرى تبدأ التبديل وتلغيه.
  */
 let switchFlow = null;
 
@@ -885,10 +887,11 @@ function captureActiveSessionContext() {
   };
 }
 
-function startSwitchFlow({ keepActiveSession = true, fromSavedAccounts = false } = {}) {
+function startSwitchFlow({ keepActiveSession = true, fromSavedAccounts = false, direct = null } = {}) {
   switchFlow = {
     activeSession: keepActiveSession ? captureActiveSessionContext() : null,
     fromSavedAccounts: Boolean(fromSavedAccounts),
+    direct,
   };
 }
 
@@ -896,8 +899,25 @@ function clearSwitchFlow() {
   switchFlow = null;
 }
 
+/** كل انتقال يمر من هنا: خارج شاشات الدخول ينتهي المسار، وأول شاشة غير التي فُتحت من الإعدادات تبدأ التبديل. */
+function noteSwitchRoute(name) {
+  if (!GATE_ROUTE_NAMES.has(name)) clearSwitchFlow();
+  else if (switchFlow?.direct && switchFlow.direct !== name) switchFlow = { ...switchFlow, direct: null };
+}
+
 function activeSwitchSession() {
   return switchFlow?.activeSession ?? null;
+}
+
+/** جلسة الحساب الذي بدأ منه المسار ما زالت هي القائمة: لم يُربط خادم آخر ولم يُدخل حساب غيره. */
+function sessionStands(ctx) {
+  if (!ctx || !sync.signedIn || sync.user?.userId !== ctx.userId) return false;
+  return ctx.localMode ? Boolean(sync.localMode) : !sync.localMode && (sync.serverId || DEFAULT_SERVER_ID) === ctx.serverId;
+}
+/** إلى التطبيق حيث كان. حساب صار مقفلًا يُسأل رمزه قبل أن يُرى منه شيء. */
+async function enterStanding() {
+  if (sync.locked) return showLock(() => void go({ name: 'v35' }));
+  await go({ name: 'v35' });
 }
 
 async function resumeActiveSession() {
@@ -907,10 +927,8 @@ async function resumeActiveSession() {
     await go({ name: 'v35' });
     return;
   }
-  const sameLocal = ctx.localMode && sync.localMode && sync.user?.userId === ctx.userId;
-  const sameCloud = !ctx.localMode && !sync.localMode && (sync.serverId || DEFAULT_SERVER_ID) === ctx.serverId && sync.user?.userId === ctx.userId && sync.signedIn;
-  if (sameLocal || sameCloud) {
-    await go({ name: 'v35' });
+  if (sessionStands(ctx)) {
+    await enterStanding();
     return;
   }
   if (ctx.localMode) {
@@ -923,7 +941,7 @@ async function resumeActiveSession() {
     await rebindSync({ baseUrl: ctx.serverUrl, serverId: ctx.serverId, localMode: false });
     if (sync.signedIn && sync.user?.userId === ctx.userId) {
       setResidency({ mode: RESIDENCY_MODES.SERVER_ACCOUNT, serverId: ctx.serverId, accountId: ctx.userId });
-      await go({ name: 'v35' });
+      await enterStanding();
       return;
     }
   }
@@ -963,7 +981,9 @@ function stepBackInSwitchPath(routeName) {
     return true;
   }
   if (routeName === 'servers') {
-    if (switchFlow?.fromSavedAccounts) {
+    if (switchFlow?.direct === 'servers' && sessionStands(switchFlow.activeSession)) {
+      void resumeActiveSession();
+    } else if (switchFlow?.fromSavedAccounts) {
       switchFlow = { ...switchFlow, fromSavedAccounts: false };
       void go({ name: 'savedAccounts' });
     } else {
@@ -1156,9 +1176,7 @@ function leaveEntry() {
 }
 
 async function go(route) {
-  if (!GATE_ROUTE_NAMES.has(route.name)) {
-    clearSwitchFlow();
-  }
+  noteSwitchRoute(route.name);
   state.route = route;
   state.back = null;
   // عالم الدخول واحد لكل شاشاته: يبقى ما دام الطريق بينها، ويُترك حين تُفتح الرئيسية (من يحرّكها يمسكه حتى تكتمل)
