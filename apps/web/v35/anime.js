@@ -27,7 +27,7 @@ import { cachedCover } from './covers.js';
 import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
-import { repaint, swapImage, weave } from './motion-system.js';
+import { swapImage, weave } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { isNative } from '../pwa/platform.js';
 import { createAnimeAccount } from './anime-account.js';
@@ -42,7 +42,7 @@ import { buildMarkSheet } from './episode-marks.js';
 import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-menu.js';
 import { EMPTY_COPY, LIBRARY_TABS } from './library-model.js';
 import { beginDiscovery } from '../lib/discovery-diagnostics.js';
-import { whenSeen } from './arrival.js';
+import { paintSays, whenSeen } from './arrival.js';
 import { createAnimeBits } from './anime/bits.js';
 import { createAnimeCards } from './anime/cards.js';
 import { createAnimeHome } from './anime/home.js';
@@ -1896,7 +1896,7 @@ export function createAnime(deps) {
     const counts = new Map(kinds.map(([k]) => [k, itemsOf(k).length])), shown = itemsOf(state.libraryTab);
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
     const says = [signedIn(), state.libraryTab, [...counts], shown.map((w) => [w.id, w.title, w.poster, w.banner, w.score, ...(state.libraryTab === 'history' ? [w.episode, w.episodes?.[w.episode], relativeAr(w.at)] : [])])];
-    repaint(host, says, () => {
+    paintSays(host, says, () => {
       const tabs = el('div', 'segmented library-tabs');
       tabs.setAttribute('role', 'tablist');
       for (const [k, t] of kinds) {

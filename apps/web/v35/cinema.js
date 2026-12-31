@@ -25,7 +25,7 @@ import { isChecking, isUnavailable, isValid, validity } from '../lib/route-valid
 import { isTorrentRoute } from '../lib/route-family.js';
 import { artMark, glyph } from './icons.js';
 import { revealIn } from './motion.js';
-import { repaint } from './motion-system.js';
+import { paintSays } from './arrival.js';
 import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
 import { imdbBackdrop, officialArt } from '../lib/official-art.js';
@@ -1492,7 +1492,7 @@ export function createCinema(deps) {
     const items = itemsOf(tab);
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
     const says = [tab, kinds, items.map((m) => [m.id, displayTitle(m), m.poster, m.background, m.imdbRating, m.year, ...(history ? [m.type, m.season, m.episode, m.episodes?.[`${m.season ?? 0}:${m.episode}`], m.at && relativeAr(m.at)] : [])])];
-    repaint(host, says, () => {
+    paintSays(host, says, () => {
       // نفس شرائح «مكتبتي» في المانجا والأنمي: الاسم وعدده (قانون التوحيد)
       const tabs = el('div', 'segmented library-tabs');
       tabs.setAttribute('role', 'tablist');

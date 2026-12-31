@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { whenSeen, whenStill } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks, sourcesVersion } from '../works.js';
 import { countLabel } from '../plural.js';
@@ -101,7 +102,7 @@ export function createUpdates(ctx) {
         img.loading = 'lazy';
         img.decoding = 'async';
         img.className = 'up-img';
-        img.onload = () => img.classList.add('loaded');
+        img.onload = () => whenSeen(img, () => img.classList.add('loaded'));
         img.src = src;
         return img;
       },
@@ -198,16 +199,20 @@ export function createUpdates(ctx) {
       ctx.state.collection.items = ctx.root.dataset.section === 'manga' && requested.kind !== 'globalPopular'
         ? mergeWorkPages([...requested.items, ...r.items])
         : uniqueById([...requested.items, ...r.items]);
-      if (!ctx.state.collection.items.length) {
-        emptyState(ctx.q('collectionGrid'), {
-          icon: 'search',
-          title: 'لا نتائج',
-          text: ctx.state.collection.genre ? `لم نجد مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'لم تعد المصادر بأعمال هنا.',
-        });
-      } else {
-        renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
-        if (page === 1) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
-      }
+      // ما وصل والصفحة في طريقها يُضاف حين تصل
+      whenStill(ctx.q('collection'), () => {
+        if (requested !== ctx.state.collection) return;
+        if (!ctx.state.collection.items.length) {
+          emptyState(ctx.q('collectionGrid'), {
+            icon: 'search',
+            title: 'لا نتائج',
+            text: ctx.state.collection.genre ? `لم نجد مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'لم تعد المصادر بأعمال هنا.',
+          });
+        } else {
+          renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
+          if (page === 1) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
+        }
+      });
       btn.hidden = !ctx.state.collection.hasNext;
     } catch {
       if (requested !== ctx.state.collection) return;

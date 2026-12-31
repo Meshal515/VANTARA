@@ -10,6 +10,7 @@
  * «الكل» في كل شريط يفتح قائمته هو بالضبط (الرائج، Top 10 الموسم، النوع…) صفحةً
  * بعنوانها وفلاتر سريعة وتمرير لا ينتهي.
  */
+import { whenSeen } from './arrival.js';
 import { glyph, iconButton } from './icons.js';
 import { FORMAT_AR, SEASON_AR, SORT_AR, STATUS_AR, activeFilterCount, discoverAnime, emptyFilters, seasonOf } from '../lib/anime-meta.js';
 import { recentStore } from '../lib/recent-searches.js';
@@ -94,7 +95,7 @@ export function createAnimeDiscover(deps) {
     img.alt = '';
     img.decoding = 'async';
     img.loading = 'lazy';
-    img.onload = () => img.classList.add('loaded');
+    img.onload = () => whenSeen(img, () => img.classList.add('loaded'));
     img.src = art.image;
     card.querySelector('.ag-face').append(img);
   }

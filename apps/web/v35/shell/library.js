@@ -5,7 +5,8 @@ import { countLabel } from '../plural.js';
 import { duration as insightDuration } from '../insights.js';
 import { EMPTY_COPY, LIBRARY_TABS } from '../library-model.js';
 import { GENRES_AR as CINEMA_GENRES_AR } from '../../lib/cinema-meta.js';
-import { repaint, weave } from '../motion-system.js';
+import { weave } from '../motion-system.js';
+import { paintSays } from '../arrival.js';
 
 export function createLibrary(ctx) {
   const { AR_GENRE, GENRES, applySection, el, emptyState, libraryCards, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork, removeView, renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
@@ -232,7 +233,7 @@ export function createLibrary(ctx) {
     const grid = ctx.q('libraryGrid');
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
     const says = [ctx.me(), tabs, filter, sort, items.map((x) => (history ? [x.series_ref, x.series_title, x.cover_url, x.chapter_label, x.chapter_number, viewedLabel(x.viewed_at ?? 0)] : [x.id, titleOf(x), x.coverImage?.large, x._viewLabel, x._latestChapter?.chapterNumber, x._updateAt]))];
-    const drawn = repaint(grid.parentElement, says, () => {
+    const drawn = paintSays(grid.parentElement, says, () => {
       ctx.q('libraryTabs').replaceChildren(...tabs.map(([k, l, n]) => {
         const b = el('button', `library-tab${k === filter ? ' active' : ''}`, l);
         b.type = 'button';

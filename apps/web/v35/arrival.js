@@ -11,9 +11,10 @@
  * بلا حركة (مطفأة، أو صفحة ساكنة): ما يُرى يُنفَّذ فورًا. ولا يكتب هذا الملف حركة: يسأل المحرك (page-motion.js) وحده.
  */
 import { afterMotion, motionActive } from './page-motion.js';
+import { weave } from './motion-system.js';
 
 /** في الطريق: من تثبيتها داخلة أو مغادرة إلى آخر الحركة، ومنه انتظار البوابة والهدوء قبل أن تبدأ. */
-export const arriving = (page) => Boolean(page && (coming.has(page) || motionActive(page) || page.classList?.contains('page-in')));
+export const arriving = (page) => Boolean(page && (coming.has(page) || motionActive(page) || page.classList?.contains('page-in') || page.classList?.contains('page-under')));
 /** في الطريق وقد اكتمل بناؤها: لا يُكتب فيها شيء. */
 export const settling = (page) => arriving(page) && !building.has(page);
 
@@ -44,6 +45,20 @@ export function whenArrived(page, fn, { calm = false } = {}) {
 export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) : fn());
 /** صورة وصلت: تظهر الآن، أو مع بقية ما ينتظر وصول صفحتها. ظهورها وفكّها في منتصف الحركة يقطعانها. */
 export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);
+
+const said = new WeakMap();
+/**
+ * ارسم `host` إن تغيّر ما يقوله (`says`) وحده، كـrepaint في نظام الحركة. والفرق أن صفحة لا تُرى بعد (تُبنى مخفية، أو في طريقها) تُرسم بلا
+ * وصل: الوصل يقيس كل ما على الشاشة قبل الرسم وبعده ليحركه، ولا شيء عليها، وكان ثلثي وقت أول فتح لـ«مكتبتي». يعيد هل رُسم.
+ */
+export function paintSays(host, says, change) {
+  const now = JSON.stringify(says);
+  if (said.get(host) === now && host.childElementCount) return false;
+  said.set(host, now);
+  const page = host.closest?.('.page');
+  if (page && (!page.classList.contains('active') || arriving(page))) change(); else weave(host, change);
+  return true;
+}
 
 function pump(page, q) {
   if (coming.has(page) || (arriving(page) && !motionActive(page))) return void frame(() => pump(page, q));

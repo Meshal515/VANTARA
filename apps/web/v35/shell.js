@@ -199,6 +199,8 @@ const GENRES = [
 
 /** كم فصلًا يُرسم أول مرة. عمل بألف فصل لا يرسم ألف صف قبل أن يظهر شيء. */
 const CHAPTER_BATCH = 60;
+/** أول دفعة من شبكة أغلفة: ما يملأ الشاشة ونصف شاشة تحتها. */
+const FIRST_CARDS = () => (globalThis.innerWidth >= 700 ? 40 : 15);
 /** أول دفعة من الفصول: ما يملأ الشاشة تحت رأس الصفحة، والبقية بعد أن تصل. */
 const FIRST_ROWS = () => (globalThis.innerWidth >= 1024 ? 14 : Math.max(5, Math.ceil((globalThis.innerHeight || 800) / 64) - 6));
 
@@ -717,7 +719,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const token = String(Math.random());
     container.dataset.imageToken = token;
     const fill = isFramedCoverHost(container);
-    const canonical = work?.id ? sync.rows('works', (x) => x.series_ref === String(work.id))[0]?.cover_url ?? null : null;
+    const canonical = work?.id ? serverWork(String(work.id))?.cover_url ?? null : null;
     // القرار المحسوم للعمل (من أي شاشة حسمته): يظهر فورًا بنسبته، بلا هيكل ولا انتظار
     const fallBack = () => { if (container.dataset.imageToken === token) void mountLegacy(container, work, opts, token, canonical); };
     const decided = art.get(idOf(work));
@@ -2219,8 +2221,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
       : kind === 'trending' ? state.home.trending : [];
     state.collection = { kind: c.kind, page: 0, hasNext: true, items: [...initial], genre: null };
     q('collectionTitle').textContent = c.title;
-    if (initial.length) renderGrid(q('collectionGrid'), initial);
-    else q('collectionGrid').replaceChildren(...skeletonCards(9));
+    // أول شاشتين الآن، والبقية بعد أن تصل: بناء ثلاثين بطاقة كان نصف وقت الفتح
+    if (initial.length) {
+      renderGrid(q('collectionGrid'), initial.slice(0, FIRST_CARDS()));
+      const wanted = state.collection;
+      expectArrival(q('collection'));
+      if (initial.length > FIRST_CARDS()) whenArrived(q('collection'), () => { if (state.collection === wanted) renderGrid(q('collectionGrid'), wanted.items); });
+    } else q('collectionGrid').replaceChildren(...skeletonCards(9));
     q('collectionMore').hidden = true;
     showPage('collection');
     if (c.kind === 'latestListing') void latestFirstPage();
@@ -2850,6 +2857,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const openWorks = new Map(), trail = [];
   let reopening = false;
   /** رئيسيتا الأنمي والسينما بما شوهد الآن، الظاهرة والتي خلف المبدّل: ما لم يتغيّر لا يُمس (anime/home.js: refreshHome). */
+  const librariesBuilt = new Set();
   function homeBack() {
     if (root.dataset.content === 'unified') return;
     anime.back?.();
@@ -2892,6 +2900,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
     // تلاشٍ مع حركة: الخارجة للخارج والداخلة للداخل، والرجوع عكسه. تبديل القسم الرئيسي له حركته، فيُنهي الجاري
     const request = ++pageMotionRequest;
+    // صفحة لم تُبنَ من قبل تُبنى الآن، مخفيةً وقبل أي كتابة في الصفحتين: كانت تُبنى بعد إطار من الضغطة، فيُحسب أسلوبها مرتين وتنتظرها
+    // الحركة. وما بُني يظهر كما تُرك، ويُحدَّث حين يصل (`refresh`)
+    const libraryOf = `${root.dataset.content}|${root.dataset.section}|${me()}`;
+    const newLibrary = id === 'library' && from !== id && !librariesBuilt.has(libraryOf);
+    if (newLibrary) { librariesBuilt.add(libraryOf); renderActiveLibrary(); }
+    if (id === 'settings' && from !== id && !wideSettings()) { usageAsked = false; renderSettings('settings'); }
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
     const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
@@ -2951,6 +2965,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // بين وجهات الشريط: المؤشر يُسلَّم للمؤلِّف أولًا، والرسم بعد أول إطار (والصفحة الداخلة في أول تلاشيها).
     const dockHop = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && typeof requestAnimationFrame === 'function';
     const workExit = Boolean(outgoing && WORK_PAGES.has(from) && from !== id && motionActive(outgoing));
+    /** صفحة لها محتوى من قبل: تظهر كما تُركت، وتُحدَّث بعد أن تصل. كان التحديث يجري بين الضغطة والحركة فيؤخرها. */
+    const refresh = (fn) => {
+      if (!outgoing) return fn();
+      expectArrival(q(id));
+      whenArrived(q(id), () => { if (request === pageMotionRequest && currentPage() === id) fn(); });
+    };
     const afterDock = (fn) => {
       if (workExit) {
         afterMotion(outgoing, () => { if (request === pageMotionRequest && currentPage() === id) fn(); });
@@ -2959,7 +2979,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (!dockHop) return fn();
       requestAnimationFrame(() => setTimeout(() => { if (request === pageMotionRequest && currentPage() === id) fn(); }, 0));
     };
-    if (id === 'library') afterDock(renderActiveLibrary);
+    if (id === 'library' && !newLibrary) refresh(renderActiveLibrary);
     if (id === 'discover') afterDock(() => {
       if (discoverShell()) return discoverShell().show();
       if (root.dataset.content === 'unified') return unifiedDiscover.render(q('unifiedDiscover'));
@@ -2971,9 +2991,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id === 'rafiq' && supports('rafiq')) void rafiq.show();
     // الرئيسية الموحدة لا تُبنى من جديد عند الرجوع إلا إن تغيّرت بياناتها (كانت تُبنى كل مرة: تضيع مواضع
     // الشرائط وتُفكّ الصور من جديد، فيبدو التطبيق كأنه يعيد التحميل)
-    if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') afterDock(() => renderAllHome({ ifChanged: true }));
+    if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') refresh(() => renderAllHome({ ifChanged: true }));
     if (id === 'home' && root.dataset.section === 'manga' && !sectionSwitch && root.dataset.content !== 'unified') {
-      afterDock(() => {
+      refresh(() => {
         if (from !== 'home') {
           for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh();
           refreshFriendsHero();
@@ -2982,7 +3002,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         void refreshHomeUpdates();
       });
     }
-    if (id === 'home' && from !== 'home') afterDock(homeBack);
+    if (id === 'home' && from !== 'home') refresh(homeBack);
     if (from !== id && id === 'anime') afterDock(() => anime.returned?.());
     if (from !== id && id === 'cinema') afterDock(() => cinema.returned?.());
     sectionOf.set(id, root.dataset.section);
@@ -2990,8 +3010,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
     if (id === 'settings' || id === 'settingsPane') {
-      usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
-      renderSettings();
+      if (id !== 'settings' || from === id || wideSettings()) {
+        usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
+        renderSettings();
+      }
     }
     if (id === 'insights') void insights.show();
 
@@ -3365,10 +3387,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     node.replaceChildren(bar);
   }
-  function renderSettings() {
+  function renderSettings(page = currentPage()) {
     releaseLivePreview();
     if (!wideSettings()) {
-      const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
+      const pane = page === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
       // قائمة الفئات و«الإشعارات» (صورتها في رأسها): الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. وبقية الصفحات
       // مكوّنات تمسك عقدها (المساحة، المعاينة الحية)، فتُبنى هي
       const draw = () => renderSettingsInto(pane, null);
