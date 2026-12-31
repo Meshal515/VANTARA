@@ -27,7 +27,11 @@ describe('فتح مدير الإضافات (UX06 وUX10)', () => {
   });
   it('الفشل يعرض زر إعادة محاولة يعيد فتح المدير', () => {
     const fail = body.slice(body.lastIndexOf('} catch'));
-    expect(fail).toContain('إعادة المحاولة');
-    expect(fail).toContain('openAddons()');
+    // الزر صار في لوحة خطأ واحدة لكل شاشات الإضافات (31 ديسمبر 2026): الفشل يسلّمها فتح المدير، وزرها يناديه
+    expect(fail).toMatch(/addonProblem\([^\n]*, openAddons\)/);
+    const shell = featureSource(new URL('./shell.js', import.meta.url)), i = shell.indexOf('function addonProblem(title, text, retry)'), panel = shell.slice(i, shell.indexOf('\n  }\n', i));
+    expect(panel).toContain("'أعد المحاولة'");
+    expect(panel).toMatch(/button\.onclick = \(\) => \{ void retry\(\); \}/);
+    expect(panel).toMatch(/inner\.append\([^\n]*button\)/);
   });
 });
