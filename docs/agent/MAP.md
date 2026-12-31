@@ -412,12 +412,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `track-choice.mjs` ~50L — أي مسار صوت يعمل: أول ما في الملف من قائمة الشخص (الإعدادات › اللغات). كان لا أحد يطلب لغة، فيعمل المسار ال… — exports: speaks, chooseAudio, autoSubtitles — tests: player-tune.test.mjs
 
 ## apps/web/
-- `account.css` ~1.4kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
+- `account.css` ~1.6kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
 - `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L — tests: manga-home-phone.test.js
 - `old-webview.html` ~50L — tests: old-webview.test.js
 - `styles.css` ~850L — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
-- `sw.js` ~950L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
+- `sw.js` ~1000L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `update-panel.css` ~50L — بانل التحديث (lib/update-panel.js): ورقة من الأسفل على الجوال، ونافذة في الوسط على الشاشة الواسعة. أسود وأبيض.
 - `v35.css` ~1000L — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
@@ -437,7 +437,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `native-preparation.js` ~100L — exports: nativeAddonPreparation — tests: native-preparation.test.js
 - `native-runtime.js` ~200L — exports: nativeStore, getNativeAddonRuntime — tests: native-runtime.test.js
 - `native-transport.js` ~60L — exports: createNativeTransport — tests: native-transport.test.js
-- `registry.js` ~500L — exports: DOWNGRADE_REFUSED, PROBATION_MS, PROBATION_FAILS, OUT_OF_REPOSITORY, createAddonRegistry — tests: addons-view.test.js, default-addons.test.js, persistent-addons.test.js, registry.test.js
+- `registry.js` ~500L — exports: DOWNGRADE_REFUSED, PROBATION_MS, PROBATION_FAILS, OUT_OF_REPOSITORY, createAddonRegistry — tests: addons-hub.test.js, addons-view.test.js, default-addons.test.js, persistent-addons.test.js +1
 - `release-info.js` ~150L — ما تقوله نسخة الإضافة عن نفسها، مقروءًا للمستخدم. — exports: sizeBytes, formatSize, parseRelease, swarmTier, releaseScore, specLine, swarmText — tests: release-info.test.js
 - `runtime.js` ~600L — exports: createAddonRuntime, getAddonRuntime — tests: contracts.test.js, integration.test.js, persistent-addons.test.js, runtime.test.js +1
 - `scheduler.js` ~70L — نتائج تدريجية وحد فعلي للتوازي لكل origin، لا awaitAll قبل أول نتيجة. — exports: runProgressive — tests: scheduler.test.js
@@ -446,7 +446,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `stremio-model.js` ~90L — exports: safeStremioString, normalizeStremioManifest, matchesStremioResource, catalogExtras, StremioError — tests: stremio-model.test.js, stremio-oct9-conformance.test.js
 - `subtitles.js` ~200L — exports: language, animeImdbAddresses, subtitleRequests, subtitleRequest, discoverSubtitles, toWebVtt — tests: anime-imdb.test.js, subtitles.test.js
 - `transport.js` ~100L — exports: createTransport — tests: host-breaker.test.js, transport.test.js
-- `video.js` ~60L — exports: nextEpisodeCopies, streamType, addonCopies — tests: anime-resolution.test.js, video.test.js
+- `video.js` ~60L — exports: nextEpisodeCopies, streamType, addonCopies — tests: addons-hub.test.js, anime-resolution.test.js, video.test.js
 - `work-view.js` ~150L — exports: sourceWorkModel, restoreSourceWork — tests: anime-work.test.js, cinema-picker-lifecycle.test.js, manga-source-scope.test.js, native-catalog.test.js +2
 
 ## apps/web/addons/adapters/
@@ -513,10 +513,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `deeptrace.js` ~200L — DeepTrace «تقرير الذهب»: يحوّل أحداث الجلسة إلى مسار حرج من الضغط، ثم ينزل في أطول مرحلة إلى سببها بالأرقام، — exports: PHASES, CAUSES, CONFIDENCE_AR, analyze, goldReport — tests: deeptrace.test.js
 - `detached-images.js` ~50L — صورة لم تكتمل على بطاقة أُزيلت تمسك البطاقة وكل ما حولها. في WebView 113 وأقدم الصورة الكسولة (`loading=laz… — exports: pauseImages, resumeImages, watchDetachedImages — tests: detached-images.test.js
 - `device-presence.js` ~20L — «شارك نشاطي من هذا الجهاز»: هل يرسل هذا الجهاز حضورك (متصل، وما تقرأه أو تشاهده الآن)؟ — exports: devicePresenceOn, setDevicePresence — tests: scope.test.js
+- `dex-fetch.js` ~20L — طلبات MangaDex بطريق التطبيق وهويته الصريحة. واجهتها ترفض من يعرّف نفسه متصفحًا (302 إلى صفحة تحقق)، وWebVi… — exports: dexFetch — tests: manga-kin.test.js
 - `diagnostics-ui.js` ~60L — exports: webDiagnosticsBridge, desktopDiagnosticsBridge, createDiagnosticsVisibility, diagnosticsUi — tests: addons-v7.test.js, addons-view.test.js, anime-work.test.js, cinema-picker-lifecycle.test.js +2
 - `digest.js` ~90L — «الموجز»: ما نزل من مفضلتك منذ آخر مرة فتحته. يُحسب على الجهاز من مخزن آخر الإصدارات المحلي — exports: DIGEST_WINDOW_MS, digestRefOf, buildDigest, readDigest, markDigestSeen — tests: digest.test.js
 - `discord-presence.js` ~70L — «نشاطي على Discord»: ما تشاهده أو تقرؤه الآن يظهر في ملفك على Discord. مطفأ حتى تفعّله، ولهذا الجهاز وحده. — exports: DISCORD_APP_ID, DISCORD_ON, readDiscord, writeDiscord, discordAvailable, discordActivity, createDiscordPublisher — tests: discord-presence.test.js
-- `discover-feed.js` ~450L — بيانات «اكتشف» الواحد: الأنمي والمانجا من AniList، والأفلام والمسلسلات من Cinemeta، بشكل واحد للعمل. — exports: FEED_KEY, RELATED_KEY, FEED_TTL, GENRES, FACES, imdbScene, seasonNow, FEED_QUERY +24 — tests: discover-feed.test.js, search-one-card.test.js
+- `discover-feed.js` ~450L — بيانات «اكتشف» الواحد: الأنمي والمانجا من AniList، والأفلام والمسلسلات من Cinemeta، بشكل واحد للعمل. — exports: FEED_KEY, RELATED_KEY, FEED_TTL, GENRES, FACES, imdbScene, seasonNow, FEED_QUERY +25 — tests: discover-feed.test.js, manga-kinds.test.js, search-one-card.test.js
 - `discover-seed.js` ~10L — مولّد في 2026-12-31 بأداة tools/build-discover-seed.mjs: لا يُعدَّل بيد. — exports: SEED
 - `discovery-diagnostics.js` ~100L — Local Debug evidence only: bounded, never persisted or sent to analytics. — exports: isDiscoveryDebug, setDiscoveryDebug, beginDiscovery, discoveryDiagnostics, summarizeDiscovery — tests: anime-engine.test.js, anime-work.test.js, discovery-diagnostics.test.js
 - `engine-marks.js` ~20L — علامات محركات الإضافات ووسائل النقل (SVG داخلي بلون النص): مصدر واحد لإدارة الإضافات (addons-hub) ولعناوين … — exports: ENGINE_MARKS, engineMark
@@ -531,8 +532,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `frame-pages.js` ~100L — صفحات الفريم على هذا الجهاز: تُجلب من مصدرها مرة، ثم تُقرأ من القرص. بطاقة المحادثة تعرض الصفحة المرسلة نفس… — exports: createFramePages — tests: frame-pages.test.js
 - `frame.js` ~100L — «فريم» في الواجهة — التقاط صفحات من القارئ، وبناء ما يُرسل، وفتحه عند الصديق. — exports: MAX_FRAME_PAGES, createFrameCapture, buildFramePayload, pageAtViewport, frameIdFromLink, resolveFramePages — tests: frame.test.js
 - `gate-policy.js` ~20L — الحساب الذي دخله **هذا الجهاز** آخر مرة: تبدأ به شاشة «من يتابع؟». مفتاحه منفصل عن جلسة المزامنة لأن `signO… — exports: rememberedGateAccount, rememberGateAccount — tests: gate-policy.test.js
-- `home-catalogs.js` ~80L — كتالوجات يضعها الشخص على رئيسيته غير كتالوجات إضافاته: تصنيف، أو قائمة جاهزة، أو قائمة من اختياره. ومعها صو… — exports: MAX_OWN, MAX_LIST, worldsOf, SHELVES, cleanOwn, cleanArt, sameSpec, ownId +2 — tests: catalog-sets.test.js, home-catalogs.test.js
-- `home-layout.js` ~250L — exports: layoutKey, SHAPE_NAMES, HOME_ROWS, HERO_BASE, LAYOUT_SECTIONS, readHomeLayout, patchHomeLayout, resetHomeLayout +19 — tests: addon-rows-view.test.js, catalog-sets.test.js, home-catalogs.test.js, home-layout.test.js +3
+- `home-catalogs.js` ~80L — كتالوجات يضعها الشخص على رئيسيته غير كتالوجات إضافاته: تصنيف، أو قائمة جاهزة، أو قائمة من اختياره. ومعها صو… — exports: MAX_OWN, MAX_LIST, worldsOf, SHELVES, cleanOwn, cleanArt, sameSpec, ownId +2 — tests: catalog-sets.test.js, home-catalogs.test.js, manga-kinds.test.js
+- `home-layout.js` ~250L — exports: layoutKey, SHAPE_NAMES, HOME_ROWS, HERO_BASE, LAYOUT_SECTIONS, readHomeLayout, patchHomeLayout, resetHomeLayout +19 — tests: addon-rows-view.test.js, catalog-sets.test.js, home-catalogs.test.js, home-layout.test.js +4
 - `host-breaker.js` ~250L — قاطع دائرة لكل مضيف — نسخة الويب والويندوز (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 13). — exports: BREAKER, hostWide, pathOf, HOST_COOLING, HostCoolingError, retryAfterMs, hostOf, createHostBreaker +3 — tests: host-breaker.test.js, persistent-addons.test.js, plugin-failure.test.js
 - `idb-store.js` ~400L — كاش البيانات للـPWA (IndexedDB): بيانات الأعمال، ردود المصادر، صحة المصادر. — exports: SPACES, createStore — tests: addon-storage.test.js, frame-pages.test.js, idb-store-keep.test.js, plugin-vault.test.js +1
 - `identity.js` ~90L — الهوية الأساسية للحسابات الثلاثة: الاسم والصورة قبل أن يغيّرها صاحبها. — exports: canManageDangerZone, DEFAULT_AVATARS, identityFor, withIdentity, accountWithIdentity — tests: identity.test.js
@@ -556,7 +557,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-cover.js` ~70L — غلاف واحد للعمل الواحد مهما تعددت مصادره، ويُحسم قبل العرض بقاعدة ثابتة لا تتبع — exports: coverTier, coverQuality, pickCover, coverCandidates — tests: manga-cover.test.js
 - `manga-evidence.js` ~150L — أدلة هوية تأتي مع النسخة نفسها، لا من صفحة العمل: — exports: isMangaDex, mangaDexNames, mangaDexOfficialId, withMangaDexNames, noteEditionChapters, knownEmpty, _reset — tests: edition-official.test.js, manga-evidence.test.js, manga-one-card.test.js, source-ids.test.js
 - `manga-facts.js` ~50L — حقائق المانجا من أكثر من مصدر (قرار المالك، 9 نوفمبر): AniList وحده كان يعطي حالة قديمة (Jujutsu Kaisen — exports: voteStatus, mangaFacts — tests: manga-facts.test.js
-- `manga-meta.js` ~300L — تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. — exports: mangaMetadata, fetchMangaGenre, fetchMangaPopular, matchMangaRating, matchMangaArt, matchMangaIdentity, mangaNameAmbiguous, mangaContentVerdict +4 — tests: edition-official.test.js, live-preview.test.js, manga-art.test.js, manga-identity.test.js +2
+- `manga-kinds.js` ~30L — تصنيفنا للمانجا فوق تصنيفات الدليل العامة (المالك، 31 ديسمبر 2026: «تصنيفات خاصة فينا، موريم إلى آخره»). كل… — exports: MANGA_GROUPS, mangaKindSpecs, KIND_FACES — tests: manga-kinds.test.js
+- `manga-meta.js` ~350L — تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. — exports: mangaMetadata, fetchMangaGenre, fetchMangaPopular, matchMangaRating, kinBanner, matchMangaArt, matchMangaIdentity, mangaNameAmbiguous +6 — tests: edition-official.test.js, live-preview.test.js, manga-art.test.js, manga-identity.test.js +3
 - `manga-twins.js` ~90L — أعمال مكررة بأسماء متقاربة: «City Of Sin» عند TeamX و«City of Sins» عند MangaSwat، و«Murim — exports: twins, twinAliases — tests: manga-twins.test.js
 - `manga-verdict.js` ~60L — exports: UNKNOWN_RETRY_MS, verdictOf, noteVerdicts, needsVerdict, workVerdict, _resetVerdicts — tests: user-english-sources.test.js
 - `migrations.js` ~50L — ترحيل البيانات المحلية بين الإصدارات (المنصتان). — exports: MIGRATIONS, runMigrations — tests: residency-ten-of-ten.test.js, update.test.js
@@ -574,14 +576,15 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `plugin-failure.js` ~50L — الإخفاق الشفاف للإضافات والمصادر (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 25). — exports: ORIGIN, siteStatusMessage, describeFailure — tests: plugin-failure.test.js
 - `plugin-vault.js` ~150L — Plugin Vault للويب والويندوز (docs/addons/PERSISTENT_PLUGINS.md §3.1، قرار 1). — exports: VAULT_LIMITS, vaultError, canonicalJson, sha256Hex, fingerprint, createPluginVault, compareVersions — tests: plugin-vault.test.js
 - `prefs.js` ~150L — كل ضبط في فانتارا له تعريف واحد وقيمة واحدة (المالك، 30 ديسمبر 2026: «إعدادات شاملة»، «كل شخص يشكّل فانتارا… — exports: clean, definePrefs, prefDefs, workPrefs, prefState, pref, setPref, resetPref +6 — tests: downloads.test.js, extras.test.js, lettering.test.js, link.test.js +9
+- `qr.js` ~100L — رمز QR لنص (رابط الخادم أو دعوته) على الجهاز نفسه، بلا مكتبة ولا خدمة تعرف الرابط. ترميز البايتات، وتصحيح M… — exports: qrMatrix, qrCanvas — tests: qr.test.js
 - `queue.js` ~300L — قواعد طابور الكتابة غير المتصل. — exports: OP_CLASS, classifyOp, stateKeyOf, compactQueue, trimQueue, RETRY_BASE_MS, RETRY_MAX_MS, MAX_ATTEMPTS +7 — tests: queue.test.js
 - `reader-engine.js` ~10L — محرك القارئ المشترك: الفصل الجاهز على الجهاز يُقرأ من مخزن التنزيلات أينما فُتح (المكتبة، البحث، — exports: readerEngine
 - `recent-searches.js` ~50L — «آخر ما بحثت عنه» للمانجا والأنمي. — exports: RECENT_MAX, pushRecent, recentStore — tests: recent-searches.test.js
 - `release.js` ~150L — بيان إصدار VANTARA — مصدر واحد لما هو VANTARA الآن على المنصتين. — exports: RELEASE, releaseNotesFor, unseenRelease — tests: capabilities.test.js
 - `removed-works.js` ~150L — «حذف العمل» من التطبيق كله (قرار المالك، 16 نوفمبر 2026). — exports: normalizeWorkKey, workToken, setRemovedSource, isRemovedKey, isRemovedAny, removeWorkEverywhere, restoreRemovedWork, tagWork +2 — tests: removed-gate.test.js, removed-works.test.js
-- `request-number.js` ~10L — رقم طلب الانضمام: رقمان يظهران على الجهاز الجديد وعند المالك، فيعرف أن الطلب الذي يقبله هو الجهاز الذي أمامه. — exports: requestNumber — tests: entry.test.js, request-number.test.js
+- `request-number.js` ~10L — رقم طلب الانضمام: رقمان يظهران على الجهاز الجديد وعند المالك، فيعرف أن الطلب الذي يقبله هو الجهاز الذي أمامه. — exports: requestNumber — tests: entry.test.js, request-number.test.js, server-card.test.js
 - `request-pace.js` ~40L — إيقاع الطلبات الدورية: كم مرة نسأل الخادم ومتى. الحساب هنا وحده (بلا DOM) حتى يُختبر. — exports: HOT_PULSE_MS, PULSE_MS, IDLE_PULSE_MS, HOT_IDLE_PULSE_MS, IDLE_AFTER_MS, HOT_IDLE_AFTER_MS, pulseInterval, BEAT_MS +3 — tests: request-pace.test.js
-- `residency.js` ~450L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: accounts-login.test.js, entry.test.js, join-server.test.js, journeys.test.js +9
+- `residency.js` ~450L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: accounts-login.test.js, entry.test.js, join-server.test.js, journeys.test.js +10
 - `roomy-storage.js` ~100L — الذاكرات الكبيرة في IndexedDB، بواجهة localStorage المتزامنة نفسها. — exports: ROOMY_KEYS, joined, openRoomy, storageFor, roomyMoved — tests: roomy-storage.test.js
 - `route-family.js` ~40L — The canonical classification for route validity and the episode server sheet. — exports: isCloudStreamRoute, isTorrentRoute, ROUTE_ENGINES, routeEngine — tests: route-family.test.js, server-sheet.test.js
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js, torrent.test.js, watching.test.js
@@ -592,6 +595,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-life.test.js, server-snapshot.test.js +1
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
 - `server-update.js` ~300L — تحديث الخادم الشخصي من التطبيق (قرار المالك، 5 ديسمبر 2026: كل إصلاح يصل كل الخوادم، بلا «جاري تحديث الخادم»). — exports: SCHEDULE_REFUSED, splitBundleMigrations, appliedPrefix, sqlStatements, applyMissingMigrations, recordMigrations, personalServerTarget, serverTarget +7 — tests: server-creation-notice.test.js, server-update.test.js, server-upgrade.integration.test.ts
+- `servers-look.js` ~10L — شكل اختيار الخادم: الحالي، أو «بطاقة» يجرّبها المالك في Debug وحدها (31 ديسمبر 2026). المفتاح في «إدارة الخ… — exports: SERVERS_LOOK_KEY, serverCards — tests: server-card.test.js
 - `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +18 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~650L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage — tests: silk-palette.test.js, silk-store.test.js
@@ -610,7 +614,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `translate-jobs.js` ~550L — ترجمة الفصول مقدمًا: تختار مصدرًا إنجليزيًا ومن فصل إلى فصل، والجوال يترجم — exports: LINE_LOOKAHEAD, BLOCKING, foreignSources, pickChapters, createJob, progressOf, finishedText, nextWork +9 — tests: translate-jobs.test.js
 - `translate-key.js` ~60L — مفتاح الترجمة: أين هو ومن يستعمله. لا يحمل المفتاح نفسه ولا يحفظه في أي مكان (العقد 4، قرار المالك 30 ديسمب… — exports: deviceKeySupported, KEY_ERRORS, looksLikeKey, deviceKey, deviceKeySet, saveDeviceKey, removeDeviceKey, deviceSpend +4 — tests: translate-key.test.js
 - `translate-learn.js` ~150L — Luna تتعلم من الفصول العربية الموجودة لنفس العمل. — exports: LESSON_PAIRS, isForeignRow, askedLang, isArabicRow, isEnglishRow, pickLessonChapter, alignPairs, learnedChapter +2 — tests: translate-learn.test.js
-- `translate-line.js` ~1.0kL — خط الصفحة: طريق واحد لكل صفحة، من صورتها إلى عربيها، للقارئ وللترجمة المقدّمة معًا. — exports: LEAD, DOUBTFUL, AHEAD, REFILL, readableRegions, bubbleShown, bubblesReady, lostBubbles +2 — tests: reader-translate.test.js, translate-line.test.js, translate-saved.test.js
+- `translate-line.js` ~1.1kL — خط الصفحة: طريق واحد لكل صفحة، من صورتها إلى عربيها، للقارئ وللترجمة المقدّمة معًا. — exports: LEAD, DOUBTFUL, AHEAD, REFILL, readableRegions, bubbleShown, bubblesReady, lostBubbles +2 — tests: reader-translate.test.js, translate-line.test.js, translate-saved.test.js
 - `translate-perf.js` ~400L — سجل أداء الترجمة على الجوال نفسه: لكل صفحة زمن كل مرحلة من دخولها الطابور — exports: PERF_LIMIT, readPerf, recordPerf, clearPerf, stopwatch, summarize, readerStall, quickText +4 — tests: reader-v3.test.js, translate-perf.test.js
 - `translate-review.js` ~100L — ما بقي أجنبيًا في صفحة اكتمل نصها، ولماذا. القاعدة الأولى: ليس كل شيء يُترجم. ما قالت Luna إنه مؤثر أو لافت… — exports: stillForeign, leftovers, LEFT_LIMIT, WHY, readLeft, recordLeft, clearLeft, leftReport +1 — tests: translate-review.test.js
 - `translate-settings.js` ~100L — إعدادات الترجمة — على هذا الجهاز. — exports: translationLocked, setTranslationLocked, readTranslateSettings, normalize, writeTranslateSettings, onTranslateSettings, translateEnabled, translateMode +6 — tests: lettering.test.js, reader-translate.test.js, scope.test.js, translate-settings.test.js
@@ -634,12 +638,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `art.js` ~200L — فن الأعمال المحفوظة: الغلاف والبنر والشعار على الجهاز، مرة لكل عمل لا مع كل حلقة. — exports: durableUrl, withoutLocalUrls, saveWorkArt, artUrl, artDataUrl, dropWorkArt — tests: downloads.test.js
 - `index.js` ~200L — نقطة دخول التنزيلات: مدير واحد للتطبيق، بمحركاته حسب المنصة. — exports: nativeDownloads, capabilities, keepAliveWhileManga, downloads — tests: manga-pipeline.test.js, store-closed.test.js
 - `local-reader.js` ~60L — قارئ المانجا على ما في الجهاز: نفس واجهة محرك المصادر (`pages`, `pageImage`) لكن من مخزن — exports: LOCAL_PREFIX, localRows, createLocalMangaEngine — tests: downloads.test.js, phase2-engines.test.js
-- `manager.js` ~450L — طابور التنزيلات الدائم: عنصر واحد = ملف واحد، والتوازي عدد العناصر لا عدد الاتصالات. — exports: PARALLEL_CHOICES, DEFAULT_PARALLEL, createDownloadManager — tests: downloads.test.js, manga-pipeline.test.js
+- `manager.js` ~450L — طابور التنزيلات الدائم: عنصر واحد = ملف واحد، والتوازي عدد العناصر لا عدد الاتصالات. — exports: PARALLEL_CHOICES, DEFAULT_PARALLEL, createDownloadManager — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `manga-driver.js` ~350L — تنزيل فصل مانجا: كل صفحاته بترتيبها، محفوظة في مخزن التنزيلات الدائم. — exports: sniffImageType, imageIntegrity, classifyEngineError, pageListSignature, createMangaDriver, localChapterPages — tests: downloads.test.js, manga-pipeline.test.js
-- `model.js` ~400L — نموذج التنزيلات: حالات العنصر وأسماؤها، مفتاح منع التكرار، وتجميع «على الجهاز» حسب العمل. — exports: STATES, ACTIVE_STATES, PENDING_STATES, STATE_LABEL, ERROR_LABEL, SECTIONS, DownloadError, mangaUnitNumber +17 — tests: downloads.test.js, manga-pipeline.test.js
+- `model.js` ~400L — نموذج التنزيلات: حالات العنصر وأسماؤها، مفتاح منع التكرار، وتجميع «على الجهاز» حسب العمل. — exports: STATES, ACTIVE_STATES, PENDING_STATES, STATE_LABEL, ERROR_LABEL, SECTIONS, DownloadError, mangaUnitNumber +17 — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `offline-engine.js` ~100L — محرك القارئ «المحمّل أولًا»: نفس واجهة محرك المصادر (`pages`, `pageImage`) لكنه يقرأ أي فصل جاهز على — exports: readyItemFor, withDownloads — tests: manga-pipeline.test.js
 - `smart.js` ~150L — «التحميل الذكي»: أي سيرفر يُنزَّل منه، بترتيب يزن ما يهم الملف المحفوظ لا التشغيل الفوري. — exports: SAVABLE, isDownloadReady, isTorrent, torrentFacts, scoreRoute, rankRoutes, unsupportedReason, rankMangaRows — tests: downloads.test.js
-- `store.js` ~100L — مخزن التنزيلات المحلي (IndexedDB): بيان العناصر، صفحات المانجا، وفن الأعمال. — exports: memoryStore, openStore — tests: downloads.test.js, manga-pipeline.test.js
+- `store.js` ~100L — مخزن التنزيلات المحلي (IndexedDB): بيان العناصر، صفحات المانجا، وفن الأعمال. — exports: memoryStore, openStore — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `units.js` ~100L — وحدات التنزيل: الحجم والسرعة والوقت المتبقي. — exports: formatBytes, formatSpeed, formatProgressBytes, formatEta, progressRatio, createRateMeter, etaSeconds — tests: downloads.test.js
 - `video-driver.js` ~400L — تنزيل حلقة أو فيلم: الرابط من محرك التشغيل نفسه، والملف من محرك المنصة الأصلي. — exports: DOWNLOAD_SESSION_PREFIX, routeIdentity, batchVideoSource, sameRoute, resolveRoutes, createVideoDriver — tests: downloads.test.js
 
@@ -688,7 +692,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/pwa/cache/
 - `images.js` ~80L — صور المصادر في الـPWA (أغلفة وصفحات فصول). — exports: publishConfig, controlled, imageSrc, imageCacheInfo, clearImageCache, requestPersistence
-- `store.js` ~10L — المخزن مشترك بين PWA وإضافات APK، ومكانه lib/ حتى لا يستورد الـAPK شيئًا من pwa/ — exports: createStore, SPACES — tests: addons-view.test.js, cache.test.js, detect.test.js, native-runtime.test.js +6
+- `store.js` ~10L — المخزن مشترك بين PWA وإضافات APK، ومكانه lib/ حتى لا يستورد الـAPK شيئًا من pwa/ — exports: createStore, SPACES — tests: addons-hub.test.js, addons-view.test.js, cache.test.js, detect.test.js +7
 
 ## apps/web/pwa/net/
 - `endpoint.js` ~80L — من أين يجلب الويب صفحات المصادر وصورها (للـPWA وحدها؛ الجوال وويندوز يجلبان من الجهاز نفسه). — exports: MIN_BRIDGE_KEY, bridgeConfig, setBridge, clearBridge, contentRoute, fetchBase, testBridge — tests: endpoint.test.js
@@ -724,27 +728,28 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `zeistmanga.js` ~200L — محرك ZeistManga — قالب Blogger للمانجا. موقع واحد = مدونة: الأعمال والفصول — exports: zeistmanga — tests: families.test.js
 
 ## apps/web/screens/
-- `accounts.js` ~1.1kL — VANTARA — شاشات الاختيار الأربع على صف الوجوه الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, LOCAL_PIN_LOST, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js, entry.test.js, prelogin-look.test.js +1
+- `accounts.js` ~1.2kL — VANTARA — شاشات الاختيار الأربع على صف الوجوه الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, LOCAL_PIN_LOST, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js, entry.test.js, prelogin-look.test.js +2
 - `add-account.js` ~650L — VANTARA — حساب جديد: وجهك أولًا، ثم اسمك. صفحة واحدة لثلاث حالات: (1) حساب في خادم، (2) حساب على هذا الجهاز، — exports: suggestUsername, verifyLocalPin, openAddAccount, hashLocalPin — tests: add-account.test.js, entry.test.js, residency-ten-of-ten.test.js
 - `choose-look.js` ~250L — «اختر فانتاراك»: ثلاثة أسئلة في أول تشغيل، كل واحد بين اثنين على التطبيق نفسه ملء الشاشة (v35/live-preview)… — exports: offerChoice, settleChoice, choiceDue, chooseLook — tests: choose-look.test.js
 - `cloudflare-wizard.js` ~1.1kL — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: SERVER_CRONS, WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard +5 — tests: entry.test.js, owner-recovery.test.js, prelogin-look.test.js, residency-ten-of-ten.test.js +5
-- `entry-ui.js` ~250L — مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول: — exports: el, button, ICON, initialOf, faceNode, createGlow, choiceRow, revealToggle +4 — tests: entry-world.test.js
-- `entry-world.js` ~300L — عالم الدخول: الفن الذي يعيش خلف كل شاشات الدخول. عنصر واحد يبقى من أول إطار حتى الرئيسية، والشاشات تتبدل فو… — exports: topIn, holdWorld, currentWorld, coverWorld — tests: entry-world.test.js
-- `gate-carousel.js` ~400L — VANTARA — صف الوجوه: المحرك الواحد لشاشات الاختيار الأربع (حسابات الخادم، الخوادم، حسابات الجهاز، حساباتي). — exports: el, LOCK_SVG, DEVICE_BADGE_SVG, mountGateCarousel
-- `join-server.js` ~450L — VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين. — exports: parseServerInviteInput, openJoinServer — tests: entry.test.js, join-server.test.js, journeys.test.js, server-life.test.js +1
+- `entry-ui.js` ~300L — مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول: — exports: el, button, ICON, initialOf, faceNode, createGlow, choiceRow, revealToggle +4 — tests: entry-world.test.js
+- `entry-world.js` ~300L — عالم الدخول: الفن الذي يعيش خلف كل شاشات الدخول. عنصر واحد يبقى من أول إطار حتى الرئيسية، والشاشات تتبدل فو… — exports: topIn, holdWorld, currentWorld, coverWorld — tests: entry-world.test.js, server-card.test.js
+- `gate-carousel.js` ~550L — VANTARA — صف الوجوه: المحرك الواحد لشاشات الاختيار الأربع (حسابات الخادم، الخوادم، حسابات الجهاز، حساباتي). — exports: el, LOCK_SVG, DEVICE_BADGE_SVG, mountGateCarousel
+- `join-server.js` ~500L — VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين. — exports: parseServerInviteInput, openJoinServer — tests: entry.test.js, join-server.test.js, journeys.test.js, server-card.test.js +2
 - `pin-pad.js` ~350L — لوحة الرمز: وجه صاحب الحساب، ونقاط، ومفاتيح كبيرة على أسود. تعمل قبل الدخول وداخل التطبيق (الإعدادات، والقف… — exports: pinPad — tests: back-exit.test.js, entry-world.test.js, entry.test.js, pin-forgot.test.js
 - `safe-exit.js` ~80L — انتهت عضويتك في الخادم. لا يضيع شيء من بياناتك (المكتبة، التقدم، القوائم، الإعدادات)، والشاشة تقول ذلك أولً… — exports: screenSafeExit — tests: back-exit.test.js
 - `security-notice.js` ~100L — «فُتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم، — exports: createSecurityNotice — tests: security-notice.test.js
+- `server-card.js` ~100L — بطاقة الخادم: الشكل الثاني لاختيار الخادم، يجرّبه المالك في Debug وحدها (accounts.js: SERVERS_LOOK_KEY). — exports: isAway, serverState, serverCard, emptyServerCard — tests: server-card.test.js
 - `server-update.js` ~150L — «تحديث الخادم» لمالكه، أي خادم على workers.dev: يرى إن كان على آخر نسخة، ويحدّثه بمفتاح Cloudflare. إن اختا… — exports: serverUpdateStatus, autoUpdateServer, openServerUpdate — tests: server-update.test.js
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
-- `welcome.js` ~150L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
+- `welcome.js` ~200L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
 
 ## apps/web/server-bundle/
 - `worker.mjs` ~1.1kL — exports: TogetherRoom, default, hashDeviceSecret
 
 ## apps/web/v35/
 - `addon-navigation.js` ~60L — exports: createAddonNavigation, promptSourceWorkType
-- `addons-hub.js` ~1.7kL — مدير الإضافات في فانتارا: التصميم المعتمد v1.2.6 (docs/design/addons-v1.2.6/concept.js) منقولًا كما هو، — exports: langName, nativePackage, cloudstreamContent, remoteType, renderAddonsHub — tests: addons-hub.test.js
+- `addons-hub.js` ~1.8kL — مدير الإضافات في فانتارا: التصميم المعتمد v1.2.6 (docs/design/addons-v1.2.6/concept.js) منقولًا كما هو، — exports: langName, nativePackage, cloudstreamContent, remoteType, renderAddonsHub — tests: addons-hub.test.js
 - `addons-repos.js` ~200L — مستودعات مصادر المانجا (صيغة Mihon/Keiyoushi) داخل قسم المانجا في الإضافات. — exports: extensionRows, renderRepositories — tests: addons-repos.test.js
 - `addons-sites.js` ~80L — «أضف موقع مانجا» (الويب والويندوز): رابط الموقع ← اكتشاف قالبه ← فحص كامل ← مصدر. — exports: renderSites
 - `addons-v7.css` ~300L — VANTARA Addons V7 — all selectors scoped; no library/progress changes.
@@ -765,21 +770,21 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +8 — tests: card-facts.test.js, card-life.test.js, profile-page.test.js
 - `card-paths.js` ~250L — التنقل بين البطاقات على الكمبيوتر والآيباد: صفوف تتقلب صفحةً صفحة بسهمين يظهران عند المرور، والأسهم في لوحة… — exports: SHELVES, neighbour, pageStep, installCardPaths — tests: card-paths.test.js
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
-- `card-window.js` ~250L — نافذة البطاقة: الغلاف نفسه يتحول من موضعه وميله إلى مشهد العمل، ثم يعود إليه. — exports: windowPlace, OVER_SCENE, logoReady, sceneReady, createCardWindow — tests: card-life.test.js
+- `card-window.js` ~300L — نافذة البطاقة: الغلاف نفسه يتحول من موضعه وميله إلى مشهد العمل، ثم يعود إليه. — exports: windowPlace, OVER_SCENE, logoReady, sceneReady, createCardWindow — tests: card-life.test.js
 - `cards.css` ~300L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.1kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
 - `cinema.js` ~1.5kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: batch-c-stabilization.test.js, cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js +7
 - `clip-text.js` ~100L — نص لاتيني مقصوص يبقى داخل حافته، مرة للتطبيق كله. — exports: CLIPPED, uncut, spoken, longestFit, clipAll, installClip — tests: clip-text.test.js
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js, zero-lag-20261207.test.js
-- `core.css` ~4.4kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, section-continuity.test.js +2
+- `core.css` ~4.3kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, section-continuity.test.js +2
 - `covers.js` ~300L — الأغلفة: من أين تُجلب، وأين تُحفظ. — exports: coverCandidates, coverPreview, cachedCover, forgetCover, PATIENT_BUDGET_MS, nativeCover, _inflightCovers, knownCover +6 — tests: batch8-engineering-loop.test.js, cover-backfill.test.js, covers.test.js, own-cover.test.js +2
 - `depth.js` ~250L — العمق مع التمرير — ملف واحد لكل الأنماط في كل الأقسام (قرار المالك، 12 نوفمبر). — exports: DEPTH_SPECS, DESKTOP_DEPTH_SPECS, DESKTOP_DEPTH_QUERY, depthSpecOf, layerValue, depthMotion, lookMotion, mountDepth — tests: depth.test.js, home-look.test.js, manga-depth.test.js, work-first-paint.test.js
 - `desktop-browse.css` ~200L — التصفح على الكمبيوتر (ويندوز والمتصفح بالفأرة).
 - `desktop-work.css` ~1.0kL — قانون الكمبيوتر لصفحات العمل: لا لف أفقي لتصفح المجموعات.
 - `discover-world.css` ~600L — «اكتشف» الواحد: صفحة العالم، والتصنيف، والاختيار، والبحث (v35/discover/).
 - `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, SCRIM, bezier, easeOut, easeInOut +16 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, section-continuity.test.js
-- `downloads.css` ~400L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
-- `downloads.js` ~1.0kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads.test.js
+- `downloads.css` ~250L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
+- `downloads.js` ~700L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads-page.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
 - `experience.css` ~700L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
@@ -793,7 +798,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `glass.js` ~350L — التأثير الزجاجي (Glass): خيار مظهر مستقل بجانب «الحالي» (قرار المالك، 21 نوفمبر). — exports: GLASS, engineRefracts, glassTier, syncGlass, noteSession, resetGlassTier, capFilters, FAMILIES +1 — tests: glass.test.js
 - `hero-expand.js` ~250L — البنر المتوسّع: شكل «الهادي» لرئيسيتي الأنمي والسينما في كل المقاسات (اعتماد المالك، 30 ديسمبر 2026). — exports: expandLayout, expandState, panelFrame, createExpandBanner — tests: hero-expand.test.js
 - `home-catalogs.js` ~200L — كتالوجات الشخص على الرئيسيات الأربع: القوائم التي أضافها صفوفًا، وأي قائمة يعرضها بلاطة بصورتها. بلاطتان مت… — exports: pageOf, folderPage, paintArt, createHomeCatalogs — tests: home-catalogs.test.js
-- `home-look.css` ~350L — شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026). «السينمائي» الأساس و«الهادي» خيار في المظهر.
+- `home-look.css` ~400L — شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026). «السينمائي» الأساس و«الهادي» خيار في المظهر.
 - `home-look.js` ~100L — شكل بنر الرئيسية، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026)، في كل المقاسات. — exports: PHONE_QUERY, portraitHero, expandingHero, mountHomeDepth, refreshHomeLooks, releaseHomeLooks, heroDots, heroSideButtons — tests: home-look.test.js
 - `home-rows.css` ~70L — الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css).
 - `home-rows.js` ~20L — exports: wideCard
@@ -802,7 +807,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `human-sources.js` ~90L — مصادر طلب موقعها تحققًا بيد إنسان أثناء بحث عمل (أنمي أو سينما): زر «تحقّق من …» لكل واحد في ورقة السيرفرات… — exports: searchOnly, createHumanSources — tests: source-challenge.test.js
 - `icons.js` ~200L — عائلة أيقونات VANTARA: مصدر واحد لكل رمز في التطبيق. لا يُرسم رمز في ملف آخر (حارس في repository-safety). — exports: glyph, seekGlyph, artMark, glyphNode, iconButton, GLYPH_NAMES — tests: addons-hub.test.js, reader-arrows.test.js, repository-safety.test.mjs
 - `image-loading.js` ~50L — مكان الصورة قبل أن تصل: ساكن. كان ينبض، ثم صار يقف خارج الشاشة، والحركة الموقوفة تبقى طبقة رسوم لنفسها وتجب… — exports: imageLoadingNode, imageFallbackNode — tests: image-loading.test.js
-- `insights.js` ~500L — exports: duration, pieGroups, pieSlices, splitShort, createInsights — tests: active-time.test.js, insights-morph.test.js, insights.test.js
+- `insights-model.js` ~200L — أرقام «إحصائيات المتابعة» من البيانات الموجودة وحدها (المالك، 31 ديسمبر 2026: «الزبدة»). دوال نقية بلا DOM … — exports: duration, dayKey, addDays, unitsOf, countsOf, countsOfContent, hiddenRefs, worksOf +9 — tests: insights-morph.test.js, insights.test.js
+- `insights-person.js` ~500L — الطبقة الثانية من إحصائيات المتابعة: تفاصيل عضو واحد (insights.js هي الدائرة قبلها). — exports: el, button, FILTERS, splitShort, bigCover, viewersLabel, writeTime, countTo +4 — tests: insights.test.js
+- `insights.css` ~250L — إحصائيات المتابعة (insights.js). أسود صافٍ، والأغلفة هي اللون، والأبيض للأرقام والأشرطة. لا بطاقات ولا توهّج.
+- `insights.js` ~350L — إحصائيات المتابعة: دائرة السيرفر (المالك، 31 ديسمبر 2026: «البايجراف لا تشيلونه… عشان نعرف حنا كم واحد في ا… — exports: duration, pieGroups, pieSlices, createInsights — tests: active-time.test.js, insights-morph.test.js, insights.test.js
 - `join.js` ~200L — الوصل: الشيء نفسه يصير التالي من موضعه، لا قص ولا تلاشٍ وحده (المالك، 30 ديسمبر 2026: «أهم شيء عندي أنيميشن… — exports: platesAt, settles, joinSwipe, joinTabs — tests: join.test.js
 - `latest-hub.js` ~550L — أقسام المصادر أسفل قسم «آخر التحديثات» في رئيسية المانجا — مبنية بالكامل على مرجع VANTARA الأصلي. — exports: SOURCE_STATES, orderUserSources, resolveSourceState, mountMangaSourceSections — tests: batch8-engineering-loop.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-engine-adaptive.test.js +3
 - `library-model.js` ~100L — «مكتبتي» واحدة في دلالتها للأقسام الثلاثة (قرار المالك، 9 نوفمبر): التبويبات نفسها بأسمائها وترتيبها، — exports: LIBRARY_TABS, tabLabel, LIBRARY_FILTERS, workRefOf, libraryShelves, shelfCounts, EMPTY_COPY — tests: library-model.test.js
@@ -817,7 +825,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
 - `motion-system.js` ~500L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +16 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +4
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
-- `page-motion.js` ~400L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, paintable, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS +17 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
+- `page-motion.js` ~450L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, paintable, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS +20 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
 - `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel — tests: messages.test.js
 - `presence-pace.js` ~40L — إيقاع سؤال الحضور في الأصدقاء والمجلس. كل سؤال طلب يقرأ من قاعدة الخادم (باقة Cloudflare المجانية محدودة)، — exports: presenceGap, createPresencePace — tests: presence-pace.test.js
 - `problem-report.js` ~150L — «أبلغ عن مشكلة» (قرار المالك 30 ديسمبر 2026): خانة نص واحدة لأي قسم، بلا أنواع ولا قوائم. تُرسل عملية طابور… — exports: FEATURE, REPORT_MAX, REPORTS_PER_DAY, CONFIRM_WAIT_MS, openReport, openReceivedReport — tests: problem-report.test.js
@@ -927,16 +935,20 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `scene.js` ~200L — مشهد «اكتشف» الافتتاحي: عمل واحد يملأ الشاشة، وتقلّبه أنت (سحب، أو الشريط المصوّر على الكمبيوتر، أو الأسهم). — exports: createScene
 - `search.js` ~250L — البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف — exports: createSearchPage — tests: world.test.js
 - `summit.js` ~70L — القمة: منصة واحدة وقائمة أسماء. حين تختار اسمًا يظهر عمله فوق السابق في مكانه، والسابق تحته حتى يكتمل: لا ف… — exports: createSummit
-- `world.js` ~350L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, oncePerShow, createDiscoverWorld — tests: world.test.js
+- `world.js` ~400L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, oncePerShow, createDiscoverWorld — tests: world.test.js
 
 ## apps/web/v35/downloads/
-- `active.js` ~200L — (section of downloads.js createDownloadsUI) — exports: metaLine, row, summaryBar, trackList
+- `active.js` ~100L — قسم من downloads.js: بطاقة «جاري التحميل». مكوّن واحد للأنمي والمانجا والسينما ولكل حالاتها: غلاف العمل كام… — exports: createDownloadsActive
 - `delete.js` ~80L — الحذف (بتأكيد) والإلغاء (section of downloads.js createDownloadsUI) — exports: confirmCancel, confirmDelete
-- `details.js` ~10L — (section of downloads.js createDownloadsUI) — exports: dateText
-- `manage.js` ~90L — (section of downloads.js createDownloadsUI) — exports: confirmCancelMany, openDeviceManage, selectedItems, sortWorks, storageView
-- `on-device.js` ~100L — (section of downloads.js createDownloadsUI) — exports: empty, saveDownloadArt, workCard
-- `page.js` ~100L — (section of downloads.js createDownloadsUI) — exports: render, subscribe
+- `details.js` ~150L — قسم من downloads.js: ورقة تنزيل واحد، وورقة عمل ينتظر منه أكثر من واحد. — exports: createDownloadsDetails
+- `host.js` ~40L — ما تعرفه القشرة عن أعمال المستخدم وتحتاجه «التحميلات»: أين وقف في حلقة أو فيلم على الجهاز، وماذا أنهى في ال… — exports: createDownloadsHost — tests: downloads-page.test.js
+- `manage.js` ~150L — قسم من downloads.js: ⋮ الصفحة، والتحديد المتعدد، والإلغاء الجماعي. — exports: createDownloadsManage
+- `on-device.js` ~150L — قسم من downloads.js: ما على الجهاز عملًا عملًا بغلافه ومساحته، وحفظ فن العمل مع تحميله، والشاشة قبل أول تحميل. — exports: createDownloadsOnDevice
+- `page.js` ~250L — قسم من downloads.js: الصفحة. تبويبان لا يختلط ما فيهما: «جاري التحميل» بطاقات ما لم يكتمل، و«على الجهاز» شب… — exports: createDownloadsPage
+- `tracks.js` ~20L — المسارات بأسمائها: «العربية · OpenSubtitles» لا «ar، ar، ar». المتكرر يُجمع بعدده («العربية · Subsource ×3»). — exports: trackList
+- `words.js` ~150L — كلام «التحميلات» وتجميعها، بلا DOM: كلمة واحدة للشيء الواحد («تحميل» لا «تنزيل» مرة وهذا مرة)، والسبب بما ي… — exports: stateWord, isFailed, isActive, unitText, unitsText, mixedCount, failure, technical +8 — tests: downloads-page.test.js
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton
+- `work-sheet.js` ~70L — قسم من downloads.js: ما على الجهاز من عمل واحد. تشغيله وقراءته من هنا مباشرة، وحذف ما تريد منه. — exports: createDownloadsWorkSheet
 
 ## apps/web/v35/extras/
 - `filler.js` ~40L — «علامة الحشو»: حلقة ليست من القصة الأصلية (filler) أو ملخص لما مضى تُعلَّم في القائمة، فتتخطاها إن شئت. الع… — exports: filler
@@ -989,7 +1001,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/v35/settings/
 - `appearance-studio.js` ~200L — «المظهر» استوديو: المعاينة الحية هي الشاشة، والاختيارات تحتها (الجوال) أو بجانبها (الكمبيوتر). كل ضغطة تُحف… — exports: LOOK_TOOLS, renderAppearanceStudio
-- `catalog-picker.js` ~100L — «رئيسيتي»: صورة البلاطة، وإضافة كتالوج جديد. الصورة من أعمال الكتالوج نفسه، أو من جهازه، أو من رابط. والكتا… — exports: wideArts, artEditor, openCatalogPicker
+- `catalog-picker.js` ~150L — «رئيسيتي»: صورة البلاطة، وإضافة كتالوج جديد. الصورة من أعمال الكتالوج نفسه، أو من جهازه، أو من رابط. والكتا… — exports: wideArts, artEditor, openCatalogPicker
 - `heads.js` ~90L — رأس كل فئة: ما تفعله خياراتها الآن، مرسومًا لا موصوفًا. يتغير مع المفاتيح تحته. `pic` صورة من أعمال المستخد… — exports: alertsHead, storageHead, translationHead, syncHead, accountHead, aboutHead
 - `home-studio.js` ~450L — «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شك… — exports: renderHomeStudio, offerCatalogs — tests: home-studio.test.js
 - `kit.js` ~60L — ما يشترك فيه «المظهر» و«رئيسيتي»: أسماء الأقسام، والمعاينة الحية، وما تقرؤه من اختيارات هذا الجهاز. — exports: SECTIONS, SECTION_LABEL, openSection, setOpenSection, sectionTabs, previewState, stage
@@ -1000,9 +1012,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `previews.js` ~200L — معاينات الضبط: ما سيعمل فعلًا، بالدوال التي يختار بها المشغّل نفسها. صورة من أعمال الشخص، والقيمة فوقها. — exports: fontOf, faceOf, subtitlePx, createPreview — tests: tune.test.js
 - `rows.js` ~80L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows — tests: links.test.js
 - `scope.js` ~20L — نطاق كل مجموعة إعدادات: أين يُحفظ ما فيها فعلًا. «هذا الحساب» يتبعك لكل جهاز (settings.patch أو سجل الحساب … — exports: SCOPES, scopeOf, scopeTag — tests: scope.test.js
-- `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ومن فيه، وما يعمل عليه، ثم ما لا رجعة سهلة فيه في… — exports: renderServer
+- `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ثم ما ينتظر المالك، ثم من فيه، وما يعمل عليه، ثم … — exports: renderServer
 - `set-editor.js` ~250L — محرر مجموعة الكتالوجات (المالك، 31 ديسمبر 2026): اسمها، وتحته مجلدات؛ لكل مجلد اسم وصورة من الجهاز أو رابط … — exports: draftOf, openSetEditor
-- `sketch.js` ~40L — رسم مصغّر لكل شكل: توزيع الصفحة بخطوط قليلة فوق فن العمل التجريبي للقسم. يقول شكل الاختيار من نظرة، والمعاي… — exports: styleSketch
+- `sketch.js` ~50L — رسم مصغّر لكل شكل: توزيع الصفحة بخطوط قليلة فوق فن العمل التجريبي للقسم. يقول شكل الاختيار من نظرة، والمعاي… — exports: styleSketch
 - `sortable.js` ~80L — ترتيب صفوف أو بلاطات بالسحب من المقبض، أو بالأسهم من لوحة المفاتيح. القائمة تنزل وحدها عند الحافة. — exports: sortable — tests: sortable.test.js
 - `source-settings.js` ~70L — إعدادات الإضافة التي كتبها صاحبها (ConfigurableSource في Mihon، وConfigurableAnimeSource في Aniyomi) بلغة إ… — exports: readSourceSettings, renderSourceSettings — tests: source-settings.test.js
 - `trust-page.js` ~150L — «الاسترداد والثقة»: من تثق به ليصدر لك رمز استرداد لمرة واحدة، ومن يثق بك. — exports: renderTrust
@@ -1015,13 +1027,14 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `chapter-translation.js` ~600L — ترجمة الفصول مقدمًا (section of shell.js mountV35) — exports: chapterMessage, chapterNumberText, continueRow, jobCard, openSourcesSheet, openTranslateAhead, paintProgress, paintRanges +6 — tests: read-line.test.js
 - `collections.js` ~20L — المجموعات والاستكشاف والبحث (section of shell.js mountV35) — exports: COLLECTIONS
 - `discover.js` ~150L — وصل «اكتشف» الواحد بالقشرة: من أين يفتح العمل، وما تعرفه عن مكتبتك، وآخر التحديثات التي عند هذا الجهاز. — exports: baseRef, kindOfRef, askedMarks, createDiscoverShell — tests: discover-marks.test.js
-- `drawer-nav.js` ~400L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1 — tests: drawer-settled.test.js
+- `drawer-nav.js` ~450L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1 — tests: drawer-settled.test.js
 - `experience.js` ~300L — بنية التجربة (experience.js) (section of shell.js mountV35) — exports: applyExperience, browseSection, downloadsDeps, editProfile, loadUnifiedData, openRecentMenu, openTogetherMedia, openUnified +5
-- `home.js` ~600L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeMine, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero +2 — tests: home-rows.test.js, zero-lag-20261207.test.js
+- `home.js` ~600L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeMine, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero +2 — tests: home-rows.test.js, manga-hero-source.test.js, zero-lag-20261207.test.js
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle
 - `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreLabel, mixedTrending, openUnifiedResult +8
 - `links.js` ~200L — «حسابات أخرى»: سطر لكل خدمة في «المزامنة والنسخ»، وصفحة لكل واحدة. قبل الربط زر واحد، وبعده ما سيحدث قبل أن… — exports: LINK_PAGES, createLinkSection — tests: links.test.js
-- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, restartHero — tests: manga-banner-offscreen.test.js, web-findings-rest.test.js
+- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, factsOf, linesOf, restartHero — tests: manga-banner-offscreen.test.js, web-findings-rest.test.js
+- `manga-scene.js` ~150L — «المشهد»: بنر رئيسية المانجا الثاني (المالك، 31 ديسمبر 2026: «بنر ثانٍ وباحترافية للمانجا»). بنر العمل الرس… — exports: aimOf, scenesFor, createMangaScene — tests: manga-scene.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent — tests: honest-states.test.js, work-page-tidy.test.js
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
 - `owner-panel.js` ~550L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openSettingsPane, paintNotifyDots, passwordStrength +1 — tests: server-manage.test.js

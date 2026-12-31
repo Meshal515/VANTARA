@@ -382,8 +382,8 @@ export function createCinema(deps) {
 
   // مثلث التشغيل الأبيض بفراغ على شكله (التصميم المعتمد، نفسه في بطاقة الأنمي)
   const CN_PLAY_TRI = artMark('play');
-  /** «أكمل المشاهدة»: إطار عريض، شريط أحمر رفيع، وكم باقي. */
-  function continueCard(w) {
+  /** «أكمل المشاهدة»: إطار عريض، شريط أحمر رفيع، وكم باقي. `record`: بطاقة «آخر المشاهدات» في المكتبة. */
+  function continueCard(w, { record = false } = {}) {
     const e = w.episodes?.[`${w.season ?? 0}:${w.episode}`] ?? {};
     const ratio = e.duration ? Math.min(1, e.position / e.duration) : 0;
     const c = asButton(el('div', 'cn-wide'), displayTitle(w));
@@ -401,11 +401,11 @@ export function createCinema(deps) {
     bar.append(fill);
     art.append(bar);
     const where = w.type === 'series' ? `الموسم ${w.season} · الحلقة ${w.episode}` : 'فيلم';
-    const left = e.done ? 'شوهد' : wideCards() ? leftLabel(e.position, e.duration) : remainingAr(e.position, e.duration);
+    const left = e.done ? 'شوهد' : wideCards() && !record ? leftLabel(e.position, e.duration) : remainingAr(e.position, e.duration);
     // ⋮ بجانب الاسم: المفضلة وقائمتي والحذف من السجل
     const name = el('span', 'cw-name');
     name.append(text('span', 'cn-wide-title', displayTitle(w)), moreButton(el, () => openContinueMenu(w), `خيارات ${displayTitle(w)}`));
-    c.append(art, name, el('span', 'cn-wide-sub', [where, left].filter(Boolean).join(' · ')));
+    c.append(art, name, el('span', 'cn-wide-sub', (record ? [where] : [where, left]).filter(Boolean).join(' · ')));
     // بطاقة «آخر المشاهدات» المعتمدة في المكتبة (مثل الأنمي): الغلاف يسار وزر التشغيل يمين على حافة اللقطة،
     // و«منذ متى» تحت. تظهر في شبكة المكتبة وحدها (cinema.css)؛ صف الرئيسية كما هو
     const poster = el('span', 'cn-wide-poster');
@@ -414,7 +414,8 @@ export function createCinema(deps) {
     play.innerHTML = CN_PLAY_TRI;
     play.setAttribute('aria-hidden', 'true');
     c.append(poster, play);
-    if (w.at) c.append(el('span', 'cn-wide-when', relativeAr(w.at)));
+    // الوقت كله سطر واحد تحت الحلقة: كم باقي ومتى. «باقي» كان ذيل سطر الموسم فيُقصّ على الجوال
+    if (record) c.append(el('span', 'cn-wide-when', [left, w.at && relativeAr(w.at)].filter(Boolean).join(' · ')));
     return opener(c, w, { autoplay: false });
   }
 
@@ -1486,7 +1487,7 @@ export function createCinema(deps) {
         tabs.append(b);
       }
       const grid = el('div', history ? 'cn-wide-grid' : 'cn-grid');
-      grid.append(...items.map((m) => (history ? continueCard(m) : posterCard(m))));
+      grid.append(...items.map((m) => (history ? continueCard(m, { record: true }) : posterCard(m))));
       const id = Object.entries(KEY).find(([, v]) => v === tab)?.[0] ?? 'following';
       const icon = { all: 'library', following: 'plus', recent: 'play', later: 'clock', favorite: 'heart', completed: 'check' }[id];
       host.replaceChildren(tabs, items.length ? grid : emptyBox(icon, ...EMPTY_COPY[id]));

@@ -2530,7 +2530,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 /* مفتاح تشغيل وإطفاء: مربّع الاختيار نفسه مرسومًا، فيبقى للوصول دلالته */
 /* مفتاح التشغيل الموحّد (قرار المالك، 4 ديسمبر 2026): مفتاح «تفعيل الإضافة» نفسه في كل VANTARA.
    مفعّل: مسار أبيض ومقبض أسود يسارًا. متوقف: مسار أسود بخط داخلي ومقبض رمادي يمينًا. المقبض ينتقل بنابض ويتمدد عند اللمس. */
-.v35 .switch-input {
+:is(.v35, .vacct) .switch-input {
   appearance: none;
   -webkit-appearance: none;
   flex: none;
@@ -2546,8 +2546,8 @@ html[data-motion='off'] .v35 .dock-scrim {
   cursor: pointer;
   transition: background-color 200ms, box-shadow 200ms;
 }
-.v35 .switch-input::before { content: ''; position: absolute; inset: -8px -2px; }
-.v35 .switch-input::after {
+:is(.v35, .vacct) .switch-input::before { content: ''; position: absolute; inset: -8px -2px; }
+:is(.v35, .vacct) .switch-input::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -2558,12 +2558,12 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--text-2);
   transition: left 240ms cubic-bezier(0.3, 1.5, 0.5, 1), width 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms;
 }
-.v35 .switch-input:active::after { width: 33px; left: 16px; }
-.v35 .switch-input:checked { background: var(--text-1); box-shadow: none; }
-.v35 .switch-input:checked::after { left: 3px; background: var(--bg); }
-.v35 .switch-input:checked:active::after { left: 3px; }
-.v35 .switch-input:disabled { opacity: .45; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .v35 .switch-input::after { transition: none; } }
+:is(.v35, .vacct) .switch-input:active::after { width: 33px; left: 16px; }
+:is(.v35, .vacct) .switch-input:checked { background: var(--text-1); box-shadow: none; }
+:is(.v35, .vacct) .switch-input:checked::after { left: 3px; background: var(--bg); }
+:is(.v35, .vacct) .switch-input:checked:active::after { left: 3px; }
+:is(.v35, .vacct) .switch-input:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { :is(.v35, .vacct) .switch-input::after { transition: none; } }
 
 /* ───────────────────────── الإشعارات ───────────────────────── */
 
@@ -3165,39 +3165,8 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 .v35 .rv-del:active { color: var(--danger); background: var(--danger-soft); }
 
-/* إحصائيات المتابعة: صفحة الإعدادات وحدها، من دون كروت متراكبة. */
-/* The background follows the existing section accents and fades near the header. */
-.v35 .insights-body { --insights-accent: var(--accent); min-height: 100%; padding-bottom: calc(var(--safe-bottom) + 32px); background-color: var(--bg); }
-.v35 .insights-body[data-kind='all'] { background-image: radial-gradient(ellipse 90% 340px at 100% 0, var(--accent-soft), transparent 80%), radial-gradient(ellipse 75% 280px at 0 80px, var(--accent-soft), transparent 85%), radial-gradient(ellipse 70% 180px at 50% 220px, var(--warning-soft), transparent 85%); }
-.v35 .insights-body[data-kind='manga'] { background-image: radial-gradient(ellipse 110% 400px at 85% 0, var(--accent-soft), transparent 80%); }
-.v35 .insights-body[data-kind='anime'] { --insights-accent: var(--accent); background-image: radial-gradient(ellipse 110% 400px at 85% 0, var(--accent-soft), transparent 80%); }
-.v35 .insights-total { min-height: 120px; display: flex; align-items: center; padding: var(--sp-24) var(--sp-4); font-size: clamp(var(--fs-hero), 10vw, 64px); line-height: var(--lh-tight); font-weight: var(--fw-strong); letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--text-1); }
-.v35 .insights-total--short { font-size: var(--fs-display); }
-.v35 .insights-total.insights-loading::after { content: ''; width: 55%; height: 48px; border-radius: var(--r-md); background: var(--surface-2); }
-.v35 .insights-people { display: flex; gap: var(--sp-8); overflow-x: auto; scrollbar-width: none; padding: var(--sp-4) 0 var(--sp-24); }
-.v35 .insights-person { display: inline-flex; align-items: center; gap: var(--sp-6); flex: none; min-height: 44px; max-width: 185px; padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r-pill); background: var(--surface-1); color: var(--text-3); font-weight: var(--fw-strong); font-size: var(--fs-caption); }
-.v35 .insights-person.active { color: var(--text-1); background: color-mix(in srgb, var(--insights-accent) 17%, var(--surface-2)); }
-.v35 .insights-person img, .v35 .insights-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); flex: none; }
-.v35 .insights-person span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.v35 .insights-filters { display: flex; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-lg); background: var(--surface-1); margin-bottom: var(--sp-24); }
-.v35 .insights-filters button { flex: 1; min-width: 0; min-height: 40px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-3); font-size: var(--fs-badge); font-weight: var(--fw-strong); letter-spacing: .04em; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); transition: background-color 200ms ease, color 200ms ease; }
-.v35 .insights-filters button.active { color: var(--text-1); background: var(--surface-3); }
-.v35 .insights-filters button:disabled { opacity: .45; }
-.v35 .insights-ranking { display: grid; gap: var(--sp-16); }
-.v35 .insights-rank { width: 100%; min-height: 64px; border: 0; background: transparent; color: inherit; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: var(--sp-12); padding: 0; text-align: start; animation: insights-enter 200ms ease both; }
-.v35 .insights-rank:active { opacity: .75; }
-.v35 .insights-track { display: flex; min-width: 0; padding-inline-end: var(--sp-16); }
-.v35 .insights-bar { --insight-color: var(--veil-4); position: relative; height: 48px; min-width: 2px; display: flex; align-items: center; background: var(--insight-color); border-radius: var(--r-sm); transition: width 240ms ease, background-color 240ms ease; }
-.v35 .insights-cover { position: absolute; inset-inline-end: -18px; width: 38px; height: 56px; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); }
-.v35 .insights-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.v35 .insights-rank-copy { display: grid; min-width: 0; gap: var(--sp-6); }
-.v35 .insights-rank-copy strong { color: var(--text-1); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v35 .insights-rank-copy small { color: var(--text-3); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
-.v35 .insights-empty, .v35 .insights-retry { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); padding: var(--sp-40) var(--sp-8); color: var(--text-3); font: inherit; font-size: var(--fs-meta); border: 0; background: transparent; }
-.v35 .insights-placeholder { height: 56px; border-radius: var(--r-sm); background: var(--surface-1); }
-.v35 .insights-person:focus-visible, .v35 .insights-filters button:focus-visible, .v35 .insights-rank:focus-visible, .v35 .insights-retry:focus-visible { outline: 2px solid var(--insights-accent); outline-offset: 3px; }
-@keyframes insights-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .v35 .insights-rank { animation: none; } .v35 .insights-bar, .v35 .insights-filters button { transition: none; } }
+/* سطر الوقت في صفحة العمل (work-insights.js). صفحة الإحصائيات نفسها: insights.css */
+.v35 .insights-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); flex: none; }
 .v35 .work-insights { display: grid; gap: var(--sp-8); margin: var(--sp-8) var(--gutter) var(--sp-12); color: var(--text-3); font-size: var(--fs-caption); }
 .v35 .work-insights-line { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .v35 .work-insights-line span { display: inline-flex; gap: var(--sp-4); align-items: center; }
@@ -3586,65 +3555,6 @@ html[data-motion='off'] .v35 .dock-scrim {
 html[data-motion='off'] .v35 .sheet-backdrop,
 html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transition: none !important; }
 html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !important; }
-
-/* ── إحصائيات المتابعة (تصميم الدوائر) ── */
-.v35 .insights-body { position: relative; isolation: isolate; background-image: none !important; }
-.v35 .ins-silk { position: absolute; inset: 0 0 auto; height: 520px; z-index: -1; overflow: hidden; background: var(--bg); -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); opacity: .9; }
-.v35 .ins-silk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.v35 .ins { padding: var(--sp-8) var(--sp-20) var(--sp-24); opacity: 0; transition: opacity 360ms ease, filter 360ms ease; }
-.v35 .ins.ins-in { opacity: 1; }
-.v35 .ins.ins-swap { opacity: .25; filter: blur(6px); transition-duration: 200ms; }
-.v35 .ins-head { text-align: center; padding: var(--sp-20) 0 var(--sp-6); }
-.v35 .ins-head small { display: block; font-size: var(--fs-meta); color: var(--text-3); }
-.v35 .ins-total { display: block; font-size: var(--fs-hero); font-weight: var(--fw-title); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; }
-.v35 .ins-tabs { display: flex; justify-content: center; gap: var(--sp-24); height: 46px; margin: var(--sp-8) 0 var(--sp-8); box-shadow: 0 1px 0 rgba(255,255,255,.07); }
-.v35 .ins-tabs button { position: relative; border: 0; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-body-lg); font-weight: var(--fw-strong); padding: 0; cursor: pointer; }
-.v35 .ins-tabs button.on { color: var(--text-1); }
-.v35 .ins-tabs button.on::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 2px; background: var(--text-1); }
-.v35 .ins-pies { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-12) var(--sp-24); padding: var(--sp-20) 0 var(--sp-8); }
-.v35 .ins-pie { position: relative; width: clamp(250px, 80vw, 340px); aspect-ratio: 1; flex: none; }
-.v35 .ins-pie svg { display: block; overflow: visible; }
-.v35 .ins-sl { stroke: var(--accent); opacity: var(--o, 1); cursor: pointer; transition: stroke-dasharray .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease; }
-.v35 .ins-sl.on { opacity: 1; stroke: color-mix(in srgb, var(--accent) 70%, var(--text-1)); }
-.v35 .ins-av { display: inline-grid; place-items: center; width: var(--s, 30px); height: var(--s, 30px); border-radius: 50%; overflow: hidden; flex: none; background: var(--surface-3); color: var(--text-1); font-weight: var(--fw-title); font-size: calc(var(--s, var(--fs-display)) * .42); }
-.v35 .ins-av img { width: 100%; height: 100%; object-fit: cover; }
-.v35 .ins-pav { position: absolute; translate: -50% -50%; box-shadow: 0 0 0 3px var(--bg), var(--shadow-1); cursor: pointer; }
-.v35 .ins-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 0 24%; }
-.v35 .ins-mid strong { white-space: nowrap; font-size: clamp(var(--fs-title-sm), 5.4vw, var(--fs-title)); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; line-height: var(--lh-tight); }
-.v35 .ins-mid small { font-size: var(--fs-caption); color: var(--text-3); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.v35 .ins-legend { list-style: none; margin: var(--sp-8) 0 0; padding: 0; }
-.v35 .ins-legend button { width: 100%; display: flex; align-items: center; gap: var(--sp-12); min-height: 52px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; box-shadow: 0 1px 0 rgba(255,255,255,.06); }
-.v35 .ins-legend .ins-nm { flex: 1; min-width: 0; font-size: var(--fs-body-lg); font-weight: var(--fw-label); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.v35 .ins-legend .ins-h { font-size: var(--fs-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.v35 .ins-legend li.on .ins-nm { color: var(--accent-text); }
-.v35 .ins-legend li.locked { opacity: .55; }
-.v35 .ins-works { margin-top: var(--sp-32); }
-.v35 .ins-works h3 { font-size: var(--fs-title); font-weight: var(--fw-title); margin: 0 0 var(--sp-12); }
-.v35 .ins-list { display: grid; gap: var(--sp-12); }
-.v35 .ins-row { display: flex; align-items: center; gap: var(--sp-6); }
-.v35 .ins-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-12); border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; text-align: start; }
-.v35 .ins-row-main .insights-track { flex: 1; min-width: 0; }
-.v35 .ins-row-main .insights-rank-copy { width: 46%; flex: none; }
-.v35 .ins-del { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--text-4); cursor: pointer; border-radius: 50%; }
-.v35 .ins-del:active { background: var(--danger-soft); color: var(--danger); }
-.v35 .ins-more { display: block; margin: var(--sp-16) auto 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-label); min-height: 44px; cursor: pointer; }
-.v35 .ins-empty { text-align: center; color: var(--text-3); padding: var(--sp-24) 0; }
-.v35 .ins-sk { display: block; margin: 0 auto; background: var(--surface-2); }
-.v35 .ins-sk-total { width: 180px; height: 44px; border-radius: var(--r-sm); margin-top: var(--sp-32); }
-.v35 .ins-sk-ring { width: 220px; height: 220px; border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); }
-@media (prefers-reduced-motion: reduce) { .v35 .ins-sl { transition: none; } .v35 .ins.ins-swap { filter: none; } }
-/* إحصائيات المتابعة (الجولة الثالثة): التبديل يحوّل ولا يهدم */
-.v35 .ins-sl { transition: stroke-dasharray .7s cubic-bezier(0.16, 1, 0.3, 1), stroke-dashoffset .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease, stroke 300ms ease; }
-.v35 .ins-pav { transition: left .7s cubic-bezier(0.16, 1, 0.3, 1), top .7s cubic-bezier(0.16, 1, 0.3, 1); }
-@media (prefers-reduced-motion: reduce) { .v35 .ins-sl, .v35 .ins-pav { transition: none; } }
-.v35 .ins-sl { stroke: var(--ins-accent, var(--accent)); }
-/* المقفل يُرى بساعاته (لا يخفت)، ومن لا وقت له في القسم يبقى ظاهرًا بـ«—» هادئة. الصورة الخارجة من الدائرة تتلاشى */
-.v35 .ins-legend li.locked { opacity: 1; }
-.v35 .ins-legend li.ins-none .ins-h { color: var(--text-4); }
-.v35 .ins-legend .ins-lock { color: var(--text-3); flex: none; }
-.v35 .ins-pav { transition: left .7s cubic-bezier(0.16, 1, 0.3, 1), top .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease, scale 240ms ease; }
-.v35 .ins-pav--gone { opacity: 0; scale: .6; pointer-events: none; }
-.v35 .ins-row-gone { opacity: 0; transform: translateY(-4px); transition: opacity 200ms ease, transform 200ms ease; pointer-events: none; }
 
 /* «جسرك الخاص» (الإعدادات، الويب): خطوات النشر مرقّمة وواضحة */
 .v35 .bridge-steps { margin: var(--sp-12) 0 var(--sp-16); padding-inline-start: var(--sp-20); display: grid; gap: var(--sp-8); font-size: var(--fs-body); line-height: var(--lh-read); color: var(--text-2); }
@@ -4332,10 +4242,9 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 
 /* ───── VANTARA أبيض وأسود (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر… هذي ماركته») ─────
  * الافتراضي أبيض (appearance.js: BRAND_DEFAULT)؛ وهنا ما كان مكتوبًا بلون قسم ثابت في CSS: نصوص مصبوغة، شارات الأنواع،
- * أبواب الأقسام، وخلفية الإحصائيات. من يختار لونًا في المظهر يلبسه زرّه وتحديده كما كان. */
+ * أبواب الأقسام. من يختار لونًا في المظهر يلبسه زرّه وتحديده كما كان. */
 .v35 .uh-card .uh-tag, .v35 .uh-card[data-kind] .uh-tag { --tag: var(--paint); }
 .v35 .uh-door--manga, .v35 .uh-door--anime, .v35 .uh-door--cinema { --door: var(--paint); }
-.v35 .insights-body[data-kind] { --insights-accent: var(--paint); background-image: none; }
 .v35 .look-swatch--reset i { background: var(--paint); }
 
 /* البحث مكرر (قرار المالك): في الجوال زر «بحث» في الشريط السفلي يكفي، فيُخفى من رأس الصفحة ويبقى الجرس وحده.

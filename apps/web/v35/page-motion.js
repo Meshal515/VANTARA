@@ -31,10 +31,10 @@ const playing = new WeakSet();
  */
 export const motionActive = (page) => Boolean(page && (playing.has(page) || page.classList?.contains('page-out')));
 /**
- * هل يُرسم ما وصل الآن؟ نعم في صفحة ساكنة، وفي صفحة تدخل ولم يظهر منها نصفها بعد: ما يُكتب فيها يدخل معها ولا يُرى يقفز. كان كل
- * ما يصل بعد بدء الدخول ينتظر آخره، فتتأخر الفصول حتى 0.4 ث وهي عندنا.
+ * هل يُرسم ما وصل الآن؟ نعم ما لم تبدأ الحركة، وبعد أن تنتهي. كان مسموحًا في أول الدخول («ما يُكتب يدخل معها ولا يُرى»)، ورسم 391
+ * فصلًا هناك جمّد الدخول 225 ثم 200ms والصفحة عند 40% (مقطع المالك من جواله، 31 ديسمبر 2026: «يدرّق»).
  */
-export const paintable = (page) => !motionActive(page) || Boolean(page.classList?.contains('page-in') && Number(globalThis.getComputedStyle?.(page)?.opacity ?? 1) < 0.5);
+export const paintable = (page) => !motionActive(page);
 /**
  * لا يُعاد بناء صفحة وهي تتحرك: ما يصل من بيانات أثناء دخولها أو خروجها يُرسم حين تنتهي الحركة. كان الرسم
  * يستبدل محتواها في منتصف الحركة، فيقفز ما فيها أو يختفي، ويختلف الخروج من مرة لأخرى بحسب وصول الشبكة.
@@ -47,6 +47,7 @@ export function afterMotion(page, fn) {
   waiters.set(page, list);
 }
 export function finishPageMotion() {
+  settling = null; // ما يبدأ بعد المقاطعة ينتظر هدوءه هو
   for (const stop of [...running]) stop();
 }
 /** ما يندفع في الصفحة الجارية: يُقرأ عند المقاطعة ليكمل الخروج من حيث وصل الدخول. */
@@ -69,12 +70,15 @@ export function pageMotionState(page) {
  * دورة حياة انتقال واحدة: تبدأ الحركة حين تفتح `gate` (أو فورًا بلا بوابة)، وتنتهي بانتهاء أول حركة أو
  * بمقاطعة finishPageMotion، فتُعاد الصفحة كما كانت. الحارس الزمني يبدأ مع التشغيل لا مع التجهيز.
  */
-function track(page, animations, restore, gate = null, later = null) {
+/** `begin` يُنادى مرة لحظة البدء نفسها (أو عند الإيقاف قبلها): ما يجب أن يتغير مع أول إطار من الحركة لا قبله. */
+function track(page, animations, restore, gate = null, later = null, begin = null) {
   let done = false;
+  const first = () => { const fn = begin; begin = null; fn?.(); };
   let guard;
   const stop = () => {
     if (done) return;
     done = true;
+    first();
     clearTimeout(guard);
     running.delete(stop);
     if (active.get(page) === stop) active.delete(page);
@@ -86,10 +90,18 @@ function track(page, animations, restore, gate = null, later = null) {
     if (queued && !motionActive(page)) { waiters.delete(page); for (const fn of queued) queueMicrotask(() => afterMotion(page, fn)); }
   };
   running.add(stop); active.set(page, stop);
+  /** ما يُقاس (مكان الاندفاع) يُبنى بعد البناء وقبل البدء: طبقاته تُرسم في وقت الهدوء، لا في أول إطار من الحركة. */
+  const prepare = (hold) => {
+    if (done || !later) return;
+    const more = later();
+    later = null;
+    if (hold) for (const a of more) a.pause?.();
+    animations.push(...more);
+  };
   const go = () => {
     if (done) return;
-    // ما يُقاس (مكان الاندفاع) أو يبدأ من وضع ظاهر الآن يُبنى لحظة البدء: وقد بُنيت الصفحة وانتهى وقت البوابة
-    if (later) animations.push(...later());
+    prepare(false);
+    first();
     for (const a of animations) a.play?.();
     playing.add(page);
     // صفحة ثابتة تحت التي تتحرك: لا حركة عليها (ولا طبقة)، وتُعدّ متحركة حتى تنتهي فلا يُعاد بناؤها في منتصفها
@@ -99,10 +111,41 @@ function track(page, animations, restore, gate = null, later = null) {
     animations[0].onfinish = stop;
     animations[0].oncancel = stop;
   };
-  if (!gate) return go();
-  // مجهّزة ومتوقفة على إطارها الأول: المغادرة معتمة كما هي والداخلة شفافة، إلى أن تجهز الداخلة
+  const quiet = whenQuiet(gate);
+  if (!quiet) return go();
+  // مجهّزة ومتوقفة على إطارها الأول: المغادرة كما هي والداخلة لا تُرى، إلى أن تُبنى وتُرسم
   for (const a of animations) a.pause?.();
-  gate.then(go, go);
+  if (gate) gate.then(() => prepare(true), () => prepare(true)); else prepare(true);
+  quiet.then(go, go);
+}
+
+/** بعد البناء: إطاران على الأقل، ثم حتى يخرج إطار في وقته، وبحد أعلى. الإطار التالي لا يأتي قبل أن يُرسم الذي قبله. */
+const SETTLE_MS = 220, ON_TIME = 26;
+let settling = null;
+/**
+ * لا حركة تبدأ على شاشة مشغولة. الحركة كانت تبدأ فور البناء، والمعالج والرسوم ما زالا يرسمان الصفحة أول مرة: فيضيع أول الحركة ثم تقفز
+ * إلى منتصفها (الخروج على جوال المالك: 108ms ظهرت من 300)، أو تقف في وسطها. كل ما يتحرك معًا (القديمة والجديدة والستار والشريط)
+ * ينتظر هدوءًا واحدًا فيبدأ في إطار واحد. بلا إطارات (اختبار، صفحة مخفية): null، فيبدأ فورًا.
+ */
+function whenQuiet(gate) {
+  const raf = globalThis.requestAnimationFrame;
+  if (typeof raf !== 'function' || globalThis.document?.hidden) return gate;
+  if (settling) return settling;
+  const quiet = () => new Promise((done) => {
+    let last = 0, n = 0;
+    const late = setTimeout(done, SETTLE_MS), t0 = performance.now();
+    const tick = (now) => {
+      const on = last && now - last <= ON_TIME;
+      last = now; n += 1;
+      if ((n > 2 && on) || performance.now() - t0 > SETTLE_MS) { clearTimeout(late); return done(); }
+      raf(tick);
+    };
+    raf(tick);
+  });
+  const mine = Promise.resolve(gate).then(quiet, quiet);
+  settling = mine;
+  void mine.then(() => { if (settling === mine) settling = null; });
+  return mine;
 }
 
 /**
@@ -124,11 +167,11 @@ const save = (page, props) => {
 };
 
 /** الظهور يبدأ والستار غطّى أكثر القديم، والذهاب ينتهي قبل أن ينكشف: ما يتداخل من الصفحتين لا يُقرأ. */
-const SHOW = Object.freeze([{ v: 0 }, { v: 0, offset: 0.3 }, { v: 1 }]);
+/** تبدأ من نقطة لا تراها العين لا من صفر: المتصفح لا يرسم طبقة شفافة تمامًا، فكان أول رسم للصفحة يقع في وسط حركتها. */
+const UNSEEN = 0.004;
+const SHOW = Object.freeze([{ v: UNSEEN }, { v: UNSEEN, offset: 0.3 }, { v: 1 }]);
 const COVER = Object.freeze([{ v: 0 }, { v: 1, offset: 0.4 }, { v: 1 }]);
 const PUSH = Object.freeze([{ v: DEPTH }, { v: DEPTH, offset: 0.3 }, { v: 1 }]);
-/** جواب الضغطة: القديمة تعتم نصف تعتيم فورًا وتبقى مرئية حتى تجهز الجديدة. ستار كامل قبلها شاشة سوداء. */
-const DIM = 0.5;
 const back$ = (track) => track.map((_, i, all) => { const { v, offset } = all[all.length - 1 - i]; return offset === undefined ? { v } : { v, offset: 1 - offset }; });
 /** المسار من قيمة ظاهرة الآن (قُوطعت حركة قبله): ما ينتظر في أوله يبدأ فورًا. */
 const from = (track, now) => (now == null || Math.abs(now - track[0].v) < 0.01 ? track : [{ v: now }, ...(track[1].v === track[0].v ? [] : [track[1]]), track.at(-1)]);
@@ -184,29 +227,12 @@ function curtain(page, r) {
 }
 
 /**
- * جواب الضغطة: القديمة تبدأ تعتم في أول إطار بعد اللمسة، قبل أن يُبنى شيء من صفحة العمل. كان البناء كله يجري أولًا فتبقى الشاشة
- * ساكنة (‎84 و133ms في مقطع المالك، 31 ديسمبر 2026). يعيد وعدًا يُوفى بعد رسم ذلك الإطار، أو null بلا حركة فيكمل الفتح مكانه.
+ * جواب الضغطة هو البطاقة نفسها وهي تنضغط (‎:active)، ويُرسم إطارها قبل أن يبدأ البناء. كان نصف تعتيم على الصفحة كلها يبقى معلقًا حتى
+ * تجهز الجديدة: 0.8 ثانية على جوال المالك، فبدا الدخول واقفًا (31 ديسمبر 2026). يعيد وعدًا يُوفى بعد ذلك الإطار، أو null بلا حركة.
  */
-let pressed = null;
 export function pressPage(page, doc = globalThis.document) {
   if (!page?.animate || !page.before || motionReduced(doc) || active.has(page) || typeof globalThis.requestAnimationFrame !== 'function' || doc?.hidden) return null;
-  if (pressed?.page !== page) {
-    dropPress();
-    const veil = curtain(page, page.getBoundingClientRect());
-    if (!veil) return null;
-    pressed = { page, veil, dim: fade(veil.node, [{ v: 0 }, { v: DIM }], { ...TIMING, duration: DUR.small }), timer: setTimeout(dropPress, 900) };
-  }
-  return new Promise((done) => { const late = setTimeout(done, 100); globalThis.requestAnimationFrame(() => { clearTimeout(late); setTimeout(done, 0); }); });
-}
-/** لم تفتح الضغطة صفحة (عمل محذوف، خطأ): يرتفع التعتيم من حيث وصل. */
-function dropPress() {
-  if (!pressed) return;
-  const { veil, dim, timer } = pressed, now = Number(globalThis.getComputedStyle(veil.node).opacity);
-  pressed = null;
-  clearTimeout(timer);
-  dim.cancel();
-  const up = fade(veil.node, [{ v: now }, { v: 0 }], { ...TIMING, duration: DUR.small });
-  up.onfinish = up.oncancel = () => veil.remove();
+  return new Promise((done) => { const late = setTimeout(done, 60); globalThis.requestAnimationFrame(() => { clearTimeout(late); setTimeout(done, 0); }); });
 }
 
 const isScrollLinked = (a) => Boolean(a.timeline) && a.timeline !== globalThis.document?.timeline && a.timeline?.constructor?.name !== 'DocumentTimeline';
@@ -269,25 +295,12 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
   // بلا transform ولا contain عليها، فأشرطتها الثابتة تبقى على الشاشة كما هي دون أي تثبيت يدوي.
   Object.assign(page.style, { position:'fixed', top: `${finalTop}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${boxHeight}px`, minHeight: '0', overflow: 'hidden' });
   page.scrollTop = targetScroll;
-  // ضغطة أجابت قبل البناء: ستارها هو الستار، ويكمل من حيث وصل
-  const held = !back && pressed?.page === page ? pressed : null;
-  if (pressed) { clearTimeout(pressed.timer); pressed = null; }
-  const veil = held?.veil ?? curtain(page, r);
+  const veil = curtain(page, r);
   if (back) page.classList.add('page-over');
   // المغطّاة تبدأ من مقدار ما يغطيها الآن، والذاهبة من شفافيتها ومقياسها: لا قفزة عند المقاطعة
-  const wait = Boolean(!back && gate && veil);
-  const dim = held ? held.dim : wait ? fade(veil.node, [{ v: visual?.cover ?? 0 }, { v: Math.max(DIM, visual?.cover ?? 0) }], { ...TIMING, duration: DUR.small }) : null;
-  // حركة واحدة على الستار في كل وقت: المحرك لا يسرّع حركة تبدأ والأولى جارية على الخاصية نفسها، فكان الستار يقف في نصفه
-  // ما دام المعالج يبني صفحة العمل ثم يقفز، والقديمة ظاهرة تحت الجديدة (مقطع المالك، 31 ديسمبر 2026)
-  const cover = () => {
-    if (!veil) return [];
-    const now = wait || held ? Number(globalThis.getComputedStyle(veil.node).opacity) : visual?.cover;
-    dim?.cancel();
-    return [fade(veil.node, from(COVER, now))];
-  };
   const animations = back
     ? [fade(page, from(back$(SHOW), visual?.opacity)), ...push(page, from(back$(PUSH), visual?.scale), plan), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
-    : wait ? [] : cover();
+    : veil ? [fade(veil.node, from(COVER, visual?.cover))] : [];
   track(page, animations, () => {
     veil?.remove();
     page.classList.remove('page-out', 'page-over'); restore(); page.scrollTop = previousScroll;
@@ -295,7 +308,7 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
     // ما أوقفناه وما زال متوقفًا وحده يكمل: حركة ألغاها CSS أثناء المغادرة (هيكل انتهى انتظاره) تصير idle، وتشغيلها من جديد
     // كان يحييها بلا نهاية على عنصر يُحذف، فتبقى صفحة العمل كلها في الذاكرة
     for (const a of frozen) if (a.playState === 'paused' && a.effect?.target?.isConnected) a.play();
-  }, wait ? gate : null, wait ? cover : null);
+  }, gate);
 }
 /**
  * الصفحة الداخلة تبقى في تدفق المستند (لا تُثبَّت): تمرير الجذر وخطوطه الزمنية وأشرطتها الثابتة تعمل من أول إطار.
@@ -339,6 +352,35 @@ export function layerIn(node, { onComplete = () => {}, doc = globalThis.document
   if (!node?.animate || motionReduced(doc)) return onComplete();
   const veil = layerVeil(node);
   track(node, [fade(node, SHOW), ...push(node, PUSH), ...(veil ? [fade(veil.node, COVER)] : [])], () => { veil?.remove(); onComplete(); });
+}
+/**
+ * شاشتان فوق فن واحد لا ينقطع (شاشات الدخول): الانتقال نفسه بتوقيته، بلا ستار، فالستار كان سيغطي الفن. القديمة تبقى كما هي حتى تُبنى
+ * الجديدة وتُرسم، ثم تذهب وتظهر الأخرى. كانت القديمة تُزال في إطار واحد، فيبقى الفن وحده بلا كلام (صورة المالك، 31 ديسمبر 2026).
+ * `done` يزيل القديمة، ويُنادى مرة واحدة مهما قُطعت الحركة.
+ * `scene`: فن يدخل معها حين لم يكن موجودًا قبلها (من الرئيسية): تذهب الرئيسية إلى السواد أولًا، فلا يُرى من خلالها.
+ */
+export function swapStage(old, next, { back = false, scene = null, done = () => {}, doc = globalThis.document } = {}) {
+  active.get(old)?.();
+  active.get(next)?.();
+  if (!old?.animate || !next?.animate || motionReduced(doc)) return done();
+  const away = COVER.map(({ v, ...at }) => ({ v: 1 - v, ...at }));
+  track(next, [fade(next, back ? back$(away) : SHOW)], () => {}, null, back ? null : () => push(next, PUSH));
+  if (scene?.animate) track(scene, [fade(scene, SHOW)], () => {});
+  track(old, [fade(old, back ? back$(SHOW) : away)], done, null, back ? () => push(old, back$(PUSH)) : null);
+}
+/**
+ * صفحة كتابة أو لوحة رمز فوق الفن نفسه: تظهر بعد أن يذهب كلام التي تحتها، والعكس في الإغلاق. `begin`: يُغطّى ما تحتها أو يُكشف مع أول إطار
+ * (‏:root[data-entry-cover] في account.css بالتوقيت نفسه). كانت تظهر فوق كلامه وهو ما زال ظاهرًا، فتختلط الكتابتان.
+ */
+export function stageIn(node, { begin = () => {}, doc = globalThis.document } = {}) {
+  active.get(node)?.();
+  if (!node?.animate || motionReduced(doc)) return begin();
+  track(node, [fade(node, SHOW)], () => {}, null, null, begin);
+}
+export function stageOut(node, { begin = () => {}, done = () => {}, doc = globalThis.document } = {}) {
+  active.get(node)?.();
+  if (!node?.animate || motionReduced(doc)) { begin(); return done(); }
+  track(node, [fade(node, back$(SHOW))], done, null, null, begin);
 }
 /** إغلاقها: تتلاشى وهي تندفع للخارج، ثم ينكشف ما تحتها، ثم `done` (إزالتها). بلا حركة: فورًا. */
 export function layerOut(node, done = () => {}, { doc = globalThis.document } = {}) {

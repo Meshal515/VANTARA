@@ -41,7 +41,7 @@ export function mountHomeDepth(section, hero, active, restyle = null) {
     if (mounted.get(section) !== entry || !globalThis.window) return;
     if (!hero.isConnected) return void (tries > 0 ? requestAnimationFrame(() => go(tries - 1)) : unmount(section));
     const phone = Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches);
-    entry.off = mountDepth('home', `${section}-${section === 'manga' ? 'cinematic' : homeStyleOf(undefined, section)}${phone ? '' : '-wide'}`, {
+    entry.off = mountDepth('home', `${section}-${section === 'manga' && homeStyleOf(undefined, 'manga') !== 'scene' ? 'cinematic' : homeStyleOf(undefined, section)}${phone ? '' : '-wide'}`, {
       hero, active,
       scope: `.v35 ${HOMES[section]}`,
       styleId: `home-depth-${section}`,

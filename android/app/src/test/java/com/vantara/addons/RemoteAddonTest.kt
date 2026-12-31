@@ -149,4 +149,16 @@ class RemoteAddonTest {
         org.junit.Assert.assertEquals(429, failure.status)
         org.junit.Assert.assertEquals("120", failure.retryAfter)
     }
+
+    /** 31 ديسمبر 2026: طلباتها كانت بهوية متصفح فترجع تحويلًا إلى صفحة تحقق، وأسماء الأعمال وأغلفة مجلداتها فارغة على الجوال. */
+    @Test fun mangaDexIsAskedAsTheAppAndEveryOtherSiteAsBefore() {
+        val seen = mutableListOf<String?>()
+        val client = RemoteAddonClient(OkHttpClient.Builder().addInterceptor { chain ->
+            seen += chain.request().header("User-Agent")
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("{}".toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        for (host in listOf("api.mangadex.org", "uploads.mangadex.org", "addon.test", "api.mangadex.org.evil.test")) client.request("https://$host/x.json", "dex")
+        assertEquals(listOf(RemoteAddonClient.APP_AGENT, RemoteAddonClient.APP_AGENT, RemoteAddonClient.USER_AGENT, RemoteAddonClient.USER_AGENT), seen)
+    }
 }

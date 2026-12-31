@@ -32,6 +32,8 @@ import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntr
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { openArtCredit, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
+import { flipThenTouch, reach } from './reach-stage.mjs';
+import { slowSeam } from './line-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
 
@@ -1384,6 +1386,42 @@ await journey('تبديل الحساب عشر مرات (30 ديسمبر): الو
   await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return switchTenTimes(page, 'Journey', { snapshot: (text) => writeFileSync(join(OUT, 'after-switches.heapsnapshot'), text) });
+});
+
+// صورة المالك ومقطعه من جواله (31 ديسمبر 2026): «حساباتي» تومض ثم يغطيها جدار الأغلفة ويبقى، و«شاهد» يختفي تحت الإصبع ولا يفتح
+await journey('تبديل الحساب باللمس (31 ديسمبر): الوجوه والأزرار فوق الجدار وتبقى، و«ارجع إلى حسابك» تصل إليه اللمسة ويفتح الرئيسية', async () => {
+  const page = await appPage(device, PKG, 60_000), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  await page.evaluate(() => (document.querySelector('.page.active [data-act="openDrawer"]') ?? document.querySelector('#home [data-act="openDrawer"]')).click());
+  await wait(1200);
+  await page.evaluate(() => document.querySelector('.drawer-account-switch').click());
+  await wait(1200);
+  await page.evaluate(() => [...document.querySelectorAll('.setting')].find((n) => n.textContent.includes('تبديل بين حساباتي')).click());
+  await wait(2500); // كان الجدار يصعد بعد جزء من الثانية
+  const title = await page.evaluate(reach, '.gate__question'), enter = await page.evaluate(reach, '.gate__enter');
+  await page.screenshot({ path: join(OUT, 'switch-account.png') }).catch(() => {});
+  if (!title.mine || title.seen < 0.9 || !enter.mine || enter.seen < 0.9) throw new Error('شاشة الحسابات مغطاة: ' + JSON.stringify({ title, enter }));
+  await device.shell(`input tap ${Math.round(enter.x * enter.dpr)} ${Math.round(enter.y * enter.dpr)}`);
+  await page.waitForFunction(() => document.querySelector('.v35 .page.active') && !document.querySelector('.gate, .eveil'), null, { timeout: 20_000 });
+  await wait(800);
+  const home = await page.evaluate(reach, '.page.active .icon-btn');
+  if (!home.mine) throw new Error('الرئيسية مغطاة بعد الرجوع: ' + JSON.stringify(home));
+  return { title, enter, home };
+});
+
+await journey('البنر المتوسّع (31 ديسمبر): زر العمل الجديد يُلمس والقلبة جارية، ولا يخفت تحت الإصبع', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const r = await page.evaluate(flipThenTouch);
+  if (!r.mine || r.opened.join() !== 'ب' || r.least < r.before - 0.02 || r.end < 0.99) throw new Error(JSON.stringify(r));
+  return r;
+});
+
+// بلاغ المالك (31 ديسمبر 2026): تجمّد التطبيق كله وهو يقرأ والترجمة تعمل. الخيط كان يدور بلا نهاية، فلا تعود evaluate نفسها: المهلة هي الدليل
+await journey('الترجمة وفقاعة يقطعها حد صورتين (31 ديسمبر): الرد أبطأ من المهلة، والتطبيق حي طوال الانتظار والجملة تصل للصفحتين', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const r = await Promise.race([page.evaluate(slowSeam), new Promise((_, no) => setTimeout(() => no(new Error('التطبيق تجمّد')), 20_000))]);
+  if (!r.both || r.longest > 600 || r.beats < 20) throw new Error(JSON.stringify(r));
+  return r;
 });
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {

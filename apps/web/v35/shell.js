@@ -27,6 +27,7 @@ import { openReport } from './problem-report.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
+import { createDownloadsHost } from './downloads/host.js';
 import { capabilities as downloadCapabilities } from '../lib/downloads/index.js';
 import { getAddonRuntime } from '../addons/runtime.js';
 import { supportedCapabilities } from '../addons/assessment.js';
@@ -102,7 +103,8 @@ import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platfor
 import { parsePassport, restorePassport, summary as backupSummary } from '../lib/backup.js';
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
-import { refreshHomeLooks } from './home-look.js';
+import { mountHomeDepth, refreshHomeLooks } from './home-look.js';
+import { createMangaScene } from './shell/manga-scene.js';
 import { openSure } from './sure.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
@@ -878,10 +880,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function heroCoverNode() { return mangaBannerSection().heroCoverNode.apply(this, arguments); }
   function heroPosition() { return mangaBannerSection().heroPosition.apply(this, arguments); }
   function restartHero() { return mangaBannerSection().restartHero.apply(this, arguments); }
+  let mangaScene = null;
   function renderHero() {
     const items = state.heroItems;
     if (!items.length) return renderHeroFallback();
     q('hero').classList.remove('mg-hero--empty');
+    if (homeStyleOf(undefined, 'manga') === 'scene') {
+      mangaScene ??= createMangaScene({ el, hero: q('hero'), titleOf, mountImage, openWork, factsOf: (w) => mangaBannerSection().factsOf(w, { count: true }), linesOf: (w) => mangaBannerSection().linesOf(w), onAim: (i) => { state.heroIndex = i; } });
+      mangaScene.show(items, state.heroIndex ?? 0);
+      mountHomeDepth('manga', q('hero'), () => currentPage() === 'home' && q('mangaHome')?.hidden === false);
+      return;
+    }
+    if (mangaScene?.on) { mangaScene.hide(); delete q('hero').dataset.bound; }
     q('heroTrack').replaceChildren(...items.map((w, i) => heroCoverNode(w, i)));
     q('heroDots')?.replaceChildren();
     state.heroIndex = Math.min(state.heroIndex ?? 0, items.length - 1);
@@ -890,6 +900,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     restartHero();
   }
   function renderHeroFallback() {
+    mangaScene?.hide();
     state.heroItems = [];
     q('hero').classList.add('mg-hero--empty');
     q('heroTrack').replaceChildren();
@@ -929,7 +940,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const isCurrentWork = () => opening === mangaWorkOpen && state.current?.id === work.id;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والفصول المحمّلة وحدها تُقرأ من الجهاز
     state.localManga = local;
-    if (local) return openLocalManga(work, local);
+    if (local) {
+      openLocalManga(work, local);
+      const row = readNumber === null ? null : requestedChapterRow(state.current, readNumber); // «اقرأ الفصل 3» من ورقة التحميلات
+      return void (row && openChapter(state.current, row));
+    }
     if (state.current && String(state.current.id) !== String(work.id)) endWorkSession(String(state.current.id));
     // ما على الجهاز قُرئ من لمسة الإصبع (primeWork): تُبنى الصفحة به من أول مرة، لا هيكلًا ثم فصولًا
     const known = early?.peek() ?? null, opened = known ?? work;
@@ -2551,11 +2566,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeAddonSource();
     if (isEnrichOnlySource({ ...record, id: sourceId ?? record?.id ?? record?.pkg })) {
       showPage('utility');
-      q('utilityTitle').textContent = record?.name ?? 'للإثراء فقط';
+      q('utilityTitle').textContent = record?.name ?? 'مصدر مكمّل';
       const box = el('div', 'addons-load-failed');
       box.append(
-        el('p', 'work-title', 'للإثراء فقط'),
-        el('p', 'work-meta', 'هذا المصدر مصنّف MIXED — يُستخدم تلقائيًا لإثراء وإكمال فصول الأعمال الموجودة من مصادر آمنة فقط، ولا يُتصفّح مباشرة.'),
+        el('p', 'work-title', 'مصدر مكمّل'),
+        el('p', 'work-meta', 'يكمل هذا المصدر فصول أعمالك من المصادر الأخرى تلقائيًا، ولا يُتصفّح مباشرة.'),
       );
       q('utilityBody').replaceChildren(box);
       return;
@@ -4113,7 +4128,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const homes = [['homeAnime', homeStyleOf(undefined, 'anime')], ['homeCinema', homeStyleOf(undefined, 'cinema')], ['homeManga', homeStyleOf(undefined, 'manga')],
       // manga-home-phone.css مختوم كما اعتمده المالك ويقرأ هذا الاسم: معناه فيه «معرض الأغلفة»
       ['homeStyle', homeStyleOf(undefined, 'manga') === 'gallery' ? 'cinematic' : 'scene']];
-    if (homes.some(([k, v]) => root.dataset[k] !== v) || document.documentElement.dataset.motion !== motionWas) { for (const [k, v] of homes) root.dataset[k] = v; refreshHomeLooks(); }
+    if (homes.some(([k, v]) => root.dataset[k] !== v) || document.documentElement.dataset.motion !== motionWas) {
+      const banner = root.dataset.homeManga !== homes[2][1];
+      for (const [k, v] of homes) root.dataset[k] = v;
+      if (banner && state.heroItems.length) renderHero();
+      refreshHomeLooks();
+    }
     // المادة: «الحالي» بلا أي سمة، وGlass سمة على <html> بمستوى الجهاز (glass.js). الشريط ينشئ عدسته أو يزيلها
     syncGlass({ doc: document });
     dockCtl?.refreshMaterial?.();
@@ -4316,7 +4336,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!unifiedMounted || !host.firstChild) { unifiedView.mount(host); unifiedMounted = true; } else unifiedView.refresh({ ifChanged });
   }
 
-  const insights = createInsights({ sync, host: q('insightsBody'), mountImage, openWork, previewWork: (w) => previewWork(w), workFromRef, toast });
+  const insights = createInsights({ sync, host: q('insightsBody'), personHost: q('insightsPersonBody'), personTitle: q('insightsPersonTitle'), openPage: () => showPage('insightsPerson'), mountImage, openWork, previewWork: (w) => previewWork(w), workFromRef, toast, openSheet, closeSheet, mySettings, setMySettings, openPrivacy: () => openSettingsPane('privacy') });
 
   const actions = {
     openDownloads: () => void downloadsUI.open(),
@@ -4651,17 +4671,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const downloadsUI = createDownloadsUI({
     openDownloadSettings: () => openSetting('content'),
     root, q, el, toast, openSheet, closeSheet, currentPage,
-    // «حذف المقروء/المشاهَد»: من علامات حسابك نفسها (مفتاح فصل المانجا هو مفتاح التنزيل)
-    consumed: (item) => {
-      if (item.kind === 'manga') return isChapterRead(sync, item.work.ref, item.unit.key);
-      if (item.section === 'anime' && String(item.work.ref).startsWith('anime:')) return Boolean(animeAccount.isSeen(String(item.work.ref).slice(6), item.unit.number ?? 1));
-      return false;
-    },
+    ...createDownloadsHost({
+      anime: () => anime, cinema: () => cinema, chapterRead: (ref, key) => isChapterRead(sync, ref, key), episodeSeen: (id, n) => Boolean(animeAccount.isSeen(id, n)), openWork: (item) => openUnified(item),
+      shelves: () => libraryShelves(sync, me(), { qualifiesView: (v) => isMediaRef(v.series_ref) || qualifiesOwnView(v) }),
+    }),
+    coverInto: (node, w) => void mountImage(node, workFromRef(String(w.ref), w.title, w.cover)),
+    openLibrary: () => navTo('library'), openDiscover: () => navTo('discover'), openAddons: () => void openAddons(),
     showPage: (id) => showPage(id),
     goBack: () => goBack(),
     openReader: (target) => deps.openReader(target),
     // «على الجهاز»: صفحة العمل الأصلية نفسها في قسمها، بالمحمّل وحده
-    openLocalWork: ({ ref, section, snapshot, local }) => {
+    openLocalWork: ({ section, snapshot, local, read = null }) => {
       if (root.dataset.section !== section && root.dataset.content !== 'unified') {
         writeSection(section);
         applySection(section);
@@ -4669,17 +4689,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
       if (section === 'anime') return void anime.openAnime(snapshot, { local });
       if (section === 'cinema') return void cinema.openWork(snapshot, { local });
-      return void openWork(snapshot, { local });
-    },
-    openOnline: ({ ref, title, cover }) => {
-      if (ref.startsWith('anime:')) return openAnimeRef(ref, { title, cover });
-      if (ref.startsWith('cinema:')) return openCinemaRef(ref, { title, cover });
-      if (root.dataset.section !== 'manga') {
-        writeSection('manga');
-        applySection('manga');
-        showHome('manga');
-      }
-      void openWork(workFromRef(ref, title, cover));
+      return void openWork(snapshot, { local, readNumber: read });
     },
   });
   // ‹7› shell/experience.js: declarations that were here moved with the section above

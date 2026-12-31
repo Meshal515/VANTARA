@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'da2ffde18fcfcf8981cb5c948bad35bf3869d75b964c447e26891304d0d6d1f9';
+const SHELL_DIGEST = '6e42ba01c78f46ebd6ef612b2ad4e4ce86e5cc8f0e1fc60bd925886379ee413e';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -155,6 +155,7 @@ const SHELL = [
   '/screens/pin-pad.js',
   '/screens/add-account.js',
   '/screens/sources.js',
+  '/screens/server-card.js',
   '/lib/residency.js',
   '/lib/owner-setup.js',
   '/lib/local-media.js',
@@ -270,6 +271,7 @@ const SHELL = [
   '/v35/shell/card-facts.js',
   '/v35/shell/links.js',
   '/v35/shell/preview-facts.js',
+  '/v35/shell/manga-scene.js',
   '/v35/addon-navigation.js',
   '/v35/sheet-lifecycle.js',
   '/v35/markup.js',
@@ -439,6 +441,7 @@ const SHELL = [
   '/v35/glass-lens.js',
   '/v35/unified-view.js',
   '/v35/unified-library.css',
+  '/v35/insights.css',
   '/v35/unified-library.js',
   '/v35/unified-search.css',
   '/v35/cards.css',
@@ -456,6 +459,10 @@ const SHELL = [
   '/v35/downloads/on-device.js',
   '/v35/downloads/active.js',
   '/v35/downloads/page.js',
+  '/v35/downloads/host.js',
+  '/v35/downloads/tracks.js',
+  '/v35/downloads/words.js',
+  '/v35/downloads/work-sheet.js',
   '/v35/storage-view.js',
   '/v35/downloads.css',
   '/lib/downloads/index.js',
@@ -501,6 +508,8 @@ const SHELL = [
   '/v35/clip-text.js',
   '/v35/sure.js',
   '/v35/arrival.js',
+  '/v35/insights-model.js',
+  '/v35/insights-person.js',
   '/v35/profile/seal.js',
   '/v35/profile/shelves.js',
   '/v35/extras/filler.js',
@@ -585,6 +594,10 @@ const SHELL = [
   '/lib/addon-pages.js',
   '/lib/catalog-sets.js',
   '/lib/insight-privacy.js',
+  '/lib/dex-fetch.js',
+  '/lib/manga-kinds.js',
+  '/lib/qr.js',
+  '/lib/servers-look.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

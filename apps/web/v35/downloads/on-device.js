@@ -1,14 +1,15 @@
-// Extracted from downloads.js (createDownloadsUI) by tools/agent/module-split.mjs factory.
-// Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+// قسم من downloads.js: ما على الجهاز عملًا عملًا بغلافه ومساحته، وحفظ فن العمل مع تحميله، والشاشة قبل أول تحميل.
 import { countText } from '../../lib/downloads/model.js';
 import { artUrl, saveWorkArt } from '../../lib/downloads/art.js';
-import { glyph } from '../icons.js';
+import { formatBytes } from '../../lib/downloads/units.js';
+import { asButton, moreButton } from '../watch-menu.js';
+import { startWord } from './words.js';
 import { tagWork } from '../../lib/removed-works.js';
 import { cardWork } from '../card-life.js';
 
 export function createDownloadsOnDevice($ctx) {
-  const { el, openWork, selectable, storage } = $ctx;
-  // live: ctx
+  const { SECTION_LABEL, deps, el, initial, line, ltr, openWork, pressable } = $ctx;
+  // live: ctx, manage, nextIn, startItem
 
   /** مسار الجلب الأصلي للصور التي يرفض WebView قراءتها مباشرة. */
   function localArt(work) {
@@ -55,18 +56,22 @@ export function createDownloadsOnDevice($ctx) {
     })().catch(() => {});
   }
 
+  /** غلاف العمل، وتحته ما عليه منه وكم أخذ. اللمس يفتح ما فيه، و⋮ (والضغط المطوّل والزر الأيمن) كل ما يُفعل به. */
   function workCard(w) {
-    const a = cardWork(tagWork(el('article', 'work-card dl-card'), w.ref, w.work?.ref, w.work?.id), { ref: String(w.ref ?? ''), work: { title: w.work.title, poster: w.work.cover, color: w.work.color } });
-    a.tabIndex = 0;
-    a.setAttribute('role', 'link');
-    a.setAttribute('aria-label', `${w.work.title} — ${countText(w.kind, w.count)} على الجهاز`);
-    const frame = el('div', 'work-card-frame');
-    const p = el('div', 'poster');
+    let now = w;
+    const menu = () => $ctx.manage(now.ref);
+    const a = asButton(el('article', 'work-card dl-card'), w.work.title);
+    cardWork(tagWork(a, w.ref, w.work?.ref, w.work?.id), { ref: String(w.ref ?? ''), work: { title: w.work.title, poster: w.work.cover, color: w.work.color },
+      // نافذة البطاقة على الكمبيوتر: زرها يشغّل ما على الجهاز، لا سيرفرًا
+      play: () => { const next = $ctx.nextIn(now.ref); return next && { icon: next.item.kind === 'manga' ? 'book' : 'play', label: startWord(next.item, next), run: () => void $ctx.startItem(next.item) }; } });
+    a.dataset.world = w.section;
+    const frame = el('div', 'work-card-frame'), p = el('div', 'poster'), img = el('img');
     if (w.work.color) p.style.background = `color-mix(in srgb, ${w.work.color} 40%, var(--surface-2))`;
     frame.append(p);
-    const img = el('img');
     img.alt = '';
     img.decoding = 'async';
+    img.onload = () => img.classList.add('is-loaded');
+    p.append(img);
     void artUrl($ctx.ctx.store, w.ref, 'cover').then(async (u) => {
       // تنزيل حُفظ بلا غلاف (أغلفة المانجا قبل الإصلاح): يُستكمل مرة بمحرّك المصدر ثم يُعرض من الجهاز
       if (!u && navigator.onLine !== false && w.work.cover) {
@@ -74,30 +79,56 @@ export function createDownloadsOnDevice($ctx) {
         u = await artUrl($ctx.ctx.store, w.ref, 'cover');
       }
       const src = u ?? (navigator.onLine !== false ? w.work.cover : null);
-      if (!src) return;
+      if (!src) return void p.append(initial(w.work.title));
+      img.onerror = () => { img.remove(); p.append(initial(w.work.title)); };
       img.src = src;
-      p.append(img);
     });
-    const t = el('div', 'work-title', w.work.title);
+    const name = el('span', 'cw-name'), t = el('div', 'work-title', w.work.title), m = el('div', 'work-meta');
     t.dir = 'auto';
-    const m = el('div', 'work-meta', countText(w.kind, w.count));
-    a.append(frame, t, m);
-    selectable(a, 'device', w.ref, () => openWork(w.ref));
-    a.onkeydown = (e) => { if (e.key === 'Enter') a.click(); };
-    return a;
+    name.append(t, moreButton(el, menu, `خيارات ${w.work.title}`));
+    a.append(frame, name, m);
+    pressable(a, { scope: 'device', ids: () => [now.ref], open: () => openWork(now.ref), menu });
+    let last = '';
+    return { node: a, patch(next) {
+      now = next;
+      const size = formatBytes(next.bytes), says = `${next.count}|${size}`;
+      if (says === last) return;
+      last = says;
+      m.replaceChildren(line(null, countText(next.kind, next.count), next.bytes > 0 ? ltr(el, size) : null));
+      a.setAttribute('aria-label', `${next.work.title} — ${countText(next.kind, next.count)} على الجهاز`);
+    } };
   }
 
-  function empty(icon, title, hint) {
-    const box = el('div', 'dl-empty');
-    box.innerHTML = `<span class="dl-empty-icon">${glyph(icon, { size: 30 })}</span>`;
-    box.append(el('b', null, title), el('p', null, hint));
-    // المساحة لا تتعلق بوجود تنزيلات: الكاش وبقايا البث قد تكون جيجابايتات والقائمة فارغة
-    const space = el('button', 'btn dl-empty-space');
-    space.type = 'button';
-    space.innerHTML = glyph('chart', { size: 16 });
-    space.append(el('span', null, 'إدارة المساحة'));
-    space.onclick = () => void storage.open();
-    box.append(space);
+  const EMPTY = {
+    queue: ['لا شيء يُحمَّل الآن', 'افتح عملًا، ثم ⋮ واختر «تحميل». تتابعه هنا حتى يكتمل.'],
+    device: ['لا شيء على جهازك بعد', 'ما تحمّله يبقى هنا، ويُشاهد ويُقرأ بلا إنترنت.'],
+  };
+  /** تبويب فارغ: ما يفتحه الآن من أعماله هو الطريق إلى التحميل، لا أيقونة ونص. `works` من مكتبته، وبلا مكتبة يبقى الباب إليها. */
+  function empty(tab, works = []) {
+    const box = el('div', 'dl-empty'), copy = el('div', 'dl-empty-copy');
+    copy.append(el('h2', null, EMPTY[tab][0]), el('p', null, EMPTY[tab][1]));
+    const cta = el('button', 'btn btn-primary');
+    cta.type = 'button';
+    cta.append(el('span', null, works.length ? 'اختر من مكتبتي' : 'اكتشف عملًا تحمّله'));
+    cta.onclick = () => (works.length ? deps.openLibrary : deps.openDiscover)?.();
+    copy.append(cta);
+    box.append(copy);
+    if (!works.length) return box;
+    const head = el('div', 'section-head'), grid = el('div', 'grid dl-grid dl-picks');
+    head.append(el('h2', null, 'حمّل من مكتبتك'));
+    for (const w of works) {
+      const a = asButton(el('article', 'work-card dl-pick'), `افتح ${w.title}`);
+      cardWork(tagWork(a, w.ref), { ref: String(w.ref), work: { title: w.title, poster: w.cover } });
+      a.dataset.world = w.section;
+      const frame = el('div', 'work-card-frame'), p = el('div', 'poster'), t = el('div', 'work-title', w.title);
+      t.dir = 'auto';
+      frame.append(p);
+      deps.coverInto?.(p, w);
+      a.append(frame, t, el('div', 'work-meta', SECTION_LABEL[w.section] ?? ''));
+      a.onclick = () => deps.openOnline?.(w);
+      grid.append(a);
+    }
+    box.append(head, grid);
     return box;
   }
 

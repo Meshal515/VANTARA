@@ -24,7 +24,7 @@ export function createCinemaHero(ctx) {
     if (genres) line.append(el('span', 'cn-bill-g', (m.genres ?? []).slice(0, 2).map(ctx.genreAr).join('، ')));
     top.append(titleMark(m, 'cn-bill-mark'), line);
     const actions = el('div', 'cn-bill-actions');
-    const play = ctx.button('cn-btn cn-btn--play', `${glyph('play', { size: 18, filled: true })}<span>شاهد</span>`, () => void openWork(m, { autoplay: true }));
+    const play = ctx.button('cn-btn cn-btn--play', `${glyph('play', { size: 18, filled: true })}<span>شاهد</span>`, () => void openWork(m)); // بطاقة العمل أولًا كالأنمي، لا السيرفرات (المالك، 31 ديسمبر 2026)
     const later = ctx.button('cn-btn cn-btn--ghost', '', () => {
       const on = toggleList('later', m);
       paintLater();

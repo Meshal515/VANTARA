@@ -5,7 +5,7 @@
  *  - فعل أبيض واحد في كل شاشة، وسطر واحد يقول الخطوة القادمة.
  */
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
-import { dockIn, pageIn } from '../v35/page-motion.js';
+import { dockIn, pageIn, stageIn, stageOut } from '../v35/page-motion.js';
 import { glyph } from '../v35/icons.js';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 
@@ -28,7 +28,7 @@ const g = (name, size = 22) => glyph(name, { size, cls: 'eicon' });
 export const ICON = Object.freeze({
   plus: g('plus'), plusBig: g('plus', 40), back: g('back'), close: g('close', 20), chevron: g('chevron', 18), lock: g('lock', 14), device: g('device', 16),
   server: g('server'), link: g('link'), person: g('user'), camera: g('camera', 18), save: g('download'), key: g('key'), friend: g('friends'), check: g('check', 18),
-  external: g('external', 18), eye: g('eye', 20), eyeOff: g('eyeOff', 20), backspace: g('backspace', 30),
+  external: g('external', 18), more: g('more', 22), trash: g('trash'), eye: g('eye', 20), eyeOff: g('eyeOff', 20), backspace: g('backspace', 30),
 });
 
 /** أول حرف من الاسم؛ و«ال» التعريف ليست منه: «العيال» ← ع. */
@@ -120,8 +120,8 @@ export function slideSheet(root, panel) {
   let top = null;
   let height = 0;
   const observer = new ResizeObserver((entries) => {
-    // قبل أول رسم: المحتوى أطول من الشاشة، فيقصر الشريط فوقه (.vacct--tight)
-    if (!root.classList.contains('vacct--tight') && root.scrollHeight > root.clientHeight + 4) root.classList.add('vacct--tight');
+    // قبل أول رسم: المحتوى أطول من الشاشة، فيقصر الشريط فوقه (.vacct--tight). من التخطيط لا من scrollHeight: حركة الدخول تزيده
+    if (!root.classList.contains('vacct--tight') && panel.offsetTop + panel.offsetHeight > root.clientHeight + 4) root.classList.add('vacct--tight');
     const now = panel.offsetTop - root.scrollTop;
     const by = top === null ? 0 : top - now;
     const grew = panel.offsetHeight !== height;
@@ -140,7 +140,9 @@ export function slideSheet(root, panel) {
  * Escape يغلق، وTab يبقى داخلها، والتركيز يرجع لمن فتحها.
  */
 export function openWindow({ kind = 'sheet', label, mount = document.body, tag = 'div', onClose = null, canClose = () => true, role = 'dialog', dismissOutside = kind === 'sheet' }) {
-  const root = el('div', `vacct vacct--${kind}`);
+  // على الكمبيوتر تقف الورقة في اللوحة الجانبية؛ وفوق شاشة بعرض الجهاز (شكل «بطاقة» للخوادم) في وسطها
+  const mid = kind === 'sheet' && document.querySelector('.gate--cards');
+  const root = el('div', `vacct vacct--${kind}${mid ? ' vacct--mid' : ''}`);
   root.setAttribute('role', role);
   root.setAttribute('aria-modal', 'true');
   if (label) root.setAttribute('aria-label', label);
@@ -154,19 +156,22 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
   if (kind === 'page') root.prepend(close);
 
   // صفحة الكتابة تقف في العالم نفسه: ما تحتها يختفي والفن يبقى ويقترب
-  const uncover = kind === 'page' ? coverWorld('page') : null;
+  let uncover = null;
+  // صفحة فوق صفحة (حسابك في خادمك، من معالج الخادم): ما تحتها يغيب ولا يُرى من خلالها
+  const under = kind === 'page' ? [...document.querySelectorAll('.vacct--page:not(.vacct--under)')] : [];
   let settle = null;
   let gone = false;
   function dismiss(now = false) {
     if (gone) return;
     gone = true;
-    uncover?.();
     settle?.();
-    root.classList.remove('vacct--in');
+    const reveal = () => { uncover?.(); for (const n of under) n.classList.remove('vacct--under'); root.classList.remove('vacct--in'); };
     // من فتحها يستعيد التركيز، إلا إن أُغلقت لتُفتح شاشة أخرى مكانه
     if (opener?.isConnected && root.contains?.(document.activeElement)) opener.focus?.({ preventScroll: true });
-    if (now === true) root.remove();
-    else setTimeout(() => root.remove(), DUR.exit);
+    if (now === true) { reveal(); return root.remove(); }
+    if (kind === 'page') return stageOut(root, { begin: reveal, done: () => root.remove() });
+    reveal();
+    setTimeout(() => root.remove(), DUR.exit);
   }
   const cancel = () => { if (gone || !canClose()) return; dismiss(); onClose?.(); };
   close.onclick = cancel;
@@ -180,8 +185,12 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
     if (e.shiftKey ? at <= 0 : at === stops.length - 1) { e.preventDefault(); stops[e.shiftKey ? stops.length - 1 : 0].focus(); }
   });
   mount.append(root);
-  if (kind === 'page') settle = slideSheet(root, panel);
-  (globalThis.requestAnimationFrame ?? setTimeout)(() => root.classList.add('vacct--in'));
+  const arrive = () => { if (!gone) root.classList.add('vacct--in'); };
+  if (kind === 'page') {
+    settle = slideSheet(root, panel);
+    // ما تحتها يذهب مع أول إطار من دخولها، لا قبله ولا بعده (page-motion.js: stageIn)
+    stageIn(root, { begin: () => { if (!gone) { uncover = coverWorld('page'); for (const n of under) n.classList.add('vacct--under'); } arrive(); } });
+  } else (globalThis.requestAnimationFrame ?? setTimeout)(arrive);
   return { root, panel, close, dismiss, cancel };
 }
 
@@ -202,7 +211,9 @@ export function windowHead(title, subtitle, close, before = null) {
  * يطير ولا فن يذوب (المالك، 31 ديسمبر 2026). لا انتظار مضاف: يُرفع حين تجهز الرئيسية (أو «اختر فانتاراك» في أول مرة)، وبعد
  * مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
  */
-export function playEntrance({ ready = () => document.querySelector('#home.active, .vchoose.is-live'), limit = 5000 } = {}) {
+let entering = false;
+export function playEntrance({ ready = () => document.querySelector('.v35 .page.active, .vchoose.is-live, .vpin--solid'), limit = 5000 } = {}) {
+  if (entering) return { cancel() {} }; // لحظة واحدة، ولو طلبها الوجه والزر معًا
   if (reduced() || typeof document.body.animate !== 'function') return { cancel() {} };
   const veil = el('div', 'eveil');
   veil.setAttribute('aria-hidden', 'true');
@@ -211,9 +222,11 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   hold.world.node.classList.add('eworld--over');
   document.body.append(veil);
   // شاشة الدخول نفسها تبقى تحت الستار حتى يكتمل: كانت الرئيسية تحل محلها في إطار، فيختفي الوجه والأزرار فجأة
-  const gate = document.querySelector('.gate');
+  const gate = document.querySelector(':is(.gate, .vwel):not([inert])');
+  if (gate?.classList.contains('gate')) gate.style.zIndex = '899'; // والفن صعد: كلامها يبقى فوقه، وتحت لوحة الرمز
+  entering = true;
   const drop = () => { left?.disconnect(); if (gate?.parentElement === document.body) gate.remove(); };
-  const left = gate && typeof MutationObserver === 'function' ? new MutationObserver(() => { if (gate.isConnected) return; left.disconnect(); gate.inert = true; gate.style.zIndex = '999'; veil.before(gate); }) : null;
+  const left = gate && typeof MutationObserver === 'function' ? new MutationObserver(() => { if (gate.isConnected) return; left.disconnect(); gate.inert = true; veil.before(gate); }) : null;
   left?.observe(gate.parentElement, { childList: true });
   setTimeout(drop, DUR.exit + 20);
   run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
@@ -223,6 +236,7 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   const finish = () => {
     if (ended) return;
     ended = true;
+    entering = false;
     clearTimeout(timer);
     hold.world.node.style.opacity = '0'; // انتهى تحت الستار: لا يُرى وهو يُزال
     hold.release();
@@ -242,9 +256,13 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   };
   look();
   return {
+    // أول إطار من الستار رُسم: ما بعده يُبنى والستار يمشي على خيط الرسم. كان بناء الرئيسية يسبقه، فتمر 0.4 ثانية ولا شيء يتحرك
+    begun: new Promise((r) => { const late = setTimeout(r, 80); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(late); r(); })); }),
     cancel() {
       if (ended) return;
       ended = true;
+      entering = false;
+      if (gate) gate.style.zIndex = '';
       clearTimeout(timer);
       drop();
       veil.remove();

@@ -10,6 +10,7 @@
  *    (`isUnavailable`)، فيظهر في القوائم بلا فصل واحد. نسخةٌ ردّت بلا فصول تُذكر
  *    يومين؛ وعمل كل نسخه كذلك لا يُعرض في القوائم بطاقةً «لا فصول متاحة».
  */
+import { dexFetch } from './dex-fetch.js';
 
 const DEX_KEY = 'vantara.mangadex.names.v1';
 const EMPTY_KEY = 'vantara.manga.emptyEditions.v1';
@@ -67,7 +68,7 @@ export function mangaDexOfficialId(m) {
  * صفحة قائمة من MangaDex بأسمائها البديلة. ما حمل أسماءه (محرك الـPWA) يبقى كما هو،
  * وما لا يُعرف يُسأل عنه دفعة واحدة. فشل الطلب لا يُسقط القائمة: تعود كما وصلت.
  */
-export async function withMangaDexNames(sourceId, value, { fetchImpl = globalThis.fetch, timeoutMs = 5000 } = {}) {
+export async function withMangaDexNames(sourceId, value, { fetchImpl = dexFetch, timeoutMs = 5000 } = {}) {
   const mangas = value?.mangas;
   if (!isMangaDex(sourceId) || !Array.isArray(mangas) || !mangas.length) return value;
   const cache = dexCache();

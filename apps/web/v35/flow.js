@@ -31,9 +31,10 @@ export function frames(layer, t0, t1, now = null) {
 
 /**
  * @param {{ layers: (from: any, to: any, side: number) => Array<{ node: HTMLElement, at: (t: number) => object }>, onRest?: (at: any) => void }} o
+ *   onTurn(i): تقرر العمل الذي ستستقر عليه، والحركة بدأت: أزراره تُلمس من هذه اللحظة
  *   side: ‏1 التالي و‎-1 السابق. و`to` قد يكون null: لا جار، أو استقرار من منتصف حركة قُوطعت
  */
-export function createFlow({ layers, onRest = null }) {
+export function createFlow({ layers, onRest = null, onTurn = null }) {
   let a = null, b = null, side = 1, t = 0, run = null, grip = null;
   const seen = new Map(); // ما على الشاشة الآن: العقدة ووضعها
   const bases = new WeakMap(); // تحويل ثابت يسبق الوضع (عنصر يتوسّط مكانه بأسلوبه)
@@ -72,6 +73,7 @@ export function createFlow({ layers, onRest = null }) {
 
   function play(t1, { duration = DUR.enter, easing = EASE.enter } = {}) {
     grip = null;
+    onTurn?.(t1 === 1 ? b : a);
     const mine = layersOf(), own = new Set(mine.map((l) => l.node));
     // ما بقي ظاهرًا من عمل ثالث (قلبتان متتاليتان) يخفت من وضعه، لا يُقطع
     const left = [...seen].filter(([node, p]) => !own.has(node) && p.o > 0.001);
@@ -149,8 +151,12 @@ export function copyLayers(out, into, side, width) {
     ...into.map((node) => ({ node, at: (t) => ({ x: -shift * (1 - t), o: enters(t) }) })),
   ];
 }
-/** الأزرار في مكانها: ما تشابه منها لا يتغير فيه بكسل (home-look.css يجمع الطبقتين جمعًا)، وما اختلف يذوب. */
-export const steadyLayers = (out, into) => [...out.map((node) => ({ node, at: (t) => ({ o: 1 - t }) })), ...into.map((node) => ({ node, at: (t) => ({ o: t }) }))];
+/**
+ * الأزرار في مكانها: ما تشابه منها لا يتغير فيه بكسل (home-look.css يجمع الطبقتين جمعًا)، وما اختلف يذوب. وبلا جار (`into` فارغ: لمسة
+ * أمسكت القلبة في منتصفها) تبقى أزرار الحالي كاملة: كانت تسقط من الطبقات فتُحسب بقايا عمل سابق، فيذوب «شاهد» تحت الإصبع ثم يرجع دفعة
+ * واحدة (مقطع المالك، 31 ديسمبر 2026).
+ */
+export const steadyLayers = (out, into) => (into ? [...out.map((node) => ({ node, at: (t) => ({ o: 1 - t }) })), ...into.map((node) => ({ node, at: (t) => ({ o: t }) }))] : out.map((node) => ({ node, at: () => ({}) })));
 
 /**
  * بنر أعمال يُقلَّب بالإصبع: كل عمل يُبنى مرة ويبقى هو وجاراه في الصفحة، فلا شيء يُعاد رسمه وأنت تقلّب.
@@ -189,8 +195,9 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
       out.art.style.zIndex = '-2';
       if (into) into.art.style.zIndex = '-1';
       lines.classList.add('flowing');
-      return [...pictureLayers(out.art, into?.art, dir, width()), ...copyLayers(out.copy, into?.copy ?? [], dir, width()), ...steadyLayers(into ? out.steady : [], into?.steady ?? []), ...(dots?.layers(from, to ?? from) ?? [])];
+      return [...pictureLayers(out.art, into?.art, dir, width()), ...copyLayers(out.copy, into?.copy ?? [], dir, width()), ...steadyLayers(out.steady, into?.steady), ...(dots?.layers(from, to ?? from) ?? [])];
     },
+    onTurn: (i) => { for (const [k, w] of works) { for (const n of [...w.copy, ...w.steady]) show(n, k === i); w.root.inert = k !== i; } },
     onRest: (i) => {
       const now = get(i), keep = new Set([i, next(i, 1), next(i, -1)]);
       lines.classList.remove('flowing');

@@ -23,6 +23,8 @@ const SPECS = {
   'cinema:marquee': [['w', 0, 10, 100, 30], ['t', 30, 46, 40, 6], ['b', 22, 57, 56, 8], ['t', 12, 72, 30, 2.2], ['t', 58, 72, 30, 2.2], ['t', 12, 79, 24, 2.2], ['t', 58, 79, 24, 2.2]],
   'cinema:series': [['w', 0, 0, 100, 26], ['c', 6, 32, 28, 27], ['c', 38, 32, 28, 27], ['c', 70, 32, 28, 27], ...rows(66, 2)],
   'home:cinematic': [['c', 0, 0, 100, 74], ['t', 32, 53, 36, 6], ['b', 26, 63, 48, 8], ['s', 6, 81, 27, 19], ['s', 37, 81, 27, 19], ['s', 68, 81, 27, 19]],
+  'home:gallery': [['c', 30, 8, 40, 44], ['c', 3, 17, 24, 26, 0, .5], ['c', 73, 17, 24, 26, 0, .5], ['t', 30, 58, 40, 5], ['b', 26, 67, 48, 8], ['s', 6, 82, 27, 18], ['s', 37, 82, 27, 18], ['s', 68, 82, 27, 18]],
+  'home:scene': [['w', 0, 0, 100, 42], ['c', 6, 24, 30, 34], ['t', 42, 44, 46, 5], ['t', 42, 52, 30, 2.6], ['b', 6, 64, 60, 8], ['s', 6, 82, 27, 18], ['s', 37, 82, 27, 18], ['s', 68, 82, 27, 18]],
   'home:calm': [['w', 6, 13, 76, 32], ['s', 85, 13, 12, 32], ['t', 32, 51, 36, 5], ['b', 26, 60, 48, 7], ['s', 6, 75, 27, 21], ['s', 37, 75, 27, 21], ['s', 68, 75, 27, 21]],
 };
 
@@ -30,7 +32,7 @@ export function styleSketch(section, id) {
   const box = document.createElement('span');
   box.className = 'ls-sketch';
   box.setAttribute('aria-hidden', 'true');
-  const key = STARS[section === 'home' ? 'anime' : section].key;
+  const key = STARS[section !== 'home' ? section : ['gallery', 'scene'].includes(id) ? 'manga' : 'anime'].key;
   for (const [kind, x, y, w, h, turn = 0, opacity = 1] of SPECS[`${section}:${id}`] ?? SPECS['cinema:current']) {
     const art = kind === 'w' || kind === 'c' || kind === 's';
     const n = document.createElement(art ? 'img' : 'i');

@@ -1,6 +1,7 @@
-/** «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ومن فيه، وما يعمل عليه، ثم ما لا رجعة سهلة فيه في آخرها. */
+/** «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ثم ما ينتظر المالك، ثم من فيه، وما يعمل عليه، ثم الخطر آخرها. */
 import { manageError, settle } from '../shell/server-manage.js';
 import { createRows } from './rows.js';
+import { SERVERS_LOOK_KEY } from '../../lib/servers-look.js';
 
 const POLICIES = Object.freeze([
   { id: 'owner_only', name: 'بموافقتك', note: 'كل طلب ينتظرك، ولو معه رابط دعوة.' },
@@ -25,14 +26,18 @@ export function renderServer(body, { group, row, choice }, ctx) {
   head.onclick = () => openIdentity(server);
   body.append(head);
 
-  const waiting = row('طلبات الانضمام', { value: ' ', run: () => ctx.openRequests(count), about: 'قبول أو رفض الأعضاء الجدد' });
-  const number = waiting.querySelector('.value');
-  function count(n) { number.textContent = n ? String(n) : 'لا شيء'; number.classList.toggle('value--warn', Boolean(n)); }
+  // ما ينتظر المالك أولًا، بارتفاع ثابت: رد الخادم يغيّر الكلمة ولا يزيح ما تحتها
+  const waiting = sync.pendingMembershipRequests ? row('طلبات الانضمام', { value: ' ', run: () => ctx.openRequests(count), about: 'قبول أو رفض الأعضاء الجدد' }) : null;
+  const update = server.updatable ? row('تحديث الخادم', { value: ' ', run: ctx.openServerUpdate, about: 'حدّث الخادم آخر الإصلاحات تلقائيًا بلا توقف' }) : null;
+  const say = (node, words, due) => { const v = node.querySelector('.value'); v.textContent = words; node.classList.toggle('is-due', due); };
+  function count(n) { if (waiting) say(waiting, n ? String(n) : 'لا شيء', Boolean(n)); }
   count(0);
-  if (sync.pendingMembershipRequests) void ctx.pendingRequests().then(count);
+  if (waiting) void ctx.pendingRequests().then(count);
+  if (update) void Promise.resolve(ctx.serverUpdateState?.()).then((state) => say(update, { current: 'على آخر نسخة', outdated: 'يوجد جديد', newer: 'أحدث من تطبيقك' }[state] ?? 'تحقق منه', state === 'outdated')).catch(() => {});
+  group('', [waiting, update], { scope: 'server', id: 'todo' });
+
   group('الأعضاء', [
     row('الأعضاء', { value: String(ctx.memberCount()), run: () => void ctx.openMembers(), about: 'الأجهزة والإيقاف ومفاتيح استعادة الرمز والأرشفة والحذف لوحة المالك' }),
-    sync.pendingMembershipRequests ? waiting : null,
     row('روابط الدعوة', { run: () => ctx.openInvites(), about: 'إنشاء ونسخ وإلغاء' }),
     sync.updateServerMeta ? choice('من ينضم', { options: POLICIES, value: server.policy, pick: (id) => void pickPolicy(id), about: 'سياسة الانضمام مقفول' }) : null,
     sync.listTrust ? row('الاسترداد والثقة', { run: () => ctx.openSettingsPane('trust'), about: 'VANTARA Trust رمز استرداد' }) : null,
@@ -42,15 +47,8 @@ export function renderServer(body, { group, row, choice }, ctx) {
     ctx.keyRow(row),
     ctx.collector() ? row('آخر التحديثات', { value: ctx.collector().name, run: openCollector, about: 'المجمّعات هجين محلي مصادر الخادم 94%' }) : null,
     row('أعمال محذوفة', { value: ctx.hiddenCount() ? String(ctx.hiddenCount()) : 'لا شيء', run: ctx.openHiddenArchive, about: 'أرشيف الأعمال المحذوفة' }),
-    server.updatable ? row('تحديث الخادم', { value: ' ', run: ctx.openServerUpdate, about: 'حدّث الخادم آخر الإصلاحات تلقائيًا بلا توقف' }) : null,
+    ctx.debugBuild?.() ? lookRow() : null,
   ], { scope: 'server' });
-
-  // حالته بكلمة في مكانها: على آخر نسخة، أو يوجد جديد
-  const update = [...body.querySelectorAll('.setting')].find((n) => n.querySelector('strong')?.textContent === 'تحديث الخادم')?.querySelector('.value');
-  if (update) void Promise.resolve(ctx.serverUpdateState?.()).then((state) => {
-    update.textContent = { current: 'على آخر نسخة', outdated: 'يوجد جديد', newer: 'أحدث من تطبيقك' }[state] ?? '';
-    update.classList.toggle('value--warn', state === 'outdated');
-  }).catch(() => {});
 
   const refused = deps.settings?.health?.().quarantined ?? 0;
   group('منطقة الخطر', [
@@ -59,6 +57,13 @@ export function renderServer(body, { group, row, choice }, ctx) {
     deps.settings ? row('أعد بناء بيانات هذا الجهاز', { danger: true, run: () => ctx.confirmDanger('rebuild'), about: 'يمسح ما على الجهاز ويجلبه من الخادم' }) : null,
     refused ? row('كتابات رفضها الخادم', { value: String(refused), danger: true, run: () => ctx.confirmDanger('retry') }) : null,
   ], { scope: 'server' });
+
+  /** تجربة المالك في Debug وحدها: يقارن الشكلين على جهازه ثم يُحذف الخاسر. لا يظهر في Stable ولا يعمل فيها. */
+  function lookRow() {
+    let now = 'now';
+    try { now = localStorage.getItem(SERVERS_LOOK_KEY) === 'card' ? 'card' : 'now'; } catch { /* بلا تخزين: الحالي */ }
+    return choice('شكل اختيار الخادم', { options: [{ id: 'now', name: 'الحالي' }, { id: 'card', name: 'بطاقة' }], value: now, pick: (id) => { try { localStorage.setItem(SERVERS_LOOK_KEY, id); } catch { /* يبقى الحالي */ } again(); }, about: 'تجربة' });
+  }
 
   async function pickPolicy(next) {
     const out = await settle(sync.updateServerMeta({ joinPolicy: next }));

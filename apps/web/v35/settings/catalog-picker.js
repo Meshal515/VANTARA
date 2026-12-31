@@ -3,7 +3,8 @@
  * أو رف من مكتبته، أو تصنيف، أو أعمال يختارها بنفسه ويسميها.
  */
 import { ART_ERRORS, artFromFile, artFromLink } from '../../lib/catalog-art.js';
-import { browse } from '../../lib/discover-feed.js';
+import { browse, kindScenes } from '../../lib/discover-feed.js';
+import { MANGA_GROUPS } from '../../lib/manga-kinds.js';
 import { MAX_LIST, ownChoices } from '../../lib/home-catalogs.js';
 import { loadAddonCatalog } from '../../lib/addon-rows.js';
 import { pageOf, paintArt } from '../home-catalogs.js';
@@ -73,12 +74,22 @@ export function openCatalogPicker({ el, glyph, openSheet, closeSheet, section, g
         for (const c of list) { const b = el('button', cls === 'is-names' ? 'tn-pick' : 'hc-add-row'); b.type = 'button'; b.append(el('strong', null, c.title), ...(cls === 'is-names' ? [] : [el('small', null, c.note)])); b.onclick = () => { closeSheet(); add({ title: c.title, spec: c.spec }); }; g.append(b); }
         return g;
       };
+      /** أنواع لها وجوه: باب بمشهد عمل يمثّله. */
+      const faces = (title, list) => {
+        if (!list.length) return null;
+        const g = el('section', 'hc-add-group is-faces'), box = el('div', 'hc-faces');
+        const doors = list.map((c) => { const b = el('button', 'hc-face'), art = el('span'); b.type = 'button'; b.append(art, el('strong', null, c.title)); b.onclick = () => { closeSheet(); add({ title: c.title, spec: c.spec }); }; return { b, art, face: c.face }; });
+        box.append(...doors.map((d) => d.b));
+        g.append(el('h3', null, title), box);
+        void kindScenes().then((got) => { for (const d of doors) if (got[d.face]) d.art.append(Object.assign(new Image(), { src: got[d.face], alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' })); });
+        return g;
+      };
       const mine = el('button', 'tn-add');
       mine.type = 'button';
       mine.innerHTML = glyph('plus', { size: 20 });
       mine.append(el('span', null, 'قائمة من اختيارك'));
       mine.onclick = () => back(custom());
-      root.replaceChildren(...[el('h2', null, 'أضف كتالوجًا'), library.length ? mine : null, group('من مكتبتك', all.shelves, 'is-rows'), group('قوائم جاهزة', all.lists, 'is-rows'), group('التصنيفات', all.genres, 'is-names')].filter(Boolean));
+      root.replaceChildren(...[el('h2', null, 'أضف كتالوجًا'), library.length ? mine : null, group('من مكتبتك', all.shelves, 'is-rows'), group('قوائم جاهزة', all.lists.filter((c) => !c.group), 'is-rows'), ...MANGA_GROUPS.map(([id, title]) => faces(title, all.lists.filter((c) => c.group === id))), group('التصنيفات', all.genres, 'is-names')].filter(Boolean));
     };
     const back = (nodes) => root.replaceChildren(...nodes);
     function custom() {

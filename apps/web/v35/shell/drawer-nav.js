@@ -143,7 +143,7 @@ export function createDrawerNav(ctx) {
     ctx.q('drawerVersion').textContent = deps.version ? `VANTARA ${deps.version}` : 'VANTARA';
 
     const unread = unreadNotifications();
-    const here = ctx.currentPage();
+    const here = ctx.currentPage() === 'insightsPerson' ? 'insights' : ctx.currentPage();
     // في الوضع المحلي المستقل نُخفي قسم «الاجتماع» بالكامل ونضع زر «حسابي» بصورتك الحية (يدعم GIF)
     const groups = sync.localMode
       ? drawerGroups.filter(([label]) => label !== 'الاجتماع')
@@ -246,11 +246,20 @@ export function createDrawerNav(ctx) {
     ctx.sourceSnapshot?.release(); ctx.sourceSnapshot=null;
   }
 
-  function addonSourceError(error, retry) {
-    const message = error?.code?.endsWith('TIMEOUT') ? 'انتهت مهلة فتح المصدر. أعد المحاولة.' : error?.message ?? 'تعذّر فتح المصدر';
-    const button = el('button', 'addon-button', 'أعد المحاولة');
+  /** تعذّر فتح شاشة إضافات: حالة الخطأ التي تعرفها بقية الشاشات (‎.empty--error)، وزرها يعيد المحاولة. */
+  function addonProblem(title, text, retry) {
+    const box = el('div', 'empty empty--error'), inner = el('div');
+    inner.innerHTML = `<div class="empty-art">${glyph('offline')}</div>`;
+    const button = el('button', 'btn btn-primary', 'أعد المحاولة');
+    button.type = 'button';
     button.onclick = () => { void retry(); };
-    ctx.q('utilityBody').replaceChildren(el('p', 'work-meta', message), button);
+    inner.append(el('h3', null, title), el('p', null, text), button);
+    box.append(inner);
+    ctx.q('utilityBody').replaceChildren(box);
+  }
+
+  function addonSourceError(error, retry) {
+    addonProblem('تعذّر فتح المصدر', error?.code?.endsWith('TIMEOUT') ? 'انتهت المهلة قبل أن يستجيب.' : error?.message ?? 'لم يستجب المصدر الآن.', retry);
   }
 
   async function openAddons() {
@@ -261,7 +270,11 @@ export function createDrawerNav(ctx) {
     const profile=sync.user?.userId??'local';
     ctx.q('utilityTitle').textContent = 'الإضافات';
     showPage('utility');
-    ctx.q('utilityBody').replaceChildren(el('p', 'work-meta', 'جارٍ قراءة الإضافات…'));
+    // هيكل الشاشة بمقاسها وعنوانها حتى يصل المدير، لا سطر يُستبدل
+    const waiting = el('div', 'addons-waiting');
+    waiting.setAttribute('role', 'status'); waiting.setAttribute('aria-label', 'يقرأ الإضافات');
+    waiting.append(...Array.from({ length: 4 }, () => el('i')));
+    ctx.q('utilityBody').replaceChildren(waiting);
     let addonLoadPhase = 'runtime';
     try {
       const addons = await getAddonRuntime();
@@ -298,12 +311,7 @@ export function createDrawerNav(ctx) {
       // لا تطبع رسالة الاستثناء أو روابط الإضافات (قد تحوي أسرارًا).
       console.warn('[VANTARA addons] load failed', addonLoadPhase, ['TypeError', 'ReferenceError', 'SyntaxError', 'AbortError', 'TimeoutError', 'Error'].includes(error?.name) ? error.name : 'UnknownError');
       // UX10: الفشل له زر إعادة محاولة، لا نص وحده
-      const box=el('div','addons-load-failed');
-      const retry=el('button','v7-simple-btn','إعادة المحاولة');
-      retry.type='button';
-      retry.onclick=()=>{ void openAddons(); };
-      box.append(el('p', 'work-meta', 'تعذّر قراءة الإضافات. مكتبتك وتقدّمك محفوظان.'), retry);
-      ctx.q('utilityBody').replaceChildren(box);
+      addonProblem('تعذّرت قراءة الإضافات', 'مكتبتك وتقدّمك محفوظان.', openAddons);
     }
   }
 

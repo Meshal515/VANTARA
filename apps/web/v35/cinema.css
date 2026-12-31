@@ -2049,8 +2049,8 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 .cn-wide-poster, .v35 .cn-wide-play, .v35 .cn-wide-when { display: none; }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide { position: relative; container-type: inline-size; width: auto; gap: 1px; padding-bottom: var(--sp-8); }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-art { border-radius: var(--r-lg); margin-bottom: 0; box-shadow: none; }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress { height: 4px; background: var(--shade-2); }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress i { background: var(--paint); box-shadow: none; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress { inset-inline: 72px 92px; height: 4px; border-radius: var(--r-xs); overflow: hidden; background: var(--veil-4); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress i { border-radius: inherit; background: var(--paint); box-shadow: none; }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-poster {
   display: block; position: absolute; inset-inline-end: 12px; top: calc(56.25cqw - 54px); width: 66px; aspect-ratio: 2 / 3;
   border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); box-shadow: 0 0 0 3px var(--bg);
@@ -2064,7 +2064,8 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name { padding-top: var(--sp-8); }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-title { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-1); }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { display: block; font-size: var(--fs-meta); color: var(--text-3); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-3); font-variant-numeric: tabular-nums; }
+@media (min-width: 700px) { .v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { font-size: var(--fs-meta); } }
 .v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: 1fr; gap: var(--sp-20); padding-inline: var(--sp-16); }
 @media (min-width: 700px) {
   .v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--sp-32) var(--sp-20); }

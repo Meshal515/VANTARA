@@ -6,7 +6,7 @@ const WAIT = Object.freeze([['0.5', 'نصف ثانية'], ['1', 'ثانية'], [
 
 definePrefs([
   { id: 'look.cardWindow', group: 'look.rows', type: 'choice', scope: 'device', fallback: 'auto', options: WINDOW, title: 'تكبير العمل', note: 'معلوماته وأزراره تنفتح من غلافه. تلقائيًا حين تقف عليه، أو بالزر الأيمن وحده.', words: 'نافذة تكبير تمرير فأرة ماوس وقوف بطاقة قفل إيقاف كليك يمين' },
-  { id: 'look.cardWait', group: 'look.rows', type: 'choice', scope: 'device', fallback: '1', options: WAIT, when: () => pref('look.cardWindow') === 'auto', title: 'بعد كم يكبر', note: 'وقفة كاملة كل مرة، ولو كبّرت عملًا قبله. وحركة الماوس تبدؤها من جديد.', words: 'ثانية ثواني وقت مهلة تأخير سرعة التكبير' },
+  { id: 'look.cardWait', group: 'look.rows', type: 'choice', scope: 'device', fallback: '0.5', options: WAIT, when: () => pref('look.cardWindow') === 'auto', title: 'بعد كم يكبر', note: 'وقفة كاملة كل مرة، ولو كبّرت عملًا قبله. وحركة الماوس تبدؤها من جديد.', words: 'ثانية ثواني وقت مهلة تأخير سرعة التكبير' },
   // قاعدة المالك: لا تمرير أفقي. الافتراضي صف مكتمل و«الكل»؛ ومن أراد قلب الصف من مكانه يشغّل أسهمه
   { id: 'look.shelfTurns', group: 'look.rows', type: 'toggle', scope: 'device', fallback: false, title: 'أسهم الصفوف', note: 'سهمان عند طرفي الصف يقلبانه صفحة كاملة. وبدونها صف مكتمل، والبقية في «الكل».', words: 'صف تقليب أسهم بطاقات أغلفة' },
 ]);

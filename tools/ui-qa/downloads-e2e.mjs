@@ -75,7 +75,7 @@ const openManage = async () => {
   await page.waitForSelector('#detailMenu.open');
   await sleep(300);
   await page.click('#detailMenu .aw-menu-item');
-  await page.waitForSelector('.dl-manage');
+  await page.waitForSelector('.dl-sheet .dl-unit-row');
 };
 
 await step('⋮ في صفحة المانجا: دائرة «تحميل» أولًا', async () => {
@@ -111,12 +111,12 @@ await step('ورقة البدء: فصول 1–6 بالتحميل الذكي', as
   await page.waitForSelector('.dl-start', { state: 'detached', timeout: 5000 }).catch(() => {});
 });
 
-await step('«جاري التحميل»: صفوف بتقدّم حقيقي، والتوازي 2', async () => {
+await step('«جاري التحميل»: بطاقة واحدة للعمل بتقدّم حقيقي، والتوازي 2', async () => {
   await page.evaluate(() => window.__shell.showPage?.('library') ?? document.querySelector('[data-act="navTo"][data-arg="library"]')?.click());
   await page.waitForSelector('#library.active');
   await page.click('#library [data-act="openDownloads"]');
   await page.waitForSelector('#downloads.active .dl-row');
-  await page.waitForSelector('.dl-row[data-state="downloading"]');
+  await page.waitForSelector('.dl-row[data-state="now"]');
   await sleep(300);
   await shot('04-queue');
   const counts = await page.evaluate(async () => {
@@ -127,6 +127,7 @@ await step('«جاري التحميل»: صفوف بتقدّم حقيقي، وا
   });
   assert.ok(counts.active >= 1 && counts.active <= 2, `active=${counts.active}`);
   assert.equal(counts.total, 6);
+  assert.equal(await page.locator('.dl-row').count(), 1);
 });
 
 await step('كلها تكتمل وتنتقل إلى «على الجهاز» بعمل واحد عليه 6 فصول', async () => {
@@ -135,7 +136,7 @@ await step('كلها تكتمل وتنتقل إلى «على الجهاز» بع
   await page.waitForSelector('.dl-card');
   await sleep(400);
   const cards = await page.$$eval('.dl-card', (c) => c.map((x) => x.querySelector('.work-meta').textContent));
-  assert.deepEqual(cards, ['6 فصول']);
+  assert.deepEqual(cards.map((c) => c.match(/^\d+ فصول/)?.[0]), ['6 فصول']);
   await shot('05-device');
 });
 
@@ -149,7 +150,7 @@ await step('صفحة العمل المحلي تعرض المحفوظ وحده ب
 
 await step('حذف فصل واحد بتأكيد يحرّر مساحته ويبقي الباقي', async () => {
   await openManage();
-  await page.getByRole('button', { name: /حذف الفصل 4/ }).click();
+  await page.getByRole('button', { name: /احذف الفصل 4/ }).click();
   await page.waitForSelector('.dl-confirm');
   await shot('07-confirm-delete');
   await page.click('.dl-confirm .btn-danger');
@@ -188,7 +189,7 @@ await step('انقطاع صفحة: فشل بسبب واضح، ثم إعادة ا
   await page.click('#library [data-act="openDownloads"]').catch(() => {});
   await page.waitForSelector('#downloads.active');
   await page.getByRole('tab', { name: /جاري التحميل/ }).click().catch(() => {});
-  await page.waitForSelector('.dl-row[data-state="reconnecting"]', { timeout: 20000 });
+  await page.waitForFunction(() => /يعيد الاتصال/.test(document.querySelector('.dl-row .dl-state')?.textContent ?? ''), null, { timeout: 20000 });
   await shot('08a-reconnecting');
   // ثلاث إعادات بتراجع 2 ث ثم 8 ثم 20، وكل محاولة تمر بالصفحات المحفوظة: الفشل النهائي بعد ~45 ث
   await page.waitForSelector('.dl-row[data-state="failed"]', { timeout: 120000 });
@@ -228,7 +229,7 @@ await step('إعادة فتح التطبيق بلا إنترنت: «على ال�
   await sleep(400);
   await shot('10-offline-device');
   const meta = await page.$$eval('.dl-card .work-meta', (m) => m.map((x) => x.textContent));
-  assert.deepEqual(meta, ['7 فصول']);
+  assert.deepEqual(meta.map((c) => c.match(/^\d+ فصول/)?.[0]), ['7 فصول']);
   await openLocal();
   await shot('11-offline-work');
   // أول فصل محفوظ: زر «اقرأ» في صفحة العمل يفتح القارئ بمحرك الجهاز

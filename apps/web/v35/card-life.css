@@ -320,6 +320,7 @@
 }
 
 /* ───── النافذة ───── */
+.cl-host { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 56; }
 .v35 .cl-air, .uv-page .cl-air { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 56; direction: rtl; --cl-r: var(--r-lg); }
 .cl-air--anime { --cl-r: var(--r-xl); }
 .cl-air--cinema { --cl-r: var(--r-sm); }

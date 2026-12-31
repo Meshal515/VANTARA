@@ -462,6 +462,46 @@ describe('a bubble the site cut between two pictures', () => {
     expect(calls.seams).toHaveLength(0);
   });
 
+  // بلاغ المالك (31 ديسمبر 2026): تجمّد التطبيق كله وهو يقرأ والترجمة تعمل: لا أدوات ولا رجوع. انتهت مهلة انتظار الجارة والسبب باقٍ، فأُعيدت
+  // الجدولة في اللحظة نفسها بلا نهاية، والخيط لا يصل إلى لمسة ولا إلى الرد الذي ينتظره. العدّاد يقطع الدوران ليُرى فشلًا لا تعليقًا
+  const watched = () => { const w = { calls: 0, spun: false }; w.now = () => { if ((w.calls += 1) > 30_000) { w.spun = true; throw new Error('spinning'); } return Date.now(); }; return w; };
+  it('Luna answers the lower page later than the wait: the app never spins, and the sentence arrives on both', async () => {
+    const answer = luna, w = watched();
+    luna = async (p) => { if (p.pageIndex === 1) await tick(260); return answer(p); };
+    const line = newLine({ seamWait: 30, now: w.now });
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    let alive = 0;
+    const beat = setInterval(() => { alive += 1; }, 10);
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    clearInterval(beat);
+    expect(w.spun).toBe(false);
+    expect(alive).toBeGreaterThan(15); // الخيط ظل يخدم غيره طوال الانتظار
+    expect(paid()).toEqual(['0:a', '1:b', '1:whole']);
+  });
+  it('the phone reads the seam slower than the wait: the same, and it is still read once', async () => {
+    const w = watched();
+    device.seam = async () => { await tick(260); return joined(); };
+    const line = newLine({ seamWait: 30, now: w.now });
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect([w.spun, calls.seams.length]).toEqual([false, 1]);
+    expect(paid()).toEqual(['0:a', '1:b', '1:whole']);
+  });
+
+  it('whatever makes the line spin, the screen stays alive: a break after a burst of turns, and it is logged', async () => {
+    const log = [], line = newLine({ record: (e) => log.push(e), capacity: { heat: () => { line_?.focus('c9', 0); return 0; } } }), line_ = line;
+    page(line, 0);
+    let alive = 0;
+    const beat = setInterval(() => { alive += 1; }, 5);
+    await tick(150);
+    clearInterval(beat);
+    line.drop(() => true);
+    expect(alive).toBeGreaterThan(10);
+    expect(log.filter((e) => e.step === 'spin').length).toBeGreaterThan(0);
+  });
+
   it('opening the chapter on the lower page shows its other bubbles at once, then the cut one when the page above is read', async () => {
     let open;
     const gate = new Promise((r) => { open = r; });

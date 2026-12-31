@@ -33,6 +33,8 @@ export const DEPTH_SPECS = Object.freeze({
     'cinema-cinematic': [scene('.cn-bill-stage'), front('.cn-bill-lift')],
     'manga-cinematic': [covers(), front('.mg-lift')],
     'manga-calm': [covers(0.5)],
+    'manga-scene': [scene('.ms-art', 0.7), front('.ms-lift')],
+    'manga-scene-wide': [wide('.ms-art'), front('.ms-lift')],
     // الشاشة الواسعة: المشهد أعرض، فالميل أهدأ والمنظور أبعد
     'anime-cinematic-wide': [wide('.ah-art'), front('.ah-lift')],
     'cinema-cinematic-wide': [wide('.cn-bill-stage'), front('.cn-bill-lift')],

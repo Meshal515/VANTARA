@@ -17,6 +17,7 @@ import { GROUPS as TRANSFER_GROUPS, collectExtensions, extensionsFromFile, fileN
 import { whenDone } from './motion-system.js';
 import { glyph as appGlyph } from './icons.js';
 import { readSourceSettings, renderSourceSettings } from './settings/source-settings.js';
+import { countLabel } from './plural.js';
 
 // نظام الحركة المعتمد (حد أعلى 270ms): منحنى خروج واحد للدخول، ومنحنى دخول للمغادرة
 const M = { enter: 260, leave: 110, sheetIn: 260, sheetOut: 160, press: 160, tab: 160, ind: 240, flip: 260, toast: 200 };
@@ -32,10 +33,10 @@ const NAME = Object.freeze({
 // العلامات من مصدر واحد مع ورقة السيرفرات (lib/engine-marks.js)
 const MARK = ENGINE_MARKS;
 const PROV = {
-  stremio: { name: 'Stremio' },
-  mihon: { name: 'Mihon' },
-  cloudstream: { name: 'CloudStream' },
-  aniyomi: { name: 'Aniyomi' },
+  stremio: { name: 'Stremio', what: 'سينما وأنمي' },
+  mihon: { name: 'Mihon', what: 'مانجا' },
+  cloudstream: { name: 'CloudStream', what: 'سينما وأنمي' },
+  aniyomi: { name: 'Aniyomi', what: 'أنمي' },
 };
 const NATIVE = ['mihon', 'cloudstream', 'aniyomi'];
 const AVAILABLE_OVERSCAN = 5;
@@ -96,7 +97,8 @@ export function renderAddonsHub({
   const KIND = { mihon: 'manga', cloudstream: 'anime', aniyomi: 'anime' };
   const STORE = { mihon: { id: 'manga', kind: 'manga', api: repositories }, cloudstream: { id: 'cloudstream', kind: 'anime', family: 'cloudstream', api: cloudstreamRepositories }, aniyomi: { id: 'anime', kind: 'anime', api: animeRepositories } };
   const stores = [STORE.cloudstream, STORE.aniyomi, STORE.mihon].filter((s) => s.api);
-  const toggling = new Map();
+  const toggling = new Map(); // ما اختاره المستخدم بمفتاحه ولم يؤكده المحرك بعد
+  const switching = new Map(); // ما يُرسل الآن: ضغطة أثناءه تغيّر المطلوب، ولا تضيع ولا تسبقه
   const canToggle = (p) => (p === 'stremio' ? typeof registry.enable === 'function' : typeof API[p]?.enable === 'function');
 
   // ── تفضيلات العرض المحفوظة على الجهاز (المفضّلة، ألقاب وصور المستودعات، اللغات) ──
@@ -145,7 +147,7 @@ export function renderAddonsHub({
   };
   const cur = () => S.stack[S.stack.length - 1];
   const pinFirst = (arr) => [...arr.filter((x) => x.pin), ...arr.filter((x) => !x.pin)];
-  const orderGroups = (p, arr, draw, cls) => [true, false].map((pin) => { const list = arr.filter((x) => !!x.pin === pin); return list.length ? `<section class="y-order-section" data-k="order-${p}-${+pin}"><div class="y-order-head"><span>${pin ? 'المفضّلة' : 'البقية'}</span><span>${list.length}</span></div><div class="${cls} y-order-list" data-list="installed" data-order="${p}" data-pin="${+pin}">${list.map(draw).join('')}</div></section>` : ''; }).join('');
+  const orderGroups = (p, arr, draw, cls) => [true, false].map((pin) => { const list = arr.filter((x) => !!x.pin === pin); return list.length ? `<section class="y-order-section" data-k="order-${p}-${+pin}">${arr.some((x) => x.pin) ? `<div class="y-order-head"><span>${pin ? 'المفضّلة' : 'البقية'}</span><span>${list.length}</span></div>` : ''}<div class="${cls} y-order-list" data-list="installed" data-order="${p}" data-pin="${+pin}">${list.map(draw).join('')}</div></section>` : ''; }).join('');
   const match = (n) => !S.q || String(n).toLowerCase().includes(S.q.toLowerCase());
   const upCount = (p) => S.items[p].filter((x) => x.nv).length;
   const namesEqual = (a, b) => a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -159,22 +161,21 @@ export function renderAddonsHub({
 
   // ── المكوّنات ──
   const pinBtn = (p, it) => ib('pin', it.pin ? 'pinOn' : 'pin', { cls: it.pin ? 'on' : 'dim', id: `${p}|${it.id}`, label: it.pin ? 'أزل من المفضّلة' : 'للمفضّلة' });
-  const header = (k, line) => `<div class="y-head">${logo(k, PROV[k].name, 'xl')}<div class="y-tx"><div class="y-nm">${PROV[k].name}</div><div class="y-mt">${line}</div></div></div>`;
+  const header = (k, line) => `<div class="y-head">${logo(k, PROV[k].name, 'xl')}<div class="y-tx"><div class="y-nm">${PROV[k].name}</div><div class="y-mt"><span>${line}</span></div></div></div>`;
   const tabs = (p, arr) => `<div class="y-tabs" role="tablist">${arr.map(([k, t, n]) => `<button class="y-tab ${S.tab[p] === k ? 'on' : ''}" data-y="tab" data-id="${p}|${k}" role="tab" aria-selected="${S.tab[p] === k}">${t}${n != null ? ` <i>${n}</i>` : ''}</button>`).join('')}<span class="y-ind"></span></div>`;
   // لا نسبة وهمية: المحركات لا تعلن تقدّم التثبيت، فالشريط غير محدد المدة
   const prog = (id) => (S.busy[id] ? '<span class="y-prog ind"><i></i></span>' : '');
   const busyWord = (b) => (b.kind === 'install' ? 'يثبّت…' : b.kind === 'retry' ? 'يتصل…' : b.kind === 'remove' ? 'يحذف…' : b.kind === 'toggle' ? 'يحفظ…' : 'يحدّث…');
   const langPill = (p) => {
     const sel = [...S.langs[p]]; const n = S.avail[p].filter((x) => repoMatches(p, x) && langOk(p, x)).length;
-    return `<button class="y-lang" data-y="langs" data-id="${p}">${g('globe', 21)}<span>${sel.length === 0 ? 'كل اللغات' : sel.length === 1 ? esc(sel[0]) : `${sel.length} لغات`}</span> <i>${n}</i>${g('down', 20)}</button>`;
+    return `<button class="y-lang" data-y="langs" data-id="${p}">${g('globe', 21)}<span>${sel.length === 0 ? 'كل اللغات' : sel.length === 1 ? esc(sel[0]) : countLabel(sel.length, 'language')}</span> <i>${n}</i>${g('down', 20)}</button>`;
   };
   const provLine = (k) => {
     if (S.loading[k] && !S.items[k].length) return 'يقرأ…';
     if (S.errors[k] && !S.items[k].length) return '<span class="y-bad">تعذّرت القراءة</span>';
     const n = S.items[k].length; const up = upCount(k);
-    if (!n) return 'لا شيء مثبت';
-    const base = k === 'stremio' ? `${n} إضافات` : `${n} مثبتة`;
-    return up ? `<span>${base}</span><span class="y-up">${up} ${up === 1 ? 'تحديث' : 'تحديثات'}</span>` : base;
+    if (!n) return `${PROV[k].what} · لا إضافات`;
+    return up ? `<span>${countLabel(n, 'addon')}</span><span class="y-up">${countLabel(up, 'update')}</span>` : countLabel(n, 'addon');
   };
   const provCard = (k) => {
     if (D) return deskProv(k);
@@ -184,7 +185,7 @@ export function renderAddonsHub({
   // تحديات الحماية: مربع في قائمة المزوّدات يظهر حين يطلب موقع تحققًا، ويُفتح بضغطة
   const guardCard = () => {
     const n = S.challenges.length; if (!n) return '';
-    const line = `${n} ${n === 1 ? 'موقع ينتظر' : n === 2 ? 'موقعان ينتظران' : 'مواقع تنتظر'} تحققك`;
+    const line = `${countLabel(n, 'site')} ${n === 1 ? 'ينتظر' : n === 2 ? 'ينتظران' : 'تنتظر'} تحققك`;
     return D
       ? `<div class="y-prov y-dprov y-guard" data-y="guard" data-k="guard"><span class="y-lg dxl y-mk">${g('shield', 34)}</span><div class="y-tx"><div class="y-dn"><span>تحديات الحماية</span></div><div class="y-mt">${line}</div></div><div class="y-dacts"><button class="y-dup" data-y="guard">${g('shield', 18)}تحقق الآن</button></div></div>`
       : `<div class="y-prov y-guard" data-y="guard" data-k="guard"><button class="y-prov-main" data-y="guard" aria-label="تحديات الحماية">${`<span class="y-lg y-mk">${g('shield', 28)}</span>`}<span class="y-tx"><span class="y-nm">تحديات الحماية</span><span class="y-mt"><span class="y-bad">${line}</span></span></span></button><span class="y-ib" aria-hidden="true">${g('open')}</span></div>`;
@@ -199,93 +200,110 @@ export function renderAddonsHub({
     if (it.nv) return '<span class="y-dot"></span><span class="y-up">تحديث</span>';
     return p === 'cloudstream' ? `${esc(it.lang || 'عربي')}${it.ver ? ` · v${esc(it.ver)}` : ''}` : esc(it.lang || 'عربي');
   };
-  const switchBtn = (p, it) => (canToggle(p) ? `<button class="y-sw ${it.on ? '' : 'off'}" data-y="toggle" data-id="${esc(p + '|' + it.id)}" role="switch" aria-checked="${!!it.on}" aria-label="تفعيل ${esc(it.name)}" ${S.busy[it.id] || toggling.has(p + '|' + it.id) ? 'disabled' : ''}></button>` : '');
+  // مفتاح التطبيق نفسه (‎.switch-input في core.css) بحاله وحده: لا كلمة بجانبه ولا تلميح فوقه، والتسمية ثابتة
+  const switchBtn = (p, it) => (canToggle(p) ? `<input type="checkbox" class="switch-input y-sw" data-y="toggle" data-id="${esc(p + '|' + it.id)}" role="switch" aria-checked="${!!it.on}" aria-label="تفعيل ${esc(it.name)}" ${it.on ? 'checked' : ''} ${S.busy[it.id] ? 'disabled' : ''}>` : '');
   const instRow = (p, it) => {
     if (D) return deskExtRow(p, it);
     const k = p + '|' + it.id, b = S.busy[it.id];
     const tail = it.isSite ? pinBtn(p, it) + ib('open', 'open', { id: k, label: 'تفاصيل ' + it.name }) : !it.on ? switchBtn(p, it) : b ? '' : it.pending ? ib('restore', 'update', { id: k, label: 'استعد' }) : it.bad ? ib('retry', 'retry', { id: k, label: 'أعد المحاولة' }) : pinBtn(p, it) + ib('enterSource', 'open', { id: k, label: 'افتح ' + it.name });
-    return `<div class="y-row y-ext-row ${it.on ? '' : 'is-off'}" data-k="${p}-${esc(it.id)}" data-id="${esc(it.id)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it)}<span class="y-tx"><span class="y-nm">${esc(it.name)}</span><span class="y-mt">${extLine(p, it)}${S.repos[p]?.length > 1 && it.repoId ? ` · <span class="y-repo-name" dir="auto">${esc(repoName(p, it))}</span>` : ''}</span></span></button>${tail}${prog(it.id)}</div>`;
+    return `<div class="y-row y-ext-row ${it.on ? '' : 'is-off'}" data-k="${p}-${esc(it.id)}" data-id="${esc(it.id)}" data-menu="itemMenu" data-menu-id="${esc(k)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it)}<span class="y-tx"><span class="y-nm" dir="auto">${esc(it.name)}</span><span class="y-mt">${extLine(p, it)}${S.repos[p]?.length > 1 && it.repoId ? ` · <span class="y-repo-name" dir="auto">${esc(repoName(p, it))}</span>` : ''}</span></span></button>${tail}${prog(it.id)}</div>`;
   };
   const getBtn = (p, it) => {
     const b = S.busy[it.id], k = `${p}|${it.id}`;
     return b ? `<span class="y-get busy" role="status" aria-label="يثبّت ${esc(it.name)}">${g('spin', 22)}</span>` : `<button class="y-get" data-y="install" data-id="${esc(k)}" aria-label="تثبيت ${esc(it.name)}" ${D ? 'data-tip="تثبيت"' : ''}>${g('install', 22)}</button>`;
   };
-  const availRow = (p, it) => `<div class="y-row y-avail-row" data-k="${p}-a-${esc(it.id)}" data-id="${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm">${esc(it.name)}</div><div class="y-mt">${S.busy[it.id] ? `<span class="y-up">${busyWord(S.busy[it.id])}</span>` : `${esc(it.lang)}${it.ver ? ` · v${esc(it.ver)}` : ''} · <span dir="auto">${esc(repoName(p, it))}</span>`}</div></div>${getBtn(p, it)}${prog(it.id)}</div>`;
+  const availRow = (p, it) => `<div class="y-row y-avail-row" data-k="${p}-a-${esc(it.id)}" data-id="${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${S.busy[it.id] ? `<span class="y-up">${busyWord(S.busy[it.id])}</span>` : `${esc(it.lang)}${it.ver ? ` · v${esc(it.ver)}` : ''} · <span dir="auto">${esc(repoName(p, it))}</span>`}</div></div>${getBtn(p, it)}${prog(it.id)}</div>`;
 
   // ── مكوّنات الكمبيوتر (عمود واحد، إجراءات ظاهرة) ──
-  const dib = (act, icon, id, tip, cls = '', dis = false) => `<button class="y-ib ${cls}" data-y="${act}" data-id="${esc(id)}" aria-label="${esc(tip)}" data-tip="${esc(tip)}" ${dis ? 'disabled' : ''}>${g(icon, 26)}</button>`;
+  // `none`: لا فعل هنا لهذا الصف. مكانه يبقى فارغًا فتتحاذى الأعمدة، ولا زر باهت لا يعمل
+  const dib = (act, icon, id, tip, cls = '', dis = false, none = false) => (none ? '<span class="y-ib" aria-hidden="true"></span>' : `<button class="y-ib ${cls}" data-y="${act}" data-id="${esc(id)}" aria-label="${esc(tip)}" data-tip="${esc(tip)}" ${dis ? 'disabled' : ''}>${g(icon, 26)}</button>`);
   const grpPos = (p, it) => { const grp = S.items[p].filter((x) => !!x.pin === !!it.pin); const i = grp.indexOf(it); return [i === 0, i === grp.length - 1]; };
   const canOrder = (p) => p !== 'stremio' || typeof registry.order === 'function';
-  const moveBtns = (p, it) => { if (!canOrder(p)) return ''; const [f, l] = grpPos(p, it), k = p + '|' + it.id; return dib('moveUp', 'up', k, 'للأعلى', '', f) + dib('moveDown', 'downMove', k, 'للأسفل', '', l); };
+  const moveBtns = (p, it) => { if (!canOrder(p)) return ''; const [f, l] = grpPos(p, it), k = p + '|' + it.id; return (f && l ? '' : dib('moveUp', 'up', k, 'للأعلى', '', false, f) + dib('moveDown', 'downMove', k, 'للأسفل', '', false, l) + '<span class="y-dsep"></span>'); };
+  /** الموقع والرابط والحذف: ظاهرة حين يتسع الصف، وفي ⋮ حين يضيق (وهي كلها فيها)، فلا يُقص اسم الإضافة. عمود لا يملكه أحد لا يُحجز. */
+  const linkBtns = (p, it, b) => {
+    const k = p + '|' + it.id, any = (f) => S.items[p].some(f);
+    return `${any((x) => x.site) ? dib('site', 'site', k, 'افتح الموقع', '', false, !it.site) : ''}${any((x) => copyUrl(p, x)) ? dib('copy', 'link', k, 'انسخ الرابط', '', false, !copyUrl(p, it)) : ''}${dib('askDel', 'trash', k, 'احذف', 'danger', !!b)}`;
+  };
+  const moreBtn = (p, it) => `<span class="y-fold">${dib('itemMenu', 'more', p + '|' + it.id, 'خيارات')}</span>`;
   const pinBtnD = (p, it) => dib('pin', it.pin ? 'pinOn' : 'pin', p + '|' + it.id, it.pin ? 'أزل من المفضّلة' : 'للمفضّلة', it.pin ? 'on' : 'dim');
   const deskExtRow = (p, it) => {
     const k = p + '|' + it.id, b = S.busy[it.id];
-    return `<div class="y-row y-ext-row y-drow ${it.on ? '' : 'is-off'}" data-k="${p}-${esc(it.id)}" data-id="${esc(it.id)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it, 'dl')}<span class="y-tx"><span class="y-dn"><span>${esc(it.name)}</span>${it.ver ? `<span class="y-chipv">v${esc(it.ver)}</span>` : ''}</span><span class="y-mt">${b || it.bad || it.nv || it.pending || challengeOf(it) ? extLine(p, it) : esc(it.lang || 'عربي')}${it.repoId ? ` · <span dir="auto">${esc(repoName(p, it))}</span>` : ''}</span></span></button><div class="y-dacts">${moveBtns(p, it)}<span class="y-dsep"></span>${pinBtnD(p, it)}${it.nv && !b ? `<button class="y-dup" data-y="update" data-id="${esc(k)}">${g('update', 18)}تحديث v${esc(it.nv)}</button>` : ''}${it.pending && !b ? `<button class="y-dup" data-y="restore" data-id="${esc(k)}">${g('update', 18)}استعد</button>` : ''}${it.bad && !b ? dib('retry', 'retry', k, 'أعد المحاولة') : ''}${dib('site', 'site', k, 'افتح الموقع', '', !it.site)}${dib('copy', 'link', k, 'انسخ الرابط', '', !copyUrl(p, it))}${dib('askDel', 'trash', k, 'احذف', 'danger', !!b)}${canToggle(p) ? `<span class="y-dsep"></span>${switchBtn(p, it)}` : '<span class="y-dsep"></span>'}${it.isSite ? dib('open', 'open', k, 'التفاصيل') : dib('enterSource', 'open', k, 'افتح المصدر', '', !it.on || !!it.bad || !!it.pending || !!b)}</div>${prog(it.id)}</div>`;
+    return `<div class="y-row y-ext-row y-drow ${it.on ? '' : 'is-off'}" data-k="${p}-${esc(it.id)}" data-id="${esc(it.id)}" data-menu="itemMenu" data-menu-id="${esc(k)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it, 'dl')}<span class="y-tx"><span class="y-dn"><span dir="auto">${esc(it.name)}</span>${it.ver ? `<span class="y-chipv">v${esc(it.ver)}</span>` : ''}</span><span class="y-mt">${b || it.bad || it.nv || it.pending || challengeOf(it) ? extLine(p, it) : esc(it.lang || 'عربي')}${it.repoId ? ` · <span dir="auto">${esc(repoName(p, it))}</span>` : ''}</span></span></button><div class="y-dacts"><span class="y-wide-acts">${moveBtns(p, it)}</span>${pinBtnD(p, it)}${it.nv && !b ? `<button class="y-dup" data-y="update" data-id="${esc(k)}">${g('update', 18)}تحديث<bdi class="y-ver">v${esc(it.nv)}</bdi></button>` : ''}${it.pending && !b ? `<button class="y-dup" data-y="restore" data-id="${esc(k)}">${g('update', 18)}استعد</button>` : ''}${it.bad && !b ? dib('retry', 'retry', k, 'أعد المحاولة') : ''}<span class="y-wide-acts">${linkBtns(p, it, b)}</span>${moreBtn(p, it)}<span class="y-dsep"></span>${switchBtn(p, it)}${it.isSite ? dib('open', 'open', k, 'التفاصيل') : dib('enterSource', 'open', k, 'افتح المصدر', '', !!b, !it.on || !!it.bad || !!it.pending)}</div>${prog(it.id)}</div>`;
   };
   const deskStCard = (it) => {
     const k = 'stremio|' + it.id, b = S.busy[it.id];
-    return `<div class="y-row y-drow y-card-d ${it.on ? '' : 'is-off'}" data-k="st-${esc(it.id)}" data-id="${esc(it.id)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it, 'dl')}<span class="y-tx"><span class="y-dn"><span>${esc(it.name)}</span>${it.ver ? `<span class="y-chipv">v${esc(it.ver)}</span>` : ''}</span><span class="y-mt">${b ? `<span class="y-up">${busyWord(b)}</span>` : it.bad ? '<span class="y-bad">تعذّر الاتصال</span>' : `${TYPE[it.type] || ''}${it.cont ? ' · ' + esc(it.cont) : ''}`}</span></span></button><div class="y-dacts">${moveBtns('stremio', it)}<span class="y-dsep"></span>${pinBtnD('stremio', it)}${it.nv && !b ? `<button class="y-dup" data-y="update" data-id="${esc(k)}">${g('update', 18)}تحديث ${esc(it.nv)}</button>` : ''}${it.conf ? dib('conf', 'sliders', k, 'اضبط') : ''}${dib('site', 'site', k, 'افتح الموقع', '', !it.site)}${dib('copy', 'link', k, 'انسخ الرابط', '', !it.url)}${dib('askDel', 'trash', k, 'احذف', 'danger', !!b)}<span class="y-dsep"></span>${switchBtn('stremio', it).replace('role="switch"', `role="switch" data-tip="${it.on ? 'عطّلها' : 'فعّلها'}"`)}${it.open ? dib('enterSource', 'open', k, 'افتح الكتالوج', '', !it.on) : ''}</div>${prog(it.id)}</div>`;
+    return `<div class="y-row y-drow y-card-d ${it.on ? '' : 'is-off'}" data-k="st-${esc(it.id)}" data-id="${esc(it.id)}" data-menu="itemMenu" data-menu-id="${esc(k)}"><button class="y-ext-info" data-y="open" data-id="${esc(k)}" aria-label="تفاصيل ${esc(it.name)}">${itLogo(it, 'dl')}<span class="y-tx"><span class="y-dn"><span dir="auto">${esc(it.name)}</span>${it.ver ? `<span class="y-chipv">v${esc(it.ver)}</span>` : ''}</span><span class="y-mt">${b ? `<span class="y-up">${busyWord(b)}</span>` : it.bad ? '<span class="y-bad">تعذّر الاتصال</span>' : `${TYPE[it.type] || ''}${it.cont ? ' · ' + esc(it.cont) : ''}`}</span></span></button><div class="y-dacts"><span class="y-wide-acts">${moveBtns('stremio', it)}</span>${pinBtnD('stremio', it)}${it.nv && !b ? `<button class="y-dup" data-y="update" data-id="${esc(k)}">${g('update', 18)}تحديث<bdi class="y-ver">v${esc(it.nv)}</bdi></button>` : ''}${it.conf ? dib('conf', 'sliders', k, 'اضبط') : ''}<span class="y-wide-acts">${linkBtns('stremio', it, b)}</span>${moreBtn('stremio', it)}<span class="y-dsep"></span>${switchBtn('stremio', it)}${S.items.stremio.some((x) => x.open) ? dib('enterSource', 'open', k, 'افتح الكتالوج', '', false, !it.open || !it.on) : ''}</div>${prog(it.id)}</div>`;
   };
   const deskProv = (k) => {
     const pin = S.provPins.includes(k), a = S.items[k], up = upCount(k);
-    return `<div class="y-prov y-dprov" data-y="prov" data-id="${k}" data-k="p-${k}">${logo(k, PROV[k].name, 'dxl')}<div class="y-tx"><div class="y-dn"><span dir="ltr">${PROV[k].name}</span></div><div class="y-mt">${provLine(k)}</div>${a.length ? `<div class="y-faces">${a.slice(0, 8).map((it) => itLogo(it)).join('')}${a.length > 8 ? `<i>+${a.length - 8}</i>` : ''}</div>` : ''}</div><div class="y-dacts">${up ? `<button class="y-dup" data-y="provUpd" data-id="${k}">${g('update', 18)}حدّث ${up}</button>` : ''}${k !== 'stremio' ? dib('addRepo', 'plus', k, 'أضف مستودعًا') : ''}${dib('ppin', pin ? 'pinOn' : 'pin', k, pin ? 'إلغاء التثبيت' : 'ثبّت في الأعلى', pin ? 'on' : 'dim')}${dib('prov', 'open', k, 'افتح')}</div></div>`;
+    return `<div class="y-prov y-dprov" data-y="prov" data-id="${k}" data-k="p-${k}">${logo(k, PROV[k].name, 'dxl')}<div class="y-tx"><div class="y-dn"><span dir="ltr">${PROV[k].name}</span></div><div class="y-mt">${provLine(k)}</div>${a.length ? `<div class="y-faces">${a.slice(0, 8).map((it) => itLogo(it)).join('')}${a.length > 8 ? `<i>+${a.length - 8}</i>` : ''}</div>` : ''}</div><div class="y-dacts">${up ? `<button class="y-dup" data-y="provUpd" data-id="${k}">${g('update', 18)}${up === 1 ? 'حدّث' : 'حدّث الكل'}</button>` : ''}${!a.length && !S.loading[k] ? `<button class="y-dup" data-y="${k === 'stremio' ? 'prov' : 'addRepo'}" data-id="${k}">${g('plus', 18)}${k === 'stremio' ? 'أضف برابط' : 'أضف مستودعًا'}</button>` : k !== 'stremio' ? dib('addRepo', 'plus', k, 'أضف مستودعًا') : ''}${dib('ppin', pin ? 'pinOn' : 'pin', k, pin ? 'إلغاء التثبيت' : 'ثبّت في الأعلى', pin ? 'on' : 'dim')}${dib('prov', 'open', k, 'افتح')}</div></div>`;
   };
-  const deskRepoRow = (p, r, i) => `<div class="y-row" data-k="${p}-r-${esc(r.id)}">${repoLogo(r)}<div class="y-tx"><div class="y-nm">${esc(r.name)}</div><div class="y-mt" dir="ltr" style="justify-content:flex-end">${esc(r.url.replace(/^https?:\/\//, ''))}</div></div><div class="y-dacts"><span class="y-chipv">${r.err ? '<span class="y-bad">تعذّر</span>' : r.n != null ? r.n + ' إضافة' : '…'}</span><span class="y-dsep"></span>${dib('editRepo', 'sliders', p + '|' + i, 'عدّل اللقب والصورة')}${dib('copyRaw', 'link', r.url, 'انسخ الرابط')}${dib('repoDel', 'trash', p + '|' + i, 'أزل المستودع', 'danger')}</div></div>`;
-  const repoRow = (p, r, i) => (D ? deskRepoRow(p, r, i) : `<div class="y-row" data-k="${p}-r-${esc(r.id)}">${repoLogo(r)}<div class="y-tx"><div class="y-nm">${esc(r.name)}</div><div class="y-mt">${r.err ? '<span class="y-bad">تعذّرت قراءة الفهرس</span>' : r.n != null ? `${r.n.toLocaleString('en')} إضافة` : 'يقرأ…'}</div></div>${ib('repoMenu', 'more', { id: `${p}|${i}`, label: 'خيارات' })}</div>`);
+  const deskRepoRow = (p, r, i) => `<div class="y-row" data-k="${p}-r-${esc(r.id)}" data-menu="repoMenu" data-menu-id="${esc(p + '|' + i)}">${repoLogo(r)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(r.name)}</div><div class="y-mt" dir="ltr" style="justify-content:flex-end">${esc(r.url.replace(/^https?:\/\//, ''))}</div></div><div class="y-dacts"><span class="y-mt">${r.err ? '<span class="y-bad">تعذّرت القراءة</span>' : r.n != null ? countLabel(r.n, 'addon') : 'يقرأ…'}</span><span class="y-dsep"></span>${dib('editRepo', 'sliders', p + '|' + i, 'عدّل اللقب والصورة')}${dib('copyRaw', 'link', r.url, 'انسخ الرابط')}${dib('askRepoDel', 'trash', p + '|' + i, 'أزل المستودع', 'danger')}</div></div>`;
+  const repoRow = (p, r, i) => (D ? deskRepoRow(p, r, i) : `<div class="y-row" data-k="${p}-r-${esc(r.id)}" data-menu="repoMenu" data-menu-id="${esc(p + '|' + i)}">${repoLogo(r)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(r.name)}</div><div class="y-mt">${r.err ? '<span class="y-bad">تعذّرت قراءة الفهرس</span>' : r.n != null ? countLabel(r.n, 'addon') : 'يقرأ…'}</div></div>${ib('repoMenu', 'more', { id: `${p}|${i}`, label: 'خيارات' })}</div>`);
   const stCard = (it) => {
     if (D) return deskStCard(it);
     const k = 'stremio|' + it.id, b = S.busy[it.id];
-    return `<div class="y-card ${it.on ? '' : 'is-off'}" data-k="st-${esc(it.id)}" data-id="${esc(it.id)}">
-  <div class="y-r1">${canOrder('stremio') ? `<button class="y-grip" data-y="grip" data-id="${esc(it.id)}" aria-label="اسحب للترتيب">${g('grip')}</button>` : ''}<div style="display:contents" data-y="open" data-id="${esc(k)}">${itLogo(it)}<div class="y-tx"><div class="y-nm">${esc(it.name)}</div><div class="y-mt">${b ? `<span class="y-up">${busyWord(b)}</span>` : it.bad ? '<span class="y-bad">تعذّر الاتصال</span>' : it.nv ? `<span class="y-dot"></span><span class="y-up">تحديث ${esc(it.nv)}</span>` : `${TYPE[it.type]}${it.ver ? ' · ' + esc(it.ver) : ''}`}</div></div></div>${switchBtn('stremio', it)}</div>
+    return `<div class="y-card ${it.on ? '' : 'is-off'}" data-k="st-${esc(it.id)}" data-id="${esc(it.id)}" data-menu="itemMenu" data-menu-id="${esc(k)}">
+  <div class="y-r1">${canOrder('stremio') ? `<button class="y-grip" data-y="grip" data-id="${esc(it.id)}" aria-label="اسحب للترتيب">${g('grip')}</button>` : ''}<div style="display:contents" data-y="open" data-id="${esc(k)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${b ? `<span class="y-up">${busyWord(b)}</span>` : it.bad ? '<span class="y-bad">تعذّر الاتصال</span>' : it.nv ? `<span class="y-dot"></span><span class="y-up">تحديث ${esc(it.nv)}</span>` : `${TYPE[it.type]}${it.ver ? ' · ' + esc(it.ver) : ''}`}</div></div></div>${switchBtn('stremio', it)}</div>
   <div class="y-r2" ${it.on ? '' : 'inert aria-hidden="true"'}>${pinBtn('stremio', it)}${it.conf ? ib('conf', 'sliders', { id: k, label: 'ضبط' }) : ''}${it.nv && !b ? ib('update', 'update', { id: k, label: 'تحديث' }) : ''}<span class="y-sp"></span>${ib('itemMenu', 'more', { id: k, label: 'خيارات' })}${ib('open', 'open', { id: k, label: 'التفاصيل' })}</div>${prog(it.id)}</div>`;
   };
 
   // ── الشاشات ──
-  const empty = (t, s) => `<div class="y-empty"><div class="y-nm">${t}</div><div class="y-mt">${s}</div></div>`;
+  /** الحالة الفارغة والخطأ بمكوّن التطبيق نفسه (‎.empty في core.css): رمز الموقف، وجملة، وزر يقول ما العمل. */
+  const empty = (t, s, { icon = 'addons', error = false, act = null } = {}) => `<div class="empty y-empty${error ? ' empty--error' : ''}"><div><div class="empty-art">${appGlyph(icon)}</div><h3>${t}</h3>${s ? `<p>${s}</p>` : ''}${act ? `<button class="btn btn-primary" data-y="${act.y}" ${act.id ? `data-id="${esc(act.id)}"` : ''}>${g(act.icon, 20)}${act.label}</button>` : ''}</div></div>`;
+  const failed = (p) => empty('تعذّرت قراءة الإضافات', esc(S.errors[p]), { icon: 'offline', error: true, act: { y: 'reread', icon: 'retry', label: 'أعد المحاولة' } });
+  /** ما لم يصل بعد: صفوف بمقاس صفوفه، لا كلمة وسط فراغ. */
+  const waiting = (n = 4) => `<div class="y-list y-waiting" role="status" aria-label="يقرأ الإضافات">${'<div class="y-row"><span class="y-lg"></span><span class="y-tx"><i class="skeleton-line"></i><i class="skeleton-line"></i></span></div>'.repeat(n)}</div>`;
   const views = {
     hub() {
       if (S.q) {
         const hits = PROVS.flatMap((p) => S.items[p].filter((x) => match(x.name)).map((x) => [p, x]));
-        return hits.length ? `<div class="y-list">${hits.map(([p, it]) => `<div class="y-row" data-y="open" data-id="${esc(p + '|' + it.id)}" data-k="h-${p}-${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm">${esc(it.name)}</div><div class="y-mt">${PROV[p].name}</div></div><span class="y-ib" aria-hidden="true">${g('open')}</span></div>`).join('')}</div>` : empty('لا نتائج', `لا شيء مثبت باسم «${esc(S.q)}»`);
+        return hits.length ? `<div class="y-list">${hits.map(([p, it]) => `<div class="y-row" data-y="open" data-id="${esc(p + '|' + it.id)}" data-k="h-${p}-${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${PROV[p].name}</div></div><span class="y-ib" aria-hidden="true">${g('open')}</span></div>`).join('')}</div>` : empty('لا نتائج', `لا إضافة مثبتة باسم «<bdi>${esc(S.q)}</bdi>»`, { icon: 'search' });
       }
-      if (!PROVS.length) return empty('لا محرك إضافات هنا', 'نسخة المتصفح للتتبع فقط؛ ثبّت الإضافات من تطبيق أندرويد أو ويندوز.');
+      if (!PROVS.length) return empty('الإضافات في التطبيق', 'نسخة المتصفح للتتبع فقط؛ ثبّت الإضافات من تطبيق أندرويد أو ويندوز.');
       const order = [...S.provPins, ...PROVS.filter((k) => !S.provPins.includes(k))];
       const total = PROVS.reduce((n, k) => n + S.items[k].length, 0), updates = PROVS.reduce((n, k) => n + upCount(k), 0);
-      const group = (label, keys, lead = '') => (keys.length || lead ? `<section class="y-hub-group"><div class="y-group-head"><h3>${label}</h3><span>${keys.length}</span></div><div class="y-hub">${lead}${keys.map(provCard).join('')}</div></section>` : '');
+      const group = (label, keys, lead = '') => (keys.length || lead ? `<section class="y-hub-group"><div class="y-group-head"><h3>${label}</h3></div><div class="y-hub">${lead}${keys.map(provCard).join('')}</div></section>` : '');
       const others = order.filter((k) => !S.provPins.includes(k));
-      return `<div class="y-overview"><div class="y-overview-stats"><div><b>${total}</b><span>مثبّتة</span></div><div class="y-stat-btn ${updates ? 'has' : ''}" ${updates ? 'data-y="updSheet" role="button" tabindex="0" aria-label="عرض التحديثات"' : ''}><b>${updates}</b><span>تحديثات</span></div><div><b>${PROVS.length}</b><span>مزوّدون</span></div></div></div>${S.provPins.length ? group('المفضّلة', S.provPins, guardCard()) : ''}${group(S.provPins.length ? 'المزوّدون الآخرون' : 'المزوّدون', others, S.provPins.length ? '' : guardCard())}`;
+      const reading = !total && PROVS.some((k) => S.loading[k]);
+      // لا إضافة بعد: ثلاثة أصفار لا تقول شيئًا. مكانها كيف تبدأ، والمزوّدون تحتها يقول كل منهم ما يجلبه
+      const overview = !total && !reading && !PROVS.some((k) => S.errors[k])
+        ? '<div class="y-overview y-start"><h2>أضف أول إضافة</h2><p>الإضافات تجلب سيرفرات المشاهدة وفصول القراءة. اختر مزوّدًا لتبدأ.</p></div>'
+        : `<div class="y-overview"><div class="y-overview-stats"><div><b>${reading ? '' : total}</b><span>مثبتة</span></div><div class="y-stat-btn ${updates ? 'has' : ''}" ${updates ? 'data-y="updSheet" role="button" tabindex="0" aria-label="عرض التحديثات"' : ''}><b>${reading ? '' : updates}</b><span>تحديثات</span></div><div><b>${PROVS.length}</b><span>مزوّدون</span></div></div></div>`;
+      return `${overview}${S.provPins.length ? group('المفضّلة', S.provPins, guardCard()) : ''}${group(S.provPins.length ? 'المزوّدون الآخرون' : 'المزوّدون', others, S.provPins.length ? '' : guardCard())}`;
     },
     stremio() {
       const all = S.items.stremio; const list = all.filter((x) => (S.filter === 'all' || x.type === S.filter) && match(x.name));
       const on = all.filter((x) => x.on).length;
-      return `${header('stremio', `${all.length} إضافات · ${on} مفعّلة`)}
-      <form class="y-add" data-y="addForm"><label class="y-in">${g('link', 22)}<input id="y-addon-url" class="${S.url ? 'ltr' : ''}" name="u" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="رابط الإضافة" placeholder="رابط الإضافة" value="${esc(S.url)}" data-y="url"></label><button class="y-pri big" type="submit" ${validUrl(S.url) ? '' : 'disabled'}>تثبيت الإضافة</button></form>
-      <div class="y-chips">${[['all', 'الكل'], ['links', 'روابط'], ['subs', 'ترجمات'], ['cat', 'كتالوج']].map(([k, t]) => `<button class="y-chip ${S.filter === k ? 'on' : ''}" data-y="filter" data-id="${k}">${t}</button>`).join('')}</div>
-      ${list.length ? orderGroups('stremio', list, stCard, 'y-grid') : S.loading.stremio ? empty('يقرأ…', '') : empty('لا شيء هنا', 'غيّر التصنيف أو أضف رابطًا')}`;
+      return `${header('stremio', all.length ? `${countLabel(all.length, 'addon')}${on < all.length ? ` · ${on ? `${on} مفعّلة` : 'كلها متوقفة'}` : ''}` : PROV.stremio.what)}
+      <form class="y-add" data-y="addForm"><label class="y-in">${g('link', 22)}<input id="y-addon-url" class="${S.url ? 'ltr' : ''}" name="u" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="رابط الإضافة" placeholder="رابط الإضافة" value="${esc(S.url)}" data-y="url"></label><button class="btn btn-primary y-pri" type="submit" ${validUrl(S.url) ? '' : 'disabled'}>تثبيت الإضافة</button></form>
+      ${all.length ? `<div class="y-chips">${[['all', 'الكل'], ['links', 'روابط'], ['subs', 'ترجمات'], ['cat', 'كتالوج']].map(([k, t]) => `<button class="y-chip ${S.filter === k ? 'on' : ''}" data-y="filter" data-id="${k}" aria-pressed="${S.filter === k}">${t}</button>`).join('')}</div>` : ''}
+      ${list.length ? orderGroups('stremio', list, stCard, 'y-grid') : S.loading.stremio ? waiting() : S.errors.stremio ? failed('stremio') : !all.length ? empty('أول إضافة برابطها', 'الصق رابط إضافة Stremio في الحقل أعلاه. تراها قبل أن تثبّتها.', { icon: 'link' }) : S.q ? empty('لا نتائج', `لا إضافة باسم «<bdi>${esc(S.q)}</bdi>»`, { icon: 'search' }) : empty('لا إضافة من هذا النوع', 'اختر «الكل» لترى إضافاتك كلها.')}`;
     },
     ext(p) {
       const t = S.tab[p];
       const inst = t === 'inst' ? S.items[p].filter((x) => match(x.name)) : [];
       const av = t === 'avail' ? availFor(p) : [];
       const repos = S.repos[p]; const up = upCount(p);
-      const line = repos.length ? `${repos.map((r) => esc(r.name)).join(' · ')} · ${S.items[p].length} مثبتة` : S.loading[p] ? 'يقرأ…' : 'بلا مستودع';
+      const line = repos.map((r) => `<bdi>${esc(r.name)}</bdi>`).join(' · ') || PROV[p].what;
       if (!repos.length && !S.items[p].length && !S.loading[p]) {
-        return `${header(p, line)}<div class="y-empty"><span class="y-lg xl">${g('repo', 30)}</span><div class="y-nm">أضف مستودعًا</div><div class="y-mt">${S.errors[p] ? `<span class="y-bad">${esc(S.errors[p])}</span>` : 'الإضافات تأتي من المستودعات'}</div><button class="y-pri big" data-y="addRepo" data-id="${p}">${g('plus', 22)}مستودع</button></div>`;
+        return `${header(p, line)}${S.errors[p] ? failed(p) : empty('لا مستودعات بعد', `إضافات ${PROV[p].name} تأتي من المستودعات. الصق رابط مستودع وثبّت منه ما تريد.`, { icon: 'repo', act: { y: 'addRepo', id: p, icon: 'plus', label: 'أضف مستودعًا' } })}`;
       }
       const body = t === 'inst'
-        ? `${up ? `<div class="y-tools"><span class="y-sp"></span><button class="y-pri" data-y="updAll" data-id="${p}">${g('update', 20)}حدّث الكل <i style="font-style:normal;opacity:.75">${up}</i></button></div>` : ''}${inst.length ? orderGroups(p, inst, (x) => instRow(p, x), 'y-list') : S.loading[p] ? empty('يقرأ…', '') : empty('لا شيء مثبت', 'ثبّت من «متاحة»')}`
+        ? `${up ? `<div class="y-tools"><span class="y-sp"></span><button class="btn btn-primary y-pri" data-y="updAll" data-id="${p}">${g('update', 20)}${up === 1 ? 'ثبّت التحديث' : `حدّث الكل · ${up}`}</button></div>` : ''}${inst.length ? orderGroups(p, inst, (x) => instRow(p, x), 'y-list') : S.loading[p] ? waiting() : S.q ? empty('لا نتائج', `لا إضافة مثبتة باسم «<bdi>${esc(S.q)}</bdi>»`, { icon: 'search' }) : empty('لا إضافات بعد', 'المستودع جاهز. اختر منه ما تريد.', repos.length ? { act: { y: 'tab', id: `${p}|avail`, icon: 'install', label: 'اعرض المتاحة' } } : {})}`
         : t === 'avail'
-          ? `<div class="y-tools">${langPill(p)}<button class="y-lang y-repo-filter" data-y="reposFilter" data-id="${p}" aria-haspopup="dialog">${g('repo', 18)}<span>المستودعات: ${esc(S.repos[p].find((r) => r.id === S.repoFilter[p])?.name || 'الكل')}</span>${g('down', 16)}</button></div>${av.length ? `<section class="y-order-section" data-k="available-${p}"><div class="y-list y-available-list">${drawAvailable(p, av)}</div></section>` : S.loading[p] ? empty('يقرأ الفهارس…', '') : empty('لا توجد إضافات مطابقة', 'غيّر المستودع أو اللغة أو البحث')}`
-          : `<div class="y-list" style="grid-template-columns:1fr">${repos.map((r, i) => repoRow(p, r, i)).join('')}</div>`;
+          ? `<div class="y-tools">${langPill(p)}<button class="y-lang y-repo-filter" data-y="reposFilter" data-id="${p}" aria-haspopup="dialog">${g('repo', 18)}<span dir="auto">${esc(S.repos[p].find((r) => r.id === S.repoFilter[p])?.name || 'كل المستودعات')}</span>${g('down', 16)}</button></div>${av.length ? `<section class="y-order-section" data-k="available-${p}"><div class="y-list y-available-list">${drawAvailable(p, av)}</div></section>` : S.loading[p] ? waiting(6) : !repos.length ? empty('لا مستودعات بعد', 'المتاح للتثبيت يأتي من المستودعات.', { icon: 'repo', act: { y: 'addRepo', id: p, icon: 'plus', label: 'أضف مستودعًا' } }) : repos.every((r) => r.err) ? empty('تعذّرت قراءة المستودعات', 'تحقق من اتصالك ثم أعد المحاولة. إضافاتك المثبتة تعمل كما هي.', { icon: 'offline', error: true, act: { y: 'reread', icon: 'retry', label: 'أعد المحاولة' } }) : empty('لا إضافة مطابقة', 'غيّر المستودع أو اللغة أو كلمة البحث.', { icon: 'search' })}`
+          : repos.length ? `<div class="y-list" style="grid-template-columns:1fr">${repos.map((r, i) => repoRow(p, r, i)).join('')}</div>` : empty('لا مستودعات بعد', `إضافات ${PROV[p].name} تأتي من المستودعات.`, { icon: 'repo', act: { y: 'addRepo', id: p, icon: 'plus', label: 'أضف مستودعًا' } });
       return `${header(p, line)}${tabs(p, [['inst', 'مثبتة', S.items[p].length], ['avail', 'متاحة', S.avail[p].filter((x) => langOk(p, x)).length], ['repos', 'المستودعات', repos.length]])}<div class="y-tb" data-k="pane-${p}-${t}">${body}</div>`;
     },
     details({ p, id }) {
-      const it = S.items[p].find((x) => x.id === id); if (!it) return empty('لم تعد مثبتة', 'ارجع للقائمة');
+      const it = S.items[p].find((x) => x.id === id); if (!it) return S.loading[p] ? waiting(3) : empty('لم تعد مثبتة', 'حُذفت من هذا الجهاز.');
       const st = p === 'stremio', b = S.busy[it.id], ch = challengeOf(it), k = p + '|' + it.id;
       const health = healthOf(it);
       const state = pulseView(health);
       const kv = [
-        canToggle(p) ? `<div>تفعيل الإضافة${switchBtn(p, it)}</div>` : '',
+        canToggle(p) ? `<label>تفعيل الإضافة${switchBtn(p, it)}</label>` : '',
         st ? `<div><span>تقدّم</span><b>${TYPE[it.type]}</b></div>` : '',
         it.cont ? `<div><span>المحتوى</span><b>${esc(it.cont)}</b></div>` : '',
         !st && it.repoId ? `<div><span>المستودع</span><b dir="auto">${esc(repoName(p, it))}</b></div>` : '',
@@ -300,9 +318,9 @@ export function renderAddonsHub({
       ].join('');
       const openable = st ? it.open : !it.isSite;
       askOwn(p, it, k);
-      return `<div class="y-wide"><div class="y-det">${itLogo(it, 'xxl')}<div class="y-nm">${esc(it.name)}</div><div class="y-mt" style="justify-content:center">${PROV[p].name}${it.ver ? ` · الإصدار ${b ? '…' : esc(it.ver)}` : ''}</div></div>
-      <div class="y-acts"><button class="y-act ${it.pin ? 'on' : ''}" data-y="pin" data-id="${esc(k)}">${g(it.pin ? 'pinOn' : 'pin', 26)}${it.pin ? 'مفضّلة' : 'للمفضّلة'}</button>${st ? `<button class="y-act" data-y="conf" data-id="${esc(k)}" ${it.conf ? '' : 'disabled'}>${g('sliders', 26)}ضبط</button>` : own.get(k)?.length ? `<button class="y-act" data-y="conf" data-id="${esc(k)}">${g('sliders', 26)}ضبط</button>` : ''}<button class="y-act" data-y="update" data-id="${esc(k)}" ${it.nv && !b ? '' : 'disabled'}>${g(b ? 'retry' : 'update', 26)}${b ? busyWord(b) : it.nv ? 'تحديث' : 'محدّثة'}</button><button class="y-act" data-y="site" data-id="${esc(k)}" ${it.site ? '' : 'disabled'}>${g('site', 26)}الموقع</button><button class="y-act" data-y="copy" data-id="${esc(k)}" ${copyUrl(p, it) ? '' : 'disabled'}>${g('link', 26)}الرابط</button></div>
-      ${kv ? `<div class="y-kv">${kv}</div>` : ''}${openable ? `<button class="y-pri big y-detail-enter" data-y="enterSource" data-id="${esc(k)}" ${it.on && !it.bad && !it.pending && !b ? '' : 'disabled'}>${st ? 'افتح الكتالوج' : 'فتح الإضافة'} ${g('open', 20)}</button>` : ''}
+      return `<div class="y-wide"><div class="y-det">${itLogo(it, 'xxl')}<div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt" style="justify-content:center">${PROV[p].name}${it.ver ? ` · الإصدار ${b ? '…' : esc(it.ver)}` : ''}</div></div>
+      <div class="y-acts"><button class="y-act ${it.pin ? 'on' : ''}" data-y="pin" data-id="${esc(k)}">${g(it.pin ? 'pinOn' : 'pin', 26)}${it.pin ? 'مفضّلة' : 'للمفضّلة'}</button>${st ? it.conf ? `<button class="y-act" data-y="conf" data-id="${esc(k)}">${g('sliders', 26)}ضبط</button>` : '' : own.get(k)?.length ? `<button class="y-act" data-y="conf" data-id="${esc(k)}">${g('sliders', 26)}ضبط</button>` : ''}${b || it.nv ? `<button class="y-act" data-y="update" data-id="${esc(k)}" ${b ? 'disabled' : ''}>${g(b ? 'retry' : 'update', 26)}${b ? busyWord(b) : 'تحديث'}</button>` : ''}${it.site ? `<button class="y-act" data-y="site" data-id="${esc(k)}">${g('site', 26)}الموقع</button>` : ''}${copyUrl(p, it) ? `<button class="y-act" data-y="copy" data-id="${esc(k)}">${g('link', 26)}الرابط</button>` : ''}</div>
+      ${kv ? `<div class="y-kv">${kv}</div>` : ''}${openable ? `<button class="btn btn-primary btn-block y-detail-enter" data-y="enterSource" data-id="${esc(k)}" ${it.on && !it.bad && !it.pending && !b ? '' : 'disabled'}>${st ? 'افتح الكتالوج' : 'فتح الإضافة'} ${g('open', 20)}</button>` : ''}
       <button class="y-del" data-y="askDel" data-id="${esc(k)}" ${b ? 'disabled' : ''}>${g('trash')}حذف الإضافة</button></div>`;
     },
   };
@@ -337,9 +355,11 @@ export function renderAddonsHub({
     }
     return [...new Set(out)];
   };
+  // السجل لا يعطي اتصال إضافة متوقفة. ما عُرف في هذه الجلسة يبقى، فلا يختفي «الموقع» و«الرابط» من صفها لحظة إيقافها
+  const known = new Map();
   function remoteVm(a) {
-    let url = '';
-    try { url = httpUrl(registry.connection?.(a.key)?.manifestUrl) || ''; } catch {}
+    let url = known.get(a.key) ?? '';
+    try { url = httpUrl(registry.connection?.(a.key)?.manifestUrl) || ''; known.set(a.key, url); } catch {}
     const health = Object.values(a.health || {}).find((h) => ['failed', 'cooling'].includes(h?.state) && (h.version == null || h.version === a.version));
     const conts = [...new Set((a.contentTypes || []).map((t) => CONTENT_AR[t]).filter(Boolean))].join(' · ');
     const caps = a.capabilities || [];
@@ -451,7 +471,7 @@ export function renderAddonsHub({
   root.className = 'y-root'; root.dir = 'rtl'; root.setAttribute('data-y-root', '');
   const content = doc.createElement('div'); content.className = 'y'; root.append(content);
   const layer = doc.createElement('div'); layer.className = 'y-layer'; layer.dir = root.dir;
-  let bar = null, titleEl = null, toolsEl = null, backBtn = null, barMode = '', barStyle = null;
+  let bar = null, titleEl = null, toolsEl = null, barMode = '', barStyle = null;
   injectCss();
   function injectCss() {
     let st = doc.getElementById('y-addons-css');
@@ -468,7 +488,6 @@ export function renderAddonsHub({
       titleEl = bar.querySelector('h1'); toolsEl = bar.querySelector('.page-top-left');
       if (!toolsEl) { toolsEl = doc.createElement('div'); toolsEl.className = 'page-top-left'; bar.append(toolsEl); }
       toolsEl.classList.add('y-bar-tools'); bar.classList.add('y-bar'); barStyle = bar.getAttribute('style'); bar.style.display = 'flex'; bar.style.alignItems = 'center';
-      backBtn = bar.querySelector('[data-act="goBack"]'); backBtn?.classList.add('y-back-fixed');
       toolsEl.addEventListener('click', onClick, true);
       bar.addEventListener('input', onInput);
     }
@@ -491,6 +510,7 @@ export function renderAddonsHub({
     for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
     if (sameLogo) return;
     if (b.hasAttribute('data-logo')) { a.replaceChildren(...b.childNodes); return; }
+    if (a.tagName === 'INPUT' && a.type === 'checkbox') { a.checked = b.hasAttribute('checked'); return; }
     if (a.tagName === 'INPUT') { if (a !== doc.activeElement && a.value !== b.value) a.value = b.value; return; }
     patchChildren(a, b);
   }
@@ -541,7 +561,7 @@ export function renderAddonsHub({
       const html = ib('closeSearch', 'close', { label: 'إغلاق البحث', s: 24 }); if (barMode !== 'search') { toolsEl.innerHTML = html; barMode = 'search'; }
       return;
     }
-    bar.querySelector('.y-bar-q')?.remove(); titleEl.hidden = false; titleEl.textContent = titleFor(c);
+    bar.querySelector('.y-bar-q')?.remove(); titleEl.hidden = false; titleEl.textContent = titleFor(c); bar.classList.toggle('y-bar--page', c.v === 'details');
     const t = [];
     if (c.v !== 'details') t.push(ib('search', 'search', { label: 'بحث', s: 24 }));
     if (NATIVE.includes(c.v)) t.push(ib('addRepo', 'plus', { id: c.v, label: 'أضف مستودعًا', s: 24 }));
@@ -633,16 +653,20 @@ export function renderAddonsHub({
   const cssEsc = (s) => (globalThis.CSS?.escape ? globalThis.CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'));
 
   // ── الأوراق والتنبيهات ──
+  const dialog = () => (win.innerWidth || 0) >= 700; // كأوراق التطبيق (wide.css): نافذة في الوسط من 700، وورقة من الأسفل دونها
+  let openedFrom = null; // من فتح الورقة: يعود إليه التركيز حين تُغلق (لوحة المفاتيح)
   let sheetEl = null, afterSheetClose = null, toastEl = null, toastT = 0;
   function sheet(html, { onMount, label = 'خيارات الإضافات' } = {}) {
     closeSheet(true);
-    sheetEl = doc.createElement('div'); sheetEl.className = 'y-sheet'; sheetEl.dataset.y = 'scrim';
-    sheetEl.innerHTML = `<div class="y-pan" role="dialog" aria-modal="true" aria-label="${esc(label)}">${D ? '' : '<div class="y-grab"></div>'}${html}</div>`;
+    const from = doc.activeElement; openedFrom = from?.matches?.('button') ? from : null;
+    sheetEl = doc.createElement('div'); sheetEl.className = 'sheet-backdrop show y-sheet'; sheetEl.dataset.y = 'scrim';
+    sheetEl.innerHTML = `<div class="sheet y-pan" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1">${dialog() ? '' : '<div class="y-grab"><i class="sheet-handle"></i></div>'}${html}</div>`;
     layer.append(sheetEl); root.inert = true; if (bar) bar.inert = true; syncSheetViewport();
     if (!RM && sheetEl.animate) {
       sheetEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.sheetIn, easing: 'linear', fill: 'backwards' });
-      sheetEl.firstElementChild.animate(D ? [{ opacity: 0, transform: 'translateY(18px) scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: M.sheetIn, easing: EASE, fill: 'backwards' });
+      sheetEl.firstElementChild.animate(dialog() ? [{ opacity: 0, transform: 'translateY(18px) scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: M.sheetIn, easing: EASE, fill: 'backwards' });
     }
+    sheetEl.firstElementChild.focus?.({ preventScroll: true });
     onMount?.(sheetEl);
     return sheetEl;
   }
@@ -650,17 +674,19 @@ export function renderAddonsHub({
     const el = sheetEl; if (!el) return;
     if (el.contains(doc.activeElement)) doc.activeElement.blur?.();
     sheetEl = null; root.inert = false; if (bar) bar.inert = false;
+    if (openedFrom?.isConnected) openedFrom.focus?.({ preventScroll: true });
+    openedFrom = null;
     const next = afterSheetClose; afterSheetClose = null; if (next) queueMicrotask(next);
     if (instant || RM || el.dataset.dragged || !el.animate) { el.remove(); return; }
     el.style.pointerEvents = 'none';
     el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.sheetOut, easing: 'linear', fill: 'forwards' });
-    el.firstElementChild.animate(D ? [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px) scale(.98)' }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(60%)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }).onfinish = () => el.remove();
+    el.firstElementChild.animate(dialog() ? [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px) scale(.98)' }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(60%)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }).onfinish = () => el.remove();
   }
   const dismiss = () => closeSheet();
   function toast(t) {
     toastEl?.remove(); clearTimeout(toastT);
-    toastEl = doc.createElement('div'); toastEl.className = 'y-toast'; toastEl.textContent = t; toastEl.setAttribute('role', 'status'); layer.append(toastEl);
-    if (!RM && toastEl.animate) toastEl.animate([{ opacity: 0, transform: 'translate(-50%,12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: M.toast, easing: EASE, fill: 'backwards' });
+    toastEl = doc.createElement('div'); toastEl.className = 'toast show y-toast'; toastEl.textContent = t; toastEl.setAttribute('role', 'status'); layer.append(toastEl);
+    if (!RM && toastEl.animate) toastEl.animate([{ opacity: 0, transform: 'translate(-50%,8px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: M.toast, easing: EASE, fill: 'backwards' });
     toastT = setTimeout(() => { const e = toastEl; if (!e) return; if (RM || !e.animate) { e.remove(); return; } whenDone(e.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,6px)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }), () => e.remove()); }, 2400);
   }
   let viewportRAF = 0;
@@ -737,7 +763,7 @@ export function renderAddonsHub({
     <label class="y-in y-ra-url">${g('link', 20)}<input data-y="raUrl" type="url" inputmode="url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="https://…/repo.json" aria-label="رابط المستودع"><button class="y-ra-paste" data-y="raPaste" type="button">لصق</button></label>
     <p class="y-ra-msg" role="status" aria-live="polite"></p>
     <div class="y-ra-prev is-empty"><label class="y-ra-img" aria-label="غيّر الصورة"><b>${g('link', 24)}</b><img alt="" hidden><span class="y-photo-plus">${g('plus', 14)}</span><input class="y-file" type="file" accept="image/*" data-y="raFile" hidden></label><div class="y-ra-meta"><label class="y-ra-nick"><span>اللقب</span><input data-y="raNick" maxlength="40" dir="auto" autocomplete="off" enterkeyhint="done" disabled placeholder="—"></label><div class="y-ra-count">الصورة واللقب يأتيان من الرابط</div></div></div>
-    <button class="y-pri big" data-y="raAdd" data-id="${p}" disabled>${g('plus', 20)}أضف</button></div>`, {
+    <button class="btn btn-primary btn-block" data-y="raAdd" data-id="${p}" disabled>${g('plus', 20)}أضف</button></div>`, {
       label: 'إضافة مستودع',
       onMount: (el) => { el.raP = p; el.classList.add('y-ra-sheet'); syncSheetViewport(); if (win.matchMedia?.('(pointer:fine)')?.matches) setTimeout(() => { if (sheetEl === el) el.querySelector('[data-y="raUrl"]').focus(); }, M.sheetIn); },
     });
@@ -766,7 +792,7 @@ export function renderAddonsHub({
       const pic = el.raImage || el.raData.image; pimg.hidden = !pic; pb.hidden = !!pic; if (pic) { pimg.onerror = () => { pimg.hidden = true; pb.hidden = false; }; pimg.src = pic; }
       nickEl.disabled = false; if (!nickEl.dataset.touched) nickEl.value = name;
       const langs = [...new Set(items.map((x) => langName(x.lang ?? x.language)))];
-      cnt.textContent = `${items.length} ${items.length >= 3 && items.length <= 10 ? 'إضافات' : 'إضافة'} · ${langs.length > 2 ? langs.length + ' لغات' : langs.join(' · ')}`;
+      cnt.textContent = `${countLabel(items.length, 'addon')} · ${langs.length > 2 ? countLabel(langs.length, 'language') : langs.join(' · ')}`;
       const was = prev.classList.contains('is-empty'); prev.classList.remove('is-empty'); if (was && !RM) [...prev.children].forEach((x) => x.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: M.enter, easing: EASE }));
       btn.disabled = false;
     } catch (e) {
@@ -790,7 +816,7 @@ export function renderAddonsHub({
   function refreshPhoto(el) { const pic = el.querySelector('.y-repo-photo'), img = pic.querySelector('img'); const u = repoImage(el.repoImage); img.hidden = !u; if (u) img.src = u; else img.removeAttribute('src'); pic.classList.toggle('has-photo', !!u); el.querySelector('[data-y="removePhoto"]').hidden = !u; el.querySelector('.y-photo-label').textContent = u ? 'تغيير الصورة' : 'اختيار صورة'; }
   // تعديل المستودع: اللقب والصورة تفضيل عرض على هذا الجهاز؛ الرابط هو هوية المستودع في المحرك فلا يُعدَّل هنا
   function openRepoEditor(p, r) {
-    sheet(`<div class="y-repo-editor"><div class="y-editor-title"><div><div class="y-editor-kicker">${esc(PROV[p].name)}</div><h2>تعديل المستودع</h2><p>خصّص اللقب والصورة.</p></div>${ib('done', 'close', { label: 'إغلاق', s: 22 })}</div><div class="y-editor-body"><div class="y-photo-block"><label class="y-repo-photo" for="y-repo-file">${photoIcon}<img alt="صورة المستودع" hidden><span class="y-photo-plus">${g('plus', 14)}</span></label><div class="y-photo-copy"><strong>صورة المستودع</strong><p>اختيارية · من جهازك</p><label class="y-photo-label" for="y-repo-file">اختيار صورة</label><button class="y-photo-remove" data-y="removePhoto" hidden>إزالة</button></div><input id="y-repo-file" class="y-file" type="file" accept="image/*" data-y="repoFile" aria-label="اختيار صورة المستودع"></div><div class="y-editor-fields"><label for="y-repo-name">لقب المستودع <small>اختياري</small></label><label class="y-in" for="y-repo-name"><input id="y-repo-name" data-y="repoName" maxlength="80" autocomplete="off" autocapitalize="off" enterkeyhint="done" value="${esc(r.name)}" placeholder="مثال: مستودع الأنمي" dir="auto"></label><label>رابط المستودع</label><div class="y-in y-in-ro" dir="ltr">${g('link', 20)}<span>${esc(r.url.replace(/^https?:\/\//, ''))}</span></div><p class="y-repo-error" role="alert" hidden></p></div></div><div class="y-editor-footer"><button class="y-pri big" data-y="repoSave" data-id="${esc(p + '|' + r.id)}">${g('check', 20)}حفظ التغييرات</button></div></div>`, {
+    sheet(`<div class="y-repo-editor"><div class="y-editor-title"><div><div class="y-editor-kicker">${esc(PROV[p].name)}</div><h2>تعديل المستودع</h2><p>خصّص اللقب والصورة.</p></div>${ib('done', 'close', { label: 'إغلاق', s: 22 })}</div><div class="y-editor-body"><div class="y-photo-block"><label class="y-repo-photo" for="y-repo-file">${photoIcon}<img alt="صورة المستودع" hidden><span class="y-photo-plus">${g('plus', 14)}</span></label><div class="y-photo-copy"><strong>صورة المستودع</strong><p>اختيارية · من جهازك</p><label class="y-photo-label" for="y-repo-file">اختيار صورة</label><button class="y-photo-remove" data-y="removePhoto" hidden>إزالة</button></div><input id="y-repo-file" class="y-file" type="file" accept="image/*" data-y="repoFile" aria-label="اختيار صورة المستودع"></div><div class="y-editor-fields"><label for="y-repo-name">لقب المستودع <small>اختياري</small></label><label class="y-in" for="y-repo-name"><input id="y-repo-name" data-y="repoName" maxlength="80" autocomplete="off" autocapitalize="off" enterkeyhint="done" value="${esc(r.name)}" placeholder="مثال: مستودع الأنمي" dir="auto"></label><label>رابط المستودع</label><div class="y-in y-in-ro" dir="ltr">${g('link', 20)}<span>${esc(r.url.replace(/^https?:\/\//, ''))}</span></div><p class="y-repo-error" role="alert" hidden></p></div></div><div class="y-editor-footer"><button class="btn btn-primary btn-block" data-y="repoSave" data-id="${esc(p + '|' + r.id)}">${g('check', 20)}حفظ التغييرات</button></div></div>`, {
       label: 'تعديل المستودع',
       onMount: (el) => { el.classList.add('y-editor-sheet'); el.repoImage = r.image || ''; refreshPhoto(el); syncSheetViewport(); },
     });
@@ -799,29 +825,29 @@ export function renderAddonsHub({
   // ── «إضافاتي»: تصدير واستيراد (lib/extensions-transfer.js) ──
   const transferContext = () => ({ stores, registry, sites });
   async function showExport() {
-    const el = sheet(`<div class="y-ttl">تصدير إضافاتي</div><p class="y-source-note" role="status" data-note>جارٍ تجهيز القائمة…</p><div class="y-btns" data-acts hidden><button class="y-sec" data-y="copyExport">انسخ النص</button><button class="y-pri big" data-y="saveExport">${g('share', 20)}احفظ الملف</button></div>`, { label: 'تصدير إضافاتي' });
+    const el = sheet(`<div class="y-ttl">تصدير إضافاتي</div><p class="y-source-note" role="status" data-note>جارٍ تجهيز القائمة…</p><div class="sheet-actions" data-acts hidden><button class="btn btn-secondary" data-y="copyExport">انسخ النص</button><button class="btn btn-primary btn-block" data-y="saveExport">${g('share', 20)}احفظ الملف</button></div>`, { label: 'تصدير إضافاتي' });
     const note = el.querySelector('[data-note]');
     try {
       const d = await collectExtensions({ ...transferContext(), platform: registry.runtimeName || 'pwa' });
       if (sheetEl !== el) return;
       const total = Object.values(d.native).reduce((t, x) => t + x.extensions.length, 0) + d.addons.length + d.sites.length;
       if (!total) { note.textContent = 'لا إضافات مثبتة لتصديرها بعد.'; return; }
-      note.textContent = `${total} ${total === 1 ? 'إضافة' : total === 2 ? 'إضافتان' : total <= 10 ? 'إضافات' : 'إضافة'} جاهزة. الملف فيه مستودعاتك وإضافاتك، ولا يحوي جلساتك ولا كلمات مرورك.`;
+      note.textContent = `${countLabel(total, 'addon')} مع مستودعاتها. لا يحوي الملف جلساتك ولا كلمات مرورك.`;
       el.exportText = serialize(d); el.querySelector('[data-acts]').hidden = false;
     } catch (e) { if (sheetEl === el) note.textContent = fmtErr(e); }
   }
   function showImport(d) {
     const when = d.exportedAt ? new Date(d.exportedAt).toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }) : null;
-    const el = sheet(`<div class="y-ttl">استيراد إضافاتي${when ? `<span>${esc(when)}</span>` : ''}</div><p class="y-source-note" role="status" data-note>جارٍ مقارنة الملف بما على هذا الجهاز…</p><div data-list></div><button class="y-pri big" data-y="importAll" hidden>ثبّت الكل</button>`, { label: 'استيراد إضافاتي' });
+    const el = sheet(`<div class="y-ttl">استيراد إضافاتي${when ? `<span>${esc(when)}</span>` : ''}</div><p class="y-source-note" role="status" data-note>جارٍ مقارنة الملف بما على هذا الجهاز…</p><div data-list></div><button class="btn btn-primary btn-block" data-y="importAll" hidden>ثبّت الكل</button>`, { label: 'استيراد إضافاتي' });
     el.importItems = []; el.importTrusted = false;
     planImport(d, transferContext()).then((items) => { if (sheetEl !== el) return; el.importItems = items; paintImport(el); }).catch((e) => { if (sheetEl === el) el.querySelector('[data-note]').textContent = fmtErr(e); });
   }
   function paintImport(el) {
     const items = el.importItems, titles = { ...TRANSFER_GROUPS, addons: 'إضافات الويب', sites: 'مواقع المانجا' };
-    const status = (i) => (i.status === 'installed' ? 'مثبّتة' : i.status === 'installing' ? 'يثبّت…' : i.status === 'unavailable' ? i.reason : i.status === 'failed' ? i.error : '');
+    const status = (i) => (i.status === 'installed' ? 'مثبتة' : i.status === 'installing' ? 'يثبّت…' : i.status === 'unavailable' ? i.reason : i.status === 'failed' ? i.error : '');
     el.querySelector('[data-list]').innerHTML = Object.keys(titles).map((gk) => { const mine = items.filter((i) => i.group === gk); return mine.length ? `<div class="y-up-h"><span><bdi>${esc(titles[gk])}</bdi></span><i>${mine.length}</i></div>${mine.map((i) => `<div class="y-up-row ${i.status === 'installed' ? 'done' : ''}" data-k="im-${esc(i.key)}"><div class="y-tx"><div class="y-nm" dir="auto">${esc(i.name)}</div><div class="y-mt">${[i.version && `الإصدار ${esc(i.version)}`, esc(status(i) || '')].filter(Boolean).join(' · ')}</div></div>${i.status === 'ready' || i.status === 'failed' ? `<button class="y-ch-btn" data-y="importOne" data-id="${esc(i.key)}">${i.status === 'failed' ? 'أعد' : 'تثبيت'}</button>` : i.status === 'installed' ? `<span class="y-ck on">${g('check', 18)}</span>` : ''}</div>`).join('')}` : ''; }).join('');
     const ready = items.filter((i) => i.status === 'ready' || i.status === 'failed').length, done = items.filter((i) => i.status === 'installed').length, off = items.filter((i) => i.status === 'unavailable').length;
-    el.querySelector('[data-note]').textContent = el.importWarn || [`${done} مثبّتة`, ready && `${ready} جاهزة للتثبيت`, off && `${off} لا تعمل على هذا الجهاز وتبقى في الملف`].filter(Boolean).join(' · ');
+    el.querySelector('[data-note]').textContent = el.importWarn || [`${done} مثبتة`, ready && `${ready} جاهزة للتثبيت`, off && `${off} لا تعمل على هذا الجهاز وتبقى في الملف`].filter(Boolean).join(' · ');
     const all = el.querySelector('[data-y="importAll"]'); all.hidden = !ready; all.textContent = el.importWarn ? 'أثق بهذه المستودعات، ثبّت' : items.some((i) => i.status === 'ready') ? 'ثبّت الكل' : 'أعد محاولة ما فشل';
   }
   async function importInstall(el, targets) {
@@ -866,39 +892,47 @@ export function renderAddonsHub({
     filter(k) { S.filter = k; render(); },
     // الحركة الأصلية (قبل 3fa9e80): المفتاح ينقلب فورًا في مكانه، وبعد 200ms يأخذ الصف تمويه التعطيل أو يتركه، وفي
     // الجوال يخرج المفتاح بسلاسة ويدخل مكانه المفضّلة و› (أو العكس). إعادة الرسم الفورية كانت تقفز بالصف بلا حركة.
-    // ومن إصلاحات 3fa9e80 تبقى: نقرة ثانية لا تُرسل أثناء الأولى (toggling)، والسجل المثبت يُحدَّث، والفشل يعيد الحالة
+    // كل ضغطة تُسمع: ما ضُغط والمحرك يحفظ ما قبله يغيّر المطلوب، ويُرسل حين يفرغ. طلب واحد في الوقت الواحد، والفشل يعيد ما حُفظ.
     async toggle(key) {
       const [p, id, it] = find(key);
-      if (!it || !canToggle(p) || S.busy[id] || toggling.has(key)) return;
-      const next = !it.on;
-      toggling.set(key, next);
-      const paint = (v) => doc.querySelectorAll(`[data-y="toggle"][data-id="${cssEsc(p + '|' + id)}"]`).forEach((b) => { b.classList.toggle('off', !v); b.setAttribute('aria-checked', String(!!v)); });
-      paint(next); it.on = next;
-      const settle = () => { toggling.delete(key); if (alive) render({ flip: false }); };
+      if (!it || !canToggle(p) || S.busy[id]) return;
+      const paint = (v) => doc.querySelectorAll(`[data-y="toggle"][data-id="${cssEsc(p + '|' + id)}"]`).forEach((b) => { b.checked = v; b.toggleAttribute('checked', v); b.setAttribute('aria-checked', String(v)); });
+      const show = (v) => { toggling.set(key, v); const now = find(key)[2]; if (now) now.on = v; paint(v); };
+      const want = !it.on; show(want);
+      const going = switching.get(key);
+      if (going) { going.want = want; return; }
+      const job = { want }; switching.set(key, job);
+      let saved = !want;
+      const settle = () => { if (switching.has(key)) return; toggling.delete(key); if (alive) render({ flip: false }); };
       try {
-        await (p === 'stremio' ? registry.enable(id, next) : API[p].enable(it.pkg, next));
-        const record = installed[p]?.find((row) => nativePackage(row) === id);
-        if (record) record.enabled = next;
+        while (job.want !== saved) {
+          const next = job.want;
+          await (p === 'stremio' ? registry.enable(id, next) : API[p].enable(it.pkg, next));
+          saved = next;
+          const record = installed[p]?.find((row) => nativePackage(row) === id);
+          if (record) record.enabled = next;
+        }
       } catch (error) {
-        const current = find(key)[2];
-        if (current) current.on = !next;
-        paint(!next);
+        switching.delete(key); show(saved);
         if (alive) toast(fmtErr(error));
         settle();
         return;
       }
+      switching.delete(key);
+      const on = saved;
       sourcesChanged({ preserveAddonsView: true, reason: 'toggle' });
       const sel = p === 'stremio' ? `[data-k="st-${cssEsc(id)}"]` : `[data-k="${cssEsc(p + '-' + id)}"]`; const row = content.querySelector(sel);
       if (cur().v === 'details') { S.justToggled = key; settle(); return; }
       if (RM || !row || !alive) { settle(); return; }
       const swaps = p !== 'stremio' && !D; // في الجوال: المفتاح يحل محل المفضّلة و›
       setTimeout(() => {
-        if (!alive) return void toggling.delete(key);
-        row.classList.toggle('is-off', !it.on);
+        if (!alive || switching.has(key)) return;
+        row.classList.toggle('is-off', !on);
         if (!swaps) { settle(); return; }
         const out = [...row.querySelectorAll(':scope>.y-ib,:scope>.y-sw')];
         out.forEach((x) => x.animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.86) translateX(-6px)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }));
         setTimeout(() => {
+          if (switching.has(key)) { out.forEach((x) => x.getAnimations?.().forEach((a) => a.cancel())); return; }
           settle(); const r2 = content.querySelector(sel); if (!r2) return;
           [...r2.querySelectorAll(':scope>.y-ib,:scope>.y-sw')].forEach((x, n) => x.animate?.([{ opacity: 0, transform: 'scale(.86) translateX(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 50, easing: EASE, fill: 'backwards' }));
         }, M.sheetOut);
@@ -947,7 +981,7 @@ export function renderAddonsHub({
       const counts = {}; S.avail[p].forEach((x) => (counts[x.lang] = (counts[x.lang] || 0) + 1));
       const list = Object.entries(counts).sort((a, b) => (a[0] === 'العربية' ? -1 : b[0] === 'العربية' ? 1 : b[1] - a[1]));
       const draw = (el) => { el.querySelector('.y-ls').innerHTML = list.map(([t, n]) => { const on = S.langs[p].has(t); return `<button data-y="lang" data-id="${esc(p + '|' + t)}"><span>${esc(t)}</span><i>${n}</i><span class="y-ck ${on ? 'on' : ''}" style="flex:none">${on ? g('check', 18) : ''}</span></button>`; }).join(''); };
-      sheet(`<div class="y-ttl">اللغات<span data-y-cnt>${S.langs[p].size || 'كل اللغات'}${S.langs[p].size ? ' مختارة' : ''}</span></div><div class="y-ls"></div><button class="y-pri big" data-y="done">تم</button>`, { onMount: draw, label: 'اللغات' });
+      sheet(`<div class="y-ttl">اللغات<span data-y-cnt>${S.langs[p].size ? countLabel(S.langs[p].size, 'language') : 'كل اللغات'}</span></div><div class="y-ls"></div><button class="btn btn-primary btn-block" data-y="done">تم</button>`, { onMount: draw, label: 'اللغات' });
     },
     lang(key, btn) {
       const i = key.indexOf('|'), p = key.slice(0, i), t = key.slice(i + 1); const s = S.langs[p];
@@ -955,9 +989,10 @@ export function renderAddonsHub({
       pref.langs[p] = [...s]; savePref();
       const on = s.has(t); const ck = btn.querySelector('.y-ck'); ck.classList.toggle('on', on); ck.innerHTML = on ? g('check', 18) : '';
       if (on && !RM) { const pth = ck.querySelector('path'); const L = pth?.getTotalLength?.() || 20; pth?.animate?.([{ strokeDasharray: L, strokeDashoffset: L }, { strokeDasharray: L, strokeDashoffset: 0 }], { duration: M.enter, easing: EASE }); ck.animate?.([{ transform: 'scale(.8)' }, { transform: 'scale(1.08)', offset: 0.6 }, { transform: 'none' }], { duration: M.press, easing: EASE }); }
-      sheetEl.querySelector('[data-y-cnt]').textContent = s.size ? `${s.size} مختارة` : 'كل اللغات'; setScroll(0); render({ flip: false });
+      sheetEl.querySelector('[data-y-cnt]').textContent = s.size ? countLabel(s.size, 'language') : 'كل اللغات'; setScroll(0); render({ flip: false });
     },
     done: () => dismiss(),
+    reread() { void refresh(); },
     search() { if (S.searching) return; S.searching = true; render({ flip: false }); },
     closeSearch() { if (S.searching) back(); },
     removePhoto() { if (!sheetEl) return; sheetEl.repoImage = ''; refreshPhoto(sheetEl); },
@@ -976,13 +1011,13 @@ export function renderAddonsHub({
         if (sheetEl !== el) return;
         dismiss(); S.tab[p] = 'avail'; S.repoFilter[p] = url;
         sourcesChanged({ preserveAddonsView: true, reason: 'repo-add' });
-        await readNative(p, gen); toast(`أُضيف ${nick} · ${d.n}`);
+        await readNative(p, gen); toast(`أُضيف ${nick} · ${countLabel(d.n, 'addon')}`);
       } catch (e) { if (sheetEl === el) { el.dataset.saving = '0'; btn.disabled = false; btn.innerHTML = `${g('plus', 20)}أضف`; el.querySelector('.y-ra-msg').innerHTML = esc(fmtErr(e)); el.querySelector('.y-ra-msg').dataset.kind = 'err'; } }
     },
     updSheet() {
       const groups = PROVS.map((p) => [p, S.items[p].filter((x) => x.nv)]).filter(([, a]) => a.length); if (!groups.length) { toast('كل الإضافات محدّثة'); return; }
       const n = groups.reduce((s, [, a]) => s + a.length, 0);
-      sheet(`<div class="y-ttl">التحديثات<span>${n}</span></div><div>${groups.map(([p, a]) => `<div class="y-up-h">${logo(p, PROV[p].name)}<span>${PROV[p].name}</span></div>${a.map((it) => `<div class="y-up-row" data-k="u-${p}-${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm">${esc(it.name)}</div><div class="y-mt"><span class="y-up"><bdi>${esc(it.ver)}</bdi> ← <bdi>${esc(it.nv)}</bdi></span></div></div><span class="y-prog"><i style="width:0"></i></span></div>`).join('')}`).join('')}</div><button class="y-pri big" data-y="updEverything">${g('update', 20)}حدّث الكل</button>`, { label: 'التحديثات' });
+      sheet(`<div class="y-ttl">التحديثات<span>${n}</span></div><div>${groups.map(([p, a]) => `<div class="y-up-h">${logo(p, PROV[p].name)}<span>${PROV[p].name}</span></div>${a.map((it) => `<div class="y-up-row" data-k="u-${p}-${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt"><span class="y-up"><bdi>${esc(it.ver)}</bdi> ← <bdi>${esc(it.nv)}</bdi></span></div></div><span class="y-prog"><i style="width:0"></i></span></div>`).join('')}`).join('')}</div><button class="btn btn-primary btn-block" data-y="updEverything">${g('update', 20)}حدّث الكل</button>`, { label: 'التحديثات' });
     },
     async updEverything(_, btn) {
       if (btn) btn.disabled = true; const el = sheetEl;
@@ -1004,7 +1039,11 @@ export function renderAddonsHub({
     },
     repoMenu(key) {
       const [p, i] = key.split('|'); const r = S.repos[p][+i]; if (!r) return;
-      sheet(`<div class="y-prev">${repoLogo(r, 'xl')}<div class="y-tx"><div class="y-nm">${esc(r.name)}</div><div class="y-mt" style="direction:ltr;justify-content:flex-end">${esc(r.url.replace(/^https?:\/\//, ''))}</div></div></div><div class="y-menu"><button data-y="editRepo" data-id="${esc(key)}">${g('sliders')}تعديل اللقب والصورة</button><button data-y="copyRaw" data-id="${esc(r.url)}">${g('copy')}انسخ الرابط</button><button class="red" data-y="repoDel" data-id="${esc(key)}">${g('trash')}أزل المستودع</button></div>`);
+      sheet(`<div class="y-prev">${repoLogo(r, 'xl')}<div class="y-tx"><div class="y-nm" dir="auto">${esc(r.name)}</div><div class="y-mt" style="direction:ltr;justify-content:flex-end">${esc(r.url.replace(/^https?:\/\//, ''))}</div></div></div><div class="y-menu"><button data-y="editRepo" data-id="${esc(key)}">${g('sliders')}تعديل اللقب والصورة</button><button data-y="copyRaw" data-id="${esc(r.url)}">${g('copy')}انسخ الرابط</button><button class="red" data-y="askRepoDel" data-id="${esc(key)}">${g('trash')}أزل المستودع</button></div>`);
+    },
+    askRepoDel(key) {
+      const [p, i] = key.split('|'); const r = S.repos[p][+i]; if (!r) return;
+      sheet(`<div class="y-prev">${repoLogo(r, 'xl')}<div class="y-tx"><div class="y-nm">إزالة <bdi>${esc(r.name)}</bdi>؟</div><div class="y-mt">إضافاتك المثبتة منه تبقى.</div></div></div><div class="sheet-actions"><button class="btn btn-secondary" data-y="done">إلغاء</button><button class="btn btn-danger--final" data-y="repoDel" data-id="${esc(key)}">أزل المستودع</button></div>`, { label: 'إزالة المستودع' });
     },
     async repoDel(key, btn) {
       const [p, i] = key.split('|'); const r = S.repos[p][+i]; if (!r) return;
@@ -1025,8 +1064,9 @@ export function renderAddonsHub({
         !st && typeof API[p]?.rollback === 'function' ? `<button data-y="rollback" data-id="${esc(key)}">${g('retry')}ارجع للإصدار السابق</button>` : '',
         st && registry.stage ? `<button data-y="checkUpdate" data-id="${esc(key)}">${g('update')}افحص التحديث</button>` : '',
       ].join('');
-      const ord = canOrder(p) ? `${it.pin && S.items[p].indexOf(it) === 0 ? '' : `<button data-y="toFirst" data-id="${esc(key)}">${g('pinOn')}اجعلها الأولى</button>`}<button data-y="toTop" data-id="${esc(key)}">${g('up')}للأعلى</button><button data-y="toBottom" data-id="${esc(key)}">${g('downMove')}للأسفل</button>` : '';
-      sheet(`<div class="y-prev">${itLogo(it, 'xl')}<div class="y-tx"><div class="y-nm">${esc(it.name)}</div><div class="y-mt">${esc(st ? (TYPE[it.type] || '') + (it.ver ? ' · ' + it.ver : '') : repoName(p, it))}</div></div></div><div class="y-menu">${ord}${extra}<button class="red" data-y="askDel" data-id="${esc(key)}">${g('trash')}احذف</button></div>`);
+      const [first, last] = grpPos(p, it);
+      const ord = canOrder(p) ? `${it.pin && S.items[p].indexOf(it) === 0 ? '' : `<button data-y="toFirst" data-id="${esc(key)}">${g('pinOn')}اجعلها الأولى</button>`}${first ? '' : `<button data-y="toTop" data-id="${esc(key)}">${g('up')}للأعلى</button>`}${last ? '' : `<button data-y="toBottom" data-id="${esc(key)}">${g('downMove')}للأسفل</button>`}` : '';
+      sheet(`<div class="y-prev">${itLogo(it, 'xl')}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${esc(st ? (TYPE[it.type] || '') + (it.ver ? ' · ' + it.ver : '') : repoName(p, it))}</div></div></div><div class="y-menu">${ord}${extra}<button class="red" data-y="askDel" data-id="${esc(key)}">${g('trash')}احذف</button></div>`);
     },
     async reinstallAs(key) { const [p, , it] = find(key); if (!it) return; dismiss(); const to = it.content === 'cinema' ? 'anime' : 'cinema'; if (await run(it.id, 'install', () => installNative(p, { ...it, content: to }, to))) toast(to === 'cinema' ? 'صارت في السينما' : 'صارت في الأنمي'); },
     async rollback(key) {
@@ -1048,7 +1088,7 @@ export function renderAddonsHub({
     async copyRaw(u) { try { await navigator.clipboard.writeText(u); dismiss(); toast('نُسخ الرابط'); } catch { toast('تعذّر النسخ'); } },
     askDel(key) {
       const [, , it] = find(key); if (!it) return;
-      sheet(`<div class="y-prev">${itLogo(it, 'xl')}<div class="y-tx"><div class="y-nm">حذف ${esc(it.name)}؟</div><div class="y-mt">${it.pending ? 'يُزال اختيارها من حسابك؛ مكتبتك وتقدّمك باقيان' : 'تقدر تثبّتها من جديد؛ مكتبتك وتقدّمك باقيان'}</div></div></div><div class="y-btns"><button class="y-sec" data-y="done">إلغاء</button><button class="y-pri big y-danger" data-y="del" data-id="${esc(key)}">احذف</button></div>`);
+      sheet(`<div class="y-prev">${itLogo(it, 'xl')}<div class="y-tx"><div class="y-nm">حذف <bdi>${esc(it.name)}</bdi>؟</div><div class="y-mt">${it.pending ? 'يُزال اختيارها من حسابك؛ مكتبتك وتقدّمك باقيان' : 'يمكنك تثبيتها من جديد؛ مكتبتك وتقدّمك باقيان'}</div></div></div><div class="sheet-actions"><button class="btn btn-secondary" data-y="done">إلغاء</button><button class="btn btn-danger--final" data-y="del" data-id="${esc(key)}">احذف</button></div>`);
     },
     async del(key, btn) {
       const [p, id, it] = find(key); if (!it) return;
@@ -1066,7 +1106,7 @@ export function renderAddonsHub({
       if (p !== 'stremio') void readNative(p, gen);
     },
     guard() {
-      sheet(`<div class="y-ttl">تحديات الحماية<span>${S.challenges.length}</span></div><p class="y-source-note">أكمل التحقق في صفحة الموقع. قد يطلب الموقع التحقق من جديد بعد انتهاء الجلسة.</p><div data-guard-list>${guardRows()}</div><button class="y-pri big" data-y="done">تم</button>`, { label: 'تحديات الحماية' });
+      sheet(`<div class="y-ttl">تحديات الحماية<span>${S.challenges.length}</span></div><p class="y-source-note">أكمل التحقق في صفحة الموقع. قد يطلب الموقع التحقق من جديد بعد انتهاء الجلسة.</p><div data-guard-list>${guardRows()}</div><button class="btn btn-primary btn-block" data-y="done">تم</button>`, { label: 'تحديات الحماية' });
     },
     verify(host, btn) { void verifyHost(host, btn); },
     hubMenu() {
@@ -1100,7 +1140,7 @@ export function renderAddonsHub({
         if (!total) { toast('لا توجد إضافات مثبتة لحفظها بعد'); return; }
         localStorage.setItem('vantara.localAddonsTransfer.v1', serialize(d));
         dismiss();
-        toast(`حُفظت ${total} إضافة للنقل المحلي ✓ بدّل لحسابك الآخر واختر «طبّق الإضافات المحفوظة هنا».`);
+        toast(`حُفظت للنقل: ${countLabel(total, 'addon')}. افتح حسابك الآخر واختر «طبّق الإضافات المحفوظة هنا».`);
       } catch (e) { toast(fmtErr(e)); }
     },
     applyLocalTransfer() {
@@ -1127,14 +1167,15 @@ export function renderAddonsHub({
 
   // ── الالتقاط: نقرة، كتابة، إرسال، ضغط ──
   function onClick(e) {
-    if (performance.now() < suppressClickUntil && e.target.closest?.('.y-order-list')) { e.preventDefault(); e.stopPropagation(); return; }
+    if (performance.now() < suppressClickUntil && e.target.closest?.('.y-order-list,.y-sheet')) { e.preventDefault(); e.stopPropagation(); return; }
     const t = e.target.closest?.('[data-y]');
     if (!t) return;
     const a = t.dataset.y;
     if (a === 'scrim') { if (e.target === t) dismiss(); return; }
     if (['url', 'q', 'repoName', 'repoFile', 'addForm', 'raUrl', 'raNick', 'raFile', 'importFile', 'grip'].includes(a)) return;
     if (!A[a]) return;
-    e.preventDefault(); e.stopPropagation();
+    if (a !== 'toggle') e.preventDefault(); // المفتاح مربع اختيار حقيقي: المتصفح يقلبه، ومنع الحدث يرده كما كان
+    e.stopPropagation();
     A[a](t.dataset.id, t);
   }
   function onInput(e) {
@@ -1156,7 +1197,7 @@ export function renderAddonsHub({
     const m = preview?.manifest || {}; const a = { ...m, capabilities: m.capabilities || [] };
     if (S.items.stremio.some((x) => x.id === m.key)) { toast(`${m.name} مثبتة مسبقًا`); return; }
     const conts = [...new Set((m.contentTypes || []).map((t) => CONTENT_AR[t]).filter(Boolean))].join(' · ') || '—';
-    const el = sheet(`<div class="y-prev">${logo(null, m.name, 'xl', [httpUrl(m.logo)].filter(Boolean))}<div class="y-tx"><div class="y-nm">${esc(m.name || 'إضافة')}</div><div class="y-mt">الإصدار ${esc(m.version || '—')}${m.configuration?.configurable ? ' · قابلة للضبط' : ''}</div></div></div><div class="y-kv" style="margin:0;background:var(--surface-2)"><div><span>تقدّم</span><b>${TYPE[remoteType(a)]}</b></div><div><span>المحتوى</span><b>${esc(conts)}</b></div></div><div class="y-btns"><button class="y-sec" data-y="done">إلغاء</button><button class="y-pri big" data-y="confirmAdd">تثبيت</button></div>`, { label: 'تثبيت إضافة' });
+    const el = sheet(`<div class="y-prev">${logo(null, m.name, 'xl', [httpUrl(m.logo)].filter(Boolean))}<div class="y-tx"><div class="y-nm">${esc(m.name || 'إضافة')}</div><div class="y-mt">الإصدار ${esc(m.version || '—')}${m.configuration?.configurable ? ' · قابلة للضبط' : ''}</div></div></div><div class="y-kv" style="margin:0;background:var(--surface-2)"><div><span>تقدّم</span><b>${TYPE[remoteType(a)]}</b></div><div><span>المحتوى</span><b>${esc(conts)}</b></div></div><div class="sheet-actions"><button class="btn btn-secondary" data-y="done">إلغاء</button><button class="btn btn-primary btn-block" data-y="confirmAdd">تثبيت</button></div>`, { label: 'تثبيت إضافة' });
     el.preview = preview;
   }
   A.confirmAdd = async (_, btn) => {
@@ -1192,7 +1233,7 @@ export function renderAddonsHub({
     else img.remove();
   }
   // ── الضغط: تصغير خفيف ثم ارتداد ──
-  const PRESS = '.y-stat-btn.has,.y-ra-paste,.y-ib,.y-pri,.y-sec,.y-get,.y-chip,.y-act,.y-prov,.y-del,.y-tab,.y-lang,.y-ch-btn,.y-menu>button,.y-ls>button,.y-row[data-y="open"]';
+  const PRESS = '.y-stat-btn.has,.y-ra-paste,.y-ib,.y-get,.y-chip,.y-act,.y-prov,.y-del,.y-tab,.y-lang,.y-ch-btn,.y-menu>button,.y-ls>button,.y-row[data-y="open"]';
   let pressed = null;
   const depth = (el) => (el.matches('.y-prov,.y-row,.y-menu>button,.y-ls>button,.y-del') ? 0.975 : 0.92);
   function pressDown(e) {
@@ -1215,16 +1256,17 @@ export function renderAddonsHub({
     if (drag || hold || sheetEl) return;
     const card = target.closest?.('.y-order-list[data-list="installed"]>[data-id]');
     if (!card || (!target.closest('.y-grip') && target.closest('button:not(.y-ext-info),input'))) return;
-    const grid = card.parentElement; if (grid.children.length < 2 || !canOrder(grid.dataset.order)) return;
-    hold = { card, grid, id, kind, x, y, timer: null };
-    if (target.closest('.y-grip')) startDrag(); else hold.timer = setTimeout(startDrag, 320);
+    const grid = card.parentElement, alone = grid.children.length < 2 || !canOrder(grid.dataset.order), grip = !!target.closest('.y-grip');
+    if (alone && (kind !== 'touch' || grip)) return;
+    hold = { card, grid, id, kind, x, y, grip, timer: null };
+    if (grip) startDrag(); else hold.timer = setTimeout(alone ? () => { const c = hold?.card; clearHold(); if (c?.isConnected) { pressed?.a.cancel(); pressed = null; feedback(); suppressClickUntil = performance.now() + 700; A[c.dataset.menu]?.(c.dataset.menuId); } } : startDrag, 320);
   }
   function startDrag() {
     if (!hold) return; const h = hold; clearHold(); const { card, grid } = h; if (!card.isConnected) return;
     if (pressed) { pressed.a.cancel(); pressed = null; }
     for (const el of grid.children) el.getAnimations?.().forEach((a) => a.cancel());
     const r = layoutRect(card);
-    drag = { ...h, order: [...grid.children], offsetY: h.y - r.top, raf: 0 };
+    drag = { ...h, x0: h.x, y0: h.y, order: [...grid.children], offsetY: h.y - r.top, raf: 0 };
     card.classList.add('drag'); grid.classList.add('is-sorting'); feedback();
     if (h.kind === 'mouse') try { grid.setPointerCapture(h.id); } catch {}
     const loop = () => {
@@ -1270,6 +1312,8 @@ export function renderAddonsHub({
     }
     const r = layoutRect(card); if (!RM) card.animate([{ transform: `translateY(${previous.top - r.top}px)` }, { transform: 'none' }], { duration: 160, easing: EASE, fill: 'backwards' });
     if (deferredRender || moved) { deferredRender = false; render({ flip: false }); }
+    // رفع الإصبع من مكانه بعد ضغطة مطولة: لم يُرد ترتيبًا، فقائمة الإضافة
+    if (!cancel && !moved && d.kind === 'touch' && !d.grip && Math.hypot((d.x ?? 0) - d.x0, (d.y ?? 0) - d.y0) < 8) A[card.dataset.menu]?.(card.dataset.menuId);
   }
   const dDown = (e) => { if (e.pointerType === 'touch' || e.button !== 0) return; beginHold(e.target, e.clientX, e.clientY, e.pointerId, 'mouse'); };
   const dMove = (e) => { if (e.pointerType === 'touch') return; moveHold(e.clientX, e.clientY, e.pointerId); };
@@ -1279,7 +1323,12 @@ export function renderAddonsHub({
   const tEnd = (e) => { for (const tc of e.changedTouches) { if (drag?.id === tc.identifier && e.cancelable) e.preventDefault(); finishDrag(tc.identifier, e.type === 'touchcancel'); } };
   root.addEventListener('pointerdown', dDown); root.addEventListener('pointermove', dMove); root.addEventListener('pointerup', dUp); root.addEventListener('pointercancel', dUp); root.addEventListener('lostpointercapture', dUp);
   root.addEventListener('touchstart', tStart, { passive: true }); root.addEventListener('touchmove', tMove, { passive: false }); root.addEventListener('touchend', tEnd, { passive: false }); root.addEventListener('touchcancel', tEnd, { passive: false });
-  root.addEventListener('contextmenu', (e) => { if (e.target.closest?.('.y-order-list')) e.preventDefault(); });
+  // الأفعال نفسها بالطرق نفسها: ⋮، والزر الأيمن بالفأرة، والضغط المطول بالإصبع. واللمس المطول في WebView يطلق contextmenu أيضًا: لا يُفتح منه شيء
+  root.addEventListener('contextmenu', (e) => {
+    const row = e.target.closest?.('[data-menu]'); if (!row) return;
+    e.preventDefault(); if (e.pointerType !== 'mouse' || drag || sheetEl) return;
+    clearHold(); A[row.dataset.menu](row.dataset.menuId);
+  });
   // سحب مقبض الورقة لتحت يقفلها
   let grabD = null;
   function grabDown(e) { const gb = e.target.closest?.('.y-sheet .y-grab'); if (!gb || !sheetEl) return; const pan = gb.closest('.y-pan'); grabD = { pan, y: e.clientY, t: performance.now(), dy: 0, id: e.pointerId }; try { gb.setPointerCapture(e.pointerId); } catch {} pan.getAnimations?.().forEach((a) => a.cancel()); }
@@ -1291,7 +1340,7 @@ export function renderAddonsHub({
   }
   function onKey(e) {
     if (e.key === 'Enter' && e.target.dataset?.y === 'raUrl') { e.preventDefault(); const b = sheetEl?.querySelector('[data-y="raAdd"]'); if (b && !b.disabled) b.click(); else if (sheetEl) raCheck(sheetEl); return; }
-    if (e.key === 'Escape' && (sheetEl || S.searching)) { e.preventDefault(); back(); }
+    if (e.key === 'Escape' && (sheetEl || S.searching)) { e.preventDefault(); e.stopPropagation(); back(); } // وصولها للقشرة يرجع خطوة ثانية
     if (e.key === 'Enter' && e.target.matches?.('.y-stat-btn.has')) A.updSheet();
   }
   function onResize() {
@@ -1335,13 +1384,15 @@ export function renderAddonsHub({
     if (availableFrame != null) win.cancelAnimationFrame?.(availableFrame);
     win.removeEventListener?.('resize', onResize); win.visualViewport?.removeEventListener('resize', scheduleSheetViewport);
     closeSheet(true); layer.remove();
-    if (bar) { bar.classList.remove('y-bar'); if (barStyle == null) bar.removeAttribute('style'); else bar.setAttribute('style', barStyle); bar.inert = false; bar.querySelector('.y-bar-q')?.remove(); bar.removeEventListener('input', onInput); }
+    if (bar) { bar.classList.remove('y-bar', 'y-bar--page'); if (barStyle == null) bar.removeAttribute('style'); else bar.setAttribute('style', barStyle); bar.inert = false; bar.querySelector('.y-bar-q')?.remove(); bar.removeEventListener('input', onInput); }
     if (titleEl) titleEl.hidden = false;
     if (toolsEl) { toolsEl.removeEventListener('click', onClick, true); toolsEl.classList.remove('y-bar-tools'); toolsEl.innerHTML = ''; }
-    backBtn?.classList.remove('y-back-fixed');
   };
   root.reload = () => { void refresh(); };
   root.hub = { S, A, render, refresh };
+  // أول رسم بما يُعرف الآن: Stremio محفوظ على الجهاز فيظهر فورًا، وما يُقرأ من المحرك يظهر هيكله لا «لا إضافات»
+  for (const p of NATIVE) if (API[p]) S.loading[p] = true;
+  try { readStremio(); } catch (e) { S.errors.stremio = fmtErr(e); }
   render({ flip: false });
   // المستدعي يُلحق الجذر بالصفحة متزامنًا بعد الرجوع: الربط في المهمة الدقيقة نفسها، فلا إطار بشريط غير منسّق ولا سباق مؤقت
   queueMicrotask(attachBar);
@@ -1354,19 +1405,18 @@ function css(D, innerWidth) {
   const sz = (d, m) => (D ? d : m);
   return `
 .y{color:var(--text-1);padding-bottom:96px;-webkit-tap-highlight-color:transparent}
-.y button,.y-sheet button,.y-bar button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:inherit}
+.y button,.y-sheet button,.y-bar-tools button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:inherit}
 .y .y-lg,.y-sheet .y-lg{width:${sz(52, 48)}px;height:${sz(52, 48)}px;border-radius:${sz(14, 13)}px;flex:none;overflow:hidden;background:var(--surface-3);display:grid;place-items:center}
 .y-lg[data-logo]{position:relative}
-.y-lg[data-logo]>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
-.y-lg[data-loaded]>img{visibility:visible}
-.y-lg[data-loaded]>b{visibility:hidden}
+.y-lg[data-logo]>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--surface-3);opacity:0;transition:opacity 200ms}
+.y-lg[data-loaded]>img{opacity:1}
 .y-lg b{font-size:${sz(21, 19)}px;font-weight:700;color:var(--text-1)}
 .y-lg.y-mk{background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--text-1)}
 .y .y-lg.xl,.y-sheet .y-lg.xl{width:${sz(72, 64)}px;height:${sz(72, 64)}px;border-radius:${sz(20, 18)}px}
 .y .y-lg.xxl{width:${sz(96, 88)}px;height:${sz(96, 88)}px;border-radius:${sz(26, 24)}px}
 .y-tx{flex:1;min-width:0}
-.y-nm{font-size:${sz(19, 18)}px;font-weight:700;line-height:1.3;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.y-mt{font-size:${sz(15.5, 15)}px;color:var(--text-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.y-nm{font-size:${sz(19, 18)}px;font-weight:700;line-height:1.5;text-align:right;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.y-mt{font-size:${sz(15.5, 15)}px;color:var(--text-3);margin-top:1px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
 .y-dot{width:7px;height:7px;border-radius:50%;background:var(--text-1);flex:none}
 .y-up{color:var(--text-1);font-weight:600}
 .y-bad{color:var(--danger);font-weight:600}
@@ -1376,7 +1426,7 @@ function css(D, innerWidth) {
 @media (hover:hover){.y-ib:hover{background:var(--surface-2)}}
 .y-spin{animation:y-rot .8s linear infinite}
 @keyframes y-rot{to{transform:rotate(-360deg)}}
-.y-tools{display:flex;align-items:center;gap:12px;margin-bottom:${sz(20, 16)}px}
+.y-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:${sz(20, 16)}px}
 .y-lang{height:${sz(48, 46)}px;padding:0 ${sz('16px 0 20px', '14px 0 18px')}!important;border-radius:24px;background:var(--surface-1)!important;display:inline-flex!important;align-items:center;gap:10px;font-size:${sz(16.5, 16)}px!important;font-weight:700!important;color:var(--text-1)!important;max-width:70%}
 .y-lang span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .y-lang i{font-style:normal;font-weight:600;color:var(--text-3)}
@@ -1388,10 +1438,6 @@ function css(D, innerWidth) {
 .y-tab.on{color:var(--text-1)!important}
 .y-ind{position:absolute;bottom:-1px;left:0;height:2px;border-radius:2px;background:var(--accent);pointer-events:none}
 .y-tab i{font-style:normal;font-weight:600;font-size:14.5px;color:var(--text-3)}
-.y-pri{height:${sz(44, 42)}px;padding:0 ${sz(20, 18)}px!important;border-radius:${sz(14, 13)}px;background:var(--accent)!important;color:var(--on-accent,#fff)!important;font-size:${sz(16, 15.5)}px!important;font-weight:700!important;display:inline-flex!important;align-items:center;justify-content:center;gap:8px;flex:none;transition:opacity .2s}
-.y-pri.big{height:52px;font-size:16.5px!important;border-radius:16px}
-.y-pri[disabled]{opacity:.35;pointer-events:none}
-.y-sec{height:52px;padding:0 20px!important;border-radius:16px;background:var(--surface-3)!important;color:var(--text-1)!important;font-size:16.5px!important;font-weight:700!important;display:inline-flex!important;align-items:center;justify-content:center}
 .y-chips{display:flex;gap:8px;margin-bottom:${sz(20, 16)}px;overflow-x:auto;scrollbar-width:none}
 .y-chips::-webkit-scrollbar{display:none}
 .y-chip{height:${sz(42, 40)}px;padding:0 ${sz(18, 16)}px!important;border-radius:21px;background:var(--surface-1)!important;font-size:${sz(15.5, 15)}px!important;font-weight:600!important;color:var(--text-2)!important;display:inline-flex!important;align-items:center;white-space:nowrap;flex:none;transition:background-color .15s,color .15s}
@@ -1400,17 +1446,9 @@ function css(D, innerWidth) {
 .y-row{display:flex;align-items:center;gap:${sz(16, 14)}px;min-height:${sz(80, 74)}px;padding:${sz(12, 10)}px 0;position:relative;border-top:1px solid var(--line)}
 .y-list>.y-row:nth-child(-n+${D ? 2 : 1}){border-top:0}
 .y-row[data-y="open"]{cursor:pointer}
+.y-toast{width:max-content;text-align:center;overflow-wrap:anywhere;transition:none}
 .y-prog{position:absolute;inset:auto 0 -1px 0;height:2px;background:var(--surface-3);border-radius:2px;overflow:hidden}
 .y-prog i{display:block;height:100%;background:var(--accent);transition:width .25s linear}
-.y-out{height:40px;padding:0 18px!important;border-radius:12px;border:1.5px solid var(--line-strong)!important;font-size:15px!important;font-weight:700!important;color:var(--text-1)!important;display:inline-flex!important;align-items:center;flex:none}
-.y-out.muted{border-color:transparent!important;color:var(--text-3)!important;pointer-events:none}
-.y-sw{width:52px;height:32px;border-radius:16px!important;background:var(--text-1)!important;position:relative;flex:none;transition:background-color .2s}
-.y-sw{transition:background-color .2s,box-shadow .2s!important}
-.y-sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:13px;background:var(--bg);transition:left 240ms ${SPRING},width 160ms ${EASE},background-color .2s}
-.y-sw:active::after{width:33px}
-.y-sw.off:active::after{left:16px}
-.y-sw.off{background:var(--surface-3)!important;box-shadow:inset 0 0 0 1px var(--line-strong)}
-.y-sw.off::after{left:23px;background:var(--text-3)}
 .y-grid{display:grid;grid-template-columns:repeat(${innerWidth >= 1700 ? 3 : D ? 2 : 1},minmax(0,1fr));gap:${sz(16, 12)}px}
 .y-card{background:var(--surface-1);border-radius:${sz(24, 22)}px;padding:${sz('18px 20px', '16px 16px')};display:grid;gap:${sz(14, 12)}px;position:relative}
 .y-card.drag{z-index:5;box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 0 0 1px var(--line-strong);background:var(--surface-2)}
@@ -1419,24 +1457,23 @@ function css(D, innerWidth) {
 .y-sp{flex:1}
 .y-grip{width:28px;align-self:stretch;color:var(--text-3)!important;display:grid!important;place-items:center;flex:none;touch-action:none;cursor:grab;margin-inline-start:-6px}
 .y-add{background:var(--surface-1);border-radius:${sz(24, 22)}px;padding:${sz(20, 16)}px;display:grid;gap:12px;margin-bottom:${sz(16, 14)}px}
-${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.big{padding:0 28px!important}' : ''}
+${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .btn{height:56px;padding-inline:28px}' : ''}
+/* زر لا يعمل بعد: رمادي بكلمته مقروءة، لا أبيض باهت */
+.v35 :is(.y,.y-sheet) .btn[disabled]{opacity:1;background:var(--surface-2);color:var(--text-3);box-shadow:none;pointer-events:none}
 .y-in{height:56px;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line-strong);display:flex;align-items:center;gap:12px;padding:0 18px;color:var(--text-3);transition:box-shadow .15s}
 .y-in:focus-within{box-shadow:inset 0 0 0 1.5px var(--text-2)}
 .y-in input{all:unset;flex:1;min-width:0;font-size:16.5px;color:var(--text-1);height:100%}
 .y-in input::placeholder{color:var(--text-3)}
 .y-in input.ltr{direction:ltr;text-align:left}
-.y-sum{font-size:${sz(15.5, 15)}px;color:var(--text-3);margin:0 4px ${sz(22, 18)}px}
 .y-prov-main{display:flex!important;align-items:center;gap:14px;min-width:0;flex:1;text-align:start!important}.y-prov-main .y-nm{display:block;text-align:right}.y-prov .y-mt{flex-wrap:wrap;white-space:normal;gap:3px 8px}.y-prov .y-up{font-size:.9em}.y-hub{display:grid;grid-template-columns:repeat(${D ? 2 : 1},minmax(0,1fr));gap:${sz(14, 12)}px}
 .y-prov{display:flex;align-items:center;gap:${sz(18, 14)}px;padding:${sz('20px 14px 20px 22px', '16px 8px 16px 16px')};border-radius:${sz(24, 22)}px;background:var(--surface-1);cursor:pointer;transition:background-color .15s}
 @media (hover:hover){.y-prov:hover,.y-row[data-y="open"]:hover{background:var(--surface-2)}}
 .y .y-prov .y-lg{width:${sz(60, 56)}px;height:${sz(60, 56)}px;border-radius:${sz(17, 16)}px}
 .y-prov .y-nm{font-size:${sz(21, 19.5)}px}
-.y-sheet{position:fixed;inset:0;z-index:2000;display:flex;align-items:${D ? 'center' : 'flex-end'};justify-content:center;background:rgba(0,0,0,.62);color:var(--text-1);font-family:inherit}
-.y-pan{width:${D ? '520px' : '100%'};max-height:88vh;overflow:auto;background:var(--surface-1);border-radius:${D ? '28px' : '28px 28px 0 0'};padding:${sz('26px', '12px 18px calc(28px + env(safe-area-inset-bottom))')};display:grid;gap:16px;box-sizing:border-box}
-.y-grab{width:40px;height:4px;border-radius:2px;background:var(--line-strong);margin:2px auto 6px}
+/* الورقة ورقة التطبيق (‎.sheet في core.css وwide.css): ترتيب ما فيها وحده هنا */
+.y-pan{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;box-sizing:border-box;overscroll-behavior:contain}.v35 .y-sheet .y-pan{outline:none!important}
 .y-prev{display:flex;align-items:center;gap:16px}
 .y-prev .y-nm{font-size:23px}
-.y-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .y-ttl{display:flex;align-items:center;justify-content:space-between;font-size:22px;font-weight:700}
 .y-ttl span{color:var(--text-3);font-size:15px;font-weight:500}
 .y-ls>button{display:flex!important;align-items:center;gap:14px;min-height:60px;width:100%;font-size:17px!important;font-weight:600!important;color:var(--text-1)!important}
@@ -1449,43 +1486,40 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y-menu>button+button{border-top:1px solid var(--line)!important}
 .y-menu>button.red{color:var(--danger)!important}
 .y-det{display:grid;justify-items:center;text-align:center;gap:6px;margin-bottom:${sz(24, 20)}px}
-.y-det .y-nm{font-size:${sz(30, 26)}px;margin-top:10px}
+.y-det .y-nm{font-size:${sz(30, 26)}px;margin-top:6px;text-align:center;text-wrap:balance}
+.y-det .y-mt{text-align:center}
 .y-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:${sz(16, 14)}px}
 .y-act{height:${sz(84, 80)}px;border-radius:20px;background:var(--surface-1)!important;display:grid!important;place-items:center;align-content:center;gap:6px;font-size:14.5px!important;font-weight:600!important;color:var(--text-2)!important;text-align:center!important}
 .y-act svg{color:var(--text-1)}
 .y-act.on svg{color:var(--accent)}
-.y-act[disabled]{opacity:.4;pointer-events:none}
+.y-act[disabled]{color:var(--text-3)!important;pointer-events:none}
 .y-kv{background:var(--surface-1);border-radius:${sz(24, 22)}px;padding:4px ${sz(20, 16)}px;margin-bottom:${sz(16, 14)}px}
-.y-kv>div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;font-size:16px}
-.y-kv>div+div{border-top:1px solid var(--line)}
+.y-kv>:is(div,label){display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;font-size:16px}
+.y-kv>*+*{border-top:1px solid var(--line)}
+.y-kv label{cursor:pointer;color:var(--text-1)}
 .y-kv span{color:var(--text-3)}
 .y-kv b{font-weight:600;text-align:end}
-.y-del{height:56px;width:100%;border-radius:18px;background:var(--surface-1)!important;color:var(--danger)!important;font-size:16.5px!important;font-weight:700!important;display:flex!important;align-items:center;justify-content:center;gap:10px}
+.y-del{height:56px;width:100%;margin-top:${sz(24, 20)}px!important;border-radius:18px;background:var(--surface-1)!important;color:var(--danger)!important;font-size:16.5px!important;font-weight:700!important;display:flex!important;align-items:center;justify-content:center;gap:10px}
 .y-wide{max-width:${D ? '760px' : 'none'};margin-inline:auto}
-.y-empty{display:grid;justify-items:center;text-align:center;gap:10px;padding:${sz('70px 0', '56px 0')}}
-.y-empty .y-nm{font-size:22px;margin-top:8px}
-.y-empty .y-pri{margin-top:14px}
-.y-sec-t{font-size:15px;font-weight:700;color:var(--text-3);margin:${sz('26px 4px 12px', '22px 4px 10px')}}
-.y-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3000;background:var(--text-1);color:var(--bg);font-weight:700;font-size:15.5px;padding:14px 22px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5);white-space:nowrap;pointer-events:none}
+/* العنوان كعنوان «مكتبتي» و«الإعدادات»، والرجوع زر التطبيق نفسه بلا شكل خاص */
+.v35 .y-bar h1{flex:1;min-width:0;text-align:start;font-size:var(--fs-display);font-weight:var(--fw-title);line-height:var(--lh-body)}
+.v35 .y-bar--page h1{font-size:var(--fs-title)}
+@media(min-width:1024px){.v35 .y-bar:not(.y-bar--page) h1{font-size:var(--fs-hero)}.v35 .y-bar--page h1{font-size:var(--fs-title-lg)}}
 .y-bar-tools{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
 .y-bar-tools .y-ib{width:48px;height:48px}
 .y-bar-q{flex:1;display:flex;align-items:center;gap:10px;height:46px;border-radius:23px;background:var(--surface-1);padding:0 16px;margin-inline:8px;color:var(--text-3)}
 .y-bar-q input{all:unset;flex:1;min-width:0;font-size:17px;color:var(--text-1)}
 .y-bar-q input::placeholder{color:var(--text-3)}
-.y-sw-row{display:flex;gap:12px;flex-wrap:wrap}
-.y-swatch{width:48px;height:48px;border-radius:50%!important;box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}
-.y-swatch.on{box-shadow:0 0 0 3px var(--surface-1),0 0 0 5px var(--text-1)}
 @media (prefers-reduced-motion:reduce){.y *,.y-sheet *{transition:none!important;animation:none!important}}
 
 /* VANTARA · Mobile refinement. Shell and desktop layout remain intact. */
 @media (max-width:999px){
 .v35 #utilityBody:has([data-y-root]){padding:0!important}
 .v35 [data-y-root]{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}
-.y{--yg:clamp(14px,4.1vw,20px);padding:18px var(--yg) calc(36px + env(safe-area-inset-bottom,0px));max-width:540px;margin-inline:auto;line-height:1.5}
+.y{--yg:clamp(14px,4.1vw,20px);padding:12px var(--yg) calc(36px + env(safe-area-inset-bottom,0px));line-height:1.5}
 .y-bar{padding-inline:8px!important;min-height:calc(60px + env(safe-area-inset-top,0px))!important;gap:4px!important;position:sticky!important;top:0;z-index:40;isolation:isolate}
-.y-bar h1{font-size:18px!important;flex:1;min-width:0;text-align:start!important;line-height:1.4}
 .y-bar .page-top-right{flex:none}.y-bar-tools{gap:0!important;flex:none;margin-inline-start:auto!important}
-.y-bar button,.y-bar-tools .y-ib{width:44px!important;height:44px!important;border-radius:12px!important}
+.y-bar-tools .y-ib{width:44px!important;height:44px!important;border-radius:12px!important}
 .y-bar .y-bar-q{min-width:0;margin:0 2px!important;height:46px;border-radius:23px;gap:8px;padding-inline:12px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .y-bar .y-bar-q:focus-within{box-shadow:inset 0 0 0 1px var(--text-3)}
 .y-bar-q:before,.y-bar-q:after{content:none!important;display:none!important}
@@ -1494,40 +1528,39 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y-overview p{font-size:13px;color:var(--text-3);margin:0;line-height:1.65}
 .y-overview-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line-strong);border-radius:16px;margin-top:18px;padding:14px 0;background:var(--surface-1)}
 .y-overview-stats>div{display:grid;gap:2px;justify-items:center;min-width:0;padding-inline:3px}.y-overview-stats>div+div{border-inline-start:1px solid var(--line-strong)}
-.y-overview-stats b{font-size:25px;line-height:1.12;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr}.y-overview-stats span{font-size:11.5px;color:var(--text-2);text-align:center;white-space:normal}
+.y-overview-stats b{font-size:25px;line-height:1.12;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr}.y-overview-stats span{font-size:var(--fs-caption);color:var(--text-2);text-align:center;white-space:normal}
 .y-hub-group{margin-bottom:24px}.y-group-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;color:var(--text-3)}.y-group-head h3{font-size:13px;font-weight:650;margin:0;color:var(--text-2)}.y-group-head span{font-size:12px;font-variant-numeric:tabular-nums}
 .y-hub{gap:8px}.y-prov{gap:6px;padding:12px 10px 12px 12px;border:1px solid var(--line);border-radius:16px;min-height:80px;background:var(--surface-1)}
-.y-prov-main{gap:12px!important;min-height:52px}.y .y-prov .y-lg{width:48px;height:48px;border-radius:13px}.y-prov .y-nm{font-size:17px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;overflow:visible}.y-prov .y-mt{font-size:12px;line-height:1.55;gap:2px 8px;margin-top:3px}.y-prov .y-up{font-size:12px;color:var(--text-2);font-weight:600}.y-prov .y-up:before{content:'•';margin-inline-end:5px;color:var(--text-3)}
+.y-prov-main{gap:12px!important;min-height:52px}.y .y-prov .y-lg{width:48px;height:48px;border-radius:13px}.y-prov .y-nm{font-size:17px;white-space:normal;overflow-wrap:anywhere;overflow:visible}.y-prov .y-mt{font-size:12px;line-height:1.55;gap:2px 8px;margin-top:3px}.y-prov .y-up{font-size:12px;color:var(--text-2);font-weight:600}.y-prov .y-up:before{content:'•';margin-inline-end:5px;color:var(--text-3)}
 .y .y-ib{width:44px;height:44px;border-radius:12px}.y .y-ib svg{width:21px!important;height:21px!important}.y .y-prov>span.y-ib,.y .y-row>span.y-ib{width:22px;height:44px;color:var(--text-3)!important}.y .y-prov>span.y-ib svg,.y .y-row>span.y-ib svg{width:19px!important;height:19px!important}
 .y-head{gap:13px;margin-bottom:22px;padding:0 1px}.y .y-lg.xl{width:58px;height:58px;border-radius:15px}.y-head .y-nm{font-size:24px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}.y-head .y-mt{font-size:13px;display:block;white-space:normal;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
 .y-add{border:1px solid var(--line);border-radius:16px;padding:12px!important;gap:10px;margin-bottom:16px;min-width:0}.y-add:before{content:'إضافة باستخدام رابط';font-size:13px;font-weight:650;color:var(--text-2);padding:0 2px}
 .y .y-in,.y-sheet .y-in{height:50px;border-radius:12px;gap:10px;padding:0 12px!important;margin:0!important;min-width:0;max-width:100%;width:100%;box-shadow:inset 0 0 0 1px var(--line-strong);border:0!important;background:var(--bg)!important;box-sizing:border-box}
 .y-in:before,.y-in:after{content:none!important}.y .y-in input,.y-sheet .y-in input{min-width:0!important;width:100%!important;font-size:16px!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;background:transparent!important}
-.y .y-pri,.y-sheet .y-pri{min-height:44px;height:44px;border-radius:12px;font-size:14px!important;color:var(--on-accent,#fff)!important;white-space:nowrap}.y .y-pri.big,.y-sheet .y-pri.big{height:48px;font-size:14px!important;border-radius:12px}.y .y-pri[disabled]{background:var(--surface-3)!important;color:var(--text-3)!important;opacity:1!important}
 .y-chips{gap:6px;margin-bottom:14px;overflow-x:auto;justify-content:stretch}.y .y-chip{height:44px;min-width:0;flex:1;justify-content:center;padding:0 9px!important;font-size:13px!important;border-radius:12px;border:1px solid var(--line)!important}.y .y-chip.on{background:var(--text-1)!important;color:var(--bg)!important}
 .y-grid{gap:9px}.y-card{padding:12px!important;border-radius:16px;border:1px solid var(--line);gap:9px;min-width:0}.y-card .y-r1{gap:9px;min-width:0}.y-card .y-r1 .y-lg{width:44px;height:44px;border-radius:11px}.y .y-grip{width:30px;min-height:44px;margin-inline-start:-5px}.y-grip svg{width:20px!important}.y-card .y-r2{gap:0;margin:0 -3px -5px;padding-top:4px}.y-card .y-r2>.y-ib{width:44px}.y-card .y-r2>.y-ib:last-child{color:var(--text-3)!important}.y-card .y-mt{white-space:normal;display:flex;flex-wrap:wrap;gap:4px;line-height:1.4}.y-card .y-nm{font-size:16px;overflow-wrap:anywhere;white-space:normal}
-.y .y-sw,.y-sheet .y-sw{width:46px;height:28px;box-sizing:border-box;min-width:46px}.y-sw:after{width:22px;height:22px;left:3px}.y-sw.off:after{left:21px}.y-sw:active:after{width:22px}.y-sw.off:active:after{left:21px}
-.y .y-sw:before,.y-sheet .y-sw:before{content:'';position:absolute;inset:-8px -2px}
 .y-tabs{gap:0;margin-bottom:16px;justify-content:space-between}.y .y-tab{height:48px;min-width:0;gap:5px;justify-content:center;flex:1;font-size:13px!important;white-space:nowrap}.y-tab i{font-size:12px;font-variant-numeric:tabular-nums}.y-ind{height:2px}
 .y-tools{gap:8px;margin-bottom:10px}.y .y-lang{height:44px;font-size:13px!important;border-radius:12px;padding:0 12px!important;max-width:100%;gap:7px}.y-lang svg{width:18px!important;height:18px!important}
-.y-list{padding:0 12px!important;border:1px solid var(--line);border-radius:16px;gap:0}.y-row{gap:9px;min-height:69px;padding:10px 0!important;min-width:0}.y-row .y-lg{width:42px;height:42px;border-radius:11px}.y-row .y-nm{font-size:15.5px;white-space:normal;overflow-wrap:anywhere;line-height:1.35}.y-row .y-mt{font-size:12px;gap:5px;white-space:normal;flex-wrap:wrap;line-height:1.4}.y .y-out{min-height:44px;border-radius:10px;padding:0 13px!important;font-size:13px!important}.y-dot{width:5px;height:5px}
+.y-list{padding:0 12px!important;border:1px solid var(--line);border-radius:16px;gap:0}.y-row{gap:9px;min-height:69px;padding:10px 0!important;min-width:0}.y-row .y-lg{width:42px;height:42px;border-radius:11px}.y-row .y-nm{font-size:15.5px;white-space:normal;overflow-wrap:anywhere}.y-row .y-mt{font-size:12px;gap:5px;white-space:normal;flex-wrap:wrap;line-height:1.4}.y .y-out{min-height:44px;border-radius:10px;padding:0 13px!important;font-size:13px!important}.y-dot{width:5px;height:5px}
 .y-det{gap:5px;margin:8px 0 24px}.y .y-det .y-lg.xxl{width:82px;height:82px;border-radius:22px}.y-det .y-nm{font-size:25px;white-space:normal;overflow-wrap:anywhere;max-width:100%}.y-det .y-mt{font-size:13px;white-space:normal}
 .y-acts{gap:6px;margin-bottom:16px}.y .y-act{height:76px;border:1px solid var(--line)!important;border-radius:14px;font-size:12px!important;gap:5px}.y-act svg{width:23px!important;height:23px!important}
-.y-kv{border:1px solid var(--line);border-radius:16px;padding:0 14px;margin-bottom:12px}.y-kv>div{min-height:54px;font-size:14px;gap:12px;flex-wrap:wrap}.y-kv b{overflow-wrap:anywhere;min-width:0}.y .y-del{height:48px;border-radius:12px;font-size:14px!important;border:1px solid var(--line)!important}.y-empty{padding:40px 6px;gap:6px}.y-empty .y-nm{font-size:20px;white-space:normal}.y-empty .y-mt{white-space:normal;font-size:13px;text-align:center;display:block}
-.y-sheet{padding:0;overscroll-behavior:contain}.y-pan{max-height:calc(100dvh - max(24px,env(safe-area-inset-top)));max-width:540px;border-radius:24px 24px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom,0px));gap:14px;border:1px solid var(--line-strong);border-bottom:0;overscroll-behavior:contain}.y-grab{width:36px;height:4px;background:var(--text-4);margin-bottom:4px}.y-ttl{font-size:19px;gap:10px;line-height:1.4;flex-wrap:wrap}.y-ttl span{font-size:13px}.y-prev{gap:12px;min-width:0}.y-prev .y-nm{font-size:19px;white-space:normal;overflow-wrap:anywhere}.y-prev .y-mt{font-size:13px;white-space:normal;overflow-wrap:anywhere;display:block}.y-sheet .y-sec{min-height:48px;height:48px;border-radius:12px;font-size:14px!important}.y-menu>button,.y-ls>button{min-height:52px;font-size:15px!important;gap:12px}.y-toast{max-width:calc(100% - 32px);width:max-content;white-space:normal;text-align:center;font-size:13px;padding:12px 16px;border-radius:12px;overflow-wrap:anywhere}
+.y-kv{border:1px solid var(--line);border-radius:16px;padding:0 14px;margin-bottom:12px}.y-kv>:is(div,label){min-height:54px;font-size:14px;gap:12px;flex-wrap:wrap}.y-kv b{overflow-wrap:anywhere;min-width:0}.y .y-del{height:48px;border-radius:12px;font-size:14px!important;border:1px solid var(--line)!important}
+.y-ttl{font-size:19px;gap:10px;line-height:1.4;flex-wrap:wrap}.y-ttl span{font-size:13px}.y-prev{gap:12px;min-width:0}.y-prev .y-nm{font-size:19px;white-space:normal;overflow-wrap:anywhere}.y-prev .y-mt{font-size:13px;white-space:normal;overflow-wrap:anywhere;display:block}.y-menu>button,.y-ls>button{min-height:52px;font-size:15px!important;gap:12px}
 .y button:focus-visible,.y-bar button:focus-visible,.y-sheet button:focus-visible{outline:2px solid var(--accent-text)!important;outline-offset:2px}
-@media(max-width:359px){.y{--yg:12px}.y-prov{gap:3px;padding:10px 7px}.y-prov-main{gap:8px!important}.y .y-prov .y-lg{width:42px;height:42px}.y-prov .y-nm{font-size:16px}.y .y-prov>span.y-ib,.y .y-row>span.y-ib{width:18px}.y-card .y-r1{gap:6px}.y-card .y-r2>.y-ib{width:42px}.y .y-tab{font-size:12px!important;gap:3px}.y-overview-stats span{font-size:10.5px}.y-overview h2{font-size:24px}}
+@media(max-width:359px){.y{--yg:12px}.y-prov{gap:3px;padding:10px 7px}.y-prov-main{gap:8px!important}.y .y-prov .y-lg{width:42px;height:42px}.y-prov .y-nm{font-size:16px}.y .y-prov>span.y-ib,.y .y-row>span.y-ib{width:18px}.y-card .y-r1{gap:6px}.y-card .y-r2>.y-ib{width:42px}.y .y-tab{font-size:12px!important;gap:3px}.y-overview-stats span{font-size:var(--fs-caption)}.y-overview h2{font-size:24px}}
 }
 
+/* تابلت بالطول: بعرض الشاشة وبحوافها، لا عمود جوال في وسطها */
+@media (min-width:700px) and (max-width:999px){.v35 #utilityBody:has([data-y-root]){max-width:none!important}.y{--yg:var(--gutter)}.v35 .y-bar{padding-inline:calc(var(--gutter) - 12px)!important}}
 
 /* V1.1: localized controls; maintain existing layout and theme. */
 .y .y-mk,.y-sheet .y-mk{color:var(--accent-text)}
 .y .y-add:before{content:none!important;display:none!important}.y-add-label{font-size:13px;font-weight:650;color:var(--text-2);display:block;padding:0 2px}.y .y-add{background:transparent;border:0;padding:0!important;gap:9px}.y .y-add .y-in{background:var(--surface-1)!important;box-shadow:inset 0 0 0 1px var(--line-strong)}
 .y .y-card.drag{cursor:grabbing;box-shadow:0 12px 28px #0007,inset 0 0 0 1px var(--line-strong);will-change:transform;transition:none!important}.y-grid{overflow-anchor:none}.y-grip{touch-action:none!important}.y-grip:active{cursor:grabbing}
-.y .y-ext-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:12px 0!important}.y-ext-main,.y-ext-actions{display:flex;align-items:center;gap:8px;min-width:0}.y .y-ext-info{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:start;min-height:48px}.y-ext-info .y-tx{min-width:0;display:block}.y-ext-info .y-nm{display:block}.y-ext-info .y-mt{display:flex;flex-wrap:wrap;gap:3px 7px}.y-repo-name{color:var(--text-3);font-size:11.5px;unicode-bidi:isolate}.y-repo-name:before{content:'· ';color:var(--text-3)}.y-ext-actions{border-top:1px solid var(--line);padding-top:4px}.y-switch-label{font-size:12px;color:var(--text-3);white-space:nowrap}.y .y-enter{display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:10px;background:var(--surface-2);min-height:44px;padding:0 10px!important;font-size:12px;font-weight:650;white-space:nowrap}.y .y-enter:disabled{opacity:.4;cursor:default}.y-ext-row.is-off .y-ext-info .y-lg{opacity:.55}.y .y-detail-enter{width:100%;margin:0 0 12px}.y-source-note{font-size:14px;color:var(--text-2);line-height:1.7}
-.y .y-repo-filter{min-width:0;flex:1;justify-content:center}.y-repo-filter span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.y-repo-logo{position:relative}.y-repo-logo img{position:absolute;inset:0}.y-repo-options>button{gap:12px;min-height:64px}.y-repo-options .y-lg{flex:none;width:42px;height:42px;border-radius:10px}.y-repo-options .y-ck{flex:none!important}.y-repo-option-name{min-width:0;overflow-wrap:anywhere}.y .y-sw:focus-visible{outline:2px solid var(--accent-text)!important;outline-offset:3px}
+.y .y-ext-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:12px 0!important}.y-ext-main,.y-ext-actions{display:flex;align-items:center;gap:8px;min-width:0}.y .y-ext-info{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:start;min-height:48px}.y-ext-info .y-tx{min-width:0;display:block}.y-ext-info .y-nm{display:block}.y-ext-info .y-mt{display:flex;flex-wrap:wrap;gap:3px 7px}.y-repo-name{color:var(--text-3);font-size:var(--fs-caption);unicode-bidi:isolate}.y-ext-actions{border-top:1px solid var(--line);padding-top:4px}.y-switch-label{font-size:12px;color:var(--text-3);white-space:nowrap}.y .y-enter{display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:10px;background:var(--surface-2);min-height:44px;padding:0 10px!important;font-size:12px;font-weight:650;white-space:nowrap}.y .y-enter:disabled{opacity:.4;cursor:default}.y-ext-row.is-off .y-ext-info .y-lg{opacity:.55}.y .y-detail-enter{width:100%;margin:0 0 12px}.y-source-note{font-size:14px;color:var(--text-2);line-height:1.7}
+.y .y-repo-filter{min-width:0;flex:1 1 auto;justify-content:center}.y-repo-filter span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.y-repo-logo{position:relative}.y-repo-logo img{position:absolute;inset:0}.y-repo-options>button{gap:12px;min-height:64px}.y-repo-options .y-lg{flex:none;width:42px;height:42px;border-radius:10px}.y-repo-options .y-ck{flex:none!important}.y-repo-option-name{min-width:0;overflow-wrap:anywhere}
 @media(min-width:1000px){.y .y-add{grid-template-columns:1fr auto}.y-add-label{grid-column:1/-1}.y-ext-row{max-width:100%}}
-@media(max-width:359px){.y-ext-actions{gap:5px}.y .y-enter{padding:0 7px!important;font-size:11px}.y-switch-label{font-size:11px}.y .y-repo-filter{padding:0 7px!important}}
+@media(max-width:359px){.y-ext-actions{gap:5px}.y .y-enter{padding:0 7px!important;font-size:var(--fs-caption)}.y-switch-label{font-size:var(--fs-caption)}.y .y-repo-filter{padding:0 7px!important}}
 
 /* V1.2.2 — vertical-only sorting, independent installed/available and priority groups */
 .y .y-order-list.y-grid,.y .y-order-list.y-list{grid-template-columns:minmax(0,1fr)}
@@ -1535,17 +1568,18 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y .y-order-list>.y-avail-row{gap:8px}.y .y-avail-row .y-grip{width:24px!important;flex:none}.y .y-avail-row .y-tx{min-width:0}.y .y-avail-row .y-mt{white-space:normal;line-height:1.4;overflow-wrap:anywhere}.y .y-avail-row.drag .y-lg{animation:y-jiggle .16s ease-in-out 3 alternate}.y .y-order-section:has([data-list="available"]) .y-order-head{color:var(--text-2)}
 @media(max-width:359px){.y .y-avail-row{gap:6px}.y .y-avail-row .y-lg{width:36px;height:36px}.y .y-avail-row .y-grip{width:22px!important}}
 
-.y-order-section{margin:0 0 22px;min-width:0}.y-order-head{display:flex;justify-content:space-between;align-items:center;margin:0 2px 9px;color:var(--text-2);font-size:12.5px;font-weight:650}.y-order-head span:last-child{font-variant-numeric:tabular-nums;color:var(--text-3);font-weight:500}.y-order-list{position:relative;overflow-anchor:none;isolation:isolate}.y-order-list[data-pin="1"]{--group-border:var(--accent-line)}.y-order-list[data-pin="1"].y-list{border-color:var(--group-border)}.y-order-list[data-pin="1"]>.y-card{border-color:var(--group-border)}.y-order-list>.y-row.drag{z-index:6;background:var(--surface-2);box-shadow:0 8px 24px #0006;outline:1px solid var(--line-strong);border-radius:12px;transition:none!important}.y-order-list .y-grip{width:28px!important;min-height:44px;touch-action:none!important;margin-inline-start:0!important}.y-ext-main .y-grip{align-self:stretch}.y-order-list.is-sorting>.drag{cursor:grabbing;z-index:8;outline:1px solid var(--accent-line);will-change:transform}.y-order-list:not([data-order="stremio"]).is-sorting>.drag>.y-ext-main{animation:y-jiggle .16s ease-in-out 3 alternate;transform-origin:center}.y-order-list.is-sorting{touch-action:none}.y-order-list.is-sorting>*{user-select:none}.y-order-list[data-pin="1"]{border-radius:16px}.y-order-list[data-pin="1"]>.y-card{background:color-mix(in srgb,var(--surface-1) 96%,var(--accent));border-color:var(--accent-line)}.y-order-list[data-pin="1"].y-list{background:color-mix(in srgb,var(--surface-1) 96%,var(--accent));border:1px solid var(--accent-line);padding-inline:10px}.y-order-list[data-pin="1"] .y-ib.on{color:var(--accent-text)!important}.y-order-section:has([data-pin="1"]) .y-order-head{color:var(--accent-text)}.y-order-section+.y-order-section{border-top:1px solid var(--line);padding-top:16px}.y .y-sw:not(.off),.y-sheet .y-sw:not(.off){background:var(--accent)!important}.y .y-sw:not(.off)::after,.y-sheet .y-sw:not(.off)::after{background:var(--on-accent)}.y :focus-visible,.y-sheet :focus-visible,.y-bar :focus-visible{outline:2px solid var(--accent)!important;outline-offset:3px}.y-bar .y-bar-q:focus-within{box-shadow:inset 0 0 0 1px var(--accent-line)}@keyframes y-jiggle{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
-.y-bar .y-bar-q{min-width:0;flex:1 1 0;overflow:hidden}.y-bar .y-bar-q input{flex:1 1 0;width:0!important;min-width:0!important}.y-bar:has(.y-bar-q) .page-top-right,.y-bar:has(.y-bar-q) .y-bar-tools{width:44px!important;flex:0 0 44px!important}
-.y .y-repo-add-row{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:12px;width:100%;min-height:50px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface-1);color:var(--text-1);font-size:14px;font-weight:650}.y .y-repo-add-row svg{color:var(--accent-text)}.y .y-repo-add-row:active{background:var(--surface-2)}.y-repo-editor{display:grid;gap:22px;min-width:0}.y-editor-title{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.y-editor-title h2{font-size:23px;font-weight:750;margin:3px 0 4px;line-height:1.35}.y-editor-kicker{font-size:12px;font-weight:650;color:var(--accent-text);direction:ltr;text-align:right}.y-editor-title p,.y-photo-copy p,.y-editor-help{font-size:12px;line-height:1.65;color:var(--text-3);margin:0}.y-editor-title .y-ib{width:44px;height:44px;background:var(--surface-2);border-radius:12px}.y-photo-block{display:flex;align-items:center;gap:16px;padding:15px;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;position:relative}.y-repo-photo{width:80px;height:80px;flex:none;display:grid;place-items:center;position:relative;border-radius:19px;background:var(--surface-3);color:var(--text-2);border:1px dashed var(--line-strong);cursor:pointer}.y-repo-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}.y-repo-photo.has-photo{border-style:solid}.y-photo-plus{position:absolute;bottom:-4px;inset-inline-end:-4px;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent,#fff);border:2px solid var(--surface-2)}.y-photo-copy{min-width:0;flex:1}.y-photo-copy strong{font-size:14px;font-weight:700}.y-photo-label,.y-sheet .y-photo-remove{display:inline-flex;align-items:center;min-height:38px;font-size:13px;font-weight:650;color:var(--accent-text);cursor:pointer;margin-inline-end:12px}.y-sheet .y-photo-remove{color:var(--text-3)}.y-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}.y-editor-fields{display:grid;gap:8px}.y-editor-fields>label:not(.y-in){display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:650}.y-editor-fields>label small{font-size:11px;color:var(--text-3);font-weight:500}.y-editor-fields .y-in{height:52px!important;border-radius:13px!important;background:var(--bg)!important;border:1px solid var(--line-strong)!important;box-shadow:none!important}.y-editor-fields .y-in:focus-within{border-color:var(--accent)!important}.y-editor-fields .y-in+label{margin-top:8px}.y-editor-help{margin-top:0}.y-repo-error{color:var(--danger);font-size:12px;line-height:1.6;margin:0}.y-editor-footer{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}.y-editor-footer .y-pri,.y-editor-footer .y-sec{width:100%;justify-content:center;display:flex;align-items:center;gap:8px;min-height:48px}.y-editor-footer .y-sec{background:transparent!important;min-height:44px}.y-repo-editor [hidden]{display:none!important}.y-sheet .y-repo-editor .y-photo-label{touch-action:manipulation}.y-pan:has(.y-repo-editor){overflow-y:auto;max-height:calc(100dvh - 18px);overscroll-behavior:contain}.y-repo-photo:focus-within{outline:2px solid var(--accent-text)}@media(max-width:359px){.y-photo-block{padding:12px;gap:12px}.y-repo-photo{width:68px;height:68px}.y-repo-editor{gap:16px}.y-order-list .y-grip{width:24px!important}.y-ext-main{gap:5px}.y-editor-title h2{font-size:21px}}
+.y-order-section{margin:0 0 22px;min-width:0}.y-order-head{display:flex;justify-content:space-between;align-items:center;margin:0 2px 9px;color:var(--text-2);font-size:12.5px;font-weight:650}.y-order-head span:last-child{font-variant-numeric:tabular-nums;color:var(--text-3);font-weight:500}.y-order-list{position:relative;overflow-anchor:none;isolation:isolate}.y-order-list[data-pin="1"]{--group-border:var(--accent-line)}.y-order-list[data-pin="1"].y-list{border-color:var(--group-border)}.y-order-list[data-pin="1"]>.y-card{border-color:var(--group-border)}.y-order-list>.y-row.drag{z-index:6;background:var(--surface-2);box-shadow:0 0 0 8px var(--surface-2),0 8px 24px #0006;outline:1px solid var(--line-strong);outline-offset:7px;border-radius:12px;transition:none!important}.y-order-list .y-grip{width:28px!important;min-height:44px;touch-action:none!important;margin-inline-start:0!important}.y-ext-main .y-grip{align-self:stretch}.y-order-list.is-sorting>.drag{cursor:grabbing;z-index:8;outline:1px solid var(--accent-line);will-change:transform}.y-order-list:not([data-order="stremio"]).is-sorting>.drag>.y-ext-main{animation:y-jiggle .16s ease-in-out 3 alternate;transform-origin:center}.y-order-list.is-sorting{touch-action:none}.y-order-list.is-sorting>*{user-select:none}.y-order-list[data-pin="1"]{border-radius:16px}.y-order-list[data-pin="1"]>.y-card{background:color-mix(in srgb,var(--surface-1) 96%,var(--accent));border-color:var(--accent-line)}.y-order-list[data-pin="1"].y-list{background:color-mix(in srgb,var(--surface-1) 96%,var(--accent));border:1px solid var(--accent-line);padding-inline:10px}.y-order-list[data-pin="1"] .y-ib.on{color:var(--accent-text)!important}.y-order-section:has([data-pin="1"]) .y-order-head{color:var(--accent-text)}.y-order-section+.y-order-section{border-top:1px solid var(--line);padding-top:16px}.y :focus-visible,.y-sheet :focus-visible,.y-bar :focus-visible{outline:2px solid var(--accent)!important;outline-offset:3px}.y-bar .y-bar-q:focus-within{box-shadow:inset 0 0 0 1px var(--accent-line)}@keyframes y-jiggle{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+.y-bar .y-bar-q{min-width:0;flex:1 1 0;overflow:hidden}.y-bar .y-bar-q input{flex:1 1 0;width:0!important;min-width:0!important}
+.y .y-repo-add-row{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:12px;width:100%;min-height:50px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface-1);color:var(--text-1);font-size:14px;font-weight:650}.y .y-repo-add-row svg{color:var(--accent-text)}.y .y-repo-add-row:active{background:var(--surface-2)}.y-repo-editor{display:grid;gap:22px;min-width:0}.y-editor-title{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.y-editor-title h2{font-size:23px;font-weight:750;margin:3px 0 4px;line-height:1.35}.y-editor-kicker{font-size:12px;font-weight:650;color:var(--accent-text);direction:ltr;text-align:right}.y-editor-title p,.y-photo-copy p,.y-editor-help{font-size:12px;line-height:1.65;color:var(--text-3);margin:0}.y-editor-title .y-ib{width:44px;height:44px;background:var(--surface-2);border-radius:12px}.y-photo-block{display:flex;align-items:center;gap:16px;padding:15px;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;position:relative}.y-repo-photo{width:80px;height:80px;flex:none;display:grid;place-items:center;position:relative;border-radius:19px;background:var(--surface-3);color:var(--text-2);border:1px dashed var(--line-strong);cursor:pointer}.y-repo-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}.y-repo-photo.has-photo{border-style:solid}.y-photo-plus{position:absolute;bottom:-4px;inset-inline-end:-4px;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent,#fff);border:2px solid var(--surface-2)}.y-photo-copy{min-width:0;flex:1}.y-photo-copy strong{font-size:14px;font-weight:700}.y-photo-label,.y-sheet .y-photo-remove{display:inline-flex;align-items:center;min-height:38px;font-size:13px;font-weight:650;color:var(--accent-text);cursor:pointer;margin-inline-end:12px}.y-sheet .y-photo-remove{color:var(--text-3)}.y-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}.y-editor-fields{display:grid;gap:8px}.y-editor-fields>label:not(.y-in){display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:650}.y-editor-fields>label small{font-size:var(--fs-caption);color:var(--text-3);font-weight:500}.y-editor-fields .y-in{height:52px!important;border-radius:13px!important;background:var(--bg)!important;border:1px solid var(--line-strong)!important;box-shadow:none!important}.y-editor-fields .y-in:focus-within{border-color:var(--accent)!important}.y-editor-fields .y-in+label{margin-top:8px}.y-editor-help{margin-top:0}.y-repo-error{color:var(--danger);font-size:12px;line-height:1.6;margin:0}.y-editor-footer{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}.y-repo-editor [hidden]{display:none!important}.y-sheet .y-repo-editor .y-photo-label{touch-action:manipulation}.y-pan:has(.y-repo-editor){overflow-y:auto;max-height:calc(100dvh - 18px);overscroll-behavior:contain}.y-repo-photo:focus-within{outline:2px solid var(--accent-text)}@media(max-width:359px){.y-photo-block{padding:12px;gap:12px}.y-repo-photo{width:68px;height:68px}.y-repo-editor{gap:16px}.y-order-list .y-grip{width:24px!important}.y-ext-main{gap:5px}.y-editor-title h2{font-size:21px}}
 
 /* v1.2.3: discovery list, native keyboard geometry and stable navigation */
-.y-bar .y-back-fixed{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;flex:0 0 48px!important;display:grid!important;place-items:center!important;margin:0!important;padding:0!important;transform:none!important;touch-action:manipulation}
-.y-bar .y-back-fixed svg{width:24px!important;height:24px!important;flex:none;transform:none!important}
-.y-bar .page-top-right{flex:0 0 48px!important;min-width:48px!important}.y-bar:has(.y-bar-q) .page-top-right{width:48px!important;flex:0 0 48px!important}
 .y .y-available-list>.y-avail-row{gap:10px;min-height:65px;touch-action:pan-y}.y .y-available-list .y-tx{min-width:0}.y .y-available-list .y-nm{overflow-wrap:anywhere}.y .y-available-list .y-out{min-height:44px;min-width:60px}
-.y-sheet{inset:auto 0 auto 0;top:var(--visible-top,0px);height:var(--visible-h,100dvh);max-height:var(--visible-h,100dvh)}
-.y-sheet .y-pan{max-height:calc(var(--visible-h,100dvh) - 16px)}
+/* قائمة أطول من الورقة (لغات، تحديثات): زرها يبقى ظاهرًا وهي تمر تحته */
+.y-pan>.btn-block:last-child{position:sticky;bottom:0;z-index:1;box-shadow:0 0 0 16px var(--bg-raised),0 28px 0 16px var(--bg-raised)}
+/* لوحة المفاتيح: الورقة في المساحة الظاهرة وحدها */
+.v35 .y-sheet{inset:auto 0 auto 0;top:var(--visible-top,0px);height:var(--visible-h,100dvh)}
+.v35 .y-sheet .y-pan{max-height:min(86vh,calc(var(--visible-h,100dvh) - 16px))}
+@media(min-width:700px){.v35 .y-sheet .y-pan{padding-top:var(--sp-24);padding-bottom:var(--sp-24)}.v35 .y-sheet.y-editor-sheet .y-pan{padding:var(--sp-8) 0 0}}
 .y-sheet.y-editor-sheet .y-pan{display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:8px 0 0;max-height:calc(var(--visible-h,100dvh) - 12px);width:min(100%,540px);min-height:0}
 .y-editor-sheet .y-repo-editor{display:flex;flex-direction:column;gap:0;min-height:0;overflow:hidden}
 .y-editor-sheet .y-editor-title{flex:none;padding:8px 18px 12px;align-items:center;border-bottom:1px solid var(--line)}
@@ -1554,8 +1588,8 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y-editor-sheet .y-photo-block{background:transparent;border:0;padding:0;gap:12px;flex:none}.y-editor-sheet .y-repo-photo{width:68px;height:68px;border-radius:16px}.y-editor-sheet .y-photo-copy p{font-size:12px}.y-editor-sheet .y-photo-plus{bottom:-2px;inset-inline-end:-2px}
 .y-editor-sheet .y-editor-fields{flex:none;gap:8px}.y-editor-sheet .y-editor-fields .y-in{height:48px!important;border-radius:12px!important;overflow:visible}.y-sheet .y-in input:focus,.y-sheet .y-in input:focus-visible,.y .y-in input:focus,.y .y-in input:focus-visible,.y-bar .y-bar-q input:focus,.y-bar .y-bar-q input:focus-visible{outline:none!important;box-shadow:none!important;border:0!important}
 .y-sheet .y-in:focus-within,.y .y-in:focus-within,.y-bar .y-bar-q:focus-within{border-color:var(--accent)!important;box-shadow:0 0 0 1px var(--accent-line)!important}
-.y-editor-sheet .y-editor-footer{flex:none;padding:12px 18px max(14px,env(safe-area-inset-bottom));background:var(--surface-1);border-top:1px solid var(--line);margin:0}
-.y-editor-sheet .y-editor-footer .y-pri{min-height:48px}.y-compact-sheet.y-editor-sheet .y-pan{max-height:var(--visible-h,100dvh);border-radius:16px 16px 0 0;padding-top:4px}.y-compact-sheet .y-grab,.y-compact-sheet .y-editor-title p,.y-compact-sheet .y-editor-kicker{display:none!important}.y-compact-sheet .y-editor-title{padding:4px 14px}.y-compact-sheet .y-editor-title h2{font-size:18px;margin:0}.y-compact-sheet .y-editor-body{padding:10px 14px;gap:14px}.y-compact-sheet .y-editor-footer{padding:8px 14px}.y-compact-sheet .y-editor-footer .y-pri{min-height:44px}
+.y-editor-sheet .y-editor-footer{flex:none;padding:12px 18px max(14px,env(safe-area-inset-bottom));background:var(--bg-raised);border-top:1px solid var(--line);margin:0}
+.y-compact-sheet.y-editor-sheet .y-pan{max-height:var(--visible-h,100dvh);border-radius:16px 16px 0 0;padding-top:4px}.y-compact-sheet .y-grab,.y-compact-sheet .y-editor-title p,.y-compact-sheet .y-editor-kicker{display:none!important}.y-compact-sheet .y-editor-title{padding:4px 14px}.y-compact-sheet .y-editor-title h2{font-size:18px;margin:0}.y-compact-sheet .y-editor-body{padding:10px 14px;gap:14px}.y-compact-sheet .y-editor-footer{padding:8px 14px}
 @media(max-width:359px){.y-editor-sheet .y-editor-body{padding-inline:14px}.y-editor-sheet .y-editor-title,.y-editor-sheet .y-editor-footer{padding-inline:14px}.y .y-available-list>.y-avail-row{gap:7px}.y .y-available-list .y-out{min-width:54px}}
 /* v1.2.4 — لون الثيم في مواضعه فقط، سطر واحد، المعطّلة باهتة */
 .y{padding-bottom:140px!important}
@@ -1564,8 +1598,6 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y-order-list[data-pin="1"]>.y-card{background:var(--surface-1)!important;border-color:var(--line)!important}
 .y-order-section:has([data-pin="1"]) .y-order-head{color:var(--text-2)!important}
 .y-order-list[data-pin="1"] .y-ib.on{color:var(--accent)!important}
-.y .y-sw:not(.off),.y-sheet .y-sw:not(.off){background:var(--text-1)!important}
-.y .y-sw:not(.off)::after,.y-sheet .y-sw:not(.off)::after{background:var(--bg)!important}
 .y .y-overview{margin-top:4px}
 .y-stat-btn{cursor:pointer;border-radius:14px;transition:background-color .15s}
 .y-stat-btn.has b{color:var(--accent)}
@@ -1579,20 +1611,19 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y .y-ext-row.is-off .y-ext-info{opacity:.36}
 .y .y-ext-row .y-sw{margin-inline:8px 10px}
 .y .y-card.is-off .y-r1>[data-y="open"]>*,.y .y-card.is-off .y-r2{opacity:.36}
+.y-sheet .y-grab{display:grid;justify-items:center;touch-action:none;cursor:grab;padding:6px 0;margin:-8px 0 -12px}
 .y-ra{display:grid;gap:12px;padding:2px 0 4px}
 .y-ra-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .y-ra-head h2{font-size:20px;font-weight:700;margin:0;color:var(--text-1)}
 .y-ra-head .y-ib{width:40px!important;height:40px!important;margin-inline-end:-8px}
 .y-ra .y-in{height:52px;border-radius:14px}
-.y-ra .y-pri.big{height:50px!important;min-height:50px!important;border-radius:14px}
-.y-ra .y-pri[disabled]{opacity:1!important;background:var(--surface-3)!important;color:var(--text-3)!important}
 .y-ra .y-in{padding-inline:16px 8px}
 .y-ra-url input{direction:ltr;text-align:left}
-.y-ra-paste{height:36px;padding:0 14px!important;border-radius:11px;background:var(--surface-3)!important;font-size:14px!important;font-weight:700!important;color:var(--text-1)!important;flex:none}
+.y-ra-paste{height:40px;padding:0 14px!important;border-radius:11px;background:var(--surface-3)!important;font-size:14px!important;font-weight:700!important;color:var(--text-1)!important;flex:none}
 .y-ra-msg{margin:-4px 6px -2px;font-size:13.5px;min-height:18px;line-height:18px;color:var(--text-3);display:flex;align-items:center;gap:10px}
 .y-ra-msg[data-kind="err"]{color:var(--danger)}
 .y-ra-msg button{color:var(--text-1)!important;font-weight:700!important;text-decoration:underline!important;text-underline-offset:3px}
-.y-ra-prev{display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;background:var(--surface-2);height:88px;box-sizing:border-box}
+.y-ra-prev{display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;background:var(--surface-2);min-height:88px;box-sizing:border-box}
 .y-ra-prev.is-empty .y-ra-img{pointer-events:none}
 .y-ra-prev.is-empty .y-ra-img b{color:var(--text-3);background:transparent;box-shadow:inset 0 0 0 1.5px var(--line-strong)}
 .y-ra-prev.is-empty .y-photo-plus{display:none}
@@ -1613,12 +1644,12 @@ ${D ? '.y-add{grid-template-columns:1fr auto;align-items:center}.y-add .y-pri.bi
 .y-up-row+.y-up-row{border-top:1px solid var(--line)}
 .y-up-row .y-lg{width:44px!important;height:44px!important;border-radius:12px!important}
 .y-up-row.done .y-up{color:var(--text-3)}
-.y-sheet .y-grab{touch-action:none;cursor:grab;padding:8px 40px;margin:-6px auto 0;box-sizing:content-box;background-clip:content-box}
 
 /* v1.2.5 — الكمبيوتر: عمود واحد مثل Nuvio */
 ${D?`
-.v35 [data-y-root]{max-width:1240px!important;width:100%!important;margin-inline:auto!important}
-.y{max-width:1240px;margin-inline:auto}
+/* حواف المحتوى هي حواف الشريط: العنوان فوق أول الصف، والأدوات فوق آخره، على كل عرض */
+.v35 #utilityBody:has([data-y-root]){padding-inline:var(--gutter);max-width:none!important}
+.v35 [data-y-root]{max-width:none;width:100%}
 .y .y-hub,.y .y-list,.y .y-grid{grid-template-columns:minmax(0,1fr)!important}
 .y .y-list,.y .y-order-list[data-pin="1"].y-list{padding:0!important;background:none!important;border:0!important;display:grid;gap:10px;column-gap:0}
 .y .y-grid{gap:10px}
@@ -1629,14 +1660,19 @@ ${D?`
 .y .y-drow{min-height:108px!important}
 .y-dn{font-size:21px!important}
 .y .y-list>.y-avail-row .y-lg,.y .y-list>.y-row>.y-lg{width:56px!important;height:56px!important;border-radius:16px!important}
-.y-dn{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;color:var(--text-1);line-height:1.3;min-width:0}
+.y-dn{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;color:var(--text-1);line-height:1.5;min-width:0}
 .y-dn>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .y-chipv{font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--surface-3);padding:3px 9px;border-radius:8px;direction:ltr;flex:none}
 .y .y-drow .y-mt,.y .y-list>.y-avail-row .y-mt{font-size:14.5px!important;margin-top:5px}
 .y .y-list>.y-avail-row .y-nm,.y .y-list>.y-row .y-nm{font-size:18px}
 .y-dacts{display:flex;align-items:center;gap:4px;flex:none}
 .y .y-dacts .y-ib{width:50px!important;height:50px!important;border-radius:14px}
-.y .y-dacts .y-ib[disabled]{opacity:.25;pointer-events:none}
+.y .y-dacts .y-ib[disabled]{color:var(--text-3)!important;pointer-events:none}
+.y-wide-acts{display:contents}.y-fold{display:none}
+/* صف ضيق (نافذة صغيرة، أو الشريط الجانبي مفتوح على 1280): الاسم يبقى كاملًا، والثانوي في ⋮ */
+.y{container-type:inline-size}
+@container (max-width:1000px){.y .y-dacts .y-wide-acts{display:none}.y .y-dacts .y-fold{display:contents}}
+@container (max-width:760px){.y .y-chipv,.y .y-dup .y-ver,.y .y-faces>:nth-child(n+5){display:none}}
 .y-dsep{width:1px;height:28px;background:var(--line-strong);margin-inline:8px;flex:none}
 .y-dup{height:46px;padding:0 16px!important;border-radius:14px;font-size:15.5px!important;background:var(--surface-3)!important;color:var(--text-1)!important;font-weight:700!important;font-size:14.5px!important;display:inline-flex!important;align-items:center;gap:8px;flex:none;transition:background-color .15s}
 @media (hover:hover){.y-dup:hover{background:var(--line-strong)!important}}
@@ -1647,6 +1683,7 @@ ${D?`
 .y .y-faces .y-lg{width:34px!important;height:34px!important;border-radius:10px!important}
 .y .y-dprov .y-dn{font-size:25px}
 .y .y-dprov .y-mt{font-size:15px!important;margin-top:4px}
+.y .y-dprov .y-up::before{content:'·';margin-inline-end:8px;color:var(--text-3)}
 .y-faces{display:flex;align-items:center;gap:6px;margin-top:12px}
 .y .y-faces .y-lg{width:30px!important;height:30px!important;border-radius:9px!important;box-shadow:none}
 .y-faces i{font-style:normal;font-size:13px;font-weight:600;color:var(--text-3);margin-inline-start:4px}
@@ -1669,7 +1706,6 @@ ${D?`
 .y .y-lang{height:50px!important;font-size:17px!important}
 .y-bar .y-ib{width:52px!important;height:52px!important}
 .y-bar .y-ib svg{width:28px!important;height:28px!important}
-.y .y-drow .y-sw{transform:scale(1.12)}
 .y .y-head .y-nm{font-size:30px}
 .y [data-tip]{position:relative}
 .y [data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--text-1);color:var(--bg);font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:30;animation:y-tip .14s ease-out}
@@ -1677,11 +1713,6 @@ ${D?`
 .y .y-wide{max-width:900px}
 `:''}
 /* ── تعديلات المالك على v1.2.6 ── */
-/* المفتاح: المعطّل أسود (لا لون الثيم)، والمفعّل تنعكس ألوانه: مسار فاتح ومقبض أسود */
-.y .y-sw.off,.y-sheet .y-sw.off{background:#000!important;box-shadow:inset 0 0 0 1.5px var(--line-strong)!important}
-.y .y-sw.off::after,.y-sheet .y-sw.off::after{background:var(--text-2)!important}
-.y .y-sw:not(.off),.y-sheet .y-sw:not(.off){background:var(--text-1)!important;box-shadow:none!important}
-.y .y-sw:not(.off)::after,.y-sheet .y-sw:not(.off)::after{background:#000!important}
 /* أحجام وتباين أعلى من التصور (طلب المالك بعد التجربة): أيقونات 24px بلون النص الأول، وأسماء وشعارات أكبر */
 .y .y-ib svg,.y-sheet .y-ib svg{width:${sz(26, 24)}px!important;height:${sz(26, 24)}px!important}
 .y .y-ib.dim,.y-sheet .y-ib.dim{color:var(--text-3)!important}
@@ -1692,9 +1723,6 @@ ${D?`
 .y .y-mt{color:var(--text-2)}
 .y .y-card .y-nm,.y .y-ext-row .y-nm,.y .y-avail-row .y-nm{font-size:${sz(18, 17)}px}
 .y .y-card .y-lg,.y .y-ext-row .y-lg,.y .y-avail-row .y-lg{width:${sz(56, 48)}px;height:${sz(56, 48)}px}
-.y .y-sw,.y-sheet .y-sw{width:52px;height:32px;min-width:52px}
-.y .y-sw::after,.y-sheet .y-sw::after{width:26px;height:26px;top:3px;left:3px}
-.y .y-sw.off::after,.y-sheet .y-sw.off::after{left:23px}
 .y .y-get svg{width:24px!important;height:24px!important}.y .y-get{width:46px;height:46px}
 /* صف إجراءات التفاصيل: كل الأزرار في سطر واحد مهما كان عددها (Stremio خمسة، والأصلية أربعة) */
 .y .y-acts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
@@ -1702,7 +1730,6 @@ ${D?`
 /* فاصل الأرقام: خط مستقيم لا يلتف مع زاوية زر «تحديثات» */
 .y-overview-stats>div+div{border-inline-start:0!important;position:relative}
 .y-overview-stats>div+div::before{content:'';position:absolute;inset-inline-start:0;top:2px;bottom:2px;width:1px;background:var(--line-strong)}
-.y-sw[disabled]{opacity:.5}
 /* زر التثبيت: أيقونة في دائرة 44px (هدف لمس كامل) */
 .y .y-get{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;padding:0;color:var(--text-1);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong);position:relative}
 .y .y-get svg{width:22px!important;height:22px!important}
@@ -1713,6 +1740,12 @@ ${D?`
 /* لا نسبة مزيفة: شريط غير محدد المدة */
 .y-prog.ind i{width:38%!important;animation:y-ind 1.15s cubic-bezier(.4,0,.2,1) infinite;transition:none}
 @keyframes y-ind{from{transform:translateX(170%)}to{transform:translateX(-170%)}}
+/* ما لم يصل: بمقاسه ومكانه */
+.y .y-overview-stats b:empty{display:block;width:1.1em;height:1.1em;border-radius:var(--r-sm);background:var(--surface-2)}
+.y-waiting .y-tx{display:grid}.y-waiting .skeleton-line{width:min(46%,220px);height:12px;margin-top:0}.y-waiting .skeleton-line+.skeleton-line{width:min(28%,140px);margin-top:10px}
+.y .y-start{margin-top:0}
+.y .y-start h2{margin:0 0 6px;font-size:var(--fs-title);font-weight:var(--fw-strong);color:var(--text-1);line-height:var(--lh-title)}
+.y .y-start p{margin:0;max-width:60ch;font-size:var(--fs-body-lg);line-height:var(--lh-read);color:var(--text-2);text-wrap:pretty}
 /* تحديات الحماية */
 .y-guard .y-lg{color:var(--warning,#e8b04b);background:color-mix(in srgb,var(--warning,#e8b04b) 14%,var(--surface-2))}
 .y-ch-btn{flex:none;min-height:40px;padding:0 16px!important;border-radius:20px!important;background:var(--surface-3)!important;color:var(--text-1)!important;font-weight:700!important;font-size:14px!important}
@@ -1721,7 +1754,7 @@ ${D?`
 .y-ch-row{display:grid;grid-template-columns:44px minmax(0,1fr) 76px;gap:10px;min-width:0;max-width:100%;padding-block:8px}
 .y-ch-row .y-ch-btn{width:76px;padding:0!important;text-align:center}
 .y-ch-row .y-tx,.y-ch-row .y-nm,.y-ch-url{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.y-ch-url{font-size:12px;color:var(--text-2);text-align:start;unicode-bidi:isolate}
+.y-ch-url{font-size:12px;color:var(--text-2);text-align:right;unicode-bidi:isolate}
 .y-ch-logo{position:relative;display:grid;width:44px}
 .y-ch-shield{position:absolute;inset-block-start:-5px;inset-inline-start:-4px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface-3);color:var(--warning,#e8b04b);box-shadow:0 0 0 2px var(--surface-1)}
 .y .y-available-list{display:block;overflow-anchor:none}
