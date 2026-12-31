@@ -10,7 +10,7 @@
  */
 
 import { DUR, EASE, run } from '../v35/motion-system.js';
-import { initialOf, slideSheet } from './entry-ui.js';
+import { ICON, initialOf, slideSheet } from './entry-ui.js';
 import { coverWorld, currentWorld } from './entry-world.js';
 
 const el = (tag, cls, text) => {
@@ -19,9 +19,6 @@ const el = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
-
-const BACKSPACE =
-  '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 5.5h9.3A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5H9.2a2.5 2.5 0 0 1-1.9-.9l-4.1-4.8a1.2 1.2 0 0 1 0-1.6l4.1-4.8a2.5 2.5 0 0 1 1.9-.9Z"/><path d="m16.8 9.6-4.8 4.8M12 9.6l4.8 4.8"/></svg>';
 
 const clock = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -87,7 +84,7 @@ export function pinPad(opts) {
     b.type = 'button';
     if (k === 'back') {
       b.className = 'vpin__key vpin__key--text';
-      b.innerHTML = BACKSPACE;
+      b.innerHTML = ICON.backspace;
       b.setAttribute('aria-label', 'احذف رقمًا');
       b.onclick = () => erase();
     } else {

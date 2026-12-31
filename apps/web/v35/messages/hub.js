@@ -187,7 +187,7 @@ export function createMessages(ctx) {
     if (navigator.onLine === false) nodes.unshift(cached('offline', '1', () => { const p = el('p', 'ms-offline', 'لا اتصال. ما تكتبه يُحفظ ويُرسل حين يعود.'); p.setAttribute('role', 'status'); return p; }));
     for (const c of list) nodes.push(cached(c.id, rowSig(c), () => row(c)));
     if (!kit.friendIds().length) nodes.push(cached('alone', '1', () => state('لا أصدقاء هنا بعد', 'أرسل رابط خادمك لمن تحب. حين يدخل يظهر هنا، ويمكنك أن تكلّمه وترشّح له.', ctx.invite ? ['شارك رابط الخادم', () => ctx.invite()] : null)));
-    else if (!store.can.direct) nodes.push(cached('old', '1', () => state('الخاص والمجموعات تحتاج تحديث خادمك', 'وإلى أن يُحدّث: رشّح لصديق من ملفه أو من صفحة أي عمل، ويصله هو.')));
+    // لا جملة «حدّث خادمك» هنا: الخاص والمجموعات ليسا في حزمة الخادم بعد، والمالك حدّث خادمه وبقيت تطلب منه (31 ديسمبر 2026)
     const open = store.joinable();
     if (open.length) {
       nodes.push(cached('open-head', '1', () => el('h2', 'ms-side-head', 'مجموعات يمكنك دخولها')));

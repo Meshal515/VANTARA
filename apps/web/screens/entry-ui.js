@@ -5,6 +5,7 @@
  *  - فعل أبيض واحد في كل شاشة، وسطر واحد يقول الخطوة القادمة.
  */
 import { DUR, EASE, reduced, run, whenDone } from '../v35/motion-system.js';
+import { glyph } from '../v35/icons.js';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 
 export const el = (tag, className, text) => {
@@ -21,28 +22,12 @@ export const button = (className, text, onClick) => {
   return b;
 };
 
-const svg = (body, size = 22, width = 1.75) =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-
+/** رموز الدخول من عائلة التطبيق نفسها (v35/icons.js)، بمقاسات هذه الشاشات. */
+const g = (name, size = 22) => glyph(name, { size, cls: 'eicon' });
 export const ICON = Object.freeze({
-  plus: svg('<path d="M12 5v14M5 12h14"/>', 22, 2),
-  plusBig: svg('<path d="M12 5.5v13M5.5 12h13"/>', 46, 1.25),
-  back: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 22, 1.9),
-  close: svg('<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>', 20, 1.9),
-  chevron: svg('<path d="m15 6-6 6 6 6"/>', 18, 1.9),
-  lock: svg('<rect x="5" y="11" width="14" height="9" rx="2.4"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 14, 2),
-  device: svg('<rect x="6" y="3" width="12" height="18" rx="2.8"/><path d="M11 17.5h2"/>', 16, 1.9),
-  server: svg('<rect x="4" y="4.5" width="16" height="6" rx="1.8"/><rect x="4" y="13.5" width="16" height="6" rx="1.8"/><path d="M8 7.5h.01M8 16.5h.01"/>'),
-  link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7.1-7.1l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7.1 7.1l1.2-1.2"/>'),
-  person: svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M5.5 19.5c1.6-3.1 4-4.6 6.5-4.6s4.9 1.5 6.5 4.6"/>'),
-  camera: svg('<path d="M14.5 4.5h-5L7.2 7.2H4.4A1.9 1.9 0 0 0 2.5 9.1v8.5a1.9 1.9 0 0 0 1.9 1.9h15.2a1.9 1.9 0 0 0 1.9-1.9V9.1a1.9 1.9 0 0 0-1.9-1.9h-2.8Z"/><circle cx="12" cy="13" r="3.3"/>', 17, 1.9),
-  save: svg('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>'),
-  key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2.5 2.5"/>'),
-  friend: svg('<circle cx="9" cy="8.5" r="3.3"/><path d="M3.5 19c1-3.1 3-4.6 5.5-4.6s4.5 1.5 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.8c1.6.5 2.7 1.9 3.2 4.2"/>'),
-  check: svg('<path d="m5.5 12.5 4.2 4.2 8.8-9.4"/>', 18, 2.2),
-  external: svg('<path d="M14 5h5v5M19 5l-8.5 8.5M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5h4"/>', 18, 1.9),
-  eye: svg('<path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/>', 20),
-  eyeOff: svg('<path d="m3.5 3.5 17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/>', 20),
+  plus: g('plus'), plusBig: g('plus', 40), back: g('back'), close: g('close', 20), chevron: g('chevron', 18), lock: g('lock', 14), device: g('device', 16),
+  server: g('server'), link: g('link'), person: g('user'), camera: g('camera', 18), save: g('download'), key: g('key'), friend: g('friends'), check: g('check', 18),
+  external: g('external', 18), eye: g('eye', 20), eyeOff: g('eyeOff', 20), backspace: g('backspace', 30),
 });
 
 /** أول حرف من الاسم؛ و«ال» التعريف ليست منه: «العيال» ← ع. */

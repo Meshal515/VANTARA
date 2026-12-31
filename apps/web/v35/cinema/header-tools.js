@@ -1,5 +1,6 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { foldStory, toggleStory } from '../story.js';
 import { ACTION_ICON } from '../messages/bits.js';
 import { addonName } from '../server-sheet.js';
 import { glyph, iconButton } from '../icons.js';
@@ -396,11 +397,9 @@ export function createCinemaHeaderTools(ctx) {
         const p = el('p', `cn-synopsis clamped${ar ? '' : ' cn-pending'}`, ar ?? m.description);
         p.dataset.overview = m.id;
         p.dir = ar ? 'rtl' : 'ltr';
-        const more = ctx.button('cn-link', 'المزيد', () => {
-          const closed = p.classList.toggle('clamped');
-          more.textContent = closed ? 'المزيد' : 'أقل';
-        });
+        const more = ctx.button('cn-link', 'المزيد', () => toggleStory(p, more));
         about.append(p, more);
+        foldStory(p, more);
         body.append(about);
       }
 

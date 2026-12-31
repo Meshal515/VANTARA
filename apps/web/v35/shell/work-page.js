@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { foldStory } from '../story.js';
 import { detailMarkup, genreNames, mangaLook, TABBED_LOOKS } from '../manga-work.js';
 import { mountDepth } from '../depth.js';
 import { glyph, iconButton } from '../icons.js';
@@ -205,13 +206,14 @@ export function createWorkPage(ctx) {
     }
     const block = ctx.q('summaryBlock');
     if (block) block.hidden = false;
-    d.textContent = text || 'لا توجد نبذة من المصدر.';
+    const story = text || 'لا توجد نبذة من المصدر.';
+    more.classList.remove('mw-hold');
+    // الفصول تصل بعد القصة وتعيد رسم الرأس: قصة فتحها القارئ لا تُطوى تحت عينه
+    if (d.textContent === story && d.classList.contains('story')) return;
+    d.textContent = story;
     d.classList.add('clamped');
     more.textContent = 'المزيد';
-    more.hidden = false;
-    // «المزيد» يحجز سطره دائمًا: يختفي بالشفافية لا من التخطيط
-    more.classList.add('mw-hold');
-    requestAnimationFrame(() => more.classList.toggle('mw-hold', d.scrollHeight <= d.clientHeight + 2));
+    foldStory(d, more);
   }
 
   /** العدد والتصنيف والنبذة تتحدّث مكانها، بلا إعادة الغلاف ولا قفزة. */

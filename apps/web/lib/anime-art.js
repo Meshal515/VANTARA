@@ -9,6 +9,7 @@
  */
 import { sharpNow } from './same-frame.js';
 import { aniZipArt, logoOfImdb } from './together/art.js';
+import { keepLogo } from './work-logos.js';
 
 /** معرّف AniList رقمي فقط؛ أعمال الإضافات (`addon-…`) لا تُربط. */
 export const anilistIdOf = (id) => (/^\d+$/.test(String(id ?? '')) && Number(id) > 0 ? Number(id) : null);
@@ -139,8 +140,8 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
 export const episodeTitleOf = (m, n, { mal = null, art = null } = {}) =>
   mal?.[n] ?? m?.thumbs?.[n]?.title ?? art?.episodes?.[String(n)]?.title ?? null;
 
-/** شعار العنوان من IMDb العمل إن عُرف. */
-export const animeLogoOf = (art) => logoOfImdb(art?.imdb ?? null);
+/** شعار العنوان: من IMDb العمل إن عُرف، وإلا الشعار الرسمي في TVDB (أعمال الموسم الجديد بلا IMDb أشهرًا). */
+export const animeLogoOf = (art) => logoOfImdb(art?.imdb ?? null) ?? art?.clear ?? null;
 
 /** فن العمل من ani.zip (مخبّأ). لا يرمي: بلا شبكة يرجع null وتبقى الصفحة كما هي. */
 export async function loadAnimeArt(id, opts) {
@@ -148,8 +149,18 @@ export async function loadAnimeArt(id, opts) {
   if (!anilist) return null;
   try {
     const z = await aniZipArt(anilist, opts);
-    return z ? { ...z, logo: animeLogoOf(z) } : null;
+    if (!z) return null;
+    const logo = animeLogoOf(z);
+    if (logo) keepLogo(`anime:${anilist}`, logo);
+    return { ...z, logo };
   } catch {
     return null;
   }
+}
+
+/** شعار عمل أنمي لمن ينتظره (watchLogo): `null` معروف أن لا شعار له، و`undefined` لم يُعرف بعد فيُسأل ثانية. */
+export async function askAnimeLogo(id) {
+  if (!anilistIdOf(id)) return null;
+  const art = await loadAnimeArt(id);
+  return art ? art.logo : undefined;
 }

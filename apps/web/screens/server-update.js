@@ -90,6 +90,14 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
   ready();
   const dismiss = () => w.dismiss();
   void serverUpdateStatus(server, { fetchImpl }).then((s) => {
+    // على آخر نسخة: لا رمز ولا زر، وإلا بقيت النافذة تطلب تحديثًا تم. من أراد إعادة تثبيته يطلبها بنفسه
+    if (s.state === 'current' && !working) {
+      const parts = [hint, field, remember, errorEl, submit];
+      for (const node of parts) node.remove();
+      const again = button('vacct__quiet', 'أعد تثبيت النسخة نفسها');
+      again.onclick = () => { again.remove(); panel.append(...parts); };
+      panel.append(again);
+    }
     if (s.state === 'newer' || s.state === 'own_domain') for (const node of [hint, field, remember, submit]) node.remove();
     status.textContent = s.state === 'current' ? 'خادمك على آخر نسخة.'
       : s.state === 'outdated' ? 'خادمك على نسخة أقدم من التطبيق. حدّثه ليأخذ آخر الإصلاحات.'

@@ -645,9 +645,7 @@
   color: var(--text-2);
   unicode-bidi: plaintext;
   text-align: right;
-  white-space: pre-line;
 }
-.v35 #detail .mw-desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .v35 #detail .mw-more {
   display: inline-flex;
   align-items: center;
@@ -1016,7 +1014,7 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
 /* ═══ ثبات التحميل: كل عنصر يحجز مقاسه النهائي من أول إطار ═══ */
 .v35 #detail .mw-hold { visibility: hidden; }
 .v35 #detail .mw-stats { min-height: 20px; }
-.v35 #detail .mw-skel-lines { display: flex; flex-direction: column; justify-content: space-around; height: calc(3 * 1.85em); }
+.v35 #detail .mw-skel-lines { display: flex; flex-direction: column; justify-content: space-around; height: calc(var(--story-lines, 3) * var(--lh-read) * 1em); }
 .v35 #detail .mw-skel-lines i { display: block; height: 13px; border-radius: var(--r-sm); background: var(--surface-2); }
 .v35 #detail .mw-skel-lines i:last-child { width: 62%; }
 .v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: var(--r-pill); background: var(--surface-1); }
@@ -1769,14 +1767,8 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   line-height: var(--lh-read);
   unicode-bidi: plaintext;
   text-align: right;
-  white-space: pre-line;
 }
-.v35 #detail[data-look='page'] .summary.clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
+.v35 #detail[data-look='page'] .summary { --story-lines: 4; }
 .v35 #detail[data-look='page'] .more-toggle {
   margin-top: var(--sp-4);
   min-height: 36px;

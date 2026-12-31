@@ -1,3 +1,4 @@
+import { toggleStory } from './story.js';
 import { joinTabs } from './join.js';
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
@@ -1063,9 +1064,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const desktopPointer = globalThis.matchMedia?.('(min-width: 1024px) and (hover: hover) and (pointer: fine)') ?? null;
   // ‹2› shell/work-page.js: declarations that were here moved with the section above
   function toggleSummary() {
-    const d = q('description');
-    const clamped = d.classList.toggle('clamped');
-    q('moreToggle').textContent = clamped ? 'المزيد' : 'أقل';
+    toggleStory(q('description'), q('moreToggle'));
   }
   // ‹3› shell/work-page.js: declarations that were here moved with the section above
   // Moved to shell/chapter-translation.js (20 declarations; 7 stateful statements stay here in order). Created lazily.
@@ -1997,6 +1996,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var discoverShell$;
   function discoverShell() {
     return (discoverShell$ ??= createDiscoverShell({
+      get mountImage() { return mountImage; }, get workFromRef() { return workFromRef; },
       get el() { return el; }, get glyph() { return glyph; }, get q() { return q; }, get root() { return root; }, get sync() { return sync; }, get me() { return me; },
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
@@ -4103,7 +4103,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         const [section, include] = tab === 'series' ? ['cinema', (g) => g.kind !== 'movie'] : tab === 'movie' ? ['cinema', (g) => g.kind === 'movie'] : [tab, undefined];
         mountTimeline(host, timelineOptions(section, () => host.isConnected, include));
       },
-      animeLogo: (id) => experienceSection().unifiedData.logos.get(id) ?? null,
+      askAnimeLogo: (id) => import('../lib/anime-art.js').then((art) => art.askAnimeLogo(id)),
       // «قائمتي» من البنر: صف المكتبة نفسه في الأقسام الثلاثة
       list: {
         name: () => 'مكتبتي',

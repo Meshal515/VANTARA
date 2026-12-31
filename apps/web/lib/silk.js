@@ -476,7 +476,7 @@ function remember(src, palette) {
   if (/^(?:blob|data):/i.test(src)) return;
   const { [src]: _old, ...rest } = stored();
   const kept = Object.entries(rest).filter(([k]) => !/^(?:blob|data):/i.test(k)).slice(1 - MAX_STORED);
-  localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries([...kept, [src, palette.map(rgb01ToHex)]])));
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries([...kept, [src, palette.map(rgb01ToHex)]]))); } catch { /* لون يُعاد حسابه */ }
 }
 
 /** اللوحة المحفوظة لصورة، بلا انتظار. `null` إن لم تُحلَّل بعد. */

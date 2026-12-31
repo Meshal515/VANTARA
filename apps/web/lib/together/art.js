@@ -85,7 +85,8 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
   if (signals.some(s => s.aborted)) return Promise.resolve(null);
   const key = `az4-${anilistId}`;
   const hit = cached(key, now);
-  if (hit) return Promise.resolve({ ...hit, fanart: officialArt(hit.fanart) }); // محفوظ قبل القائمة
+  // محفوظ قبل القائمة، أو قبل أن يُعرف شعار TVDB لعمل بلا IMDb: هذا يُسأل عنه من جديد
+  if (hit && (hit.imdb || 'clear' in hit)) return Promise.resolve({ ...hit, fanart: officialArt(hit.fanart) });
   // جلب من داخل جلب لا ينضم لمشترك: عملان كل منهما «بديل» للآخر (ALTERNATIVE) كانا ينتظران بعضهما حتى المهلة
   const slot = _budget ? Symbol(key) : key;
   let entry = inflight.get(slot);
@@ -165,11 +166,13 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
       rating: Number.isFinite(rating) && rating > 0 ? rating : null,
     };
   }
-  // خلفية TVDB الدعائية التي يرفقها ani.zip نفسه (حتى لعمل بلا IMDb). «Clearlogo» هناك لا
-  // يُعتمد: كثيرًا ما يكون أيقونة مربعة بخلفية لا شعارًا شفافًا — الشعار من metahub وحده
+  // خلفية TVDB الدعائية التي يرفقها ani.zip نفسه (حتى لعمل بلا IMDb). و«Clearlogo» هناك نوعان: شعار شفاف 800×310 في مسار
+  // ‎`/clearlogo/`، وأيقونة مربعة بخلفية في `/icons/`. الأول وحده يُعتمد (30 عملًا رائجًا فُحصت، 31 ديسمبر 2026)
   const image = (type) => (Array.isArray(d?.images) ? d.images : []).find((i) => i?.coverType === type && /^https:\/\//.test(i?.url ?? ''))?.url ?? null;
   let imdb = /^tt\d+$/.test(d?.mappings?.imdb_id ?? '') ? d.mappings.imdb_id : null;
   let fanart = officialArt(image('Fanart'));
+  const mark = image('Clearlogo');
+  let clear = /^https:\/\/artworks\.thetvdb\.com\/.*\/clearlogo\//.test(mark ?? '') ? mark : null;
   // فشل عابر (429، 5xx، انقطاع) في ani.zip أو البحث عن IMDb لا يُحفظ 3 أيام: الفتح التالي يعيد المحاولة
   let settled = !aniZipTransient;
   if (!imdb) {
@@ -185,6 +188,7 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
     for (const up of imdb ? [] : ups) {
       const z = await up;
       if (z === undefined) settled = false;
+      clear ??= z?.clear ?? null;
       if (!z?.imdb) continue;
       imdb = z.imdb;
       fanart ??= z.fanart ?? null;
@@ -192,7 +196,7 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
     }
   }
   if (!d && !imdb) return null;
-  const data = { imdb, fanart, episodes };
+  const data = { imdb, fanart, clear, episodes };
   if (settled && !budget.signal.aborted) remember(key, data, now);
   return data;
 }

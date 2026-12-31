@@ -78,17 +78,18 @@
   touch-action: pan-y;
   user-select: none;
 }
-.v35 .dw-scene-art, .v35 .dw-win, .v35 .dw-glow { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.v35 .dw-scene-art, .v35 .dw-glow { position: absolute; inset: 0; transform-origin: 50% 100%; }
 .v35 .dw-scene-art { background: var(--bg); }
-.v35 .dw-win { overflow: hidden; overflow: clip; pointer-events: none; }
 .v35 .dw-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, rgb(var(--ink) / 0.84), rgb(var(--ink) / 0.68) 114px, rgb(var(--ink) / 0) 232px), linear-gradient(to top, var(--bg) 3%, rgb(var(--ink) / 0.86) 26%, rgb(var(--ink) / 0.5) 44%, transparent 68%); }
 .v35 .dw-shade--cine { opacity: 0; background: linear-gradient(to top, var(--bg) 24%, rgb(var(--ink) / 0.92) 36%, rgb(var(--ink) / 0.4) 56%, transparent 74%); }
 .v35 .dw-scene > .dw-shade { transition: opacity 420ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .dw-scene[data-kind='cinema'] > .dw-shade--cine { opacity: 1; }
 /* المانجا: كتاب واقف أمام ضوء غلافه */
-.v35 .dw-amb { filter: blur(34px) saturate(1.25); transform: scale(1.25); }
-.v35 .dw-amb { position: absolute; inset: 0; }
-.v35 .dw-amb.in { opacity: 0.6; transition: none; }
+.v35 .dw-amb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
+/* عمل البنر: مشهد يملأ، أو كتاب واقف أمام ضوئه. طبقة واحدة لكل عمل، والحركة من flow.js كبنرات الرئيسية */
+.v35 .dw-shot { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); will-change: transform, opacity; }
+.v35 .dw-shot > .dw-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v35 .dw-shot > .dw-book { position: absolute; inset-inline: 0; top: calc(124px + var(--safe-top)); margin-inline: auto; height: calc(var(--dw-h) - 382px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-sm); box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); transform: perspective(900px) rotateY(-13deg); }
 /* النافذة (shared-element.js): مشهد يملأ، أو كتاب واقف. الميل والظل من scene.js لأنهما جزء من الحركة */
 .v35 .jt { position: absolute; display: block; transform-origin: 50% 50%; }
 .v35 .jt-clip { position: absolute; inset: 0; overflow: hidden; }
@@ -101,8 +102,6 @@
 .v35 .jt-veil { position: absolute; inset: 0; }
 .v35 .dw .jt-over.jt-over { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; background: none; }
 .v35 .jt-over * { transition: none; animation: none; }
-.v35 .dw-jt.is-full { inset: 0; }
-.v35 .dw-jt.is-book { inset-inline: 0; top: calc(124px + var(--safe-top)); margin-inline: auto; height: calc(var(--dw-h) - 382px); aspect-ratio: 2 / 3; }
 .v35 .dw-lift { position: absolute; inset: auto 0 6px; padding-inline: var(--dw-g); }
 .v35 .dw-copy { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .v35 .dw-texts { display: grid; width: 100%; }
@@ -141,9 +140,8 @@
 .v35 .dw-scene .dw-acts .dw-btn--go::before, .v35 .dw-scene .dw-acts .dw-btn--go::after { background: var(--paint); }
 .v35 .dw-scene .dw-acts button::after { border-radius: var(--r-sm); opacity: 0; }
 .v35 .dw-scene[data-kind='cinema'] .dw-acts button::after { opacity: 1; }
-.v35 .dw .dw-dots { position: relative; height: 6px; margin: var(--sp-16) auto 0; }
-.v35 .dw-dots > i, .v35 .dw-dots > b { position: absolute; top: 0; right: 0; width: 6px; height: 6px; border-radius: var(--r-xs); background: var(--veil-4); }
-.v35 .dw-dots > b { width: 20px; background: var(--paint); }
+.v35 .dw-scene .hl-dots { display: block; position: relative; height: 6px; margin: var(--sp-16) auto 0; }
+.v35 .dw-scene .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: var(--paint); }
 .v35 .dw-film { display: none; }
 
 /* ── المقاطع ── */
@@ -200,7 +198,7 @@
 .v35 .dw .dw-stage { position: relative; display: block; width: 100%; height: 268px; overflow: hidden; isolation: isolate; }
 .v35 .dw-stage-art { position: absolute; inset: 0; background: var(--bg-raised); }
 .v35 .dw-stage .dw-veil { background: linear-gradient(to top, var(--bg), rgb(var(--ink) / 0.66) 40%, transparent 78%), linear-gradient(to bottom, var(--bg), transparent 16%); }
-.v35 .dw-jt.is-stagebook { inset-inline-end: 26px; top: 26px; height: 208px; aspect-ratio: 2 / 3; }
+.v35 .dw-shot > .dw-stagebook { position: absolute; object-fit: cover; border-radius: var(--r-sm); box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); transform: perspective(900px) rotateY(12deg); inset-inline-end: 26px; top: 26px; height: 208px; aspect-ratio: 2 / 3; }
 .v35 .dw-stage-info { position: absolute; inset-inline: var(--dw-g); bottom: 12px; display: grid; justify-items: start; }
 .v35 .dw-big { font-size: 76px; font-weight: var(--fw-title); line-height: 0.95; letter-spacing: -2px; font-variant-numeric: tabular-nums; direction: ltr; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
 .v35 .dw-stage-info .dw-facts { margin-top: var(--sp-6); justify-content: flex-start; text-align: start; }
@@ -287,6 +285,21 @@
 .v35 .dw-terms { display: grid; padding-inline: var(--dw-g); }
 .v35 .dw .dw-term { display: flex; align-items: center; gap: var(--sp-12); min-height: 48px; font-size: var(--fs-title-sm); font-weight: var(--fw-label); }
 .v35 .dw-term .icon { color: var(--text-3); }
+/* عشرة بترتيبها: الرقم خلف غلافه، نصفه ظاهر من جهة البداية */
+.v35 .dw-ten-row { display: flex; gap: var(--sp-8); overflow-x: auto; padding-inline: var(--dw-g); scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: var(--dw-g); }
+.v35 .dw-ten-row::-webkit-scrollbar { display: none; }
+.v35 .dw .dw-ten-b { position: relative; flex: none; width: 178px; padding-inline-start: var(--sp-48); scroll-snap-align: start; }
+.v35 .dw .dw-ten-b.dw-sk { padding-inline-start: var(--sp-48); }
+.v35 .dw-ten-b .dw-art2 { z-index: 1; margin: 0; box-shadow: 0 0 0 4px var(--bg); }
+.v35 .dw-ten-n { position: absolute; right: -4px; bottom: -14px; direction: ltr; font-size: 128px; font-weight: var(--fw-title); line-height: 1; letter-spacing: -10px; color: var(--surface-3); font-variant-numeric: lining-nums; }
+.v35 .dw-ten-b:first-child .dw-ten-n { color: var(--text-2); }
+.v35 .dw-ten-b:last-child:not(.dw-sk) { width: 214px; padding-inline-start: 86px; }
+.v35 .dw .dw-ten-b:active .dw-art2 { transform: scale(0.97); }
+/* أبواب بالاسم */
+.v35 .dw-ask-list { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-20); padding-inline: var(--dw-g); }
+.v35 .dw .dw-ask-b { min-height: 44px; font-size: var(--fs-title); font-weight: var(--fw-label); color: var(--text-1); }
+.v35 .dw-ask-b > i { margin-inline-start: var(--sp-6); font-size: var(--fs-meta); font-style: normal; color: var(--text-3); }
+.v35 .dw-art2 > img, .v35 .dw-still-cover > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .v35 .dw-hot-list { display: grid; gap: var(--sp-4); padding-inline: var(--dw-g); }
 .v35 .dw .dw-hot-b { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12); min-height: 76px; }
 .v35 .dw-hot-art { width: 46px; aspect-ratio: 2 / 3; border-radius: min(var(--dw-r), 8px); overflow: hidden; background: var(--dw-sk); }
@@ -332,13 +345,10 @@
 .v35 .dw-news .dw-back { background: var(--surface-2); }
 .v35 .dw-newsline .up-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-24) var(--sp-8); padding-inline: var(--dw-g); }
 .v35 .dw-newsline .up-card { display: flex; flex-direction: column; gap: 0; }
-.v35 .dw-newsline .up-card:first-child { grid-column: span 2; grid-row: span 2; }
 .v35 .dw-newsline .up-art { flex: none; margin-bottom: var(--sp-8); border-radius: var(--r-lg); background: var(--dw-sk); }
 .v35 .dw-newsline [data-kind='manga'].up-art { border-radius: var(--r-sm); }
 .v35 .dw-newsline [data-kind='cinema'].up-art { border-radius: var(--r-cinema); }
-.v35 .dw-newsline .up-card:first-child .up-art { flex: 1 0 auto; }
 .v35 .dw-newsline .up-title { -webkit-line-clamp: 3; font-size: var(--fs-body); font-weight: var(--fw-strong); line-height: 20px; color: var(--text-1); text-align: right; unicode-bidi: plaintext; padding-right: 1em; margin-right: -1em; }
-.v35 .dw-newsline .up-card:first-child .up-title { font-size: var(--fs-title); line-height: var(--lh-title); }
 .v35 .dw-newsline .up-line { margin-top: var(--sp-4); }
 .v35 .dw-newsline .up-unit { font-size: var(--fs-meta); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 .dw-newsline .up-plus { font-size: var(--fs-caption); font-weight: var(--fw-strong); color: var(--text-2); }
@@ -410,10 +420,10 @@
   .v35 .dw-name { font-size: var(--fs-hero); text-align: right; }
   .v35 .dw-name--long { font-size: var(--fs-display); }
   .v35 .dw-scene .dw-facts { justify-content: flex-start; font-size: var(--fs-body-lg); }
-  .v35 .dw-scene .dw-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: var(--sp-12); font-size: var(--fs-body-lg); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-2); text-align: right; padding-right: 1em; margin-right: -1em; }
+  .v35 .dw-scene .dw-about { --story-lh: var(--lh-body); margin-top: var(--sp-12); font-size: var(--fs-body-lg); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-2); text-align: right; }
   .v35 .dw-acts { margin-top: var(--sp-20); }
-  .v35 .dw .dw-dots { display: none; }
-  .v35 .dw-jt.is-book { inset-inline: auto 7%; margin-inline: 0; top: 104px; height: calc(var(--dw-h) - 250px); }
+  .v35 .dw-scene .hl-dots { display: none; }
+  .v35 .dw-shot > .dw-book { inset-inline: auto 7%; margin-inline: 0; top: 104px; height: calc(var(--dw-h) - 250px); transform: perspective(1200px) rotateY(16deg); }
   /* شريط المشاهد: أين أنت، وإلى أين تذهب بضغطة */
   .v35 .dw-film { position: absolute; z-index: 2; inset: auto 0 18px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-8); padding-inline: var(--dw-g); }
   .v35 .dw .dw-frame { min-width: 0; opacity: 1; }
@@ -436,7 +446,7 @@
   .v35 .dw-summit-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .v35 .dw .dw-stage { order: 2; height: 100%; min-height: 420px; }
   .v35 .dw-stage .dw-veil { background: linear-gradient(to left, var(--bg), transparent 42%), linear-gradient(to top, var(--bg), rgb(var(--ink) / 0.62) 36%, transparent 72%), linear-gradient(to bottom, var(--bg), transparent 14%); }
-  .v35 .dw-jt.is-stagebook { inset-inline-end: 9%; top: 11%; height: auto; width: min(46%, 270px); }
+  .v35 .dw-shot > .dw-stagebook { inset-inline-end: 9%; top: 11%; height: auto; width: min(46%, 270px); }
   .v35 .dw-big { font-size: 118px; letter-spacing: -4px; }
   .v35 .dw .dw-rank { min-height: 58px; grid-template-columns: 26px 44px minmax(0, 1fr); }
   .v35 .dw-rank-t { font-size: var(--fs-title); }
@@ -461,8 +471,10 @@
   .v35 .dw-news-head { padding-top: calc(74px + var(--safe-top)); }
   .v35 .dw-news-head h1 { font-size: var(--fs-hero); }
   .v35 .dw-newsline .up-list { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-32) var(--sp-16); }
-  .v35 .dw-newsline .up-card:first-child .up-title { font-size: var(--fs-title-lg); }
   .v35 .dw-hot-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-48); }
+  .v35 .dw .dw-ten-b { width: 232px; padding-inline-start: var(--sp-64); }
+  .v35 .dw-ten-n { font-size: 168px; }
+  .v35 .dw-ten-b:last-child:not(.dw-sk) { width: 282px; padding-inline-start: 116px; }
   .v35 .dw-pick .dw-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.7), transparent 190px), radial-gradient(90% 70% at 50% 74%, rgb(var(--ink) / 0.82), rgb(var(--ink) / 0.36) 74%), linear-gradient(to top, var(--bg) 3%, transparent 40%); }
   .v35 .dw-pick-bar { padding-inline: var(--dw-g); }
   .v35 .dw-pick-bar .dw-back { inset-inline-start: var(--dw-g); top: 14px; }
@@ -476,9 +488,9 @@
   .v35 .dw-fan { --fw: 176px; }
 }
 @media (min-width: 700px) and (max-width: 1023px) {
-  .v35 .dw-jt.is-book { inset-inline-end: 5%; height: 390px; }
+  .v35 .dw-shot > .dw-book { inset-inline-end: 5%; height: 390px; }
   .v35 .dw-scene[data-kind='manga'] .dw-copy { max-width: 420px; }
-  .v35 .dw-scene .dw-about { -webkit-line-clamp: 5; }
+  .v35 .dw-scene .dw-about { --story-lines: 5; }
 }
 @media (min-width: 700px) and (min-height: 1000px) {
   .v35 .dw-reel { inset-block-start: 15vh; }
@@ -503,7 +515,7 @@
   .v35 .dw-name { font-size: 58px; }
   .v35 .dw-name--long { font-size: var(--fs-hero); }
   .v35 .dw-film { bottom: 26px; gap: var(--sp-12); }
-  .v35 .dw-jt.is-book { height: calc(var(--dw-h) - 330px); inset-inline-end: 9%; }
+  .v35 .dw-shot > .dw-book { height: calc(var(--dw-h) - 330px); inset-inline-end: 9%; }
   .v35 .dw-sh h2 { font-size: var(--fs-display); }
   .v35 .dw-sec { padding-top: 76px; }
   .v35 .dw-body > .dw-sec:first-child { padding-top: var(--sp-48); }
@@ -537,6 +549,8 @@
   /* الفأرة لا تسحب رفًا: ستة أعمال كاملة بعرض الصفحة بدل رف مقطوع */
   .v35 .dw-rail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: visible; }
   .v35 .dw-rail > .dw-po:nth-child(n + 7) { display: none; }
+  .v35 .dw-ten-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-32) var(--sp-16); overflow: visible; }
+  .v35 .dw .dw-ten-b, .v35 .dw .dw-ten-b:last-child:not(.dw-sk) { width: auto; padding-inline-start: 34%; }
   .v35 .dw-chance { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; justify-items: stretch; padding-top: 90px; }
   .v35 .dw-chance-copy { order: -1; justify-items: start; text-align: start; padding-inline: var(--dw-g) 0; }
   .v35 .dw-chance { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }

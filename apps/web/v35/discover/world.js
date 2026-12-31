@@ -4,6 +4,7 @@
  *
  * كل مقطع بتركيب مختلف عمدًا: لا رف أغلفة يتكرر. والبحث صفحة وحده (search.js).
  */
+import { glyph } from '../icons.js';
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
@@ -18,7 +19,7 @@ import { createScene } from './scene.js';
 import { createSummit } from './summit.js';
 
 const WORLD_KEY = 'vantara.discover.world.v1';
-export const DICE = '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.2c1.6 0 3 .8 3.900 2.100l3.800 5.800A4.600 4.600 0 0 0 17.800 17H21"/><path d="M3 17h3.200c1.600 0 3-.8 3.900-2.100M13.900 9.100A4.600 4.600 0 0 1 17.800 7H21"/><path d="m18.500 4.300 2.700 2.700-2.700 2.700M18.500 14.300l2.700 2.700-2.700 2.700"/></svg>';
+export const DICE = glyph('shuffle', { size: 22 });
 
 /** عمل أنمي من إضافة: صفحته بمعرّف AniList، وقد يُربط حين يُفتح. */
 const fromAddonAnime = (m) => ({ kind: 'anime', ref: typeof m.id === 'number' ? `anime:${m.id}` : `addon:${m.id}`, n: m.id, addonWork: typeof m.id === 'number' ? null : m, title: m.title, cover: m.poster, small: m.poster, wide: m.banner, logo: m.logo, color: null, genres: (m.genres ?? []).slice(0, 5), score: m.score ?? null, year: m.year ?? null, form: 'أنمي', count: null, status: null, popularity: 0, text: m.description ?? '' });
@@ -69,6 +70,21 @@ export function createDiscoverWorld(ctx) {
   /** الجديد الآن: لقطات عريضة، والغلاف يطل من الزاوية (لغة «آخر المشاهدات» في مكتبتي). الأولى أكبر على الكمبيوتر. */
   function latest(items) {
     const s = section('dw-latest', 'آخر التحديثات', { more: () => ctx.openUpdates(world === 'all' ? 'anime' : world) });
+    // المانجا غلاف كتاب لا لقطة شاشة: لا صورة عريضة لها، فكان مكانها أسود (المالك، 31 ديسمبر 2026)
+    if (world === 'manga') {
+      const rail = el('div', 'dw-rail');
+      for (const x of items) {
+        const b = parts.btn('dw-po', null, () => open(x, b)), art = el('span', 'dw-art2'), line = el('span', 'dw-sub');
+        b.dataset.kind = x.kind;
+        b.dataset.ref = x.ref;
+        ctx.mangaCover(art, x);
+        line.append(el('b', null, `الفصل ${x.unit}`), el('span', null, agoAr(x.at)));
+        b.append(art, parts.text('span', 'dw-t', x.title), line);
+        rail.append(b);
+      }
+      s.append(rail);
+      return s;
+    }
     const row = el('div', 'dw-stills');
     for (const x of items) {
       const b = parts.btn('dw-still', null, () => open(x, b));
@@ -77,9 +93,9 @@ export function createDiscoverWorld(ctx) {
       const art = el('span', 'dw-still-art');
       art.dataset.joinArt = '';
       void ratioOf(x.wide);
-      art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' }));
       const cover = el('span', 'dw-still-cover');
-      cover.append(parts.pic(x.small ?? x.cover));
+      if (x.kind === 'manga') { ctx.mangaCover(cover, x); art.append(parts.light(x.small ?? x.cover)); }
+      else { art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' })); cover.append(parts.pic(x.small ?? x.cover)); }
       const info = el('span', 'dw-still-info');
       const line = el('span', 'dw-sub');
       line.append(el('b', null, x.kind === 'manga' ? `الفصل ${x.unit}` : x.unit ? `الحلقة ${x.unit}` : 'جديد'), el('span', null, agoAr(x.at)));

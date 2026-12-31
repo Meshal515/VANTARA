@@ -6,6 +6,7 @@
  * لا يعرف من أين جاء العمل: كل قسم يعطيه صورته وشعاره وفتحه. الحركة في home-stage.css (transform وحده).
  */
 import { glyph } from './icons.js';
+import { liveMark } from './logo-mark.js';
 
 const loads = (src) => new Promise((resolve) => {
   if (!src) return resolve(null);
@@ -46,23 +47,15 @@ export function createHomeStage({ el }) {
   }
 
   /** الاسم مكتوبًا دائمًا للقارئ الآلي، والشعار مكانه للعين حين يصل. */
-  function mark(title, logo) {
-    const box = el('span', 'hs-mark');
-    const name = el('b', 'hs-name', title);
-    name.dir = 'auto';
-    box.append(name);
-    void Promise.resolve(typeof logo === 'function' ? logo() : logo).then(loads).then((src) => {
-      if (!src) return;
-      const img = el('img', 'hs-logo');
-      img.alt = '';
-      img.src = src;
-      box.classList.add('has-logo');
-      box.append(img);
+  function mark(title, logo, ref = null) {
+    return liveMark(el('span', 'hs-mark'), {
+      ref, stay: true, ...(typeof logo === 'function' ? { ask: logo } : { logo }),
+      name: () => Object.assign(el('b', 'hs-name', title), { dir: 'auto' }),
+      picture: (src) => Object.assign(el('img', 'hs-logo'), { alt: '', src }),
     });
-    return box;
   }
 
-  function scene({ kicker, title, logo = null, wide, cover = null, facts = [], story = null, cta, icon = 'play', open, act = open, rank = null, id = null }) {
+  function scene({ kicker, title, logo = null, wide, cover = null, facts = [], story = null, cta, icon = 'play', open, act = open, rank = null, id = null, ref = null }) {
     const s = el('article', `hs-scene${rank ? ' hs-scene--rank' : ''}`);
     if (id != null) s.dataset.workId = String(id);
     s.tabIndex = 0;
@@ -71,7 +64,7 @@ export function createHomeStage({ el }) {
     const picture = art('hs-art', wide, (src) => { if (!src && cover) { s.classList.add('hs-scene--cover'); s.prepend(art('hs-amb', cover), art('hs-side', cover)); } });
     const copy = el('div', 'hs-copy');
     if (kicker) copy.append(el('small', 'hs-kick', kicker));
-    copy.append(mark(title, logo));
+    copy.append(mark(title, logo, ref));
     const line = facts.filter(Boolean);
     if (line.length) { const p = el('p', 'hs-facts'); line.forEach((f) => p.append(typeof f === 'string' ? el('span', null, f) : f)); copy.append(p); }
     if (story) { const p = el('p', 'hs-story', story); p.dir = 'auto'; copy.append(p); }
@@ -101,11 +94,11 @@ export function createHomeStage({ el }) {
   }
 
   /** أول بطاقة في الشريط تخرج فوقه مشهدًا. `logo` وعد بشعار عملها، و`wide` صورة أعرض من التي فيها. */
-  function lead(section, strip, { logo = null, title = '' } = {}) {
+  function lead(section, strip, { logo = null, title = '', ref = null } = {}) {
     const first = strip?.firstElementChild;
     if (!first) return section;
     first.classList.add('hs-lead');
-    const m = mark(title, logo);
+    const m = mark(title, logo, ref);
     m.setAttribute('aria-hidden', 'true');
     first.append(m);
     const box = el('div', 'hs-lead-box');

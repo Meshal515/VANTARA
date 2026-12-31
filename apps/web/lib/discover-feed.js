@@ -12,6 +12,7 @@ import { aliasEvidence, normalizeTitle } from './catalog.js';
 import { mangaMetadata } from './manga-meta.js';
 import { isRemovedAny } from './removed-works.js';
 import { isPartName } from './work-evidence.js';
+import { storageFor } from './roomy-storage.js';
 
 export const FEED_KEY = 'vantara.discover.feed.v1';
 export const RELATED_KEY = 'vantara.discover.related.v1';
@@ -194,13 +195,18 @@ const byScore = (list) => unique(list).filter((x) => x.score).sort((a, b) => b.s
 const readStore = (storage, key) => { try { return JSON.parse(storage?.getItem(key) ?? 'null'); } catch { return null; } };
 const writeStore = (storage, key, value) => { try { storage?.setItem(key, JSON.stringify(value)); } catch { /* ذاكرة مساعدة: ضياعها يعني طلبًا أقدم */ } };
 
-/** المحفوظ مهما كان عمره (الرسم الأول)، أو null. */
-export const savedFeed = (storage = globalThis.localStorage) => { const v = readStore(storage, FEED_KEY); return v?.v === 1 ? v : null; };
+/**
+ * المحفوظ مهما كان عمره (الرسم الأول)، أو null. وما جُلب في هذه الجلسة يبقى في الذاكرة: على جهاز امتلأ تخزينه كانت الكتابة تضيع
+ * بصمت، فيفتح البحث فارغًا (يقرأ المحفوظ وحده) وتُطلب الصفحة كلها من جديد مع كل فتح.
+ */
+let live = null;
+const home = () => storageFor(FEED_KEY);
+export const savedFeed = (storage = home()) => { if (live?.storage === storage) return live.feed; const v = readStore(storage, FEED_KEY); return v?.v === 1 ? v : null; };
 export const fresh = (feed, now = Date.now()) => Boolean(feed && now - feed.at < FEED_TTL && now >= feed.at && !feed.partial);
 
 let inflight = null;
 /** الصفحة كلها. كل مصدر مستقل: تعطل أحدها يترك مكانه من المحفوظ ولا يُسقط غيره. */
-export function loadFeed({ storage = globalThis.localStorage, now = Date.now(), force = false, fetchImpl, cinema = catalog } = {}) {
+export function loadFeed({ storage = home(), now = Date.now(), force = false, fetchImpl, cinema = catalog } = {}) {
   const old = savedFeed(storage);
   if (!force && fresh(old, now)) return Promise.resolve(old);
   inflight ??= (async () => {
@@ -231,6 +237,7 @@ export function loadFeed({ storage = globalThis.localStorage, now = Date.now(), 
     // الوصف للمشهد والقمة وحدهما: بقية القوائم أغلفة، والمخزن محدود
     for (const [key, list] of Object.entries(out)) if (Array.isArray(list) && !/^(aTrend|mTrend|movies|series|aTop|mTop|topMovies|topSeries)$/.test(key)) out[key] = list.map((x) => ({ ...x, text: '' }));
     writeStore(storage, FEED_KEY, out);
+    live = { storage, feed: out };
     return out;
   })().finally(() => { inflight = null; });
   return inflight;
@@ -373,7 +380,7 @@ export function bestMatch(q, groups) {
 // ───── لأنك تتابع ─────
 const REL = `recommendations(perPage:14,sort:RATING_DESC){nodes{mediaRecommendation{${MEDIA}}}}`;
 /** ترشيحات بذرة واحدة من مكتبتك: AniList لما يشبه الأنمي والمانجا، وتصنيف العمل في Cinemeta للسينما. */
-export async function related(seed, { storage = globalThis.localStorage, now = Date.now(), ...opts } = {}) {
+export async function related(seed, { storage = storageFor(RELATED_KEY), now = Date.now(), ...opts } = {}) {
   const saved = readStore(storage, RELATED_KEY) ?? {};
   const hit = saved[seed.ref];
   if (hit && now - hit.at < RELATED_TTL) return hit;

@@ -12,7 +12,7 @@
  * سجل الدمج والهوية والفصل (تربط علاماتك ومواضعك بالعمل) لا يُنقل: صغير، ويقرؤه إصدار أقدم إن رُجع إليه.
  */
 export const ROOMY_KEYS = Object.freeze([
-  'vantara.v35.works', 'vantara.art.v1', 'vantara.manga.aliases.v1', 'vantara.manga.twins.v1', 'vantara.manga.officialIds.v1', 'vantara.manga.ambiguousNames.v1',
+  'vantara.v35.works', 'vantara.art.v1', 'vantara.manga.aliases.v1', 'vantara.manga.twins.v1', 'vantara.manga.officialIds.v1', 'vantara.manga.ambiguousNames.v1', 'vantara.logos.v1', 'vantara.discover.feed.v1', 'vantara.discover.related.v1',
 ]);
 const DB = 'vantara-roomy', STORE = 'values';
 const small = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };

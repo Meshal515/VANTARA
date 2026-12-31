@@ -1,3 +1,4 @@
+import { foldStory, measureStory } from './story.js';
 import { patchWorkDom } from './work-dom.js';
 import { mountLogoLayer } from './logo-layer.js';
 import { isSingleMovie } from './anime-episodes.js';
@@ -65,7 +66,7 @@ function parts(c) {
   const epRows = (withO = true) => `<div class="wl-eprows">${eps.map((n) => `<button type="button" class="er ${epState(n)}" data-ep="${n}" data-episode-row="">${thumb(n)}<span class="tx"><b dir="auto">${n}. ${esc(c.epTitle(n) || `الحلقة ${n}`)}</b>${withO && c.epOverview(n) ? `<p dir="auto">${esc(c.epOverview(n))}</p>` : ''}<span>${esc(epSub(n))}</span></span>${seenBtn(n)}</button>`).join('')}${empty}</div>`;
   const chars = (cls, k = 10) => (c.characters.length ? `<div class="${cls}">${c.characters.slice(0, k).map((p) => `<div class="ch">${img(p.image, '', 'center 20%')}<b dir="auto">${esc(p.name)}</b><span dir="auto">${esc(p.voice ?? '')}</span></div>`).join('')}</div>` : '');
   const recs = (cls) => (m.recommendations?.length ? `<div class="${cls}">${m.recommendations.map((r) => `<button type="button" class="rc" data-open="${esc(r.id)}">${img(r.posterSmall ?? r.poster)}<b dir="auto">${esc(r.title)}</b><span>${r.score ? `★ ${r.score.toFixed(1)}` : esc(r.year ?? '')}</span></button>`).join('')}</div>` : '');
-  const desc = m.description ? `<p class="wl-desc" dir="auto">${esc(m.description)}</p>` : c.descPending ? '<p class="wl-desc wl-desc--wait" aria-hidden="true"></p>' : '';
+  const desc = m.description ? `<p class="wl-desc story" dir="auto">${esc(m.description)}</p>` : c.descPending ? '<p class="wl-desc wl-desc--wait" aria-hidden="true"></p>' : '';
   const section = (title, body, key = '') =>
     body && !(movie && /الحلقات/.test(title)) ? `<section class="wl-sec${key ? ` wl-s-${key}` : ''}">${c.episodeControls && /الحلقات/.test(title) ? episodeControls : `<div class="wl-h"><h2>${title}</h2></div>`}${body}</section>` : '';
   return { movie, meta, genres, logo, facts, next, social, factsBox, play, cur, curTitle, ranges, episodeControls, empty, eps, epState, epSub, bar, thumb, seenBtn, epRows, chars, recs, desc, section };
@@ -191,6 +192,7 @@ export function renderLook(look, host, c, { center = true } = {}) {
   if(sameWork)patchWorkDom(host,fresh);
   else {host.className=fresh.className;host.dataset.workId=String(c.m.id);host.replaceChildren(...fresh.childNodes)}
   if(!keepLogo)host._releaseLogoLayer=mountLogoLayer(host);
+  const story=host.querySelector('.wl-desc.story');if(story)foldStory(story);
   if(!center)[...host.querySelectorAll(rails)].forEach((el,i)=>{if(kept[i]!=null)el.scrollLeft=kept[i]});
   host._updateLogoLayer?.();
   // صورة تعذّرت: الشعار يحل محله الاسم مكتوبًا، وغيره يختفي بدل رمز الصورة المكسورة
@@ -225,7 +227,7 @@ export function renderLook(look, host, c, { center = true } = {}) {
     if (genre) return c.openGenre?.(genre.dataset.genre);
     // القصة: لمسة تفتحها كاملة وأخرى تطويها (كـ«المزيد» في المحور)
     const desc = e.target.closest('.wl-desc');
-    if (desc) return void desc.classList.toggle('open');
+    if (desc) { desc.classList.toggle('open'); return measureStory(desc); }
     const open = e.target.closest('[data-open]');
     if (open) return c.open(open.dataset.open);
     const manga = e.target.closest('[data-manga]');

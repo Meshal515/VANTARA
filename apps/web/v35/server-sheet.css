@@ -288,12 +288,7 @@
   text-align: start;
   unicode-bidi: plaintext;
 }
-.v35 .sheet .ss-desc.clamped {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
+.v35 .sheet .ss-desc { --story-lh: var(--lh-body); }
 .v35 .ss-more {
   margin-top: calc(-1 * var(--sp-4));
   padding: var(--sp-2) 0;
@@ -1170,9 +1165,7 @@
     color: var(--text-1);
     opacity: 0.86;
   }
-  .v35 .sheet .ss-desc.clamped {
-    -webkit-line-clamp: 4;
-  }
+  .v35 .sheet .ss-desc { --story-lines: 4; --story-lh: var(--lh-read); }
   .v35 .ss-src {
     grid-area: src;
     min-height: 0;

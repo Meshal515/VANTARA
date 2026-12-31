@@ -1,3 +1,4 @@
+import { foldStory, measureStory, toggleStory } from './story.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 /**
  * ورقة السيرفرات المشتركة بين الأنمي والسينما.
@@ -261,7 +262,7 @@ const TAP_GUARD_MS = 450;
 export const VISIBLE = 10;
 /** حتى خمسة تورنتات من كل جودة، وعشرة إجمالًا في القائمة الأساسية. */
 export const PER_QUALITY = 5;
-const BOLT = '<svg class="icon ss-bolt" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M13.4 2.2 4.6 13.3a.7.7 0 0 0 .55 1.13h5.6l-1.1 7.2c-.1.66.74 1.02 1.15.5l8.8-11.1a.7.7 0 0 0-.55-1.13h-5.6l1.1-7.2c.1-.66-.74-1.02-1.15-.5Z"/></svg>';
+const BOLT = glyph('bolt', { size: 15, cls: 'icon ss-bolt' });
 
 /** الجودة أولًا، ثم عدد الزارعين المعلن، مع سقف لكل مجموعة وللقائمة كاملة. */
 export function torrentPlan(items, { quality, seeds }) {
@@ -411,17 +412,10 @@ export function createServerSheet(body, o) {
     // dir=auto: الوصف الإنجليزي يُقرأ من اليسار بنقطته في آخره، والعربي من اليمين
     const desc = auto('p', 'ss-desc clamped', media.description);
     const more = btn('ss-more', 'المزيد');
-    more.hidden = true;
-    more.onclick = () => {
-      const closed = desc.classList.toggle('clamped');
-      more.textContent = closed ? 'المزيد' : 'أقل';
-    };
+    more.onclick = () => toggleStory(desc, more);
     about.append(desc, more);
-    // «المزيد» فقط إن كان الوصف أطول من ثلاثة أسطر فعلًا
-    const measure = () => {
-      if (desc.scrollHeight - desc.clientHeight > 2) more.hidden = false;
-    };
-    frame(measure);
+    foldStory(desc, more);
+    frame(() => measureStory(desc));
   }
   if (media.resume) {
     const r = el('div', 'ss-resume');

@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { foldStory, toggleStory } from '../story.js';
 import { sameFrame, sharpFrame, sharpNow } from '../../lib/same-frame.js';
 import { ACTION_ICON } from '../messages/bits.js';
 import { episodeCount, normalizeEpisodeRange, resumeEpisode, stillUpgrade } from '../anime-episodes.js';
@@ -18,6 +19,7 @@ import { joinStill } from '../join.js';
 import { mountDepth } from '../depth.js';
 import { applyLocalMarks } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
+import { logoImage, logoReady, savedLogo } from '../../lib/work-logos.js';
 
 export function createAnimeWorkPage($ctx) {
   const { MONTHS_AR, account, animeAddonIdentity, bindLongPress, button, controlsFor, deps, el, genreAr, image, inList, isMovie, localWatch, locateWork, minutesLeft, openAnime, openEpisodeMenu, openMarkSheet, openPreviousSheet, pageFor, paintEpisodeHead, paintSources, playEpisode, posterCard, progress, q, rail, renderEpisodes, saveWatch, seriesBackdrop, shareCurrent, signedIn, state, swapWhenReady, tint, toast, toggleList, toggleSeen, unitLabel, withSeasonHint } = $ctx;
@@ -482,28 +484,18 @@ export function createAnimeWorkPage($ctx) {
   /** شعار العنوان (IMDb ← metahub) في صندوقه المحجوز، ونسخة صغيرة للترويسة. */
   function paintLogo(m) {
     const v = state.view;
-    const src = artOf(m)?.logo;
+    // ما عُرف في البنر أو في فتح سابق يظهر مع الصفحة، قبل أن تصل خريطة العمل
+    const src = artOf(m)?.logo ?? savedLogo(`anime:${m?.id}`);
     if (!v || v.id !== m?.id || !src || v.mark.querySelector('.an-mark-logo')) return;
-    const logo = new Image();
-    logo.alt = m.title;
-    logo.className = 'an-mark-logo';
-    logo.decoding = 'async';
-    logo.onload = () => {
-      const ready = () => {
-        logo.classList.add('loaded');
-        v.mark.classList.add('has-logo');
-        const small = new Image();
-        small.alt = '';
-        small.className = 'aw-bar-logo';
-        small.src = logo.src;
-        v.barTitle.prepend(small);
-        v.barTitle.classList.add('has-logo');
-      };
-      logo.decode ? logo.decode().catch(() => {}).then(ready) : ready();
-    };
-    logo.onerror = () => logo.remove();
-    logo.src = src;
+    const logo = Object.assign(new Image(), { alt: m.title, className: 'an-mark-logo', decoding: 'async', src });
     v.mark.prepend(logo);
+    const ready = () => {
+      logo.classList.add('loaded');
+      v.mark.classList.add('has-logo');
+      v.barTitle.prepend(Object.assign(new Image(), { alt: '', className: 'aw-bar-logo', src }));
+      v.barTitle.classList.add('has-logo');
+    };
+    if (logoReady(src)) ready(); else void logoImage(src).then((ok) => { if (ok) ready(); else logo.remove(); });
   }
 
   /** الغلاف قطعة مستقلة (لا يُدمج مع البنر). بلا غلاف: يختفي ويعيد التكوين ترتيب نفسه. */
@@ -945,6 +937,7 @@ export function createAnimeWorkPage($ctx) {
     if (pending) {
       // الهيكل بمقاس القصة المطوية نفسها وسطر «المزيد» تحتها: وصول القصة لا يغيّر الارتفاع
       v.about.replaceChildren(el('span', 'an-skel an-skel-text'), el('span', 'aw-link-space'));
+      v.about.classList.add('aw-about--held');
       return;
     }
     if (!m.description) {
@@ -955,16 +948,9 @@ export function createAnimeWorkPage($ctx) {
     v.about.hidden = false;
     const p = el('p', 'an-synopsis clamped', m.description);
     p.dir = 'auto';
-    const more = button('aw-link', 'المزيد', () => {
-      const closed = p.classList.toggle('clamped');
-      more.textContent = closed ? 'المزيد' : 'أقل';
-    });
-    // «المزيد» يحجز سطره دائمًا (مخفي بصريًا حين لا يلزم): ظهوره بعد إطار كان يدفع ما تحته
-    more.classList.add('aw-link--idle');
+    const more = button('aw-link', 'المزيد', () => toggleStory(p, more));
     v.about.replaceChildren(p, more);
-    requestAnimationFrame(() => {
-      if (p.scrollHeight > p.clientHeight + 2) more.classList.remove('aw-link--idle');
-    });
+    foldStory(p, more);
   }
 
   /**

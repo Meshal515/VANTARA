@@ -7,6 +7,7 @@
  *
  * هذه الصفحة عرض فقط كبقية الطبقة: كل فعل أمر إلى player.js، وصور الشريط تصل في `state.thumb` واحدة واحدة.
  */
+import { glyph } from '../v35/icons.js';
 import { CLIP, initialRange, moveEdge, placeUnit } from '../lib/moment.js';
 import { clock } from '../lib/moment-time.js';
 import { DUR, EASE, press, reduced, run } from '../v35/motion-system.js';
@@ -69,7 +70,7 @@ export function createMomentStudio({ doc, root, cmd, timers = globalThis, state,
     // الرأس
     const head = el('header', 'pm-head');
     const back = button('pm-close', 'ارجع إلى الفيديو', () => close());
-    back.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    back.innerHTML = glyph('close', { size: 24 });
     const names = el('div', 'pm-names');
     const title = el('span', 'pm-title');
     title.append(el('bdi', null, s.title ?? ''), el('span', null, ` · ${placeUnit(place)}`));
@@ -136,7 +137,7 @@ export function createMomentStudio({ doc, root, cmd, timers = globalThis, state,
       else face.append(el('span', null, Array.from(f.displayName || '؟')[0]));
       if (/^(?:https?:\/\/|data:image\/|blob:|\/)/i.test(String(f.avatar ?? ''))) { const img = el('img'); img.alt = ''; img.onerror = () => img.remove(); img.src = f.avatar; face.append(img); }
       const check = el('i', 'pm-check');
-      check.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.6"/></svg>';
+      check.innerHTML = glyph('check', { size: 14 });
       face.append(check);
       b.append(face, el('bdi', 'pm-name', f.displayName));
       return b;

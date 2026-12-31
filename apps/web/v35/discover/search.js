@@ -2,17 +2,19 @@
  * البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
-import { bestMatch, loadFeed, rankResults, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
+import { GENRES, bestMatch, loadFeed, rankResults, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
 import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
+import { weave } from '../motion-system.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
 export function createSearchPage(ctx) {
-  const { el, glyph, q } = ctx;
+  const { el, glyph, genreAr, q } = ctx;
   const parts = createParts(ctx);
   const { section } = parts;
   const feed = () => savedFeed();
   const open = (x, node) => { if (query) ctx.recent.remember(query); ctx.openItem(x, node); };
-  // «الكل» في كل دخول جديد: البحث للجميع، وتضييقه اختيار لهذه المرة لا يبقى فيُظن أن العمل غير موجود
+  // يفتح على القسم الذي جئت منه (المالك، 31 ديسمبر 2026: «لو كنت فالمانجا وضغطت البحث أكون في قسم المانجا»). وما وُجد في
+  // غيره يُذكر تحت النتائج، فلا يُظن أن العمل غير موجود
   let world = 'all', ui = null, query = '', timer = 0, controller = null, groups = {}, seekSeq = 0;
 
   function setQuery(raw, { now = false } = {}) {
@@ -34,9 +36,43 @@ export function createSearchPage(ctx) {
       s.append(box);
       out.push(s);
     }
-    const hot = trending('رائج الآن');
-    if (hot) out.push(hot);
-    ui.results.replaceChildren(...out);
+    // لا صفحة فارغة: عشرة الآن، وأبواب التصنيف، والأعلى تقييمًا، من القسم المختار
+    const w = worldOf(feed(), world), ten = unique([...w.hero, ...w.pool]).slice(0, 10), seen = new Set(ten.map((x) => x.ref));
+    if (ten.length >= 5) out.push(topTen(ten));
+    out.push(doors());
+    const best10 = w.top.filter((x) => !seen.has(x.ref)).slice(0, 12);
+    if (best10.length >= 4) out.push(rail('الأعلى تقييمًا', best10));
+    if (!ten.length) {
+      const s = section('dw-ten', 'توب 10'), row = el('div', 'dw-ten-row');
+      row.append(...parts.skeleton(5, 'dw-ten-b'));
+      s.append(row);
+      out.unshift(s);
+    }
+    if (ui.results.childElementCount) weave(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
+  }
+  /** عشرة أعمال بترتيبها: الرقم كبير خلف غلافه، تسحبها بإصبعك. */
+  function topTen(items) {
+    const s = section('dw-ten', world === 'all' ? 'توب 10 الآن' : `توب 10 في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}`);
+    const row = el('div', 'dw-ten-row');
+    items.forEach((x, i) => {
+      const b = parts.btn('dw-ten-b', `${i + 1}. ${x.title}`, () => open(x, b));
+      b.dataset.kind = x.kind;
+      b.dataset.ref = x.ref;
+      const a = el('span', 'dw-art2');
+      a.append(parts.pic(x.cover ?? x.small, '', { eager: i < 4 }));
+      b.append(el('span', 'dw-ten-n', String(i + 1)), a);
+      row.append(b);
+    });
+    s.append(row);
+    return s;
+  }
+  const rail = (title, items) => { const s = section('', title), row = el('div', 'dw-rail'); row.append(...items.map((x) => parts.poster(x, open))); s.append(row); return s; };
+  /** أبواب التصنيف أسماءً: لمن يعرف مزاجه ولا يعرف الاسم. */
+  function doors() {
+    const s = section('dw-ask', 'أو تصفّح'), box = el('div', 'dw-ask-list');
+    for (const g of GENRES[world].slice(0, 10)) box.append(Object.assign(parts.btn('dw-ask-b', null, () => ctx.browse({ world, genre: g })), { textContent: genreAr(g) }));
+    s.append(box);
+    return s;
   }
   /** الرائج أسماءً كبيرة: قبل الكتابة، وتحت «ما لقينا» فلا تنتهي الصفحة إلى فراغ. */
   function trending(title) {
@@ -129,11 +165,19 @@ export function createSearchPage(ctx) {
       s.append(g);
       out.push(s);
     }
+    // العمل في قسم غير الذي تبحث فيه: يُقال أين هو، ولمسة تنقلك إليه
+    const elsewhere = world === 'all' ? [] : WORLDS.slice(1).filter(([w]) => w !== world && groups[w]?.length);
+    if (elsewhere.length) {
+      const s = section('dw-ask', 'وفي الأقسام الأخرى'), box = el('div', 'dw-ask-list');
+      for (const [w, name] of elsewhere) { const b = parts.btn('dw-ask-b', null, () => setWorld(w)); b.append(el('span', null, name), el('i', null, String(groups[w].length))); box.append(b); }
+      s.append(box);
+      out.push(s);
+    }
     if (!wait && !total) {
       // لا نتائج، ولا اتصال: قول واضح وطريق للخروج، ثم ما يُفتح بلمسة. لا عمود ضيق وفراغ تحته
       const down = shown.every((w) => groups[w] === null);
-      out.length = 0;
-      out.push(down
+      out.splice(0, out.length, ...(elsewhere.length ? [out.at(-1)] : []));
+      out.unshift(down
         ? parts.note('تعذّر البحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
         : parts.note(`لم نجد «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `لا شيء بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
       const hot = trending(down ? 'من آخر زيارة' : 'أو ابدأ من الرائج');
@@ -174,11 +218,11 @@ export function createSearchPage(ctx) {
 
   return {
     /** `focus: false` من الشريط السفلي: لا تفتح لوحة المفاتيح حتى يلمس الحقل (قرار المالك). */
-    open({ focus = true } = {}) {
+    open({ focus = true, world: from = 'all' } = {}) {
       if (!ui) build();
       ctx.showPage('search');
       if (!query) {
-        world = 'all';
+        world = WORLDS.some(([k]) => k === from) ? from : 'all';
         ui.worlds.set(world);
         idle();
         if (!feed()) void loadFeed().then(() => { if (!query) idle(); }, () => {});

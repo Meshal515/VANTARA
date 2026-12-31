@@ -1,3 +1,4 @@
+import { glyph } from '../../v35/icons.js';
 import { BRAND_DEFAULT, liveAccent, onAccent, unifiedLookOn } from '../../v35/appearance.js';
 /**
  * شاشة الغرفة («مشاهدة معًا» قبل البدء) داخل المشغّل — للكمبيوتر والجوال.
@@ -29,14 +30,8 @@ const btn = (cls, html, onClick, label) => {
   b.onclick = (e) => { e.stopPropagation(); onClick(); };
   return b;
 };
-const ICON = {
-  close: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>',
-  play: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5 19 12 8 18.5Z"/></svg>',
-  server: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="4" width="17" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2"/><path d="M12 7.25h5M12 16.75h5"/></svg>',
-  episodes: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg>',
-  clock: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
-};
+const g = (name, size = 20) => glyph(name, { size, solid: true });
+const ICON = { close: g('close'), more: g('more'), play: g('play'), server: g('server', 18), episodes: g('episodes', 18), clock: g('clock', 18) };
 
 /** «+10.0 ث» / «0 ث». */
 export const offsetLabel = (ms) => (ms ? `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(1)} ث` : '0 ث');

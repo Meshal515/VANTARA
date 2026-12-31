@@ -209,3 +209,45 @@ it('الأنمي: بنر من الصف الذي اختاره المستخدم ي
   // لم يصل الصف بعد: بنر اليوم كما صُمّم
   expect(today.todayHero(week, now, { chosen: [] }).textContent).toContain('نزلت');
 });
+
+// بلاغ المالك (31 ديسمبر 2026): «في البنر يجي كلام، ويوم أدخل العمل يبدي الشعار… هذا يوم غيرت البنر الجديد من القديم».
+// البنر كان يحفظ أول نتيجة للعمل نهائيًا: شعار تأخر عن مهلته يبقى اسمًا طوال الجلسة
+it('شعار وصل متأخرًا يحل محل الاسم في مكانه، في العمل الظاهر وفي جاره الذي جُهّز قبل أن تقلب إليه', async () => {
+  const { forgetLogoSession } = await import('../lib/work-logos.js');
+  forgetLogoSession();
+  const now = 1_700_000_000_000, LOGO = (id) => `https://images.metahub.space/logo/medium/tt${id}/img`;
+  const show = (id, h) => ({ id, title: `A${id}`, airingAt: now + h * 3600_000, episode: 1, poster: `${id}.jpg`, banner: `${id}w.jpg`, genres: [] });
+  const slow = (id) => new Promise((ok) => setTimeout(() => ok({ episodes: {}, imdb: `tt${id}`, logo: LOGO(id) }), 9000));
+  const today = createAnimeToday({ el, image: (src) => Object.assign(el('img'), { src }), glyph: () => '', unitLabel: () => 'الحلقة 1', isMovie: () => false, openAnime() {}, loadAnimeArt: slow, episodeStill: () => ({}), clock12: () => '', meccaDay: () => 1, genreAr: (g) => g, centerInStrip() {} });
+  const hero = today.todayHero([show(1, 1), show(2, 2), show(3, 3)], now);
+  document.body.append(hero);
+  const mark = () => [...hero.querySelectorAll('.ah-body')].find((n) => !n.inert && n.querySelector('.ah-mark :is(h2, img)'))?.querySelector('.ah-mark');
+  await vi.advanceTimersByTimeAsync(7500);
+  expect(mark().querySelector('h2')?.textContent).toMatch(/^A\d$/); // لم يصل بعد: الاسم
+  const covers = [...hero.querySelectorAll('.ah-cover')], at = covers.findIndex((c) => c.classList.contains('sel'));
+  covers[at + 1 < covers.length ? at + 1 : at - 1].click();
+  await vi.advanceTimersByTimeAsync(20_000);
+  const name = covers.find((c) => c.classList.contains('sel'))._m;
+  expect(mark().querySelector('img')?.getAttribute('src')).toBe(LOGO(name.id));
+  expect(mark().querySelector('h2')).toBeNull();
+});
+
+it('الموحدة: شعار الأنمي يصل بعد رسم البنر فيظهر بلا إعادة رسم الصفحة، وانقطاع أول محاولة لا يلغيه', async () => {
+  const { forgetLogoSession } = await import('../lib/work-logos.js');
+  forgetLogoSession();
+  let asked = 0;
+  const work = { id: 7, title: 'W7', poster: '7.jpg', score: 8, genres: [] };
+  const view = createUnifiedView({ el, glyph: () => '', reducedMotion: () => true,
+    data: { continue: () => [], animeHome: () => ({ trending: [work], week: [] }), cinema: () => ({ movie: [], series: [] }), mangaPopular: () => [], mangaRecent: () => [], mangaUpdates: () => [], seriesUpdates: () => [], movieUpdates: () => [], animeUpdates: () => [], timeline() {},
+      askAnimeLogo: async () => { asked += 1; if (asked === 1) return undefined; return 'https://images.metahub.space/logo/medium/tt7/img'; } },
+    open: { browse() {}, anime() {}, manga() {}, cinema() {} } });
+  const root = document.getElementById('allHome');
+  view.mount(root);
+  const box = root.querySelector('.uv-hi.on');
+  expect(box.querySelector('.uv-htitle').textContent).toBe('W7');
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(root.querySelector('.uv-hi.on')).toBe(box);
+  expect(box.querySelector('.uv-hlogo')?.getAttribute('src')).toContain('/tt7/');
+  expect(box.querySelector('.uv-htitle')).toBeNull();
+  view.destroy();
+});

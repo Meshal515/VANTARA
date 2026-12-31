@@ -307,7 +307,7 @@ export function createTogether(deps) {
           unit.textContent = media.unit;
         };
         const steps = el('div', 'tg-steps');
-        steps.append(button('tg-step', glyph('plus', { size: 20 }), () => step(1), 'التالي'), button('tg-step', '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>', () => step(-1), 'السابق'));
+        steps.append(button('tg-step', glyph('plus', { size: 20 }), () => step(1), 'التالي'), button('tg-step', glyph('minus', { size: 20 }), () => step(-1), 'السابق'));
         art.append(steps);
       }
 
@@ -406,9 +406,7 @@ export function createTogether(deps) {
     // الرأس: نوع الغرفة وحالتها الحية (مباشر / يتجهّزون / انتهت)
     const top = el('div', 'tg-card-top');
     const icon = el('span', 'tg-card-icon');
-    icon.innerHTML = reading
-      ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg>';
+    icon.innerHTML = glyph(reading ? 'manga' : 'anime', { size: 16 });
     const kind = el('span', 'tg-card-kind', `${mediaKind(media)} · ${kindLabel(media, row.mode)}`);
     const live = el('span', 'tg-live', '…');
     top.append(icon, kind, live);

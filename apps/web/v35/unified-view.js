@@ -11,6 +11,8 @@
 import { officialBackdrops } from '../lib/official-art.js';
 import { layerIn, layerOut } from './page-motion.js';
 import { copyLayers, createFlow, steadyLayers } from './flow.js';
+import { liveMark } from './logo-mark.js';
+import { savedLogo } from '../lib/work-logos.js';
 import { DUR, SWIPE, drag } from './motion-system.js';
 import { createSilk } from '../lib/silk.js';
 import { heroDots, heroSideButtons } from './home-look.js';
@@ -140,7 +142,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const m = data.mangaPopular() ?? [];
     const c = [...(data.cinema()?.movie ?? []), ...(data.cinema()?.series ?? [])].filter((x) => (x.rating ?? 0) >= 6.8);
     return {
-      anime: a.filter((x) => x.poster).map((x) => ({ kind: 'anime', ref: `anime:${x.id}`, title: x.title, cover: x.poster, color: x.color, logo: data.animeLogo?.(x.id) ?? null, meta: [x.score ? x.score.toFixed(1) : '', gen(x.genres)], go: () => open.anime(x) })),
+      anime: a.filter((x) => x.poster).map((x) => ({ kind: 'anime', ref: `anime:${x.id}`, title: x.title, cover: x.poster, color: x.color, logo: savedLogo(`anime:${x.id}`), ask: data.askAnimeLogo ? () => data.askAnimeLogo(x.id) : null, meta: [x.score ? x.score.toFixed(1) : '', gen(x.genres)], go: () => open.anime(x) })),
       manga: m.filter((x) => x.cover).map((x) => ({ kind: 'manga', ref: x.raw ? String(x.raw.id) : null, title: x.title, cover: x.cover, color: x.color ?? null, meta: [x.score ? Number(x.score).toFixed(1) : '', gen(x.genres)], go: () => open.manga(x) })),
       cinema: c.filter((x) => x.poster).map((x) => ({ kind: x.type, ref: `cinema:${x.id}`, title: x.title, cover: x.poster, logo: x.logo || (/^tt\d+$/.test(x.id) ? `https://images.metahub.space/logo/medium/${x.id}/img` : null), color: null, meta: [x.year ?? '', x.rating ? x.rating.toFixed(1) : '', gen(x.genres)], go: () => open.cinema(x) })),
     };
@@ -159,8 +161,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     // شعار بلغة أخرى لا يقول أي عمل هذا: الاسم أول السطر معه، ووحده حين لا شعار
     const facts = (named) => { meta.replaceChildren(); [named ? x.title : null, KIND_AR[x.kind], ...x.meta].filter(Boolean).forEach((m, i) => { if (i) meta.append(el('i')); meta.append(txt(named && !i ? 'b' : 'span', null, String(m))); }); };
     facts(Boolean(x.logo));
-    if (x.logo) { const l = img(x.logo, 'uv-hlogo', x.title); l.onerror = () => { l.replaceWith(txt('h3', 'uv-htitle', x.title)); facts(false); }; mark.append(l); }
-    else mark.append(txt('h3', 'uv-htitle', x.title));
+    liveMark(mark, { ref: x.ref, logo: x.logo, ask: x.ask ?? null, name: () => { facts(false); return txt('h3', 'uv-htitle', x.title); }, picture: (src) => img(src, 'uv-hlogo', x.title), on: () => facts(true) });
     const acts = el('div', 'uv-hacts hl-acts');
     const go = el('button', 'ah-act'); go.type = 'button';
     go.innerHTML = `${glyph(x.kind === 'manga' ? 'book' : 'play', { size: 18, filled: x.kind !== 'manga' })}<span>${x.kind === 'manga' ? 'اقرأ الآن' : 'شاهد'}</span>`;
