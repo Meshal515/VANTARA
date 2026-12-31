@@ -525,12 +525,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `extensions-transfer.js` ~200L — «إضافاتي» في ملف واحد ينتقل بين أجهزتك ومنصاتك (طلب المالك، 20 نوفمبر 2026). — exports: FORMAT, VERSION, GROUPS, collectExtensions, serialize, parseExtensions, planImport, installItem +2 — tests: extensions-transfer.test.js
 - `follow-time.js` ~150L — Native time is journaled independently of the WebView, then handed off durably. — exports: nativeFollowTime, setReaderTime, listenFollowForeground, mergeCredits, flushFollowTime, FLUSH_EVERY_MS, collectFollowTime — tests: follow-time.test.js
 - `force-update.js` ~400L — شاشة التحديث الإجباري — VANTARA (Android وWindows). — exports: LATEST_RELEASE_URL, showForceUpdate, isForceUpdateActive, _resetForceUpdateForTests — tests: audit-playback-20261223.test.js, batch7-engineering-loop.test.js, force-update.test.js
+- `frame-pages.js` ~100L — صفحات الفريم على هذا الجهاز: تُجلب من مصدرها مرة، ثم تُقرأ من القرص. بطاقة المحادثة تعرض الصفحة المرسلة نفس… — exports: createFramePages — tests: frame-pages.test.js
 - `frame.js` ~100L — «فريم» في الواجهة — التقاط صفحات من القارئ، وبناء ما يُرسل، وفتحه عند الصديق. — exports: MAX_FRAME_PAGES, createFrameCapture, buildFramePayload, pageAtViewport, frameIdFromLink, resolveFramePages — tests: frame.test.js
 - `gate-policy.js` ~20L — الحساب الذي دخله **هذا الجهاز** آخر مرة: تبدأ به شاشة «من يتابع؟». مفتاحه منفصل عن جلسة المزامنة لأن `signO… — exports: rememberedGateAccount, rememberGateAccount — tests: gate-policy.test.js
 - `home-catalogs.js` ~70L — كتالوجات يضعها الشخص على رئيسيته غير كتالوجات إضافاته: تصنيف، أو قائمة جاهزة، أو قائمة من اختياره. ومعها صو… — exports: MAX_OWN, MAX_LIST, worldsOf, SHELVES, cleanOwn, cleanArt, sameSpec, ownId +2 — tests: home-catalogs.test.js
 - `home-layout.js` ~250L — exports: layoutKey, SHAPE_NAMES, HOME_ROWS, HERO_BASE, LAYOUT_SECTIONS, readHomeLayout, patchHomeLayout, resetHomeLayout +15 — tests: addon-rows-view.test.js, home-catalogs.test.js, home-layout.test.js, home-studio.test.js +2
 - `host-breaker.js` ~250L — قاطع دائرة لكل مضيف — نسخة الويب والويندوز (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 13). — exports: BREAKER, hostWide, pathOf, HOST_COOLING, HostCoolingError, retryAfterMs, hostOf, createHostBreaker +3 — tests: host-breaker.test.js, persistent-addons.test.js, plugin-failure.test.js
-- `idb-store.js` ~400L — كاش البيانات للـPWA (IndexedDB): بيانات الأعمال، ردود المصادر، صحة المصادر. — exports: SPACES, createStore — tests: addon-storage.test.js, idb-store-keep.test.js, plugin-vault.test.js
+- `idb-store.js` ~400L — كاش البيانات للـPWA (IndexedDB): بيانات الأعمال، ردود المصادر، صحة المصادر. — exports: SPACES, createStore — tests: addon-storage.test.js, frame-pages.test.js, idb-store-keep.test.js, plugin-vault.test.js +1
 - `identity.js` ~90L — الهوية الأساسية للحسابات الثلاثة: الاسم والصورة قبل أن يغيّرها صاحبها. — exports: canManageDangerZone, DEFAULT_AVATARS, identityFor, withIdentity, accountWithIdentity — tests: identity.test.js
 - `kitsu-art.js` ~60L — فن العمل من Kitsu بهويته المؤكدة: ربط Kitsu برقم AniList نفسه (mappings)، لا بتشابه العنوان. مصدر رسمي — exports: kitsuArt, _resetKitsu — tests: kitsu-art.test.js
 - `languages.js` ~150L — كل لغة يمكن اختيارها للصوت والترجمة: رمزها، واسمها بالعربية، واسمها بلغتها، واسمها بالإنجليزية (يُكتب كثيرً… — exports: LANGUAGES, COMMON, language, languageOf, languageName, searchLanguages — tests: track-choice.test.js
@@ -778,7 +779,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `experience.js` ~90L — نظام إعدادات التجربة المركزي: تطبيق واحد بطبقات منفصلة، لا ثلاث نسخ منه. — exports: SECTION_ORDER, MODES, defaultStructure, normalizeStructure, modeOf, readStructure, writeStructure, setUnifyContent +1 — tests: experience.test.js, library-model.test.js, scope.test.js, settings-center.test.js +1
 - `feed-snapshot.js` ~30L — A feed keeps its entry snapshot; background data waits for user refresh. — exports: createFeedSnapshot, acceptSearchResults — tests: feed-snapshot.test.js, latest-binding.test.js
 - `flow.js` ~250L — وصل عملين في مكان واحد بتقدّم واحد (بلاغ المالك، 30 ديسمبر 2026: «وميض، اهتزاز، يختفي ويرجع»). — exports: css, frames, createFlow, pictureLayers, copyLayers, steadyLayers, createWorkFlow — tests: flow.test.js
-- `frame-viewer.js` ~150L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer
+- `frame-viewer.js` ~200L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer
 - `friends-reading.js` ~20L — Shared reading candidates, keyed by VANTARA's canonical work reference. — exports: rankFriendsReading — tests: friends-reading.test.js, home-rows.test.js
 - `glass-lens.js` ~300L — عدسة Glass للشريط (نموذج v9 كما اعتمده المالك، 21 نوفمبر): دائرة 40 ترتفع إلى 78×60 عند الضغط، وتطير — exports: createGlassLens
 - `glass.css` ~650L — ───────────────────────── التأثير الزجاجي (Glass) ───────────────────────── — tests: zero-lag-20261207.test.js
@@ -810,7 +811,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `motion-system.js` ~450L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +16 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-guard.test.js, motion-system.test.js +3
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
 - `page-motion.js` ~350L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +15 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
-- `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel
+- `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel — tests: messages.test.js
 - `presence-pace.js` ~40L — إيقاع سؤال الحضور في الأصدقاء والمجلس. كل سؤال طلب يقرأ من قاعدة الخادم (باقة Cloudflare المجانية محدودة)، — exports: presenceGap, createPresencePace — tests: presence-pace.test.js
 - `problem-report.js` ~150L — «أبلغ عن مشكلة» (قرار المالك 30 ديسمبر 2026): خانة نص واحدة لأي قسم، بلا أنواع ولا قوائم. تُرسل عملية طابور… — exports: FEATURE, REPORT_MAX, REPORTS_PER_DAY, CONFIRM_WAIT_MS, openReport, openReceivedReport — tests: problem-report.test.js
 - `profile-appearance.js` ~150L — exports: createProfileAppearance
@@ -953,7 +954,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `receipts.js` ~20L — «وصلت» و«رآها» للترشيحات والفريمات: مرة لكل حالة، والخادم يتجاهل المكرر. رؤيتها تقرأ إشعارها أيضًا. — exports: createReceipts
 - `send.js` ~350L — أربعة أفعال لا تختلط (قرار المالك، 30 ديسمبر 2026): — exports: names, roomMedia, createSend — tests: hub.test.js
 - `store.js` ~150L — طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها. — exports: SERVER_ROOM, summary, sectionOf, createSyncStore — tests: deliver.test.js, long-group.test.js, messages.test.js
-- `thread.js` ~1.0kL — المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط). — exports: grouped, systemText, readMarks, createThread — tests: messages.test.js
+- `thread.js` ~1.1kL — المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط). — exports: grouped, foldRooms, systemText, readMarks, createThread — tests: messages.test.js
 - `timeline.js` ~70L — رسائل خادم اليوم كما هي في جداوله: ترتيبها وتجميعها ومن قرأها. الشاشات تقرؤها عبر store.js وحده. — exports: REACTIONS, timeline, messageReaders, itemReaders, actionPosition — tests: friends.test.js
 
 ## apps/web/v35/moment/
@@ -1017,7 +1018,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
 - `owner-panel.js` ~550L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openSettingsPane, paintNotifyDots, passwordStrength +1 — tests: server-manage.test.js
 - `personal-rating.js` ~150L — التقييم الشخصي وأكملته: للأقسام الثلاثة (الجدولان واحدان، `series_ref` يميّز النوع) (section of shell.js mountV35) — exports: openChapterRange, openShare, openWorkOptions, ratingOf, renderRating
-- `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork
+- `preview-facts.js` ~60L — ما يُقال عن عمل في ورقته قبل فتحه: سطره (نوعه وحاله وعدد فصوله) ونبذته. يُحفظ على الجهاز، فالورقة تمتلئ من … — exports: createPreviewFacts — tests: preview-facts.test.js
+- `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork, previewFacts: facts
 - `saved-updates.js` ~30L — آخر ما عُرض في «آخر التحديثات» على الرئيسية، يُقرأ في الإقلاع بلا انتظار: مخزن الجهاز خلف جسر أندرويد، ورده… — exports: readSavedUpdates, saveUpdates — tests: saved-updates.test.js
 - `saved-works.js` ~100L — الأعمال المحفوظة (section of shell.js mountV35) — exports: descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView +4
 - `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen +3 — tests: section-continuity.test.js
