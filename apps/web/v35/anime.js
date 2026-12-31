@@ -2003,5 +2003,5 @@ export function createAnime(deps) {
   };
   /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
   const returned = () => { const fill = state.whenBack; state.whenBack = null; fill?.(); };
-  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, forget: (id) => removeWatch({ id }), openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

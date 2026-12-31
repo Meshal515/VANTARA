@@ -130,5 +130,5 @@ export function createCinemaCards(ctx) {
     return s;
   }
 
-  return { chart, genreGrid, openContinueMenu, rail };
+  return { chart, genreGrid, openContinueMenu, rail, removeWatch };
 }

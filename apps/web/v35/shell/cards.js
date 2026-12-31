@@ -592,6 +592,7 @@ export function createCards(ctx) {
           if (!inCollection('read_later', ref)) { sync.enqueue('readLater.set', { ...descriptorOf(work), member: true }); toast('في «أقرأ لاحقًا»'); }
           else toast('العمل في «أقرأ لاحقًا»');
         }, { pressed: inCollection('read_later', ref) }),
+        ...(ctx.inHistory(ref) ? [sheetItem('trash', 'احذف من آخر المشاهدات', () => { ctx.closeSheet(); ctx.forgetWork(ref); })] : []),
         ...(iAmOwner() ? [sheetItem('trash', 'حذف العمل', () => {
           ctx.closeSheet();
           deleteWork(work);

@@ -13,7 +13,7 @@ export function watchMenuItems({ favorite = null, list }) {
   const items = [];
   if (favorite !== null) items.push({ key: 'favorite', icon: 'heart', label: favorite ? 'في المفضلة — أزله منها' : 'إضافة إلى المفضلة', pressed: favorite });
   items.push({ key: 'list', icon: list.on ? 'check' : 'plus', label: list.on ? `في «${list.name}» — أزله منها` : `إضافة إلى «${list.name}»`, pressed: list.on });
-  items.push({ key: 'remove', icon: 'trash', label: 'حذف من آخر المشاهدات', danger: true });
+  items.push({ key: 'remove', icon: 'trash', label: 'احذف من آخر المشاهدات', danger: true });
   return items;
 }
 

@@ -1532,5 +1532,5 @@ export function createCinema(deps) {
   };
   /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
   const returned = () => { const paint = state.whenBack; state.whenBack = null; paint?.(); };
-  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, forget: (id) => cinemaCardsSection().removeWatch({ id }), openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

@@ -118,6 +118,30 @@ export function createSavedWorksSection(ctx) {
   function removeView(ref) {
     sync.enqueue('view.remove', { seriesRef: ref });
   }
+  const kindOf = (ref) => /^(anime|cinema):([^:\s]+)/.exec(String(ref ?? '')) ?? [];
+  /** سجلات العمل في الحساب بكل مراجعه: قبل الدمج وبعده، وبحلقة أو بلا حلقة. */
+  const viewsOf = (ref) => {
+    const key = canonicalRefOf(String(ref)), [base] = kindOf(ref);
+    return sync.rows('work_views', (r) => r.user_id === ctx.me() && !r.removed && (canonicalRefOf(r.series_ref) === key || Boolean(base && (r.series_ref === base || r.series_ref.startsWith(`${base}:`)))));
+  };
+  const watchSide = (ref) => { const [, kind, id] = kindOf(ref), side = kind === 'anime' ? ctx.anime : kind === 'cinema' ? ctx.cinema : null; return side?.watchOf?.(id) ? { side, id } : null; };
+  /** هل هو في «آخر المشاهدات»؟ من الحساب أو من سجل هذا الجهاز. */
+  const inHistory = (ref) => Boolean(ref) && (viewsOf(ref).length > 0 || Boolean(watchSide(ref)));
+  /**
+   * حذف عمل من «آخر المشاهدات» أينما ضُغط: الموحدة، والأقسام، ونافذة التكبير، والزر الأيمن. كان في الأنمي والسينما وحدهما، وفي
+   * الموحدة يحذف مرجعًا واحدًا فيرجع العمل من سجل الجهاز أو من مرجعه الآخر (المالك، 31 ديسمبر 2026). لا يمس المكتبة ولا التقدم.
+   */
+  function forgetWork(ref) {
+    const views = viewsOf(ref), local = watchSide(ref);
+    if (!views.length && !local) return false;
+    // القسم يحذف سجل جهازه وبطاقاته ويقولها. وما بقي من سجل الحساب هنا
+    if (local) local.side.forget(local.id);
+    const base = local && kindOf(ref)[0];
+    for (const v of views) if (v.series_ref !== base) removeView(v.series_ref);
+    if (!local) ctx.toast('حُذف من آخر المشاهدات');
+    ctx.historyChanged();
+    return true;
+  }
 
   // البطاقة تقول أين وقفت: «الفصل 47» من سجلّك نفسه
   // «222» وحده لا يقول شيئًا: رقم الفصل يُقرأ «الفصل 222»، والاسم الحرفي يبقى كما هو
@@ -126,5 +150,5 @@ export function createSavedWorksSection(ctx) {
   // سجلّان لعمل واحد بمرجعين (قبل الدمج وبعده، أو من «الأكثر قراءة» ومن البحث): بطاقة واحدة بأحدثهما
   const historyWorks = () => { const seen = new Set(); return viewRows().filter((v) => { const k = canonicalRefOf(v.series_ref); return !seen.has(k) && seen.add(k); }).map((v) => ({ ...workFromRef(v.series_ref, v.series_title, v.cover_url), _viewLabel: chapterLabelAr(v.chapter_label), _viewAt: v.viewed_at ?? null })); };
 
-  return { byRef, descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView, rememberWork, removeView, serverWork, viewRows };
+  return { byRef, descriptorOf, forgetWork, historyWorks, inHistory, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView, rememberWork, removeView, serverWork, viewRows };
 }

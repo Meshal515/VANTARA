@@ -901,7 +901,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `account.js` ~40L — (section of cinema.js createCinema) — exports: TYPES_KEY, descriptor, healStoredType, me, refOf, rememberType, rows
 - `addon-rows-view.js` ~150L — صفوف كتالوجات الإضافات في رئيسيات السينما والأنمي والموحدة: بعد كل الأقسام، أو حيث رتّبها المستخدم. اختياره… — exports: createAddonRowsHome
 - `bits.js` ~150L — قطع صغيرة (section of cinema.js createCinema) — exports: emptyBox, facts, image, knows, opener, prefetch, removed, text +1 — tests: own-cover.test.js
-- `cards.js` ~150L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail — tests: genre-art.test.js
+- `cards.js` ~150L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail, removeWatch — tests: genre-art.test.js
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js, web-findings-rest.test.js
 - `header-tools.js` ~700L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
 - `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: home-banners.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js
@@ -1026,7 +1026,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `preview-facts.js` ~60L — ما يُقال عن عمل في ورقته قبل فتحه: سطره (نوعه وحاله وعدد فصوله) ونبذته. يُحفظ على الجهاز، فالورقة تمتلئ من … — exports: createPreviewFacts — tests: preview-facts.test.js
 - `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork, previewFacts: facts
 - `saved-updates.js` ~30L — آخر ما عُرض في «آخر التحديثات» على الرئيسية، يُقرأ في الإقلاع بلا انتظار: مخزن الجهاز خلف جسر أندرويد، ورده… — exports: readSavedUpdates, saveUpdates — tests: saved-updates.test.js
-- `saved-works.js` ~150L — الأعمال المحفوظة (section of shell.js mountV35) — exports: byRef, descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView +5 — tests: library-index.test.js
+- `saved-works.js` ~150L — الأعمال المحفوظة (section of shell.js mountV35) — exports: byRef, descriptorOf, forgetWork, historyWorks, inHistory, iAmOwner, inCollection, libraryEntry +7 — tests: history-forget.test.js, library-index.test.js
 - `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, quiet, sectionsOpen +4 — tests: section-continuity.test.js, section-warm.test.js
 - `server-manage.js` ~200L — «إدارة الخادم»: روابط الدعوة وطلبات الانضمام. الأعضاء وإجراءاتهم في owner-panel.js (قائمة واحدة، لا اثنتان). — exports: settle, manageError, timeLeft, createServerManage — tests: server-manage.test.js
 - `sheets.js` ~30L — (section of shell.js mountV35) — exports: openTextActions

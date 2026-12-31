@@ -8,6 +8,7 @@
  * يكتب الأدلة (لقطات، أزمنة، أخطاء) في APK_JOURNEYS_OUT ويخرج برمز غير صفري عند أي فشل.
  */
 import { appPage } from './webview.mjs';
+import { calm, killedWithGoogle } from './calm.mjs';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -99,21 +100,6 @@ async function journey(name, run) {
 /** أطول رحلة سليمة دقيقتان. ما تجاوز أربعًا عالق: يسقط بدليله ولا يحبس ما بعده (رحلة علقت 12 دقيقة بلا سطر واحد، 31 ديسمبر 2026). */
 const JOURNEY_LIMIT = 240_000;
 const inTime = (work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error(`علقت أكثر من ${JOURNEY_LIMIT / 60_000} دقائق`)), JOURNEY_LIMIT); })]).finally(() => clearTimeout(t)); };
-/** خدمات جوجل تحدّث نفسها على المحاكي فيغلق النظام من يتصل بها: ليس حال التطبيق. الدليل من سجل النظام، لا من التخمين. */
-async function killedWithGoogle(started) {
-  const line = (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
-  return Boolean(line) && Number(line.split('.')[0]) * 1000 >= started - 2000;
-}
-/** بعد أن أغلقنا تحديث خدمات جوجل: الإعادة تقيس التطبيق، لا التحديث وهو يأكل المعالج. ننتظر نصف المعالج فارغًا، وأقصاها دقيقة. */
-async function calm() {
-  const read = async () => { const n = (await device.shell('head -1 /proc/stat')).toString().trim().split(/\s+/).slice(1).map(Number); return { idle: n[3] + n[4], all: n.reduce((a, b) => a + b, 0) }; };
-  const started = Date.now();
-  for (let quiet = 0; quiet < 2 && Date.now() - started < 60_000;) {
-    const a = await read(); await new Promise((r) => setTimeout(r, 2000)); const b = await read();
-    quiet = (b.idle - a.idle) / Math.max(1, b.all - a.all) >= 0.5 ? quiet + 1 : 0;
-  }
-  console.log(`  هدأ الجهاز بعد ${Math.round((Date.now() - started) / 1000)}ث`);
-}
 async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
@@ -122,9 +108,9 @@ async function attempt(name, run, retry = false) {
     console.log(`✓ ${name} (${Date.now() - started}ms)`);
   } catch (error) {
     // الرحلة تُعاد مرة، والسبب يُكتب
-    if (!retry && await killedWithGoogle(started)) {
+    if (!retry && await killedWithGoogle(device, PKG, started)) {
       console.log(`  أغلقه النظام مع خدمات جوجل، تُعاد: ${name.slice(0, 60)}`);
-      await calm();
+      await calm(device);
       await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
       return attempt(name, run, true);
     }
@@ -157,7 +143,7 @@ if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
       await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
     } catch (error) {
       // كان الجزء كله يسقط هنا بلا سطر واحد عن حال الجهاز (31 ديسمبر 2026)
-      if (!retry && await killedWithGoogle(started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); await calm(); return open(true); }
+      if (!retry && await killedWithGoogle(device, PKG, started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); await calm(device); return open(true); }
       console.log(`✗ فتح التطبيق قبل الرحلات: ${error?.message ?? error}`);
       await evidence(0);
       throw error;

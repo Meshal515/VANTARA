@@ -158,6 +158,8 @@ export function createCardFacts(ctx) {
       device: ctx.count(who.ref) > 0,
       open: () => card.click(),
       options: opts ? () => opts.click() : ctx.options?.(who, card) ?? null,
+      // في «آخر المشاهدات» الآن: حذفه منها زر في النافذة نفسها، أي قسم كان
+      forget: ctx.inHistory?.(who.ref) ? () => ctx.forget(who.ref) : null,
       /** المشهد والشعار: النافذة تنتظرهما قليلًا. و`rest` حقائق تُكمَّل في مكانها إن تأخرت. */
       more: () => once(who.ref, job),
       rest: rest ? () => once(`${who.ref}#rest`, rest) : null,

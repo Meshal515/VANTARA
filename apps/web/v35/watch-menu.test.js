@@ -13,7 +13,7 @@ describe('continue-watching ⋮ menu', () => {
     expect(watchMenuItems({ favorite: false, list: { on: false, name: 'قائمتي' } }).map((i) => [i.key, i.label])).toEqual([
       ['favorite', 'إضافة إلى المفضلة'],
       ['list', 'إضافة إلى «قائمتي»'],
-      ['remove', 'حذف من آخر المشاهدات'],
+      ['remove', 'احذف من آخر المشاهدات'],
     ]);
     const on = watchMenuItems({ favorite: true, list: { on: true, name: 'أتابعها' } });
     expect(on.map((i) => i.pressed)).toEqual([true, true, undefined]);

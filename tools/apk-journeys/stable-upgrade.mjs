@@ -9,6 +9,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { calm, killedWithGoogle } from './calm.mjs';
 import { VISIBLE_FN } from './visible.mjs';
 import { appPage } from './webview.mjs';
 
@@ -84,15 +85,28 @@ const account = async ({ count, at, userId = null }) => {
 /** كل ما كان عند القديمة بعدده وقيمه. نوع جديد تضيفه الجديدة ليس نقصًا. */
 const same = (kept, got) => Object.entries(kept.counts).every(([k, n]) => got.counts?.[k] === n) && ['userId', 'name', 'titled', 'latest', 'setting'].every((k) => got[k] === kept[k]) && ['progress', 'position', 'rating'].every((k) => JSON.stringify(got[k]) === JSON.stringify(kept[k]));
 
+/** خطوة كاملة: يفتح التطبيق ويقرأ أو يكتب. أغلقه النظام مع خدمات جوجل (بدليل السجل)؟ يهدأ الجهاز وتُعاد مرة. أي سبب آخر يُسقط. */
+async function steady(step, retry = false) {
+  const started = Date.now();
+  try { app = await start(); return await step(app.page); } catch (error) {
+    if (retry || !(await killedWithGoogle(device, PKG, started))) throw error;
+    console.log('  أغلقه النظام مع خدمات جوجل، تُعاد الخطوة');
+    await calm(device);
+    return steady(step, true);
+  }
+}
+let app = null;
+
 await device.installApk(process.env.OLD_APK);
 await shell(`pm clear ${PKG}`);
+await calm(device);
 const oldCode = await code();
-let app = await start();
-const before = await app.page.evaluate(account, { count: COUNT, at: AT });
+const args = { count: COUNT, at: AT };
+const before = await steady(async (page) => { await page.evaluate(() => localStorage.clear()); return page.evaluate(account, args); });
 await stop();
 // القديمة نفسها تفتح الحساب بعد إعادة التشغيل: البيانات على القرص قبل الترقية
-app = await start();
-const kept = await app.page.evaluate(account, { count: COUNT, at: AT, userId: before.userId });
+const mine = { ...args, userId: before.userId };
+const kept = await steady((page) => page.evaluate(account, mine));
 await device.screenshot({ path: join(OUT, 'stable-before.png') });
 await stop();
 if (kept.counts?.library !== COUNT || kept.latest !== 40 || kept.progress.length !== 1 || kept.position.length !== 1 || kept.rating[0] !== '9') throw new Error('القديمة لم تحفظ ما كُتب: ' + JSON.stringify(kept));
@@ -100,18 +114,19 @@ if (kept.counts?.library !== COUNT || kept.latest !== 40 || kept.progress.length
 await device.installApk(process.env.APK);
 const newCode = await code();
 if (!(newCode > oldCode)) throw new Error(`النسخة لم ترتفع: ${oldCode} ← ${newCode}`);
-const opened = Date.now();
-app = await start();
-await app.page.waitForFunction(() => !document.querySelector('#root > .gate--boot'), null, { timeout: 60_000 });
-const bootMs = Date.now() - opened;
-await wait(4000);
-const face = await app.page.evaluate((src) => { const visible = eval(src); return { welcome: visible(document.querySelector('.vwel__eyebrow')), text: document.querySelector('#root').innerText.replace(/\s+/g, ' ').slice(0, 160), nodes: document.querySelectorAll('#root *').length }; }, `(${VISIBLE_FN})`);
-const after = await app.page.evaluate(account, { count: COUNT, at: AT, userId: before.userId });
-await device.screenshot({ path: join(OUT, 'stable-after.png') });
+let bootMs = 0, face = null;
+const after = await steady(async (page) => {
+  const opened = Date.now();
+  await page.waitForFunction(() => !document.querySelector('#root > .gate--boot'), null, { timeout: 60_000 });
+  bootMs = Date.now() - opened;
+  await wait(4000);
+  face = await page.evaluate((src) => { const visible = eval(src); return { welcome: visible(document.querySelector('.vwel__eyebrow')), text: document.querySelector('#root').innerText.replace(/\s+/g, ' ').slice(0, 160), nodes: document.querySelectorAll('#root *').length }; }, `(${VISIBLE_FN})`);
+  await device.screenshot({ path: join(OUT, 'stable-after.png') });
+  return page.evaluate(account, mine);
+});
 await stop();
 // والجديدة بعد إغلاقها: الترقية انتهت ولا تتكرر
-app = await start();
-const again = await app.page.evaluate(account, { count: COUNT, at: AT, userId: before.userId });
+const again = await steady((page) => page.evaluate(account, mine));
 const crash = await shell(`logcat -b crash -d | grep -c 'Process: ${PKG}'`).catch(() => '0');
 writeFileSync(join(OUT, 'stable-upgrade.json'), JSON.stringify({ oldCode, newCode, bootMs, face, kept, after, again, errors: app.errors, crash }, null, 2));
 console.log(JSON.stringify({ oldCode, newCode, bootMs, face, after }));

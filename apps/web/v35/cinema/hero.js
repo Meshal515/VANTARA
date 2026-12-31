@@ -49,7 +49,7 @@ export function createCinemaHero(ctx) {
     const banner = createExpandBanner({
       el, label: 'أعمال رائجة',
       items: items.map((m) => ({
-        label: m.title ?? m.name ?? '',
+        label: m.title ?? m.name ?? '', poster: m.poster,
         load: async () => ({ src: m.background ?? m.poster, poster: m.poster }),
         info: () => { const { top, actions } = linesFor(m); return [top, actions]; },
         open: () => void openWork(m),

@@ -521,6 +521,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get titleOf() { return titleOf; },
       get me() { return me; },
       get workFromRef() { return workFromRef; },
+      get anime() { return anime; },
+      get cinema() { return cinema; },
+      toast: (text) => toast(text),
+      // كل شاشة تعرض السجل: الرئيسيات، والمكتبة المفتوحة (الأقسام والموحدة)
+      historyChanged: () => { renderAllHome({ ifChanged: true }); if (currentPage() === 'library') renderLibrary(); },
     }));
   }
   function descriptorOf() { return savedWorksSectionSection().descriptorOf.apply(this, arguments); }
@@ -627,6 +632,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var cardsSection$;
   function cardsSection() {
     return (cardsSection$ ??= createCards({
+      forgetWork: (ref) => savedWorksSectionSection().forgetWork(ref),
+      inHistory: (ref) => savedWorksSectionSection().inHistory(ref),
       get avatarNode() { return avatarNode; },
       get initialOf() { return initialOf; },
       get nearObserver() { return nearObserver; },
@@ -4100,6 +4107,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var experienceSection$;
   function experienceSection() {
     return (experienceSection$ ??= createExperience({
+      forgetWork: (ref) => savedWorksSectionSection().forgetWork(ref),
       get q() { return q; },
       get dockCtl() { return dockCtl; },
       get currentPage() { return currentPage; },
@@ -4671,6 +4679,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openWork: (w, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); if (root.dataset.section !== 'manga') { writeSection('manga'); applySection('manga'); } return openWork(w, o); },
     playAnime: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openAnimeRef(ref, o); },
     playCinema: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openCinemaRef(ref, o); },
+    inHistory: (ref) => savedWorksSectionSection().inHistory(ref), forget: (ref) => savedWorksSectionSection().forgetWork(ref),
     options: (_who, card) => (card._work ? () => cardsSection().openCardActions(card._work) : null),
     count: (ref) => downloadsUI.count(ref),
   });

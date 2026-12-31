@@ -263,7 +263,7 @@ export function createAnimeToday(h) {
     const banner = createExpandBanner({
       el, first, label: 'أعمال اليوم',
       items: items.map((m) => ({
-        label: m.title,
+        label: m.title, poster: m.poster,
         load: async () => ({ src: (await prepare(m)).src, poster: m.poster }),
         info: async () => bodyFor(m, (await prepare(m)).logo),
         open: () => void openAnime(m),

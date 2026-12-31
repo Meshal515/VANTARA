@@ -88,11 +88,9 @@ export function createExperience(ctx) {
         inLib
           ? sheetItem('check', 'في مكتبتي', () => ctx.closeSheet(), { pressed: true })
           : sheetItem('plus', 'أضف إلى مكتبتي', () => { ctx.closeSheet(); sync.enqueue('library.add', d); toast('أضيف إلى «أتابعها»'); }),
-        sheetItem('close', 'أزل من آخر المشاهدات', () => {
+        sheetItem('trash', 'احذف من آخر المشاهدات', () => {
           ctx.closeSheet();
-          sync.enqueue('view.remove', { seriesRef: ref });
-          toast('أُزيل من آخر المشاهدات');
-          renderAllHome({ ifChanged: true });
+          ctx.forgetWork(ref);
         }),
       );
     });

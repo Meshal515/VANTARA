@@ -57,7 +57,7 @@ export function panelFrame({ right, win, on }, { full, width }) {
 }
 
 /**
- * @param {{ el: Function, items: Array<{ label: string, load: () => Promise<{ src: string|null, poster?: string|null }>, info: () => Promise<Node[]>|Node[], open: () => void }>,
+ * @param {{ el: Function, items: Array<{ label: string, poster?: string|null, load: () => Promise<{ src: string|null, poster?: string|null }>, info: () => Promise<Node[]>|Node[], open: () => void }>,
  *   first?: number, label: string, onSelect?: (index: number, byUser: boolean) => void }} o
  */
 export function createExpandBanner({ el, items, first = 0, label, onSelect = null }) {
@@ -84,25 +84,42 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     return { panel, end, start, art, dim, picture: null, asked: false };
   });
 
+  /** غلاف العمل ضبابيًا تحت مشهده حتى يصل: الغلاف في ذاكرة الجهاز غالبًا، فلا لوحة سوداء تمتلئ بعد لحظات (المالك، 31 ديسمبر 2026). */
+  function under(i) {
+    const p = panels[i], src = items[i].poster;
+    if (p.under || p.picture || !src) return;
+    p.under = Object.assign(new Image(), { alt: '', className: 'xb-under', decoding: 'async', draggable: false });
+    p.under.onerror = () => { p.under?.remove(); };
+    p.under.src = src;
+    p.art.prepend(p.under);
+  }
   function show(i) {
     const p = panels[i];
     if (!p || p.asked) return;
     p.asked = true;
+    under(i);
     void Promise.resolve(items[i].load()).then((got) => {
       const src = got?.src ?? got?.poster;
       if (!src) return;
       const img = Object.assign(new Image(), { alt: '', className: 'xb-picture', decoding: 'async', draggable: false });
-      img.onload = () => img.classList.add('in');
+      if (i === index) img.fetchPriority = 'high';
+      img.onload = () => {
+        img.classList.add('in');
+        // المشهد غطّى الغلاف: طبقته الضبابية لا تبقى خلفه
+        if (p.under) setTimeout(() => { p.under?.remove(); p.under = null; }, DUR.big);
+      };
       img.onerror = () => { if (got.poster && img.src !== got.poster) img.src = got.poster; };
       img.src = src;
       p.picture = img;
       if (layout) img.style.transform = panelFrame(state[i], layout).picture;
-      p.art.prepend(img);
+      if (p.under?.isConnected) p.under.after(img); else p.art.prepend(img);
     }).catch(() => { p.asked = false; });
   }
 
   /** صور ما يظهر حول المفتوح وما يليه، لا خمسون صورة دفعة واحدة. */
   const near = (i) => { for (let k = 0; k <= 4; k += 1) { show(i + k); show(i - k); } };
+  /** ما تراه العين الآن: المفتوح وكل شريحة داخل العرض. */
+  const seen = () => { show(index); if (layout) state.forEach((s, i) => { if (s.right + s.win > 0 && s.right < layout.width) show(i); }); };
 
   const each = (fn) => panels.forEach((p, i) => { for (const [n, key] of [[p.panel, 'panel'], [p.end, 'end'], [p.start, 'start'], [p.art, 'art'], [p.picture, 'picture'], [p.dim, 'dim']]) if (n) fn(n, key, i); });
   const prop = (key) => (key === 'dim' ? 'opacity' : 'transform');
@@ -117,7 +134,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     for (const a of all) { a.onfinish = null; a.cancel(); }
     paint();
   }
-  function settle(open, animate) {
+  function settle(open, animate, easing = EASE.move) {
     halt();
     const from = state, to = expandState(layout, items.length, open);
     state = to;
@@ -128,7 +145,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     each((n, key, i) => {
       if (hidden(from[i]) && hidden(to[i])) return; // خلف الطرفين قبل الحركة وبعدها
       const [a, b] = [panelFrame(from[i], layout)[key], panelFrame(to[i], layout)[key]];
-      if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing: EASE.enter, fill: 'backwards' }));
+      if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing, fill: 'backwards' }));
     });
     if (!all.length) return;
     const mine = (moving = { from, to, all });
@@ -186,14 +203,15 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     node.style.insetInlineStart = layout && !layout.peek ? `${expandState(layout, items.length, i)[i].right}px` : '';
   }
 
-  function select(i, byUser = false) {
-    if (i < 0 || i >= items.length || i === index) { flow.back({ duration: DUR.expand }); return void (layout && settle(index, true)); }
+  /** ضغطة: يتسع بهدوء من مكانه (بمنحنى الدخول كان أكثر الاتساع في أول 80ms). ورفع الإصبع بعد سحب: يكمل بسرعته كما كان. */
+  function select(i, byUser = false, easing = EASE.move) {
+    if (i < 0 || i >= items.length || i === index) { flow.back({ duration: DUR.expand, easing }); return void (layout && settle(index, true, easing)); }
     const side = Math.sign(i - index);
     index = i;
     mark();
     near(i);
-    if (layout) settle(i, true);
-    flow.go(i, side, { duration: DUR.expand });
+    if (layout) settle(i, true, easing);
+    flow.go(i, side, { duration: DUR.expand, easing });
     onSelect?.(i, byUser);
   }
   const mark = () => panels.forEach((p, i) => p.panel.setAttribute('aria-selected', String(i === index)));
@@ -209,6 +227,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     state = expandState(layout, items.length, index);
     paint();
     for (const [i, w] of works) place(w.root, i);
+    seen();
   }
 
   // السحب يمينًا يفتح التالي (اتجاه القراءة)، والاتساع والكلام يتبعان الإصبع نفسه، من حيث تراهما العين ولو كانا يتحركان
@@ -224,7 +243,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
       paint();
       if (to in items) flow.pose(to, side, t); else flow.pose(null, side, t * 0.2);
     },
-    end: (step) => select(step && index + step in items ? index + step : index, true),
+    end: (step) => select(step && index + step in items ? index + step : index, true, EASE.enter),
     // مُسك وهو يتحرك ثم رُفع بلا سحب: يكمل إلى مكانه
     rest: () => { if (layout && state === origin && !moving) select(index); },
   });
@@ -239,7 +258,8 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
   watch?.observe(node);
   mark();
-  // المفتوح وجاراه أولًا، والبقية بعد أن يهدأ أول رسم: لا خمس صور كبيرة دفعة واحدة
+  // المفتوح وجاراه الآن، وكل ما يظهر حين يُعرف العرض (measure)، وما خلف الطرفين بعد أن يهدأ أول رسم. كانت الشريحتان الأخيرتان
+  // تنتظران مع الخفي 1.2 ثانية وهما أمام العين سوداوان
   for (const k of [index, index + 1, index - 1]) show(k);
   setTimeout(() => near(index), 1200);
   flow.set(index);

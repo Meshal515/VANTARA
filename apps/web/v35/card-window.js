@@ -139,7 +139,9 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
       paint(b, Boolean(info.saved));
       acts.append(b);
     }
-    acts.append(icon('cl-info', 'info', 'التفاصيل', () => act(info.open)));
+    // «التفاصيل» هي الضغط على النافذة نفسها أيضًا: تفسح مكانها للحذف حين يكون العمل في آخر المشاهدات
+    if (info.forget) acts.append(icon('cl-forget', 'trash', 'احذف من آخر المشاهدات', () => act(info.forget)));
+    else acts.append(icon('cl-info', 'info', 'التفاصيل', () => act(info.open)));
     if (info.options) acts.append(icon('cl-more', 'more', 'خيارات أخرى', () => act(info.options)));
     box.append(acts);
     return box;
