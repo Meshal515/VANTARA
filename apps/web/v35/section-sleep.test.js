@@ -48,3 +48,15 @@ describe('the home page sleeps behind other pages instead of being thrown away (
     }
   });
 });
+
+describe('الصفوف البعيدة عن الشاشة تنام على الجوال (ذاكرة رسم WebView محدودة)', () => {
+  it('كل صفوف الأنمي والسينما واكتشف، بلا البنر، وبمقاسها المحفوظ، وعلى اللمس وحده', () => {
+    const at = css.indexOf('@media (hover: none) {\n  .v35 #animeHome section:not(.ah-hero)');
+    expect(at).toBeGreaterThan(0);
+    const rule = css.slice(at, css.indexOf('\n}', at));
+    for (const id of ['#animeHome section:not(.ah-hero)', '#cinemaHome section:not(.cn-bill)', '#worldDiscover section:not(.dw-scene)']) expect(rule).toContain(id);
+    expect(rule).toMatch(/content-visibility:\s*auto/);
+    // بلا «auto» في المقاس يتحرك موضع القارئ حين يرجع الصف إلى النوم
+    expect(rule).toMatch(/contain-intrinsic-size:\s*auto\s+\d+px/);
+  });
+});
