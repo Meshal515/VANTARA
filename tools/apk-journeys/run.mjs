@@ -918,6 +918,8 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const leave = async () => { for (let i = 0; i < 4 && /PlayerActivity/.test(await resumed()); i++) { await device.shell('input keyevent 4'); await wait(900); } };
   try {
     await page.evaluate(forgetLanguages); await page.reload(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    // القشرة هي من يسمع اختيار المشغّل ويحفظه (shell/tune.js)، كما هي عند المستخدم حين يفتح حلقة
+    await boot(page, { section: 'anime' });
     await page.evaluate(openLanguages);
     steps.settings = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
     await page.screenshot({ path: join(OUT, 'tune-languages.png') }).catch(() => {});

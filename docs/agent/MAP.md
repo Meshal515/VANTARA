@@ -855,7 +855,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `updates-view.js` ~550L — «آخر التحديثات» — الخط الزمني من ذاكرة VANTARA (`Update Engine`). — exports: mergeTimelineEvents, reconcileTimelineRefresh, paintWithScrollAnchor, agoAr, dayOf, canonicalEvent, groupEvents, unitLabel +5 — tests: adult-filter.test.js, batch8-engineering-loop.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +8
 - `usage-ledger.js` ~80L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger, usageLedgerOf — tests: web-findings-rest.test.js
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
-- `watch-menu.js` ~90L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
+- `watch-menu.js` ~100L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
 - `wide.css` ~850L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js
 - `work-dom.js` ~100L — Keyed updates retain image elements, focused controls and compositor animation nodes. — exports: patchWorkDom — tests: work-dom.test.js
 - `work-insights.js` ~50L — exports: timeText, paintWorkInsights — tests: work-page-tidy.test.js
