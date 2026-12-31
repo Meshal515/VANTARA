@@ -113,8 +113,8 @@ function verdict(s0, s2, c, frames, lit) {
   if (!near(s0.y, s2.y)) bad.push(`التمرير ${s2.y} لا ${s0.y}`);
   for (const [k, [t, l]] of Object.entries(s0.inner)) { const now = s2.inner[k] ?? [0, 0]; if (!near(t, now[0]) || !near(l, now[1])) bad.push(`تمرير ${k} ${now} لا ${[t, l]}`); }
   if (!bad.length && c.placed < 0.8) bad.push(`${Math.round(c.placed * 100)}% مما كان يُرى في مكانه، غاب: ${c.gone.slice(0, 4).join(' · ')}`);
-  // دون النصف: صف تغيّر ما يقوله (صارت مقروءة) لا شاشة أُعيد رسمها، ويُذكر ملاحظة
-  if (!bad.length && c.same < 0.5) bad.push(`أُعيد رسمها (${Math.round((1 - c.same) * 100)}% عقد جديدة: ${c.made.slice(0, 5).join(' · ')})`);
+  // العيب شاشة أُعيدت بصورها (تغيب وتُطلب). نص رُسم كما هو في موضعه لا يُرى، وصف تغيّر ما يقوله (صارت مقروءة): ملاحظة
+  if (!bad.length && c.same < 0.5 && c.made.some((k) => k.startsWith('img '))) bad.push(`أُعيد رسمها (${Math.round((1 - c.same) * 100)}% عقد جديدة: ${c.made.slice(0, 5).join(' · ')})`);
   // كملت الصور ثم نقصت ثم كملت: ومضة. ما نقص ولم يرجع صورة استُبدلت بأوضح منها، والمقارنة أعلاه تحكم عليها
   const enough = (n) => n >= lit * 0.9, full = frames.findIndex(([, n]) => enough(n)), after = full < 0 || lit < 2 ? [] : frames.slice(full), low = after.findIndex(([, n]) => n < lit * 0.6);
   const dip = low >= 0 && after.slice(low).some(([, n]) => enough(n)) ? after[low] : null;
