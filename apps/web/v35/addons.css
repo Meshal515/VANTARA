@@ -609,9 +609,6 @@
   object-fit: cover;
   margin-bottom: var(--sp-12);
 }
-.addon-source > .addon-button:last-child {
-  margin-top: var(--sp-16);
-}
 .addon-source .addon-source-note {
   font-size: var(--fs-caption);
   color: var(--addon-muted);
@@ -1053,6 +1050,19 @@
    البحث أولًا ويلتصق أعلى الصفحة، ثم رأس المصدر (شعار واسم ونوع وحالة)، ثم الأقسام والشبكة.
    شريط الصفحة يحمل VANTARA القسم والرجوع؛ لا زر «الإضافات» ولا اسم مكرر. */
 .v35 .addon-source { padding-top: var(--sp-4); }
+/* حواف الصفحة هي حواف شريطها: البحث والشبكة تحت «رجوع» مباشرة على كل عرض */
+@media (min-width: 700px) { .v35 #utilityBody:has(.addon-source) { padding-inline: var(--gutter); max-width: none !important; } }
+/* الإضافات قبل وصول مديرها: عنوانها بمكانه ومقاسه من أول إطار، والبطاقات بهياكلها */
+.v35 #utility:has(> #utilityBody > :is(.addons-waiting, [data-y-root])) > .page-top { display: flex; }
+.v35 #utility:has(> #utilityBody > .addons-waiting) > .page-top h1 { flex: 1; font-size: var(--fs-display); font-weight: var(--fw-title); line-height: var(--lh-body); text-align: start; }
+.v35 .addons-waiting { display: grid; gap: var(--sp-8); }
+.v35 .addons-waiting i { height: 80px; border-radius: var(--r-lg); background: var(--surface-1); }
+@media (min-width: 1024px) {
+  .v35 #utility:has(> #utilityBody > .addons-waiting) > .page-top h1 { font-size: var(--fs-hero); }
+  .v35 #utilityBody:has(> .addons-waiting) { padding-inline: var(--gutter); max-width: none !important; }
+  .v35 .addons-waiting { gap: var(--sp-12); }
+  .v35 .addons-waiting i { height: 148px; border-radius: var(--r-xl); }
+}
 .v35 .addon-source-back { display: none; }
 .v35 .addon-source-bar {
   position: sticky; top: calc(var(--top-h, 56px) + var(--safe-top, 0px)); z-index: 4;
