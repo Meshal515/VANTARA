@@ -1,3 +1,4 @@
+import { foldStory, measureStory, toggleStory } from './story.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 /**
  * ورقة السيرفرات المشتركة بين الأنمي والسينما.
@@ -411,17 +412,10 @@ export function createServerSheet(body, o) {
     // dir=auto: الوصف الإنجليزي يُقرأ من اليسار بنقطته في آخره، والعربي من اليمين
     const desc = auto('p', 'ss-desc clamped', media.description);
     const more = btn('ss-more', 'المزيد');
-    more.hidden = true;
-    more.onclick = () => {
-      const closed = desc.classList.toggle('clamped');
-      more.textContent = closed ? 'المزيد' : 'أقل';
-    };
+    more.onclick = () => toggleStory(desc, more);
     about.append(desc, more);
-    // «المزيد» فقط إن كان الوصف أطول من ثلاثة أسطر فعلًا
-    const measure = () => {
-      if (desc.scrollHeight - desc.clientHeight > 2) more.hidden = false;
-    };
-    frame(measure);
+    foldStory(desc, more);
+    frame(() => measureStory(desc));
   }
   if (media.resume) {
     const r = el('div', 'ss-resume');

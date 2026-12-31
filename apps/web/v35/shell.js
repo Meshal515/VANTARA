@@ -1,3 +1,4 @@
+import { toggleStory } from './story.js';
 import { joinTabs } from './join.js';
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
@@ -1061,9 +1062,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const desktopPointer = globalThis.matchMedia?.('(min-width: 1024px) and (hover: hover) and (pointer: fine)') ?? null;
   // ‹2› shell/work-page.js: declarations that were here moved with the section above
   function toggleSummary() {
-    const d = q('description');
-    const clamped = d.classList.toggle('clamped');
-    q('moreToggle').textContent = clamped ? 'المزيد' : 'أقل';
+    toggleStory(q('description'), q('moreToggle'));
   }
   // ‹3› shell/work-page.js: declarations that were here moved with the section above
   // Moved to shell/chapter-translation.js (20 declarations; 7 stateful statements stay here in order). Created lazily.

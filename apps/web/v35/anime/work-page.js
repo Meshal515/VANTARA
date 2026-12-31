@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { foldStory, toggleStory } from '../story.js';
 import { sameFrame, sharpFrame, sharpNow } from '../../lib/same-frame.js';
 import { ACTION_ICON } from '../messages/bits.js';
 import { episodeCount, normalizeEpisodeRange, resumeEpisode, stillUpgrade } from '../anime-episodes.js';
@@ -945,6 +946,7 @@ export function createAnimeWorkPage($ctx) {
     if (pending) {
       // الهيكل بمقاس القصة المطوية نفسها وسطر «المزيد» تحتها: وصول القصة لا يغيّر الارتفاع
       v.about.replaceChildren(el('span', 'an-skel an-skel-text'), el('span', 'aw-link-space'));
+      v.about.classList.add('aw-about--held');
       return;
     }
     if (!m.description) {
@@ -955,16 +957,9 @@ export function createAnimeWorkPage($ctx) {
     v.about.hidden = false;
     const p = el('p', 'an-synopsis clamped', m.description);
     p.dir = 'auto';
-    const more = button('aw-link', 'المزيد', () => {
-      const closed = p.classList.toggle('clamped');
-      more.textContent = closed ? 'المزيد' : 'أقل';
-    });
-    // «المزيد» يحجز سطره دائمًا (مخفي بصريًا حين لا يلزم): ظهوره بعد إطار كان يدفع ما تحته
-    more.classList.add('aw-link--idle');
+    const more = button('aw-link', 'المزيد', () => toggleStory(p, more));
     v.about.replaceChildren(p, more);
-    requestAnimationFrame(() => {
-      if (p.scrollHeight > p.clientHeight + 2) more.classList.remove('aw-link--idle');
-    });
+    foldStory(p, more);
   }
 
   /**

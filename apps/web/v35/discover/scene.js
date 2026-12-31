@@ -5,6 +5,7 @@
  * البنر نافذة واحدة (shared-element.js) لا صورًا تُبدَّل: المشهد ينطوي حتى يصير الكتاب، والكتاب يُفتح حتى يملأ الشاشة، والكتاب
  * يُقلب على الذي يليه، والمصغّرة المضغوطة هي التي تكبر إلى البنر. والسحب يمسك التحوّل نفسه بالإصبع.
  */
+import { foldStory } from '../story.js';
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { createJoint, knownRatio, ratioOf, rectIn, track } from '../shared-element.js';
 import { DUR, drag, reduced } from '../motion-system.js';
@@ -103,7 +104,9 @@ export function createScene(ctx) {
     const why = x.kind === 'cinema' ? (x.type === 'series' ? 'مسلسل رائج' : 'فيلم رائج') : `رائج في ال${KIND[x.kind]}`;
     const n = el('div', 'dw-text');
     n.dataset.ref = x.ref;
-    n.append(el('p', 'dw-why', why), parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), parts.text('p', 'dw-about', x.text));
+    const about = parts.text('p', 'dw-about clamped', x.text);
+    n.append(el('p', 'dw-why', why), parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), about);
+    foldStory(about);
     return n;
   }
 

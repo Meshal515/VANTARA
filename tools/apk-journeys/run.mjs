@@ -19,7 +19,7 @@ import { recoverWatchJourney } from './watch-stage.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
-import { readLook, setBlack } from './look-stage.mjs';
+import { foldStories, readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -681,6 +681,17 @@ await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في �
     }
   } finally { await page.evaluate(setBlack, was).catch(() => {}); }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${v.seen} عنصرًا، ${v.surfaces[0]}`]));
+});
+
+await journey('آخر القصة (31 ديسمبر): أسطر كاملة بلا نقاط خارج الهامش، و«المزيد» حين يفيض النص فقط، ويفتحها كاملة', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const stories = await page.evaluate(foldStories);
+  for (const s of stories) {
+    const long = s.kind !== 'short';
+    if (Math.abs(s.lines - Math.round(s.lines)) > 0.06 || s.lines < (long ? 3 : 1) || s.wide || s.clamp !== 'none' || s.faded !== long || s.more !== long || (long && !s.open)) throw new Error('آخر القصة: ' + JSON.stringify(s));
+  }
+  return { stories };
 });
 
 await journey('البحث بلا إنترنت (30 ديسمبر): يقول «تعذّر البحث» والكلمة باقية وزر الإعادة يُلمس، لا «لا نتائج»', async () => {

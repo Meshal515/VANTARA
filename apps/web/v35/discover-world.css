@@ -410,7 +410,7 @@
   .v35 .dw-name { font-size: var(--fs-hero); text-align: right; }
   .v35 .dw-name--long { font-size: var(--fs-display); }
   .v35 .dw-scene .dw-facts { justify-content: flex-start; font-size: var(--fs-body-lg); }
-  .v35 .dw-scene .dw-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: var(--sp-12); font-size: var(--fs-body-lg); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-2); text-align: right; padding-right: 1em; margin-right: -1em; }
+  .v35 .dw-scene .dw-about { --story-lh: var(--lh-body); margin-top: var(--sp-12); font-size: var(--fs-body-lg); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-2); text-align: right; }
   .v35 .dw-acts { margin-top: var(--sp-20); }
   .v35 .dw .dw-dots { display: none; }
   .v35 .dw-jt.is-book { inset-inline: auto 7%; margin-inline: 0; top: 104px; height: calc(var(--dw-h) - 250px); }
@@ -478,7 +478,7 @@
 @media (min-width: 700px) and (max-width: 1023px) {
   .v35 .dw-jt.is-book { inset-inline-end: 5%; height: 390px; }
   .v35 .dw-scene[data-kind='manga'] .dw-copy { max-width: 420px; }
-  .v35 .dw-scene .dw-about { -webkit-line-clamp: 5; }
+  .v35 .dw-scene .dw-about { --story-lines: 5; }
 }
 @media (min-width: 700px) and (min-height: 1000px) {
   .v35 .dw-reel { inset-block-start: 15vh; }
