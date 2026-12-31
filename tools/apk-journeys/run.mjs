@@ -16,6 +16,7 @@ import { closeFriends, openLongGroup, mountFriends, readFriends } from './friend
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
@@ -938,6 +939,43 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   const seasons = await page.evaluate(openSeasons);
   if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.action !== 'ابدأ الموسم' || !seasons.scene || seasons.gate || seasons.drag.joined !== 2 || seasons.drag.stayed !== 'الموسم 3' || seasons.drag.landed !== 'الموسم 2' || seasons.drag.plates !== 1 || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };
+});
+
+await journey('بطاقات الآيباد (30 ديسمبر): ضغطة مطولة حقيقية تفتح نافذة العمل من غلافها ولا تفتحه، ولمسة خارجها تغلقها، والجوال كما كان', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
+  const px = (at, p) => `${Math.round(p.x * at.dpr)} ${Math.round(p.y * at.dpr)}`;
+  try {
+    // الجوال: الضغطة نفسها لا تفتح شيئًا
+    const phone = await page.evaluate(mountCards, { tablet: false });
+    await device.shell(`input swipe ${px(phone, phone)} ${px(phone, phone)} 1200`); await wait(1200);
+    steps.phone = await page.evaluate(readCards);
+    if (steps.phone.air || steps.phone.live) fail('نافذة البطاقة وصلت الجوال');
+    await page.evaluate(closeCards);
+    const at = await page.evaluate(mountCards, { tablet: true });
+    await page.evaluate(quietPage);
+    await device.shell(`input swipe ${px(at, at)} ${px(at, at)} 1200`);
+    for (let i = 0; i < 20 && !(steps.open = await page.evaluate(readCards)).air; i++) await wait(250);
+    await wait(900);
+    steps.open = await page.evaluate(readCards);
+    await page.screenshot({ path: join(OUT, 'card-window.png') }).catch(() => {});
+    if (!steps.open.air) fail('الضغطة المطولة لا تفتح نافذة البطاقة');
+    if (steps.open.opened) fail('رفع الإصبع بعد الضغطة المطولة فتح العمل');
+    if (!steps.open.inside || !steps.open.covers || !steps.open.scene || !steps.open.reach || steps.open.ink < 0.95) fail('النافذة ليست كما تُرى');
+    await device.shell(`input tap ${px(at, steps.open.go)}`); await wait(1000);
+    steps.play = await page.evaluate(readCards);
+    if (steps.play.played !== 1 || steps.play.air) fail('زر «أكمل» لا يعمل بلمسة، أو بقيت النافذة بعده');
+    await device.shell(`input swipe ${px(at, at)} ${px(at, at)} 1200`); await wait(1800);
+    await device.shell(`input tap ${px(at, at.outside)}`); await wait(1200);
+    steps.shut = await page.evaluate(readCards);
+    if (steps.shut.air || steps.shut.opened) fail('لمسة خارجها لا تغلقها');
+    await device.shell(`input tap ${px(at, at)}`); await wait(900);
+    steps.tap = await page.evaluate(readCards);
+    if (steps.tap.opened !== 1) fail('اللمسة لا تفتح العمل');
+    return steps;
+  } finally { await page.evaluate(closeCards).catch(() => {}); }
 });
 
 await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة الحية تظهر بفنها داخل WebView ولا يبقى منها إطار ولا ذاكرة بعد المغادرة، وترتيب الرئيسية يبقى بعد إعادة تشغيل التطبيق', async () => {

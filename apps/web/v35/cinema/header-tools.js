@@ -514,7 +514,7 @@ export function createCinemaHeaderTools(ctx) {
       const list = (await catalog(m.type, 'top', { genre })).filter((x) => x.id !== m.id).slice(0, 14);
       if (token !== ctx.state.token) return;
       const host = q('cinemaSimilar');
-      if (host && list.length) host.replaceChildren(rail('قد يعجبك', list.map(slim)));
+      if (host && list.length) host.replaceChildren(rail('قد يعجبك', list.map(slim), undefined, { shelf: null }));
     } catch {
       // إضافة لا تُفشل الصفحة
     }

@@ -33,6 +33,7 @@ export function createAddonRowsHome(ctx) {
     const s = el('section', 'cn-rail cn-addon-row');
     s.setAttribute('aria-hidden', 'true');
     const strip = el('div', 'cn-strip');
+    strip.dataset.shelf = 'cover';
     for (let i = 0; i < 4; i += 1) strip.append(el('div', 'cn-skel cn-skel-poster'));
     s.append(el('div', 'cn-skel cn-skel-line short'), strip);
     return s;

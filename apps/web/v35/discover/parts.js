@@ -4,6 +4,7 @@
  */
 import { flipKeyed, track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
+import { cardWork } from '../card-life.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
@@ -74,11 +75,14 @@ export function createParts({ el, glyph, genreAr }) {
     return box;
   }
 
+  /** ما تعرفه البطاقة عن عملها، لنافذتها (card-life.js). */
+  const life = (b, x) => cardWork(b, { ref: x.ref, work: { title: x.title, poster: x.cover, banner: x.wide, background: x.wide, wideBanner: x.wide, logo: x.logo, color: x.color, genres: x.genres, score: x.score, rating: x.score, year: x.year ? Number(String(x.year).slice(0, 4)) : null, type: x.type, form: x.form, chapters: x.kind === 'manga' ? x.count : null, episodes: x.kind === 'anime' ? x.count : null } });
   /** ملصق الشبكة: غلاف بلا إطار، والاسم سطران على الأكثر، وتحته ما يفرّقه. */
   function poster(x, open, { kind = false, key = '' } = {}) {
     const b = btn('dw-po', null, () => open(x, b));
     b.dataset.kind = x.kind;
     b.dataset.ref = x.ref;
+    life(b, x);
     if (key) b.dataset.join = `${key}:${x.ref}`;
     const art = el('span', 'dw-art2');
     art.dataset.joinArt = '';
@@ -97,6 +101,7 @@ export function createParts({ el, glyph, genreAr }) {
     if (key) b.dataset.join = `${key}:${x.ref}`;
     b.dataset.kind = x.kind;
     b.dataset.ref = x.ref;
+    life(b, x);
     const copy = el('span', 'dw-wide-copy');
     copy.append(text('b', 'dw-wide-t', x.title), facts(x, { genres: 2, count: false }));
     b.append(pic(x.wide, '', { fallback: x.cover }), el('i', 'dw-veil'), copy);

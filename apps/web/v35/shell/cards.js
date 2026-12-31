@@ -12,6 +12,8 @@ import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
 import { settled } from '../motion-system.js';
 import { onLongPress } from '../social-kit.js';
+import { markCard, takesPress } from '../card-life.js';
+import { releaseNote, wideCards } from '../plural.js';
 import { reconcileCardNodes } from '../card-reconcile.js';
 import { imageLoadingNode, imageFallbackNode } from '../image-loading.js';
 import { ambiguousNames, learnAliases, noteAmbiguousNames, noteOfficialIds, officialIdMap } from '../../lib/manga-alias-store.js';
@@ -537,7 +539,7 @@ export function createCards(ctx) {
     if (ratingQueue.length) ratingTimer = setTimeout(flushRatings, 0);
     try {
       const matches = await fetchMangaMatches(batch.map((b) => b.title));
-      batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); resolveArt(matches.get(title)?.art ?? null); });
+      batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); const m = matches.get(title); resolveArt(m?.art ? { ...m.art, genres: m.genres ?? [] } : null); });
       // الهوية الرسمية المؤكدة تُتعلَّم (ID1، ID2): المعرّف دليل دمج، وأسماء AniList البديلة أسماء للعمل نفسه. تُستعمل في بناء
       // الفهرس التالي لا في البطاقات الظاهرة الآن (لا يتبدل شيء تحت عينك). الحارسان في matchMangaIdentity وفي الدمج نفسه
       const learnedIds = [];
@@ -616,6 +618,7 @@ export function createCards(ctx) {
     a.dataset.workId = String(work.id);
     tagWork(a, String(work.id), work?._work?.key, work?._work?.keys ?? []);
     a._work = work;
+    markCard(a, String(work.id));
     a.tabIndex = 0;
     a.setAttribute('role', 'link');
     a.setAttribute('aria-label', `${titleOf(work)}، اضغط مطولًا لخيارات المكتبة`);
@@ -649,7 +652,7 @@ export function createCards(ctx) {
       go.innerHTML = glyph('book', { size: 18, filled: true });
       a.append(el('div', 'work-when', `آخر قراءة ${agoAr(work._viewAt)}`), go);
     }
-    onLongPress(a, () => openCardActions(a._work));
+    onLongPress(a, () => { if (!takesPress(a)) openCardActions(a._work); });
     void nearViewport(a).then(async () => {
       if (!a.isConnected) return;
       learnEditionIdentities(work);
@@ -681,9 +684,9 @@ export function createCards(ctx) {
     const n = Number(recent.chapterNumber);
     const label = Number.isFinite(n) && n >= 0 ? `الفصل ${n}` : String(recent.name ?? '').slice(0, 44);
     // عدة فصول نزلت للعمل: بطاقة واحدة ورقم خفيف بعددها
-    const more = work._newCount > 1 ? ` +${work._newCount - 1}` : '';
+    const more = work._newCount > 1 && !wideCards() ? ` +${work._newCount - 1}` : '';
     const when = work._updatePublishedAt > 0 ? agoAr(work._updateAt) : `رُصد ${agoAr(work._updateAt)}`;
-    return work._updateAt ? `${label}${more} · ${when}` : label + more;
+    return work._updateAt ? `${label}${more} · ${releaseNote(work._newCount, 'chapter', when)}` : label + more;
   }
 
   /** «الفصل 121 · قبل ساعة»: جزآن، فيصفّهما كل قسم كما صُمّم (سطر واحد أو الفصل يمينًا والوقت يسارًا). */
@@ -752,5 +755,5 @@ export function createCards(ctx) {
     return true;
   }
 
-  return { DEX_TRIED_KEY, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+  return { DEX_TRIED_KEY, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
 }

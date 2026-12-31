@@ -3,6 +3,8 @@
 import { isRemovedAny, tagWork } from '../../lib/removed-works.js';
 import { glyph } from '../icons.js';
 import { FORMAT_AR } from '../../lib/anime-meta.js';
+import { cardWork } from '../card-life.js';
+import { wideCards } from '../plural.js';
 
 export function createAnimeCards($ctx) {
   const { button, el, image, isMovie, openAnime, tint } = $ctx;
@@ -19,7 +21,7 @@ export function createAnimeCards($ctx) {
       meta.append(sc);
     }
     // سطر قصير يتسع للبطاقة: مع التقييم شيء واحد بعده (الحلقة لما يُعرض، أو السنة)
-    const airing = !isMovie(m) && m.status === 'RELEASING' && m.aired ? `ح ${m.aired}` : null;
+    const airing = !isMovie(m) && m.status === 'RELEASING' && m.aired ? `${wideCards() ? 'الحلقة' : 'ح'} ${m.aired}` : null;
     const rest = (m.relation ? [m.relation] : m.score ? [airing ?? m.year] : [airing ?? FORMAT_AR[m.format], m.year]).filter(Boolean);
     for (const t of rest) {
       if (meta.childElementCount) meta.append(el('i', 'aw-sep', '·'));
@@ -37,6 +39,7 @@ export function createAnimeCards($ctx) {
     if (removedAnime(m)) return hideIfRemoved(el('button', 'an-card'), m);
     const c = tagWork(el('button', `an-card${rank ? ' an-card--ranked' : ''}`), `anime:${m.id}`);
     c.type = 'button';
+    cardWork(c, { ref: `anime:${m.id}`, work: m });
     c.setAttribute('aria-label', rank ? `${rank}. ${m.title}` : m.title);
     tint(c, m.color);
     const art = el('span', 'an-poster');

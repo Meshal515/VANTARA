@@ -22,6 +22,7 @@ import { applyProfileTheme } from './profile-theme.js';
 import { profileTopSlots } from './profile-top.js';
 import { observeProfileContrast } from './profile-contrast.js';
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork } from './card-life.js';
 import { shortTitle } from './messages/bits.js';
 
 const el = (tag, cls, text) => {
@@ -396,7 +397,7 @@ export function createProfile(ctx) {
   }
   /** بطاقة عمل. `was` بطاقته الباقية: يتغيّر كلامها وحده وغلافها كما هو. */
   function workCard({ work, view }, was = null) {
-    const kind = sectionOfRef(String(work.id)), b = was ?? tagWork(el('button', `pf-card pf-card--${kind}`), work.id);
+    const kind = sectionOfRef(String(work.id)), b = was ?? cardWork(tagWork(el('button', `pf-card pf-card--${kind}`), work.id), { ref: String(work.id), work });
     if (!was) {
       b.type = 'button';
       const f = el('span', 'pf-card-frame');
