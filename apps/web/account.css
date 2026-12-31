@@ -170,7 +170,8 @@
 }
 :is(.gate, .vwel) .gate__resume-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :is(.gate, .vwel) .gate__resume-av { flex: none; width: 32px; }
-.vwel .vwel__resume { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); inset-inline-end: 12px; }
+/* فوق جسم الشاشة: كان الجسم يغطي الزر فيستقبل لمسته، ولا يرجع المستخدم إلى حسابه (المالك، 31 ديسمبر 2026) */
+.vwel .vwel__resume { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 10px); inset-inline-end: 12px; }
 
 .gate .gate__inner {
   display: flex;

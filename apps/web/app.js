@@ -1398,6 +1398,7 @@ async function go(route) {
         onResumeActive,
         onBack: () => { stepBackInSwitchPath('gate'); },
         onExitServer: () => void handleExplicitServerExit(),
+        alive: () => state.route === route,
         onSignedIn: async (user) => enterServerAccountAndGoHome(await takePendingOwnerSetup(activeSrv, user), user),
         onLocal: () => go({ name: 'localGate' }),
       });

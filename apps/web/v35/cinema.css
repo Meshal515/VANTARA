@@ -34,12 +34,6 @@
 .v35 .cn-skel {
   background: var(--surface-1);
   border-radius: var(--cn-r);
-  animation: cn-pulse 1.4s ease-in-out infinite;
-}
-@keyframes cn-pulse {
-  50% {
-    background: var(--surface-2);
-  }
 }
 .v35 .cn-skel-poster {
   aspect-ratio: 2 / 3;
@@ -1008,11 +1002,7 @@
   width: min(62%, 260px);
   height: 12px;
   border-radius: var(--r-cinema);
-  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%) 0 0 / 200% 100%;
-  animation: cn-skel-sweep 1.4s linear infinite;
-}
-@keyframes cn-skel-sweep {
-  to { background-position: -200% 0; }
+  background: var(--surface-2);
 }
 @media (prefers-reduced-motion: reduce) {
   .v35 .cn-sources-skel { animation: none; }

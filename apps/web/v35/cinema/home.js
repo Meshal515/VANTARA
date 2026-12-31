@@ -22,7 +22,7 @@ export function createCinemaHome(ctx) {
   });
 
   const catalogs = createHomeCatalogs({
-    section: 'cinema', el, account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => deps.openCatalog?.(spec, from),
+    section: 'cinema', el, toast: (t) => deps.toast?.(t), account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => deps.openCatalog?.(spec, from),
     adapt: (x) => ({ id: x.n, title: x.title, type: x.type ?? 'movie', poster: x.cover, background: x.wide, logo: x.logo, rating: x.score, year: x.year, genres: x.genres ?? [] }),
   });
 

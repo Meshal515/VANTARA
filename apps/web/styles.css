@@ -88,7 +88,6 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 .skeleton:not(.v35 *)::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.045), transparent);
-  animation: sweep 1.5s ease-in-out infinite;
 }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
@@ -533,11 +532,12 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 
 /* ───────────────────────── التنبيهات الجانبية ───────────────────────── */
 
-/* أعلى الشاشة وفي الجانب: غير حاجب، ولا يغطي القارئ ولا شريط التنقل.
+/* تحت الترويسة: كان فوقها فيأكل لمسة الجرس والقائمة ما دام ظاهرًا (زاحف الأزرار، 31 ديسمبر 2026). غير حاجب، ولا يغطي
+   القارئ ولا شريط التنقل.
    `pointer-events: none` على الحاوية كي لا تسرق نقرة من الشاشة تحتها. */
 .toasts:not(.v35 *) {
   position: fixed; z-index: 1100;
-  top: calc(env(safe-area-inset-top, 0) + 8px);
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
   left: 50%; transform: translateX(-50%);
   width: min(420px, calc(100% - 24px));
   display: grid;

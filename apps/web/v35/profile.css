@@ -127,7 +127,7 @@
 .v35 .pf-slot-remove { display: none; width: 100%; min-height: 44px; margin-top: var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--danger); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-title); cursor: pointer; }
 .v35 .pf-top5[data-arranging='true'] .pf-slot-remove { display: block; }
 .v35 .pf-top5[data-arranging='true'] .pf-arrange { color: var(--text-1); }
-.v35 .pf-skel { background: var(--surface-2); animation: v35-pulse 1.4s ease-in-out infinite; }
+.v35 .pf-skel { background: var(--surface-2); }
 .v35 .pf-tabs { display: flex; gap: var(--sp-20); overflow-x: auto; padding: 0 var(--gutter); scrollbar-width: none; }
 .v35 .pf-tabs::-webkit-scrollbar { display: none; }
 .v35 .pf-tab-box { display: inline-flex; flex: none; align-items: center; }

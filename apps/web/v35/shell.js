@@ -4103,6 +4103,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         const [section, include] = tab === 'series' ? ['cinema', (g) => g.kind !== 'movie'] : tab === 'movie' ? ['cinema', (g) => g.kind === 'movie'] : [tab, undefined];
         mountTimeline(host, timelineOptions(section, () => host.isConnected, include));
       },
+      toast,
       askAnimeLogo: (id) => import('../lib/anime-art.js').then((art) => art.askAnimeLogo(id)),
       // «قائمتي» من البنر: صف المكتبة نفسه في الأقسام الثلاثة
       list: {
@@ -4362,7 +4363,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (a?.wide) return a.banner;
       if (/^cinema:tt\d+/.test(ref)) return imdbBackdrop(ref.split(':')[1]);
       if (!/^anime:\d+$/.test(ref)) return null;
-      return () => { if (!animeScenes.has(ref)) animeScenes.set(ref, resolveArt({ kind: 'anime', seriesRef: ref, title: w.title, episode: 1 }).then((x) => x?.banner ?? null).catch(() => null)); return animeScenes.get(ref); };
+      return () => { if (!animeScenes.has(ref)) animeScenes.set(ref, resolveArt({ kind: 'anime', seriesRef: ref, title: w.title, episode: 1 }).then((x) => x?.banner ?? null).catch(() => null).then((src) => { if (!src) animeScenes.delete(ref); return src; })); return animeScenes.get(ref); };
     },
     knownWork: (ref) => { const w = sync.rows('works', (x) => x.series_ref === ref)[0]; return w ? { title: w.title, cover: w.cover_url } : null; },
     placeOf: (ref) => { const v = sync.rows('work_views', (x) => x.user_id === me() && x.series_ref === ref && !x.removed)[0]; return v?.chapter_label || v?.chapter_number != null ? { label: v.chapter_label || `${ref.startsWith('anime:') ? 'الحلقة' : 'الفصل'} ${v.chapter_number}`, number: v.chapter_number ?? null } : null; },

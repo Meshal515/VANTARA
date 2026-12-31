@@ -88,12 +88,16 @@ export function createHomeCatalogs(ctx) {
 
   // ───── البلاطة ─────
   async function openAddon(id, title, from) {
+    // كل ضغطة لها جواب: الإضافات تأخذ لحظة بعد فتح التطبيق، وإضافة حُذفت يُقال إنها حُذفت. كانت البلاطة تسكت في الحالتين
+    const slow = setTimeout(() => ctx.toast?.('نحضّر إضافاتك…'), 350);
     try {
       const runtime = await ctx.getRuntime();
       await runtime.ready;
+      clearTimeout(slow);
       const addon = catalogChoices(runtime.registry.list(), section).find((c) => c.key === id);
+      if (!addon) ctx.toast?.('إضافة هذا الكتالوج غير مثبّتة أو موقوفة');
       if (addon) ctx.openCatalog({ world: section === 'unified' ? 'cinema' : section, title: title || addon.title, note: addon.addonName, addon }, from);
-    } catch { /* محرك الإضافات غير متاح هنا */ }
+    } catch { clearTimeout(slow); ctx.toast?.('تعذّر فتح إضافاتك الآن. جرّب بعد لحظة'); }
   }
   function tile(id, plan) {
     const art = plan.art(id), base = HOME_ROWS[section].find((r) => r.id === id)?.title ?? plan.own.find((c) => c.id === id)?.title ?? art?.name ?? '';

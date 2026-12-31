@@ -636,7 +636,6 @@
 .v35 .profile-identity{padding-top:var(--sp-2)}
 .v35 .profile-name-block{padding-bottom:var(--sp-8)}
 .v35 .profile-section-head h3{letter-spacing:0}
-.v35 .profile-media-cover,.v35 .profile-history-row,.v35 .profile-now{will-change:transform}
 .v35 .profile-media-card:active .profile-media-cover{transform:scale(.985)}
 .v35 .profile-bio{
   margin-top:var(--sp-8);max-width:280px;font-size:var(--fs-badge);line-height:var(--lh-body);color:var(--text-3);

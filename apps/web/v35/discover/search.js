@@ -2,7 +2,7 @@
  * البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
-import { GENRES, bestMatch, loadFeed, rankResults, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
+import { GENRES, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
 import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { weave } from '../motion-system.js';
 import { KIND, WORLDS, createParts } from './parts.js';
@@ -11,7 +11,8 @@ export function createSearchPage(ctx) {
   const { el, glyph, genreAr, q } = ctx;
   const parts = createParts(ctx);
   const { section } = parts;
-  const feed = () => savedFeed();
+  let starting = null; // ما رُسم به أول فتح قبل أن يُحفظ شيء
+  const feed = () => savedFeed() ?? starting;
   const open = (x, node) => { if (query) ctx.recent.remember(query); ctx.openItem(x, node); };
   // يفتح على القسم الذي جئت منه (المالك، 31 ديسمبر 2026: «لو كنت فالمانجا وضغطت البحث أكون في قسم المانجا»). وما وُجد في
   // غيره يُذكر تحت النتائج، فلا يُظن أن العمل غير موجود
@@ -225,7 +226,7 @@ export function createSearchPage(ctx) {
         world = WORLDS.some(([k]) => k === from) ? from : 'all';
         ui.worlds.set(world);
         idle();
-        if (!feed()) void loadFeed().then(() => { if (!query) idle(); }, () => {});
+        if (!feed()) void readyFeed().then((got) => { starting = got; if (!query) idle(); }, () => {});
       }
       if (focus) setTimeout(() => ui.input.focus(), 60);
     },

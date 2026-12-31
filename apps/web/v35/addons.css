@@ -1039,8 +1039,6 @@
   background: var(--surface-2);
 }
 .addon-src-tile > img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.addon-src-tile.is-loading { animation: addon-src-shimmer 1.2s ease-in-out infinite alternate; }
-@keyframes addon-src-shimmer { from { opacity: 0.55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .addon-src-tile.is-loading { animation: none; } }
 .addon-row.addon-src[data-level="failed"] .addon-src-strip { opacity: 0.5; filter: grayscale(0.6); }
 /* اسم لاتيني (Team-X) في صفحة عربية: يبقى في بداية السطر لا يطفو لليسار */

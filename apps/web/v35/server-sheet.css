@@ -902,17 +902,6 @@
   border-radius: var(--r-xs);
   background: var(--surface-1);
 }
-.v35 .ss-shim::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.035) 50%, transparent 80%);
-  transform: translateX(100%);
-  animation: ss-shimmer 1.6s ease-in-out infinite;
-}
-@keyframes ss-shimmer {
-  to { transform: translateX(-100%); }
-}
 .v35 .ss-shim--q {
   width: 40px;
   height: 14px;
@@ -1056,8 +1045,7 @@
   .v35 .ss-logo {
     transition: none;
   }
-  .v35 .ss-spin,
-  .v35 .ss-shim::after {
+  .v35 .ss-spin {
     animation: none;
   }
 }

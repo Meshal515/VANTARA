@@ -6,7 +6,7 @@
  */
 import { glyph } from '../icons.js';
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
-import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
+import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
 import { ratioOf, knownRatio, track } from '../shared-element.js';
 import { DUR, SHIFT, reduced, reveal } from '../motion-system.js';
@@ -73,6 +73,7 @@ export function createDiscoverWorld(ctx) {
     // المانجا غلاف كتاب لا لقطة شاشة: لا صورة عريضة لها، فكان مكانها أسود (المالك، 31 ديسمبر 2026)
     if (world === 'manga') {
       const rail = el('div', 'dw-rail');
+      rail.dataset.shelf = '';
       for (const x of items) {
         const b = parts.btn('dw-po', null, () => open(x, b)), art = el('span', 'dw-art2'), line = el('span', 'dw-sub');
         b.dataset.kind = x.kind;
@@ -228,7 +229,10 @@ export function createDiscoverWorld(ctx) {
   // ───── الرسم ─────
   function paintBody({ turning = false, dir = 1 } = {}) {
     const w = worldOf(feed, world);
-    const hero = w.hero.filter((x) => x.kind === 'manga' || x.wide).slice(0, 7);
+    // قسم لم تصل قائمته: بنره من بقية أعماله، ولا يبقى فيه عمل القسم الذي قبله (المالك: فيلم في بنر «مانجا»)
+    const shows = (list) => list.filter((x) => x.kind === 'manga' || x.wide).slice(0, 7);
+    const hero = shows(w.hero).length ? shows(w.hero) : shows(w.pool);
+    scene.host.hidden = !hero.length;
     if (hero.length) scene.set(hero, dir);
     // تحديثات الجهاز تدخل في التوقيع: وصلت بعد الرسم الأول فتُرسم في مكانها (refreshNews)، لا تغيب حتى فتح آخر
     const own = ctx.updates(world);
@@ -326,7 +330,7 @@ export function createDiscoverWorld(ctx) {
     paintEmpty();
     try {
       const had = Boolean(feed);
-      const next = await loadFeed();
+      const next = had ? await loadFeed() : await readyFeed();
       failed = false;
       // والصفحة مرسومة بالمحفوظ: الجديد يدخل في الزيارة القادمة، ولا يتبدّل شيء تحت الإصبع
       feed = next;

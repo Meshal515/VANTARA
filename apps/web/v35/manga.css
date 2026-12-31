@@ -578,7 +578,6 @@
   vertical-align: middle;
   background: currentColor;
   opacity: 0.3;
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 #detail .mw-go { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--veil-3); display: grid; place-items: center; }
 .v35 #detail .mw-go .icon { width: 16px; height: 16px; transform: translateX(1px); }
@@ -928,7 +927,6 @@
   color: transparent;
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--text-1) 12%, transparent);
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 #detail[data-look='resume'] .mw-progress { margin-top: var(--sp-16); }
 .v35 #detail[data-look='resume'] .mw-line { background: var(--veil-3); }
@@ -2148,7 +2146,6 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   background:
     radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
     color-mix(in srgb, var(--accent) 6%, var(--surface-1));
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 #detail .mw-title:empty::before {
   content: '';
@@ -2157,7 +2154,6 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   height: 0.8em;
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 /* عنوان الشريط العلوي فارغ (المعلومات لم تصل): لا كبسولة فارغة بجانب «رجوع» */
 .v35 #detail .mw-bar .aw-bar-title:not(.has-logo):has(.aw-bar-text:empty) { visibility: hidden; }

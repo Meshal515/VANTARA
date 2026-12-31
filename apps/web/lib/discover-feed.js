@@ -221,7 +221,9 @@ export function loadFeed({ storage = home(), now = Date.now(), force = false, fe
     ]);
     const jobs = [main, shelf, movies, series, moreMovies, moreSeries, newMovies, newSeries];
     if (jobs.every((j) => j.status === 'rejected')) { if (old) return old; throw main.reason; }
-    const out = { ...(old ?? {}), v: 1, at: now, partial: jobs.some((j) => j.status === 'rejected') };
+    const partial = jobs.some((j) => j.status === 'rejected');
+    // مصدر رفض: مكانه من المحفوظ، وإلا من البذرة. قسم بلا قائمة كان يبقى فارغًا وتصنيفاته مربعات سوداء
+    const out = { ...(partial ? (await starterFeed()) ?? {} : {}), ...(old ?? {}), v: 1, at: now, partial };
     if (main.value) {
       const d = main.value;
       Object.assign(out, { aTrend: media(d.aTrend), aTop: media(d.aTop), aSeason: media(d.aSeason), aired: aired(d.air, now), mTrend: media(d.mTrend), mTop: media(d.mTop) });
@@ -241,6 +243,18 @@ export function loadFeed({ storage = home(), now = Date.now(), force = false, fe
     return out;
   })().finally(() => { inflight = null; });
   return inflight;
+}
+
+/** البذرة المشحونة مع التطبيق (discover-seed.js): قوائم حقيقية بتاريخ البناء، لجهاز لم ينجح له طلب بعد. */
+let starter = null;
+export const starterFeed = () => (starter ??= import('./discover-seed.js').then(({ SEED }) => Object.fromEntries(Object.entries(SEED).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => (x.kind === 'cinema' ? { ...x, wide: imdbScene(x.n) } : x)) : v]))).catch(() => { starter = null; return null; }));
+/** ما يُرسم الآن: المحفوظ، أو الشبكة إن ردت خلال مهلة قصيرة، وإلا البذرة وتلحقها الشبكة في الزيارة القادمة. */
+export async function readyFeed({ patience = 1500, ...o } = {}) {
+  const kept = savedFeed(o.storage ?? home());
+  if (kept) return kept;
+  const asked = loadFeed(o);
+  const got = await Promise.race([asked.catch(() => null), new Promise((r) => setTimeout(r, patience, null))]);
+  return got ?? await starterFeed() ?? asked;
 }
 
 /** مشهد التصنيف: من اختيارنا، ويسبقه رقم AniList حين يصل بنره. */

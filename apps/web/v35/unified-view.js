@@ -93,7 +93,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     shaped: (shape, title, items, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); s.append(h, shapedRail(shape, items, null, openWork)); return s; },
   }) : null;
   const catalogs = createHomeCatalogs({
-    section: 'unified', el, account: () => data.addons?.account() ?? null, getRuntime: data.addons?.getRuntime, works: (spec) => data.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => open.catalog?.(spec, from),
+    section: 'unified', el, toast: (t) => data.toast?.(t), account: () => data.addons?.account() ?? null, getRuntime: data.addons?.getRuntime, works: (spec) => data.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => open.catalog?.(spec, from),
     shaped: (shape, title, items, { more } = {}) => { const s = el('section', 'uv-sec'); s.append(head(title, more ?? null), shapedRail(shape, items, null, (x) => (x.type === 'manga' ? open.manga(x.work) : openWork(x)))); return s; },
     adapt: (x) => ({ id: x.n, ref: x.ref, type: x.kind === 'cinema' ? x.type ?? 'movie' : x.kind, title: x.title, poster: x.cover, cover: x.cover, posterSmall: x.small, banner: x.wide, background: x.wide, score: x.score, year: x.year, genres: x.genres ?? [], work: x.kind === 'manga' ? x.work ?? mangaWork(x) : null }),
   });

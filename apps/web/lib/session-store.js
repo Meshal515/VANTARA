@@ -186,7 +186,8 @@ let nativeIdentity = null;
  */
 export async function siblingSafeDeviceId(deviceId, plugin = globalThis.Capacitor?.Plugins?.SystemUi) {
   if (!deviceId || typeof plugin?.deviceId !== 'function') return deviceId;
-  nativeIdentity ??= Promise.resolve().then(() => plugin.deviceId()).catch(() => null);
+  // فشل عابر في الجسر لا يُحفظ: كان يبقى المعرّف المشترك طوال الجلسة، فتُسقط كل نسخة ثقة الأخرى
+  nativeIdentity ??= Promise.resolve().then(() => plugin.deviceId()).catch(() => { nativeIdentity = null; return null; });
   const native = await nativeIdentity;
   const own = String(native?.identifier ?? '').trim().toLowerCase();
   const shared = String(native?.shared ?? '').trim().toLowerCase();

@@ -11,8 +11,12 @@
  *   - 429: يتوقف الكل حتى موعد الفتح، وطلب المستخدم يُعاد مرة واحدة بعده بدل أن يفشل.
  *   - الطلب نفسه (نفس الاستعلام والمتغيرات) أثناء طيرانه يُشارَك ولا يُكرَّر.
  *
+ *   - وما وصل مرة يُحفظ على الجهاز (anilist-shelf.js): الرد نفسه خلال دقائق لا يُطلب ثانية، وحين يرفض AniList أو ينقطع
+ *     الاتصال يُعرض المحفوظ بدل «تعذّر الجلب».
+ *
  * `anilistFetch(url, init, opts)` بديل `fetch` بالتوقيع نفسه: غير AniList يمر كما هو.
  */
+import { createShelf } from './anilist-shelf.js';
 
 const HOST = 'graphql.anilist.co';
 const WINDOW_MS = 60_000;
@@ -327,9 +331,39 @@ export function createAnilistGate({
   };
 }
 
+/** رد وصل قبل دقائق يكفي: العودة إلى الشاشة نفسها لا تأخذ من حد الدقيقة. */
+const FRESH_MS = 5 * 60_000;
+/** ما يُحفظ: قراءة عامة بلا حساب. ربط حسابك في AniList وتعديل قائمتك لا يمران بالرف أبدًا. */
+const keepable = (url, init) => {
+  if (typeof init?.body !== 'string' || !String(url).startsWith(`https://${HOST}`)) return false;
+  const h = init.headers, auth = typeof h?.get === 'function' ? h.get('authorization') : h?.Authorization ?? h?.authorization;
+  return !auth && !/"query"\s*:\s*"\s*mutation/i.test(init.body);
+};
+
+/** البوابة ومعها الرف: الطازج منه، ثم الشبكة، ثم ما حُفظ مهما كان عمره حين لا ترد. */
+export function createShelvedFetch({ gate, shelf, now = () => Date.now() }) {
+  const answer = (kept) => new Response(kept.text, { status: 200, headers: { 'content-type': 'application/json', 'x-vantara-kept': String(kept.at) } });
+  return async function fetchShelved(url, init = {}, opts = {}) {
+    if (!shelf.open || !keepable(url, init)) return gate.anilistFetch(url, init, opts);
+    if (init.signal?.aborted) throw init.signal.reason ?? new DOMException('Aborted', 'AbortError');
+    const kept = await shelf.get(init.body);
+    if (kept && (now() - kept.at < FRESH_MS || gate.state().pausedUntil > now())) return answer(kept);
+    try {
+      const res = await gate.anilistFetch(url, init, opts);
+      if (res?.ok) void res.clone().text().then((text) => { if (!/^\s*\{\s*"errors"/.test(text) && /"data"\s*:\s*\{/.test(text)) return shelf.put(init.body, text); }).catch(() => {});
+      else if (kept && (res?.status ?? 500) >= 500) return answer(kept);
+      return res;
+    } catch (error) {
+      if (kept && !init.signal?.aborted) return answer(kept);
+      throw error;
+    }
+  };
+}
+
 const shared = createAnilistGate();
+const shelved = createShelvedFetch({ gate: shared, shelf: createShelf() });
 /** البوابة المشتركة للتطبيق كله. */
-export const anilistFetch = shared.anilistFetch;
+export const anilistFetch = shelved;
 /** fetch لمستعلمي AniList بأولوية المستخدم (فتح عمل، بحث). */
-export const anilistUserFetch = (url, init) => shared.anilistFetch(url, init, { priority: 'user' });
+export const anilistUserFetch = (url, init) => shelved(url, init, { priority: 'user' });
 export const anilistState = shared.state;
