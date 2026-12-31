@@ -116,10 +116,6 @@
 .eworld__tile { margin-bottom: var(--sp-12); aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-1); }
 .eworld__tile img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 420ms cubic-bezier(0.4, 0, 0.2, 1); }
 .eworld__tile.is-in img { opacity: 1; }
-.eworld__plane--own { top: 0; left: 0; width: 100%; height: 100%; transform: none; }
-.eworld__scene { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1); }
-.eworld__scene.is-on { opacity: 1; }
-.eworld__scene img { width: 100%; height: 74%; object-fit: cover; object-position: 50% 30%; }
 .eworld__dim { position: absolute; inset: 0; background: var(--bg); }
 /* الفن يذوب في الأسود: تدرّج واحد يرتفع مع عمق الشاشة، ولا تُعاد كتابته */
 .eworld__shade {
@@ -136,9 +132,6 @@
   .eworld__plane { left: -12%; width: 104%; top: -22%; height: 150%; gap: var(--sp-16); }
   .eworld__tile { margin-bottom: var(--sp-16); border-radius: var(--r-lg); }
   .eworld__camera { transform-origin: 34% 46%; }
-  .eworld__plane--trio { top: 0; left: -5%; width: 110%; height: 100%; flex-direction: row-reverse; gap: var(--sp-12); }
-  .eworld__plane--trio .eworld__scene { position: relative; inset: auto; flex: 1 1 0; transform: skewX(-6deg); }
-  .eworld__plane--trio .eworld__scene img { position: absolute; left: -12%; width: 124%; height: 100%; transform: skewX(6deg) scale(1.08); }
   .eworld__shade {
     inset: 0;
     height: auto;
@@ -1353,10 +1346,12 @@
 .vwel .vwel__hero { display: grid; gap: var(--sp-12); text-align: start; }
 .vwel .vwel__brand { display: flex; align-items: center; gap: var(--sp-8); }
 .vwel .vwel__mark { width: 42px; height: 42px; object-fit: contain; }
-.vwel .vwel__wordmark-svg { display: block; width: 132px; height: auto; overflow: visible; }
-.vwel .vwel__eyebrow { margin: 0; color: var(--text-1); font-size: clamp(var(--fs-hero), 13.4vw, 58px); font-weight: var(--fw-title); line-height: var(--lh-tight); letter-spacing: 0; }
+.vwel .vwel__wordmark-svg { display: block; width: var(--wm, 104px); height: auto; overflow: visible; }
+/* خط المالك (docs/brand/letters/display.py): للعناوين الكبيرة وحدها */
+@font-face { font-family: 'Vantara Display'; src: url('/fonts/VantaraDisplay.woff2') format('woff2'); font-display: block; }
+.vwel .vwel__eyebrow { margin: 0 0 -0.14em; color: var(--text-1); font-family: 'Vantara Display', 'Vantara Sans', system-ui, sans-serif; font-size: clamp(var(--fs-hero), 17vw, 74px); font-weight: var(--fw-text); line-height: var(--lh-tight); letter-spacing: 0; }
 .vwel .vwel__eyebrow span { display: block; white-space: nowrap; }
-.vwel .vwel__tag { margin: 0; color: var(--text-2); font-size: var(--fs-title-sm); font-weight: var(--fw-text); line-height: var(--lh-body); text-wrap: pretty; }
+.vwel .vwel__tag { margin: 0; color: var(--text-2); font-size: var(--fs-title-sm); font-weight: var(--fw-text); line-height: var(--lh-body); text-wrap: balance; }
 .vwel :is(.vwel__bottom, .vwel__options) { display: grid; gap: var(--sp-12); }
 .vwel :is(.vwel__card, .vwel__faces) {
   box-sizing: border-box;
@@ -1390,24 +1385,24 @@
 .vwel .vwel__restore { min-height: 46px; padding: 0 var(--sp-16); border: 0; background: none; color: var(--text-2); font-size: var(--fs-body-lg); font-weight: var(--fw-label); cursor: pointer; }
 @media (max-height: 700px) {
   .vwel .vwel__body { gap: var(--sp-16); }
-  .vwel .vwel__eyebrow { font-size: var(--fs-hero); }
+  .vwel .vwel__eyebrow { font-size: 52px; }
 }
 @media (min-width: 700px) and (orientation: portrait) {
   .vwel .vwel__body { gap: var(--sp-32); padding-inline: var(--sp-64); padding-bottom: var(--sp-40); }
-  .vwel .vwel__eyebrow { font-size: 92px; }
+  .vwel { --wm: 150px; }
+  .vwel .vwel__eyebrow { font-size: 104px; }
   .vwel .vwel__tag { font-size: var(--fs-title); }
-  .vwel .vwel__wordmark-svg { width: 190px; }
   .vwel .vwel__mark { width: 60px; height: 60px; }
   .vwel .vwel__options { grid-template-columns: 1fr 1fr; gap: var(--sp-12); }
   .vwel :is(.vwel__card, .vwel__faces) { min-height: 88px; }
 }
 @media (min-width: 1000px), (min-width: 700px) and (orientation: landscape) {
   .vwel .vwel__body { justify-content: center; gap: var(--sp-40); width: min(620px, 56vw); margin-inline-start: clamp(28px, 6vw, 110px); padding-inline: 0; }
-  .vwel .vwel__eyebrow { font-size: clamp(56px, min(7vw, 13vh), 112px); line-height: var(--lh-tight); }
-  .vwel .vwel__tag { max-width: 34ch; font-size: var(--fs-title); }
+  .vwel { --wm: 150px; }
+  .vwel .vwel__eyebrow { font-size: clamp(60px, min(7.6vw, 14vh), 124px); }
+  .vwel .vwel__tag { font-size: var(--fs-title); }
   .vwel .vwel__hero { gap: var(--sp-16); }
   .vwel .vwel__mark { width: 60px; height: 60px; }
-  .vwel .vwel__wordmark-svg { width: 200px; }
   .vwel .vwel__bottom { gap: var(--sp-12); max-width: 460px; }
   .vwel .vwel__options { gap: var(--sp-12); }
   .vwel :is(.vwel__card, .vwel__faces) { min-height: 80px; }
@@ -1418,10 +1413,11 @@
 @media (orientation: landscape) and (max-height: 480px) {
   .vwel .vwel__body { gap: var(--sp-12); padding-block: var(--sp-16) var(--sp-6); }
   .vwel .vwel__hero { gap: var(--sp-6); }
+  .vwel { --wm: 84px; }
   .vwel .vwel__eyebrow { font-size: var(--fs-display); }
+  .vwel .vwel__eyebrow span { display: inline; }
   .vwel .vwel__tag { font-size: var(--fs-body-lg); }
   .vwel .vwel__mark { width: 30px; height: 30px; }
-  .vwel .vwel__wordmark-svg { width: 104px; }
   .vwel :is(.vwel__card, .vwel__faces) { min-height: 58px; }
 }
 @media (hover: hover) and (pointer: fine) {

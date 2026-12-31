@@ -35,6 +35,27 @@ describe('عالم الدخول', () => {
     expect(document.documentElement.hasAttribute('data-entry')).toBe(false);
   });
 
+  // «اللي أرسلتها لك هذيك احذفها من شاشة تسجيل الدخول، هي فقط للعرض» (المالك، 31 ديسمبر 2026)
+  it('الجدار أغلفة أعمال حقيقية وحدها، وغلاف لم يُحمّل يبدله غلاف من عموده لا صورة عرض', () => {
+    const of = (s) => Array.from({ length: 6 }, (_, i) => `https://art.example/${s}${i}.jpg`);
+    localStorage.setItem('vantara.entry.art.v1', JSON.stringify({ manga: of('m'), anime: of('a'), cinema: of('c') }));
+    const hold = holdWorld('welcome'), images = () => [...document.querySelectorAll('.eworld__tile img')].map((i) => i.getAttribute('src'));
+    expect(images().length).toBeGreaterThan(30);
+    expect(images().filter((s) => !s.startsWith('https://art.example/'))).toEqual([]);
+    const first = document.querySelector('.eworld__tile img'), was = first.getAttribute('src');
+    first.onerror();
+    expect(first.getAttribute('src')).not.toBe(was);
+    expect(first.getAttribute('src')).toMatch(/^https:\/\/art\.example\/m/);
+    hold.release();
+  });
+  it('بلا أغلفة محفوظة ولا شبكة: الجدار نفسه ببطاقات بلا صور', async () => {
+    const hold = holdWorld('welcome');
+    await hold.world.ready;
+    expect(document.querySelectorAll('.eworld__tile').length).toBeGreaterThan(30);
+    expect(document.querySelectorAll('.eworld img').length).toBe(0);
+    hold.release();
+  });
+
   it('صفحة كتابة فوق شاشة: تختفي الشاشة ويبقى الفن، والإغلاق يرجعهما، ولو فُتحت صفحتان', () => {
     const hold = holdWorld('gate');
     const back = coverWorld();

@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '41991dfda9f239c4f1a7819219ab556948dd8273e84e34dce5d649896e5ab36a';
+const SHELL_DIGEST = 'f1c58b697ad3a21307070a05a47059b08479db601e54885b1488fb23d9d6936f';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -565,6 +565,7 @@ const SHELL = [
   '/anime/sources.json',
   '/manifest.webmanifest',
   '/fonts/NotoSansArabic.var.woff2',
+  '/fonts/VantaraDisplay.woff2',
   '/fonts/Inter-Latin.var.woff2',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

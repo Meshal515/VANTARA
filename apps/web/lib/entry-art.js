@@ -1,7 +1,7 @@
 /**
  * أعمال جدار الدخول: من كتالوج التطبيق نفسه وقت التشغيل، لا صور محزومة. الطلبات هي طلبات الرئيسيات نفسها وتُحفظ في
  * مخزنها (anime.home، manga.global-popular)، فالرئيسية التي تلي الدخول تجدها جاهزة: لا طلب يُدفع مرتين.
- * بلا شبكة: أعمال المالك الثلاثة، وهي مع التطبيق.
+ * بلا شبكة: null، والجدار بطاقات بلا صور.
  */
 import { adultGenre, ecchiGenre } from './adult-filter.js';
 import { readKv, writeKv } from './chapter-store.js';
@@ -13,7 +13,7 @@ export const WALL_SECTIONS = Object.freeze(['manga', 'anime', 'cinema']);
 const PER_SECTION = 9;
 
 const OWN = '/v35/demo';
-/** أعمال المالك: تُرى دائمًا، على الجدار بين الأعمال، ووحدها ملء الشاشة بلا شبكة. */
+/** صور صنعها المالك للعرض: معاينة «اختر فانتاراك» والمظهر وحدها. لا تظهر في الدخول (قراره، 31 ديسمبر 2026). */
 export const OWN_WORKS = Object.freeze([
   { section: 'anime', title: 'A Geometry of Sleep', cover: `${OWN}/geometry-cover.webp`, wide: `${OWN}/geometry-wide.webp` },
   { section: 'manga', title: 'Knuckle Weather', cover: `${OWN}/knuckle-cover.webp`, wide: `${OWN}/knuckle-wide.webp` },

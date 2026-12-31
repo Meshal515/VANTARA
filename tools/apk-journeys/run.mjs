@@ -220,6 +220,8 @@ await journey('جدار الترحيب (30 ديسمبر): ينتهي الدخو�
   const page = await appPage(device, PKG, 60_000);
   const out = await page.evaluate(readWelcomeWall);
   await page.screenshot({ path: join(OUT, 'welcome-wall.png') }).catch(() => {});
+  if (out.made) throw new Error('صور العرض على جدار الدخول: ' + JSON.stringify(out));
+  if (out.title !== 'مكتبتك الخاصة' || !out.face) throw new Error('عنوان الترحيب بخط المالك: ' + JSON.stringify(out));
   if (out.cover || out.art < 1 || (!out.moving && !out.reduced) || out.wide > 0 || out.line < out.screen * 0.15) throw new Error('جدار الترحيب: ' + JSON.stringify(out));
   return out;
 });

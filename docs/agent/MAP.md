@@ -734,7 +734,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `choose-look.js` ~250L — «اختر فانتاراك»: ثلاثة أسئلة في أول تشغيل، كل واحد بين اثنين على التطبيق نفسه ملء الشاشة (v35/live-preview)… — exports: offerChoice, settleChoice, choiceDue, chooseLook — tests: choose-look.test.js
 - `cloudflare-wizard.js` ~1.1kL — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: SERVER_CRONS, WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard +5 — tests: entry.test.js, owner-recovery.test.js, prelogin-look.test.js, residency-ten-of-ten.test.js +5
 - `entry-ui.js` ~300L — مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول: — exports: el, button, ICON, initialOf, faceNode, createGlow, choiceRow, revealToggle +4 — tests: entry-world.test.js
-- `entry-world.js` ~300L — عالم الدخول: الفن الذي يعيش خلف كل شاشات الدخول. عنصر واحد يبقى من أول إطار حتى الرئيسية، والشاشات تتبدل فو… — exports: topIn, holdWorld, currentWorld, coverWorld — tests: entry-world.test.js, server-card.test.js
+- `entry-world.js` ~250L — عالم الدخول: الفن الذي يعيش خلف كل شاشات الدخول. عنصر واحد يبقى من أول إطار حتى الرئيسية، والشاشات تتبدل فو… — exports: topIn, holdWorld, currentWorld, coverWorld — tests: entry-world.test.js, server-card.test.js
 - `gate-carousel.js` ~550L — VANTARA — صف الوجوه: المحرك الواحد لشاشات الاختيار الأربع (حسابات الخادم، الخوادم، حسابات الجهاز، حساباتي). — exports: el, LOCK_SVG, DEVICE_BADGE_SVG, mountGateCarousel
 - `join-server.js` ~500L — VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين. — exports: parseServerInviteInput, openJoinServer — tests: entry.test.js, join-server.test.js, journeys.test.js, server-card.test.js +2
 - `pin-pad.js` ~350L — لوحة الرمز: وجه صاحب الحساب، ونقاط، ومفاتيح كبيرة على أسود. تعمل قبل الدخول وداخل التطبيق (الإعدادات، والقف… — exports: pinPad — tests: back-exit.test.js, entry-world.test.js, entry.test.js, pin-forgot.test.js
@@ -743,7 +743,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-card.js` ~100L — بطاقة الخادم: الشكل الثاني لاختيار الخادم، يجرّبه المالك في Debug وحدها (accounts.js: SERVERS_LOOK_KEY). — exports: isAway, serverState, serverCard, emptyServerCard — tests: server-card.test.js
 - `server-update.js` ~150L — «تحديث الخادم» لمالكه، أي خادم على workers.dev: يرى إن كان على آخر نسخة، ويحدّثه بمفتاح Cloudflare. إن اختا… — exports: serverUpdateStatus, autoUpdateServer, openServerUpdate — tests: server-update.test.js
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
-- `welcome.js` ~200L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
+- `welcome.js` ~150L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
 
 ## apps/web/server-bundle/
 - `worker.mjs` ~1.0kL — exports: TogetherRoom, default, hashDeviceSecret

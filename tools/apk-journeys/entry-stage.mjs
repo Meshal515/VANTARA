@@ -9,19 +9,24 @@ export async function readWelcomeWall() {
   const began = performance.now();
   while (document.querySelector('.vwel__cover') && performance.now() - began < 12_000) await wait(100);
   const introMs = Math.round(performance.now() - began);
+  // لا صور محزومة تسد الجدار: أغلفته من الشبكة، ومن أول تشغيل قد تتأخر
+  const loaded = () => [...document.querySelectorAll('.eworld__tile.is-in img')].length;
+  while (loaded() < 3 && performance.now() - began < 25_000) await wait(150);
+  const artMs = Math.round(performance.now() - began);
   await wait(900);
   const line = document.querySelector('.vwel__brand')?.getBoundingClientRect().top ?? 0;
-  const art = [...document.querySelectorAll('.eworld__tile img, .eworld__scene.is-on img')].filter((img) => {
+  const art = [...document.querySelectorAll('.eworld__tile img')].filter((img) => {
     const r = img.getBoundingClientRect();
     const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0), h = Math.min(r.bottom, line) - Math.max(r.top, 0);
     return img.complete && img.naturalWidth > 0 && Number(getComputedStyle(img).opacity) > 0.5 && w > 40 && h > 40;
   });
-  const track = document.querySelector('.eworld__track, .eworld__scene.is-on img');
+  const track = document.querySelector('.eworld__track');
   const at = () => (track ? getComputedStyle(track).transform : '');
   const before = at();
   await wait(700);
   return {
-    introMs, cover: Boolean(document.querySelector('.vwel__cover, .vwel__boot')), art: art.length, wall: Boolean(document.querySelector('.eworld__track')),
+    title: document.querySelector('.vwel__eyebrow')?.innerText.replace(/\s+/g, ' ').trim(), face: [...document.fonts].some((f) => f.family.includes('Vantara Display') && f.status === 'loaded'),
+    introMs, artMs, made: [...document.querySelectorAll('.eworld img')].filter((i) => i.src.includes('/v35/demo/')).length, cover: Boolean(document.querySelector('.vwel__cover, .vwel__boot')), art: art.length, wall: Boolean(document.querySelector('.eworld__track')),
     moving: at() !== before, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, wide: document.documentElement.scrollWidth - innerWidth, screen: innerHeight, line: Math.round(line),
   };
 }

@@ -3,13 +3,13 @@
  * يقترب ويهدأ: لا قطع بين شاشة وأخرى.
  *
  *  - جدار أعمال من الأقسام الثلاثة يمشي ببطء، أعمدة بسرعات مختلفة على سطح مائل.
- *  - بلا شبكة: أعمال المالك الثلاثة: على الجوال مشهدًا بعد مشهد، وعلى الكمبيوتر الثلاثة جنبًا إلى جنب.
+ *  - بلا شبكة: الجدار نفسه ببطاقات داكنة بلا صور، ويمتلئ حين تصل. لا صورة مصنوعة هنا: تلك لمعاينة المظهر وحدها (المالك، 31 ديسمبر 2026).
  *  - `to(state)`: welcome (الفن أغلب الشاشة) ← gate (الوجوه تحته) ← page (فوق ورقة الكتابة).
  *  - `horizon(y)`: أين يبدأ كلام الشاشة، فيذوب الفن في الأسود عنده: على جوال قصير أو طويل يُقرأ، ولا يُسرق من الفن شيء.
  *  - من يستعمله يمسكه ويتركه (hold): يُهدم مع آخر من يتركه، فلا يبقى شيء يتحرك خلف الرئيسية.
  */
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
-import { OWN_WORKS, WALL_SECTIONS, loadWall, savedWall } from '../lib/entry-art.js';
+import { WALL_SECTIONS, loadWall, savedWall } from '../lib/entry-art.js';
 import { el } from './entry-ui.js';
 
 const COLUMNS = { phone: 3, tablet: 5, wide: 8 };
@@ -36,52 +36,39 @@ const HORIZON = 43;
 let live = null;
 let holds = 0;
 
-function tile(src) {
+/** غلاف لم يُحمّل: غلاف آخر من عموده، مرتين على الأكثر، ثم بطاقة داكنة لا علامة مكسورة. */
+function tile(src, spares = []) {
   const box = el('div', 'eworld__tile');
+  if (!src) return box;
   const img = el('img');
   img.alt = '';
   img.decoding = 'async';
   img.draggable = false;
   img.onload = () => box.classList.add('is-in');
-  img.onerror = () => { img.src = OWN_WORKS[Math.floor(Math.random() * 3)].cover; img.onerror = null; };
+  let left = 2;
+  img.onerror = () => { const next = left > 0 ? spares[Math.floor(Math.random() * spares.length)] : null; left -= 1; if (next) img.src = next; };
   img.src = src;
   box.append(img);
   return box;
 }
 
-/** أعمدة: كل عمود من قسم، وعمل من أعمال المالك في أولها. المحتوى مكرر مرتين فيدور بلا وصلة. */
+/** أعمدة: كل عمود من قسم. المحتوى مكرر مرتين فيدور بلا وصلة. `wall` فارغ: بطاقات بلا صور. */
 function buildWall(plane, wall) {
   const count = wide() ? COLUMNS.wide : tablet() ? COLUMNS.tablet : COLUMNS.phone;
   const cols = [];
   for (let c = 0; c < count; c += 1) {
     const section = WALL_SECTIONS[c % 3];
     const from = Math.floor(c / 3) * 3;
-    const own = c < 3 ? OWN_WORKS.find((w) => w.section === section).cover : null;
-    const pool = wall[section];
-    const list = Array.from({ length: Math.min(count > 5 ? 5 : 6, pool.length) }, (_, i) => pool[(from + i) % pool.length]);
-    if (own) list.splice(1 + (c % 2), 0, own);
+    const pool = wall?.[section] ?? [];
+    const list = Array.from({ length: count > 5 ? 6 : 7 }, (_, i) => (pool.length ? pool[(from + i) % pool.length] : null));
     const col = el('div', 'eworld__col');
     const track = el('div', 'eworld__track');
-    for (const src of [...list, ...list]) track.append(tile(src));
+    for (const src of [...list, ...list]) track.append(tile(src, pool.filter((x) => x !== src)));
     col.append(track);
     plane.append(col);
     cols.push(track);
   }
   return cols;
-}
-
-/** بلا شبكة: ثلاثة مشاهد، وكل مشهد يقترب ببطء. */
-function buildScenes(plane) {
-  return OWN_WORKS.map((w, i) => {
-    const scene = el('div', `eworld__scene eworld__scene--${i}`);
-    const img = el('img');
-    img.alt = '';
-    img.decoding = 'async';
-    img.src = w.cover;
-    scene.append(img);
-    plane.append(scene);
-    return scene;
-  });
 }
 
 function createWorld({ network }) {
@@ -97,8 +84,6 @@ function createWorld({ network }) {
   let drift = [];
   let plane = null;
   let dead = false;
-  let timer = 0;
-  let sceneAt = 0;
 
   function move() {
     if (reduced() || typeof camera.animate !== 'function') return;
@@ -107,38 +92,15 @@ function createWorld({ network }) {
       { duration: (62 + (i % 3) * 14) * 1000, iterations: Infinity, direction: i % 2 ? 'reverse' : 'normal' },
     ));
   }
-  function playScenes() {
-    const scenes = plane.tracks;
-    const show = (i) => scenes.forEach((s, k) => s.classList.toggle('is-on', k === i));
-    if (plane.trio) {
-      for (const s of scenes) s.classList.add('is-on');
-      if (!reduced()) drift = scenes.map((s, i) => s.firstElementChild.animate?.([{ transform: 'skewX(6deg) scale(1.08) translate3d(0, -1.5%, 0)' }, { transform: 'skewX(6deg) scale(1.18) translate3d(0, 1.5%, 0)' }], { duration: 15_000 + i * 2500, easing: EASE.move, iterations: Infinity, direction: i % 2 ? 'alternate-reverse' : 'alternate' })).filter(Boolean);
-      return;
-    }
-    show(0);
-    if (reduced()) return;
-    const zoom = (s, i) => s.firstElementChild?.animate?.([{ transform: `scale(1.02) translate3d(0, ${i % 2 ? 1 : -1}%, 0)` }, { transform: `scale(1.14) translate3d(0, ${i % 2 ? -1.5 : 1.5}%, 0)` }], { duration: 9000, easing: EASE.linear, fill: 'both' });
-    zoom(scenes[0], 0);
-    const next = () => {
-      if (dead) return;
-      sceneAt = (sceneAt + 1) % scenes.length;
-      zoom(scenes[sceneAt], sceneAt);
-      show(sceneAt);
-      timer = setTimeout(next, 6200);
-    };
-    timer = setTimeout(next, 6200);
-  }
   function fill(wall) {
     if (dead || globalThis.document !== node.ownerDocument) return;
     const old = plane;
-    clearTimeout(timer);
     for (const a of drift) a.cancel();
     drift = [];
-    const trio = !wall && wide();
-    const surface = el('div', `eworld__plane${wall ? '' : ' eworld__plane--own'}${trio ? ' eworld__plane--trio' : ''}`);
-    plane = { trio, node: surface, tracks: wall ? buildWall(surface, wall) : buildScenes(surface), wall: Boolean(wall) };
+    const surface = el('div', 'eworld__plane');
+    plane = { node: surface, tracks: buildWall(surface, wall), wall: Boolean(wall) };
     camera.append(surface);
-    if (wall) move(); else playScenes();
+    move();
     if (old) {
       run(surface, [{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: EASE.move, fill: 'backwards' });
       setTimeout(() => old.node.remove(), 950);
@@ -180,17 +142,16 @@ function createWorld({ network }) {
     },
     /** الدخول من الشعار: الفن بعيد ثم يستقر تحت من دخل. */
     dolly() { run(camera, [{ transform: 'scale(1.55)' }, { transform: `scale(${CAMERA[state].scale})` }], { duration: 2000, easing: EASE.enter, fill: 'backwards' }); },
-    /** متى صار في الشاشة فن يُرى: الجدار المحفوظ، أو من الشبكة خلال [patience]، وإلا أعمال المالك. */
+    /** متى صار في الشاشة فن يُرى: الجدار المحفوظ، أو من الشبكة خلال [patience]، وإلا بطاقاته بلا صور. */
     ready: null,
     destroy() {
       dead = true;
-      clearTimeout(timer);
       for (const a of drift) a.cancel();
       node.remove();
     },
   };
 
-  /** يحل الجدار محل أعمال المالك حين يصل من الشبكة. مرة واحدة. */
+  /** تمتلئ البطاقات حين تصل الأغلفة من الشبكة. مرة واحدة. */
   let asked = false;
   world.enrich = () => {
     if (asked || plane?.wall) return;
@@ -207,7 +168,7 @@ function createWorld({ network }) {
     world.ready = settle(plane.node);
     void loadWall({ network: false }).catch(() => null); // قوائم الرئيسيات أحدث: للمرة القادمة، وبلا طلب
   } else {
-    // أول مرة: الشبكة تأخذ مهلة قصيرة تحت الشعار. لا تأتي فيها: مشاهد المالك، ثم يحل الجدار محلها إن وصل
+    // أول مرة: الشبكة تأخذ مهلة قصيرة تحت الشعار. لا تأتي فيها: بطاقات بلا صور، ثم تمتلئ إن وصلت
     let shown = false;
     asked = network;
     const wall = loadWall({ network }).catch(() => null);
