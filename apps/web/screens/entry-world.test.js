@@ -64,6 +64,20 @@ describe('عالم الدخول', () => {
     release();
   });
 
+  // صورة المالك (31 ديسمبر 2026): «حساباتي» تومض ثم يغطيها جدار الأغلفة ويبقى، فلا وجه ولا زر
+  it('تبديل الحساب والرئيسية ما زالت في الصفحة: الفن تحت شاشة الدخول، ولو كان فوق الرئيسية قبلها', () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('network')));
+    document.querySelector('#root').innerHTML = '<div class="v35"></div>';
+    const lock = coverWorld('page', { instant: true });
+    expect(document.querySelector('.eworld').className).toMatch(/eworld--over/);
+    const gate = holdWorld('gate', { network: true, over: false });
+    expect(document.querySelector('.eworld').className).not.toMatch(/eworld--over/);
+    lock(); gate.release();
+    const first = holdWorld('gate', { network: true, over: false });
+    expect(document.querySelector('.eworld').className).not.toMatch(/eworld--over/);
+    first.release();
+  });
+
   it('من داخل التطبيق: الصفحة تأتي بفنها فوق الرئيسية، بلا طلب شبكة، ولا تترك شيئًا بعدها', () => {
     const fetched = vi.fn(() => Promise.reject(new Error('network')));
     vi.stubGlobal('fetch', fetched);

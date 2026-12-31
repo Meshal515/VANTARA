@@ -137,8 +137,9 @@ export function createMangaBanner(ctx) {
         return gone ? [] : [{ node: c, base: BASE, at, z }];
       });
       const width = globalThis.innerWidth ?? 390;
-      return [...move, ...copyLayers(out.copy, into?.copy ?? [], side, Math.min(width, 900)), ...steadyLayers(into ? out.steady : [], into?.steady ?? []), ...dots.layers(a, to)];
+      return [...move, ...copyLayers(out.copy, into?.copy ?? [], side, Math.min(width, 900)), ...steadyLayers(out.steady, into?.steady), ...dots.layers(a, to)];
     },
+    onTurn: (i) => { for (const [k, c] of copies) hide(c, k !== i); },
     onRest: (i) => {
       ctx.q('heroCopy').classList.remove('flowing');
       settleCovers();

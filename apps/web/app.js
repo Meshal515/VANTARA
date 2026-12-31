@@ -1206,7 +1206,8 @@ async function go(route) {
   state.route = route;
   state.back = null;
   // عالم الدخول واحد لكل شاشاته: يبقى ما دام الطريق بينها، ويُترك حين تُفتح الرئيسية (من يحرّكها يمسكه حتى تكتمل)
-  if (GATE_ROUTE_NAMES.has(route.name)) entryHold ??= holdWorld(route.name === 'welcome' ? 'welcome' : 'gate', { network: true });
+  if (GATE_ROUTE_NAMES.has(route.name)) entryHold ??= holdWorld(route.name === 'welcome' ? 'welcome' : 'gate', { network: true, over: false });
+  if (GATE_ROUTE_NAMES.has(route.name)) entryHold.world.node.classList.remove('eworld--over'); // وإن كان فوق الرئيسية لصفحة أو قفل قبلها
   const activeSession = activeSwitchSession();
   const onResumeActive = activeSession ? () => resumeActiveSession() : null;
   switch (route.name) {

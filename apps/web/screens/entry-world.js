@@ -224,15 +224,19 @@ function createWorld({ network }) {
 
 /**
  * يمسك العالم (وينشئه إن لم يكن). يرجع { world, release }. `instant`: قفل الحساب يغطي الرئيسية من أول إطار، بلا تلاشٍ.
+ * `over`: صفحة أو قفل فوق الرئيسية نفسها. وشاشات الدخول تمرر false.
  * `network`: شاشات الدخول وحدها تجلب أغلفتها إن لم تكن محفوظة؛ من داخل التطبيق لا طلب.
  */
-export function holdWorld(state = null, { network = false, instant = false } = {}) {
+export function holdWorld(state = null, { network = false, instant = false, over = Boolean(document.querySelector('.v35')) } = {}) {
   if (network) live?.enrich();
+  // شاشة دخول كاملة تقف فوق الفن دائمًا. «هل الرئيسية في الصفحة؟» كان يُسأل والرئيسية لم تُزل بعد (تبديل الحساب)، فيصعد الجدار فوق
+  // «حساباتي» بعد جزء من الثانية ويبقى فوقها (صورة المالك، 31 ديسمبر 2026)
+  if (!over) live?.node.classList.remove('eworld--over');
   if (!live) {
     live = createWorld({ network });
     document.body.prepend(live.node);
     // داخل التطبيق (إنشاء خادم من الإعدادات، قفل الحساب): الفن فوق الرئيسية وتحت الصفحة
-    if (document.querySelector('.v35')) {
+    if (over) {
       live.node.classList.add('eworld--over');
       if (!instant) run(live.node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'backwards' });
     }
