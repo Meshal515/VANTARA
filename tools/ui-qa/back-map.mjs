@@ -2,7 +2,7 @@
 // الصحيح: الشاشة نفسها، بتبويبها وموضع تمريرها (±4px)، وعقدها نفسها (لا إعادة رسم)، وصورها لا تظهر ثم تختفي.
 // التطبيق الحقيقي على خادم حقيقي في هذه العملية (server-rig.mjs)، وبزر رجوع أندرويد وEsc وزر الشاشة. لا يثبت WebView أندرويد.
 //   node --experimental-transform-types --no-warnings tools/ui-qa/back-map.mjs [phone|pc] [أساس,أساس] ; OUT=map.json SHOTS=dir DOORS=14
-// متصفح واحد يمر على المسارات متتابعة. BUDGET=90: يقف بعد 90 ثانية ويخرج بـ3، والتشغيل التالي بالـOUT نفسه يكمل من حيث وقف.
+// متصفح واحد يمر على المسارات متتابعة. BUDGET=90: يقف بعد 90 ثانية ويخرج بـ3، والتشغيل التالي بالـOUT نفسه يكمل من حيث وقف. RETRY=1: يعيد ما فيه خطأ وحده.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { sleep } from './app-rig.mjs';
 import { launchOnServer } from './server-rig.mjs';
@@ -11,6 +11,13 @@ import { seed } from './back-seed.mjs';
 const SIZE = process.argv[2] ?? 'phone', ONLY = (process.argv[3] ?? '').split(',').filter(Boolean), DOORS = Number(process.env.DOORS ?? 14), SHOTS = process.env.SHOTS;
 const phone = SIZE === 'phone', OUT = process.env.OUT, BUDGET = Number(process.env.BUDGET ?? 0) * 1000, STARTED = Date.now();
 const saved = OUT && existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : {};
+// RETRY=1: ما فيه خطأ يُقاس من جديد (بعد إصلاحه)، والبقية كما هي
+if (process.env.RETRY && saved.rows) {
+  const again = new Set(saved.rows.filter((x) => x.bad?.length).map((x) => x.base));
+  saved.rows = saved.rows.filter((x) => !again.has(x.base));
+  saved.done = saved.done.filter((k) => !again.has(k.split('|')[0]));
+  saved.tried = saved.tried.filter((k) => !again.has(k.split('>')[0]));
+}
 let more = false;
 const late = () => { if (BUDGET && Date.now() - STARTED > BUDGET) more = true; return more; };
 
@@ -153,7 +160,7 @@ const BASES = {
   animeWork: { say: 'صفحة عمل أنمي', to: async () => { await section('anime'); await nav('home'); await first('#animeHome .an-card')(); }, y: [0, 520] },
   cinemaWork: { say: 'صفحة عمل سينما', to: async () => { await section('cinema'); await nav('home'); await first('#cinemaHome .cn-poster')(); }, y: [0, 520] },
   profile: { say: 'ملفي', to: async () => { await click('[data-act="drawerNavigate"][data-arg="profile"]'); await sleep(1900); }, tabs: '.pf-tab', y: [0, 640] },
-  friend: { say: 'ملف صديق', to: async () => { await social('الأصدقاء')(); await byText('.page.active button, .page.active [role="button"]', 'سارة'); await sleep(1700); }, y: [0, 500] },
+  friend: { say: 'ملف صديق', to: async () => { await social('النشاط')(); await click('[aria-label="ملف سارة"]'); await sleep(1700); }, y: [0, 500] },
   chats: { say: 'الأصدقاء', to: social(null), y: [0] },
   activity: { say: 'النشاط', to: social('النشاط'), y: [0] },
   notices: { say: 'الإشعارات', to: social('الإشعارات'), y: [0] },
