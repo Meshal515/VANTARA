@@ -13,6 +13,7 @@
  * تُسقط العمق أو يُسقطها. لذلك عمق «المعرض» على حاوية الغلاف (.mw-lift) ودخوله على الغلاف نفسه.
  */
 import { bindCollapsingHero } from './collapse-hero.js';
+import { arriving, whenArrived } from './arrival.js';
 
 /**
  * بنر الرئيسية وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026: «يوم أنزل فيه انتقال 3D سينمائي سلس»): المشهد يميل للخلف
@@ -178,6 +179,15 @@ export const lookMotion = (look, { hero, dims }) => depthMotion('anime', look, {
  * @param {{ hero: HTMLElement, bar?: HTMLElement|null, scope: string, styleId: string, spanOf: () => number, active: () => boolean, hostOf?: Function, prefix?: string }} o
  * @returns {() => void} فكّ الربط
  */
+/** تسليم الانزلاق والشريط المنطوي لصفحة في طريقها: يُربطان حين تصل. ربطهما يقيس الصفحة ويكتب فيها، ولا تمرير قبل وصولها. */
+function bindSettled(o) {
+  const page = o.hero?.closest?.('.page');
+  if (!arriving(page)) return bindCollapsingHero(o);
+  let off = null, gone = false;
+  whenArrived(page, () => { if (!gone) off = bindCollapsingHero(o); });
+  return () => { gone = true; off?.(); };
+}
+
 /**
  * آخر مدى قيس لكل نمط على هذا العرض. صفحة العمل تُركَّب قبل أن تظهر فلا مقاس لها بعد، وقياسها لحظة تركيبها كان يفرض تخطيط الصفحة
  * كلها وهي نصف مبنية. تبدأ بآخر ما عُرف، والمراقب يصحح بعد أول تخطيط إن اختلف.
@@ -197,20 +207,21 @@ export function mountDepth(section, look, { hero, bar = null, scope, styleId, sp
   if (!spec.length) {
     write(tag, '');
     // الشريط ينطوي مع البطل حتى في نمط بلا طبقات عمق
-    return bar ? bindCollapsingHero({ hero, bar, active }) : () => {};
+    return bar ? bindSettled({ hero, bar, active }) : () => {};
   }
   const key = `${section}|${look}|${globalThis.innerWidth || 0}`;
   const dims = { span: spans.get(key) || spanOf() || 300, vh: globalThis.innerHeight || 800 };
   const motion = depthMotion(section, look, { hero, dims, scope, spec, ...(hostOf ? { hostOf } : {}), ...(prefix ? { prefix } : {}) });
   write(tag, motion.css());
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+  // عند رأس الصفحة لا يُرى فرق بين مدى ومدى، فصفحة في طريقها لا تُكتب ورقتها: كتابتها تعيد حساب الأسلوب بين الضغطة والحركة
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => whenArrived(hero.closest?.('.page'), () => {
     const next = { span: spanOf() || dims.span, vh: globalThis.innerHeight || dims.vh };
     if (next.span === dims.span && next.vh === dims.vh) return;
     Object.assign(dims, next);
     spans.set(key, dims.span);
     write(tag, motion.css());
-  }) : null;
+  })) : null;
   ro?.observe(hero);
-  const unbind = bindCollapsingHero({ hero, bar, layers: motion.layers, active });
+  const unbind = bindSettled({ hero, bar, layers: motion.layers, active });
   return () => { ro?.disconnect(); unbind(); };
 }

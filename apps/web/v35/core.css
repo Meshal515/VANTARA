@@ -915,7 +915,8 @@ html[data-motion='off'] .v35 .dock {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(var(--os, 1));
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.v35 .dock .nav.active .icon {
+/* الحالة هنا بـaria-current لا بصنف active: الصفحة نفسها تحمل ذلك الصنف، فكان كل تبديل صفحة يعيد حساب كل أيقونة ورقم في الرئيسية (260 عنصرًا، حتى 30ms بمعالج ×4) */
+.v35 .dock .nav[aria-current] .icon {
   stroke-width: 2;
   /* ارتفاع مرن ناعم: تجاوز صغير جدًا ثم استقرار */
   /* بلا أسماء: الأيقونة في وسط دائرتها تمامًا، تنبض نبضة خفيفة فقط */
@@ -926,7 +927,7 @@ html[data-motion='off'] .v35 .dock {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(calc(var(--os, 1) * 0.9));
   transition-duration: 120ms;
 }
-.v35 .dock .nav.active:active .icon {
+.v35 .dock .nav[aria-current]:active .icon {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(calc(var(--os, 1) * 0.88));
 }
 /* محاذاة بصرية لا رياضية: كل أيقونة بكتلتها */
@@ -963,7 +964,7 @@ html[data-motion='off'] .v35 .dock {
   inset-inline-end: 10px;
 }
 /* أثناء السحب: الأيقونة تحت الدائرة هي التي ترتفع */
-.v35 .dock.scrubbing .nav.active:not(.near) .icon {
+.v35 .dock.scrubbing .nav[aria-current]:not(.near) .icon {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(var(--os, 1));
 }
 .v35 .dock.scrubbing .nav.active:not(.near) .nav-label {
@@ -1827,7 +1828,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .library-tab.active::after {
   transform: scaleX(1);
 }
-.v35 .library-tab.active b {
+.v35 .library-tab[aria-selected='true'] b {
   color: var(--text-3);
 }
 .v35 .select {
@@ -2271,7 +2272,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   border-radius: 0 var(--r-xs) var(--r-xs) 0;
   background: var(--accent);
 }
-.v35 .drawer-item.active .icon {
+.v35 .drawer-item[aria-current] .icon {
   color: var(--accent-text);
 }
 .v35 .drawer-label {

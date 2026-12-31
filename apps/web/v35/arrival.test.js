@@ -6,7 +6,7 @@ vi.mock('./page-motion.js', () => ({
   motionActive: (page) => engine.moving.has(page),
   afterMotion: (page, fn) => (engine.moving.has(page) ? engine.waiting.push(fn) : fn()),
 }));
-import { arriving, expectArrival, whenArrived } from './arrival.js';
+import { arriving, expectArrival, settling, whenArrived, whenSeen, whenStill } from './arrival.js';
 
 const pageOf = (...cls) => ({ cls: new Set(cls), classList: { contains(c) { return this.set.has(c); }, set: new Set(cls) } });
 let frames, idles;
@@ -70,4 +70,21 @@ it('خطأ في قطعة لا يُسقط ما بعدها', () => {
   page.classList.set.delete('page-in');
   frame();
   expect(log).toEqual(['عطل', 'بعده']);
+});
+
+it('ما يصل قبل أن يكتمل أساس الصفحة يدخل معها، وما يصل بعده ينتظر وصولها، ومثله صورة حُمّلت في الطريق', async () => {
+  const page = pageOf('page-in'), log = [];
+  let open;
+  expectArrival(page, new Promise((r) => { open = r; }));
+  whenStill(page, () => log.push('تفاصيل قبل البوابة'));
+  expect(log).toEqual(['تفاصيل قبل البوابة']);
+  open();
+  await Promise.resolve(); await Promise.resolve();
+  expect(settling(page)).toBe(true);
+  whenStill(page, () => log.push('مواسم'));
+  whenSeen({ closest: () => page }, () => log.push('صورة'));
+  expect(log).toHaveLength(1);
+  page.classList.set.delete('page-in');
+  frame();
+  expect(log).toEqual(['تفاصيل قبل البوابة', 'مواسم', 'صورة']);
 });

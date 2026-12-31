@@ -85,7 +85,7 @@ import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { closeOpenMenu, releaseMenu } from './watch-menu.js';
 import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
-import { arriving, expectArrival, whenArrived } from './arrival.js';
+import { expectArrival, settling, whenArrived, whenStill } from './arrival.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -843,7 +843,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const noteHands = () => { handsAt = Date.now(); };
   listen(document, 'pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
   // اللمسة تسبق رفع الإصبع بنحو 80ms: ما يحتاجه العمل من الجهاز يُقرأ فيها (works.js: primeWork). قراءة محلية بلا أي طلب
-  let touchedAt = -Infinity;
+  let touchedAt = -Infinity, tappedAt = -Infinity;
+  listen(root, 'click', () => { tappedAt = performance.now(); }, { passive: true, capture: true });
   listen(root, 'pointerdown', (event) => {
     touchedAt = performance.now();
     const work = event.target?.closest?.('.work-card')?._work;
@@ -1016,7 +1017,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // الصفحة تتحرك (تدخل أو تغادر): تُرسم الفصول حين تنتهي الحركة، لا في منتصفها (page-motion.js: afterMotion)
       // ومن لحظة فتح البوابة: الحركة على وشك أن تبدأ، ورسم هنا يؤخرها أو يقع في أولها
       const page = q('detail');
-      if (!paintable(page) || (arriving(page) && workShown() && full !== known)) {
+      if (!paintable(page) || (settling(page) && full !== known)) {
         const alreadyQueued = deferredWork !== null;
         deferredWork = { full, settled };
         if (!alreadyQueued) whenArrived(page, () => {
@@ -2800,6 +2801,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** الانتقال بدأ قبل أن يكتمل أساس الصفحة (المهلة): ما يصل الآن يظهر بتلاشٍ في مكانه (settleIn). */
   const workShown = () => !state.workGate || state.workGate.opened;
   const WORK_PAGES = new Set(['detail', 'anime', 'cinema']);
+  /**
+   * كم بين الضغطة وبدء الدخول على الأكثر، ومنه بناء الصفحة: ما بقي منه تنتظر فيه صورتها من الجهاز، وجهاز بطيء استنفده البناء لا يدفع
+   * انتظارًا فوقه. كانت 280ms بعد البناء تنتظر الشبكة أيضًا، وهي لا ترد في أقل منها: فيدفعها كل فتح ثم تدخل الصفحة ناقصة على كل حال
+   * (المالك، 31 ديسمبر 2026: «أضغط وبعد أجزاء من الثانية يدخلني»).
+   */
+  const WORK_WAIT_MS = 120;
   /** القسم الذي عُرضت فيه كل صفحة: عمل من قسم آخر (نشاط صديق، بحث) يبدّل القسم، والرجوع منه يعيد الصفحة بقسمها. */
   const sectionOf = new Map();
   /**
@@ -2860,7 +2867,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     finishPageMotion();
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
-    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate() : null;
+    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
     state.workGate = gate;
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
     if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
@@ -2889,7 +2896,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // الدائرة تنتقل للوجهة الجديدة. والشريط المغادر (فتح عمل) لا يُقاس الآن: كان قياسه يحسب الصفحتين كلتيهما، 216ms بإبطاء ×4
     if (!dockFirst) {
       if (dockPage(id) || typeof requestAnimationFrame !== 'function') dockCtl?.activate(id);
-      else requestAnimationFrame(() => { if (request === pageMotionRequest) dockCtl?.activate(id); });
+      else { expectArrival(q(id)); whenArrived(q(id), () => { if (request === pageMotionRequest) dockCtl?.activate(id); }, { calm: true }); }
     }
     q('detailTop').classList.remove('collapsed');
     if (id !== 'detail') {
@@ -2979,6 +2986,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
     if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
+      expectArrival(q(id), gate?.promise);
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
         pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual });
@@ -4680,7 +4688,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
@@ -4714,7 +4722,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const cinema = createCinema({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps, addonRuntime: deps.addonRuntime,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),

@@ -6,6 +6,7 @@
  *
  *   whenArrived(page, fn)                 ما يراه الناظر: يأتي مع آخر إطار من الحركة، كله في الإطار نفسه.
  *   whenArrived(page, fn, { calm: true }) ما لا يُرى الآن: بعده، قطعة في كل فراغ، فلا يصطدم بأول تمرير.
+ *   whenStill(page, fn)                   ما وصل من الشبكة أو صورة حُمّلت: يدخل مع الصفحة إن كانت ما زالت تُبنى، وإلا انتظر وصولها.
  *
  * بلا حركة (مطفأة، أو صفحة ساكنة): ما يُرى يُنفَّذ فورًا. ولا يكتب هذا الملف حركة: يسأل المحرك (page-motion.js) وحده.
  */
@@ -13,21 +14,26 @@ import { afterMotion, motionActive } from './page-motion.js';
 
 /** في الطريق: من تثبيتها داخلة أو مغادرة إلى آخر الحركة، ومنه انتظار البوابة والهدوء قبل أن تبدأ. */
 export const arriving = (page) => Boolean(page && (coming.has(page) || motionActive(page) || page.classList?.contains('page-in')));
+/** في الطريق وقد اكتمل بناؤها: لا يُكتب فيها شيء. */
+export const settling = (page) => arriving(page) && !building.has(page);
 
-const coming = new WeakSet(), queues = new WeakMap();
+const coming = new WeakSet(), building = new WeakMap(), queues = new WeakMap();
 const frame = (fn) => (typeof globalThis.requestAnimationFrame === 'function' && !globalThis.document?.hidden ? globalThis.requestAnimationFrame(fn) : setTimeout(fn, 16));
 const spare = (fn) => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 16));
 
-/** صفحة تُبنى الآن وستدخل بعد لحظة (المحرك يثبّتها في مهمة لاحقة): ما يُطلب لها من هنا ينتظر مع البقية. */
-export function expectArrival(page) {
-  if (!page || coming.has(page)) return;
-  coming.add(page);
-  queueMicrotask(() => queueMicrotask(() => coming.delete(page)));
+/** صفحة تُبنى الآن وستدخل بعد لحظة (المحرك يثبّتها في مهمة لاحقة). `gate`: وعد يُوفى حين يكتمل أساسها، وما يصل قبله يدخل معها. */
+export function expectArrival(page, gate = null) {
+  if (!page) return;
+  if (!coming.has(page)) { coming.add(page); queueMicrotask(() => queueMicrotask(() => coming.delete(page))); }
+  if (!gate) return;
+  building.set(page, gate);
+  const done = () => { if (building.get(page) === gate) building.delete(page); };
+  gate.then(done, done);
 }
 
 export function whenArrived(page, fn, { calm = false } = {}) {
   let q = page && queues.get(page);
-  if (!q && !calm && !arriving(page)) return fn();
+  if (!calm && !arriving(page) && !q?.now.length) return fn();
   if (!q) {
     q = { now: [], calm: [] };
     if (page) queues.set(page, q);
@@ -35,6 +41,9 @@ export function whenArrived(page, fn, { calm = false } = {}) {
   }
   (calm ? q.calm : q.now).push(fn);
 }
+export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) : fn());
+/** صورة وصلت: تظهر الآن، أو مع بقية ما ينتظر وصول صفحتها. ظهورها وفكّها في منتصف الحركة يقطعانها. */
+export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);
 
 function pump(page, q) {
   if (coming.has(page) || (arriving(page) && !motionActive(page))) return void frame(() => pump(page, q));

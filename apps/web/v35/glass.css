@@ -143,7 +143,7 @@ html[data-material='glass'] .v35 .g-glyph svg {
   width: 100%;
   height: 100%;
 }
-html[data-material='glass'] .v35 .g-glyph.active svg {
+html[data-material='glass'] .v35 .g-glyph[data-on] svg {
   stroke-width: 2;
 }
 html[data-material='glass'] .v35 .g-glyph.active,
