@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { bezier, boxTransform, coverSize, createJoint, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
+import { bezier, boxTransform, cornerRadius, coverSize, createJoint, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
 import { DUR, EASE } from './motion-system.js';
 
 /** يطبّق transform النافذة ثم اللوح على نقاط الصورة، بلا ميل: أين تقع حواف الصورة على الشاشة فعلًا. */
@@ -54,6 +54,15 @@ describe('الوصل: الهندسة', () => {
     expect(p(0.5, false).ry).toBe(90);
     expect(p(0.5, true).ry).toBe(-90);
     expect(p(1).ry).toBe(16);
+  });
+  // كانت تُحسب مرة عند البداية فتتمدد مع النافذة: 17 تصير 48 ثم تقفز إلى 16 (المالك، 31 ديسمبر 2026)
+  it('الزاوية المرئية تنساب بين الطرفين في المحورين، ولكل زاوية رقمها حين تُدوّر جهة واحدة', () => {
+    const F = { x: 450, y: 230, w: 520, h: 325 }, path = foldPath(pose({ x: 600, y: 250, w: 180, h: 270, r: 17 }), pose({ ...F, r: 16 }));
+    const seen = (q) => { const [x, y] = cornerRadius(q, F).split(' / ').map((s) => s.split(' ').map(parseFloat)); return [x.map((v) => (v * q.w) / F.w), y.map((v) => (v * q.h) / F.h)]; };
+    for (let i = 0; i <= 20; i++) for (const v of seen(path(i / 20)).flat()) expect(Math.abs(v - (17 - i / 20))).toBeLessThan(0.05);
+    const half = foldPath(pose({ x: 0, y: 0, w: 60, h: 90, r: 12 }), pose({ ...F, r: [0, 16, 16, 0] }));
+    expect(seen(half(1))[0].map(Math.round)).toEqual([0, 16, 16, 0]);
+    expect(seen(half(0.5))[1].map(Math.round)).toEqual([6, 14, 14, 6]);
   });
   it('النص داخل نافذة تتغير يبقى بمقاسه', () => {
     const q = pose({ x: 0, y: 0, w: 300, h: 100 }), F = { x: 0, y: 0, w: 600, h: 400 };

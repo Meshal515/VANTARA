@@ -6,7 +6,7 @@ const modulePath=process.env.VANTARA_PLAYWRIGHT_MODULE||'/workspace/vantara-brow
 const {chromium}=await import(path.isAbsolute(modulePath)?pathToFileURL(modulePath).href:modulePath);
 const repo=process.argv[2]||process.cwd();
 const root=path.join(repo,'apps/web'),out=process.env.VANTARA_UI_EVIDENCE||'/workspace/evidence/section-motion-20261106';await mkdir(out,{recursive:true});
-const css=['v35/tokens.css','styles.css','v35/core.css','v35.css','v35/reader.css','v35/majlis.css','v35/profile.css','v35/anime.css','v35/cinema.css','v35/server-sheet.css','v35/manga.css','v35/rafiq.css','v35/wide.css','v35/addons.css','v35/addons-v7.css','v35/together.css'];
+const css=['v35/tokens.css','styles.css','v35/core.css','v35.css','v35/reader.css','v35/majlis.css','v35/profile.css','v35/anime.css','v35/cinema.css','v35/discover-world.css','v35/server-sheet.css','v35/manga.css','v35/rafiq.css','v35/wide.css','v35/addons.css','v35/addons-v7.css','v35/together.css','v35/season-world.css','v35/card-life.css'];
 const server=createServer(async(req,res)=>{try{let p=new URL(req.url,'http://local').pathname;if(p==='/__ui'){res.setHeader('Content-Type','text/html');return res.end('<html dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+css.map(p=>`<link rel="stylesheet" href="/${p}">`).join('')+'<body></body></html>')}res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'application/octet-stream');res.end(await readFile(root+p));}catch{res.statusCode=404;res.end()}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
 const browser=await chromium.launch({executablePath:process.env.VANTARA_CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -183,8 +183,39 @@ try {
       if(Math.abs(settled-start.before)>0.5||!monotone||Math.max(...ys.map(y=>Math.abs(y-start.before)))>bound)throw new Error('Dexter art jumps on page entry: '+JSON.stringify({width,ys,settled,bound}));
       if(width===390)await visual.screenshot({path:out+'/marquee-no-jump.png'});
     }
+    // رف المواسم على الكمبيوتر: بعرض الصفحة، وكل موسم ظاهر داخله. كان نصفه الأيسر مقصوصًا أسود (المالك، 31 ديسمبر 2026)
+    for(const width of [1024,1534,1920]) for(const count of [1,4,6]) {
+      await visual.setViewportSize({width,height:863});
+      const shelf=await visual.evaluate((count)=>{
+        document.body.innerHTML='<div class="v35" data-section="cinema"><div class="app"><section class="page active cinema-page" id="cinema"><article class="cn-detail cn-sw cn-sp-page" data-style="series"><div class="cn-detail-body"><nav class="cn-sp-shelf" data-many="n" data-alone="'+(count<2?'y':'n')+'" style="--sp-count:'+count+'">'+Array.from({length:count},(_,i)=>'<button class="cn-sp'+(i?'':' active')+'"><span class="cn-sp-box"></span></button>').join('')+'</nav></div></article></section></div></div>';
+        const box=(n)=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}};
+        const nav=document.querySelector('.cn-sp-shelf'),body=nav.parentElement,c=getComputedStyle(body);
+        return {room:body.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),nav:box(nav),spines:[...nav.children].map((n)=>box(n.firstChild))};
+      },count);
+      const cut=shelf.spines.some((x)=>x.width<40||x.left<shelf.nav.left-1||x.right>shelf.nav.right+1);
+      if(cut||Math.abs(shelf.nav.width-shelf.room)>1)throw new Error('Seasons shelf is cut on the computer: '+JSON.stringify({width,count,shelf}));
+    }
+    // نافذة البطاقة: زاويتها المرئية تنساب من زاوية الغلاف إلى زاويتها في كل لحظة. كانت 17 ← 48 ثم تقفز إلى 16
+    await visual.setViewportSize({width:1534,height:863});
+    const corners=await visual.evaluate(async()=>{
+      document.body.innerHTML='<div class="v35"><div class="cl-air cl-air--anime"></div></div>';
+      const {createJoint}=await import('/v35/shared-element.js');
+      const src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#158ad9"/></svg>');
+      const spec=(x,y,w,h,rest)=>({image:{src,a:0.67,x:0.5,y:0.5},place:(n)=>Object.assign(n.style,{position:'absolute',left:x+'px',top:y+'px',width:w+'px',height:h+'px'}),rest});
+      const j=createJoint(document.querySelector('.cl-air')),clip=j.node.querySelector('.jt-clip'),seen=[];
+      const read=()=>{const r=clip.getBoundingClientRect(),c=getComputedStyle(clip);return ['borderTopLeftRadius','borderTopRightRadius'].map((k)=>{const [x,y]=c[k].split(' ').map(parseFloat);return [x*r.width/j.node.offsetWidth,(y??x)*r.height/j.node.offsetHeight]}).flat()};
+      const ride=(to,name)=>{j.go(to,{ms:400});const all=j.node.getAnimations({subtree:true});for(const a of all)a.pause();for(let t=0;t<400;t+=20){for(const a of all)a.currentTime=t;seen.push([name,t,...read()])}for(const a of all)a.finish()};
+      j.show(spec(600,250,180,270,{r:17}));
+      ride(spec(450,230,520,325,{r:16}),'scene');
+      await new Promise((r)=>setTimeout(r,50));
+      seen.push(['rest',0,...read()]);
+      ride(spec(600,250,180,270,{r:17}),'back');
+      return seen;
+    });
+    const off=corners.filter((x)=>x.slice(2).some((r)=>r<15.4||r>17.6));
+    if(corners.length!==41||off.length)throw new Error('Card window corners jump: '+JSON.stringify(off.slice(0,4)));
   } finally {await visual.close()}
   await writeFile(out+'/visual-proof.json',JSON.stringify({cinemaToManga:{delta,samples},marqueeWidths:[360,390,768]},null,2));
   if(errors.length)throw new Error('Uncaught shell exceptions: '+errors.join('\\n'));
-  console.log('Visual motion PASS: 24 section cases, cinema work -> manga, marquee art at 3 widths, no black bars or entry jump');
+  console.log('Visual motion PASS: 24 section cases, cinema work -> manga, marquee art at 3 widths, no black bars or entry jump, seasons shelf whole at 3 computer widths, card window corners steady');
 } finally {await browser.close();server.close();}

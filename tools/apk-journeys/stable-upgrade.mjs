@@ -74,7 +74,8 @@ const account = async ({ count, at, userId = null }) => {
   const out = {
     userId, name: mine.displayName, pending: sync.pendingWrites, counts: Object.fromEntries(Object.entries(data).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => [k, v.length])),
     titled: data.library.filter((r) => /^عمل \d+$/.test(r.title ?? r.seriesTitle ?? '')).length, progress: one(data.progress, 'chapterKey', 'page', 'ratio'), position: one(data.positions, 'mediaKey', 'positionMs'), rating: one(data.ratings, 'score'),
-    latest: (await latest.stats()).events, setting: localStorage.getItem('vantara.journey.setting'),
+    // ما كتبته القديمة بعينه: الكاشف يضيف جديدًا حقيقيًا من الشبكة بعد الترقية (43 بعد 40)، وهذا ليس تغيّرًا في بياناته
+    latest: (await Promise.all(Array.from({ length: 40 }, (_, i) => latest.getEvent(`ext:up-${i}|c:3`)))).filter((e, i) => e?.title === `عمل ${i}` && e.at === at + i).length, setting: localStorage.getItem('vantara.journey.setting'),
   };
   sync.dispose();
   return out;

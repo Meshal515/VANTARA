@@ -1,5 +1,6 @@
 /**
- * حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ولمعة تتبعه، ثم نافذة تنمو من الغلاف بعد وقفة.
+ * حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ثم نافذة تنمو من الغلاف بعد وقفة.
+ * لا لمعة فوق الصورة: كانت بيضاء بـ42% تتبع المؤشر فتبهت ألوان الغلاف، والميل وحده يعطي العمق (المالك، 31 ديسمبر 2026).
  *
  * كل شيء بتفويض واحد على جذر التطبيق: لا مستمع لكل بطاقة، فبطاقة تُضاف غدًا تأخذ السلوك كاملًا. نوع بطاقة جديد يُسجَّل
  * في CARDS مرة، أو يحمل data-card وdata-card-art. وهوية العمل من data-work (tagWork) أو cardWork(node, work).
@@ -52,7 +53,13 @@ export const takesPress = (card) => current?.takes(card) ?? false;
 /** المنظور والتقدّم والميل الأقصى. غلاف كبير يميل أقل: المسافة نفسها عند حافته. */
 export const DEPTH = Object.freeze({ p: 900, z: 42, tilt: 11 });
 const SPRING = Object.freeze({ k: 210, c: 28 });
-const REST = Object.freeze({ prime: 110, open: 330, warm: 130, wait: 900, press: 430, focus: 750 });
+const REST = Object.freeze({ prime: 110, wait: 900, press: 430, focus: 750 });
+/**
+ * وقفة الفأرة قبل أن تنفتح النافذة، باختيار صاحب الجهاز (look.cardWindow وlook.cardWait). كاملة كل مرة: كانت 330ms للأول و130ms
+ * لجاره بعده، فمن أغلق نافذة ومشى بمؤشره انفتحت عليه التالية في لحظتها وغطت ما يريد (المالك، 31 ديسمبر 2026).
+ * ‏`ms`: ‏null لا تنفتح بالوقوف. `press`: الزر الأيمن يفتحها، وبدونه يبقى لقائمة الشاشة.
+ */
+export const dwellOf = (mode, seconds) => ({ ms: mode === 'auto' ? Math.max(0.3, Number(seconds) || 1) * 1000 : null, press: mode !== 'off' });
 /** صورة أصغر من هذا لا تميل، وأكبر من هذا لا تنفتح: مشهد «تابع» الكبير يقول كل شيء بنفسه. */
 const SIZE = Object.freeze({ tilt: 84, open: 560 });
 
@@ -84,9 +91,10 @@ export function springStep(v, vel, to, dt) {
 /**
  * @param {HTMLElement} root جذر التطبيق
  * @param {{ describe: (card: HTMLElement) => object|null, el: Function, glyph: Function, bounds?: () => DOMRect }} deps
- *   `describe` تعرف العمل من بطاقته (shell/card-facts.js)، و`bounds` المساحة التي لا تخرج منها النافذة.
+ *   `describe` تعرف العمل من بطاقته (shell/card-facts.js)، و`bounds` المساحة التي لا تخرج منها النافذة، و`mode` اختيار صاحب الجهاز
+ *   الآن (dwellOf). ضغطة الآيباد المطولة تفتحها دائمًا: ليس لها هناك باب غيرها.
  */
-export function installCardLife(root, { describe, el, glyph, bounds, isReduced = reduced, win = globalThis }) {
+export function installCardLife(root, { describe, el, glyph, bounds, mode = () => dwellOf('auto', 1), isReduced = reduced, win = globalThis }) {
   const doc = root.ownerDocument;
   const roomy = win.matchMedia?.('(min-width: 700px)');
   const tall = win.matchMedia?.('(min-height: 600px)');
@@ -116,8 +124,6 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
   function paint(s) {
     const [nx, ny, lift] = s.v;
     s.art.style.transform = tiltTransform(tiltPose(s.v, s.rect.w));
-    s.light.style.transform = `translate3d(${(nx * s.rect.w * 0.42).toFixed(1)}px, ${(ny * s.rect.h * 0.42).toFixed(1)}px, 0px)`;
-    s.light.style.opacity = lift.toFixed(3);
     // ظل الغلاف يبقى على الصفحة ويمشي عكس الميل: هذا ما يُقرأ عمقًا
     s.glow.style.transform = `translate3d(${(-nx * 14).toFixed(1)}px, ${(lift * 10 - ny * 8).toFixed(1)}px, 0px)`;
     s.glow.style.opacity = lift.toFixed(3);
@@ -130,13 +136,12 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     if (known) { grab(known); known.to = [0, 0, 1]; const c = card.getBoundingClientRect(); known.rect = { ...known.rect, x: c.left + known.off.x, y: c.top + known.off.y }; return known; }
     const rect = rectOf(art), box = card.getBoundingClientRect();
     if (!rect.w) return null;
-    const parts = pool.pop() ?? { light: el('i', 'cl-light'), glow: el('i', 'cl-glow') };
+    const glow = pool.pop() ?? el('i', 'cl-glow');
     const off = { x: rect.x - box.left, y: rect.y - box.top };
-    const s = { card, art, rect, off, ...parts, v: [0, 0, 0], vel: [0, 0, 0], to: [0, 0, 1] };
+    const s = { card, art, rect, off, glow, v: [0, 0, 0], vel: [0, 0, 0], to: [0, 0, 1] };
     Object.assign(s.glow.style, { left: `${off.x}px`, top: `${off.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
     card.classList.add('cl-on');
     art.classList.add('cl-art');
-    art.append(s.light);
     if (art !== card) card.append(s.glow);
     live.set(art, s);
     return s;
@@ -152,7 +157,6 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     s.from = [...s.v];
     s.going = [
       s.art.animate([{ transform: poseCss(s.v, s.rect.w) }, { transform: poseCss([0, 0, 0], s.rect.w) }], o),
-      s.light.animate([{ opacity: s.v[2] }, { opacity: 0 }], o),
       s.glow.animate([{ opacity: s.v[2] }, { opacity: 0 }], o),
     ];
     s.going[0].onfinish = () => drop(s);
@@ -174,8 +178,8 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     s.art.style.transform = '';
     s.art.classList.remove('cl-art');
     s.card.classList.remove('cl-on');
-    s.light.remove(); s.glow.remove();
-    if (pool.length < 4) pool.push({ light: s.light, glow: s.glow });
+    s.glow.remove();
+    if (pool.length < 4) pool.push(s.glow);
   }
   function enter(card) {
     if (at) { settleDown(at); at = null; }
@@ -185,11 +189,13 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
 
   // ───── النافذة ─────
   const windows = createCardWindow({ root, doc, el, glyph, bounds, isReduced });
-  let opened = null, timer = 0, primer = 0, anchor = null, since = 0, closedAt = -1e4, intent = null, muted = null;
+  let opened = null, timer = 0, primer = 0, anchor = null, since = 0, intent = null, muted = null;
 
   const settle = () => { clearTimeout(timer); clearTimeout(primer); timer = primer = 0; intent = null; };
   /** وقفة المؤشر: كل حركة أطول من شعرة تبدأ العدّ من جديد، فالعابر لا يفتح شيئًا. ومن يطيل البقاء لا ينتظر سكونًا تامًا. */
   function rest(card, x, y, now) {
+    const wait = mode().ms;
+    if (wait == null) return;
     if (muted === card) return; // أغلقها بنفسه: لا تعود حتى يترك البطاقة ويرجع
     muted = null;
     if (intent !== card) { settle(); intent = card; anchor = null; since = now; }
@@ -198,8 +204,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     anchor = { x, y };
     clearTimeout(timer);
     clearTimeout(primer);
-    const wait = now - closedAt < 500 ? REST.warm : REST.open;
-    primer = setTimeout(() => prime(card), Math.min(REST.prime, wait));
+    primer = setTimeout(() => prime(card), REST.prime);
     timer = setTimeout(() => { timer = 0; void open(card); }, wait);
   }
   const primed = new WeakMap();
@@ -232,7 +237,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     const from = { ...(s?.rect ?? rectOf(art)), ...(s ? tiltPose(s.v, s.rect.w) : {}) };
     shut();
     const mine = windows.open(card, art, got.facts ? { ...info, facts: got.facts } : info, got.more ?? {}, from, {
-      onClosed() { if (opened === mine) { opened = null; } closedAt = win.performance.now(); },
+      onClosed() { if (opened === mine) opened = null; },
     });
     if (!mine) return false;
     // الغلاف الحقيقي يستقر تحت النافذة فورًا: هي الآن الغلاف
@@ -250,7 +255,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     if (back) card.focus?.({ preventScroll: true });
     settle();
   }
-  function shut(o) { const w = opened; opened = null; w?.close(o); if (w) closedAt = win.performance.now(); }
+  function shut(o) { const w = opened; opened = null; w?.close(o); }
 
   // ───── المؤشر ─────
   const inWindow = (node) => Boolean(opened && node && opened.contains(node));
@@ -310,7 +315,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     const card = cardOf(e.target);
     if (!card || inWindow(e.target)) return;
     const type = e.pointerType || 'mouse';
-    if (!ours(type === 'touch' ? 'touch' : 'mouse')) return;
+    if (!ours(type === 'touch' ? 'touch' : 'mouse') || (type !== 'touch' && !mode().press)) return;
     e.preventDefault();
     if (type === 'touch') return;
     e.stopPropagation();
@@ -332,10 +337,11 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
   /** الوقوف بالتركيز. يبدأ من جديد مع كل تمرير: البطاقة تصل إلى وسط الشاشة أولًا ثم تنفتح. */
   function dwell(card) {
     settle();
-    if (muted === card) return;
+    const { ms } = mode();
+    if (muted === card || ms == null) return;
     intent = card;
     primer = setTimeout(() => prime(card), REST.prime);
-    timer = setTimeout(() => { timer = 0; void open(card); }, REST.focus);
+    timer = setTimeout(() => { timer = 0; void open(card); }, Math.max(REST.focus, ms));
   }
   function unfocus() { focused = null; muted = null; settle(); enter(null); if (opened && !opened.pinned) shut(); }
   function onBlur(e) { if (focused && e.target === focused && !inWindow(e.relatedTarget)) unfocus(); }

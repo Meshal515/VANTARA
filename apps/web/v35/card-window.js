@@ -166,17 +166,19 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
     const place = (r) => (n) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     const outer = parseFloat(getComputedStyle(air).getPropertyValue('--cl-r')) || 14;
     const start = { image: cover, place: place(local(from)), rest: { r: radius } };
-    const goal = { image: at.shape === 'scene' ? more.scene : cover, place: place(at.cover), rest: { r: at.shape === 'scene' ? outer : 0, shadow: 1 } };
+    const goal = { image: at.shape === 'scene' ? more.scene : cover, place: place(at.cover), rest: { r: at.shape === 'scene' ? outer : at.side === 'right' ? [outer, 0, 0, outer] : [0, outer, outer, 0], shadow: 1 } };
 
     // ── الصفحة (شكل الكتاب) أو ستار المشهد ──
     const sheet = el('div', at.shape === 'scene' ? 'cl-veil' : 'cl-page');
-    place(at.copy)(sheet);
+    if (at.shape === 'page') place(at.copy)(sheet);
     if (at.shape === 'page' && more.scene) { const p = el('img', 'cl-back'); p.alt = ''; p.decoding = 'async'; p.referrerPolicy = 'no-referrer'; p.draggable = false; p.src = more.scene.src; sheet.append(p); }
     if (at.shape === 'page') sheet.append(el('i', 'cl-fold'));
     const act = (fn) => { me.close({ quick: true }); fn?.(); };
     const copy = copyOf(info, more, act);
     place(at.copy)(copy);
-    air.append(sheet, copy);
+    // ستار المشهد داخل النافذة نفسها فيكبر معها: كان بمقاسه الأخير من أول لحظة، فيُرى ظله خارج صورة لم تصل بعد
+    if (at.shape === 'page') air.append(sheet);
+    air.append(copy);
     air.setAttribute('role', 'dialog');
     air.setAttribute('aria-label', info.title);
     air.addEventListener('click', (e) => { e.stopPropagation(); if (!e.target.closest('button')) act(info.open); });
@@ -186,22 +188,26 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
     const seen = (n) => Number(getComputedStyle(n).opacity);
     /** من شفافيته الظاهرة إلى ما نريد: مقاطعة الظهور باختفاء تبدأ من حيث وصل. */
     const fade = (n, to, ms, delay = 0) => { const o = seen(n); n.style.opacity = String(to); run(n, [{ opacity: o }, { opacity: to }], { duration: ms, delay, easing: EASE.move, fill: 'both' }); };
-    const hinge = at.side === 'right' ? 1 : -1;
-    const folded = `perspective(1500px) rotateY(${hinge * 86}deg)`;
-    const turn = (to, ms, easing) => { const now = getComputedStyle(sheet).transform; sheet.style.transform = to; run(sheet, [{ transform: now === 'none' ? 'perspective(1500px) rotateY(0deg)' : now }, { transform: to || 'perspective(1500px) rotateY(0deg)' }], { duration: ms, easing, fill: 'both' }); };
+    /**
+     * صفحة الكتاب ملتصقة بحافة غلافها في كل لحظة وبمقياسه: جسم واحد يكبر ويصغر. كانت تظهر في مكانها الأخير والغلاف صغير بعيد عنها
+     * (المالك، 31 ديسمبر 2026). `show`: تظهر أو تخفت، ومن شفافيتها الظاهرة الآن.
+     */
+    const page = (show) => (path) => {
+      const C = at.cover, edge = (q) => (at.side === 'right' ? q.x + q.w : q.x), o = seen(sheet);
+      sheet.style.opacity = show ? '1' : '0';
+      return path ? [[sheet, path((q, t) => ({ transform: `translate3d(${(edge(q) - edge(C)).toFixed(2)}px, ${(q.y + q.h / 2 - C.y - C.h / 2).toFixed(2)}px, 0px) scale(${(q.h / C.h).toFixed(4)})`, opacity: show ? clamp((t - 0.1) / 0.5, 0, 1) : o * (1 - clamp(t / 0.6, 0, 1)) }))]] : [];
+    };
 
     function enter() {
       const calm = isReduced();
       joint.show(start);
       if (!cover) { const bare = art.cloneNode(true); bare.removeAttribute('style'); bare.classList.add('cl-bare'); joint.node.querySelector('.jt-clip').prepend(bare); }
-      joint.go(goal, { from: { ...local(from), r: radius }, ms: DUR.big, easing: EASE.enter });
+      if (at.shape === 'scene') joint.node.querySelector('.jt-clip').append(sheet);
+      // منحنى يبدأ بهدوء: بمنحنى الدخول كان نصف التكبير في أول 40ms، فيُحسّ قفزة ثم زحفًا
       sheet.style.opacity = '0';
-      if (at.shape === 'scene') fade(sheet, 1, DUR.enter, calm ? 0 : 60);
-      else {
-        if (!calm) { sheet.style.transform = folded; turn('', DUR.expand, EASE.enter); }
-        fade(sheet, 1, DUR.tap);
-      }
-      items().forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: (at.shape === 'scene' ? 130 : 170) + i * SHIFT.stagger, easing: EASE.enter, fill: 'backwards' }));
+      joint.go(goal, { from: { ...local(from), r: radius }, ms: DUR.big, easing: EASE.move, link: at.shape === 'page' ? page(true) : undefined });
+      if (at.shape === 'scene') fade(sheet, 1, DUR.enter, calm ? 0 : 90);
+      items().forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: (calm ? 0 : 200) + i * SHIFT.stagger, easing: EASE.enter, fill: 'backwards' }));
       air.classList.add('is-open');
     }
     function finish() {
@@ -243,8 +249,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
         }
         fade(copy, 0, 100);
         if (at.shape === 'scene') fade(sheet, 0, DUR.small);
-        else { turn(folded, DUR.exit, EASE.move); fade(sheet, 0, DUR.exit, 60); }
-        joint.go({ ...start, place: place(home), rest: { r: radius } }, { ms: DUR.exit + 40, easing: EASE.move, onEnd: finish });
+        joint.go({ ...start, place: place(home), rest: { r: radius } }, { ms: DUR.exit + 40, easing: EASE.move, onEnd: finish, link: at.shape === 'page' ? page(false) : undefined });
       },
       finish,
     };

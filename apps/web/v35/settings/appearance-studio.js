@@ -64,6 +64,16 @@ export function renderAppearanceStudio(body, ctx) {
     row.append(text, input);
     return row;
   };
+  /** ضبط باختيار واحد من عدة: اسمه وشرحه، وتحته الخيارات كلها ظاهرة. */
+  const choice = (d, now, change) => {
+    const box = el('div', 'ls-choice'), text = el('span', 'ls-toggle-text'), row = el('div', 'hs-scope-row');
+    text.append(el('strong', null, d.title), el('small', null, d.note));
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', d.title);
+    row.append(...d.options.map((o) => { const b = el('button', `hs-scope-opt${o.id === now ? ' is-on' : ''}`); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(o.id === now)); b.append(el('strong', null, o.name)); b.onclick = () => { if (o.id !== now) change(o.id); }; return b; }));
+    box.append(text, row);
+    return box;
+  };
   const options = (label, list) => { const r = el('div', 'ls-opts'); r.setAttribute('role', 'radiogroup'); r.setAttribute('aria-label', label); r.append(...list); return r; };
 
   const look = () => readAppearance(storage);
@@ -126,7 +136,7 @@ export function renderAppearanceStudio(body, ctx) {
     ],
     motion: () => [toggle('الحركة الكاملة', 'الصور تغوص وأنت تنزل، والصفحات تدخل بعمق. أطفئها ليصير كل شيء فوريًا وأهدأ.', look().motion !== false, (on) => { saveLook(() => ({ motion: on })); view.live?.demo(); }),
       // للكمبيوتر وحده: على الآيباد والجوال الإصبع يسحب الصف
-      ...(wide && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ? prefDefs('look.rows').map((d) => toggle(d.title, d.note, pref(d.id), (on) => { if (!setPref(d.id, on)) ctx.toast('الجهاز رفض الحفظ. التغيير لهذه المرة فقط.'); after(); })) : [])],
+      ...(wide && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ? prefDefs('look.rows').map((d) => (d.type === 'choice' ? choice : (x, now, fn) => toggle(x.title, x.note, now, fn))(d, pref(d.id), (v) => { if (!setPref(d.id, v)) ctx.toast('الجهاز رفض الحفظ. التغيير لهذه المرة فقط.'); after(); })) : [])],
     unify: () => [
       toggle('توحيد المحتوى', 'رئيسية ومكتبة وبحث واحد لكل أعمالك. مكتبتك وتقدّمك كما هما، وترجع متى شئت.', readStructure(storage).unifyContent, (on) => saveStructure(setUnifyContent(readStructure(storage), on))),
       toggle('النمط الموحد', 'صفحة عمل بشكل واحد للمانجا والأنمي والسينما.', look().unifiedLook === true, (on) => saveLook(() => ({ unifiedLook: on }))),

@@ -315,8 +315,7 @@
   /* ───── الميل: الصورة وضوؤها وظلها، للبطاقة الحية وحدها ───── */
   .v35 .cl-on { z-index: 3; isolation: isolate; }
   .v35.v35 .cl-art { transition: none; backface-visibility: hidden; }
-  .v35 .cl-light, .v35 .cl-glow { position: absolute; display: block; pointer-events: none; opacity: 0; }
-  .v35 .cl-light { z-index: 2; inset: -45%; background: radial-gradient(circle closest-side, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.14) 42%, transparent); }
+  .v35 .cl-glow { position: absolute; display: block; pointer-events: none; opacity: 0; }
   .v35 .cl-glow { z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--cl-tone, var(--paint)) 46%, transparent), transparent); scale: 1.24 1.16; }
 }
 
@@ -331,8 +330,9 @@
 .cl-air .jt-shadow { box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); }
 .cl-air .cl-bare { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 .cl-veil {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
-  border-radius: var(--cl-r);
   background:
     linear-gradient(to top, var(--surface-1) 0, rgb(var(--ink) / 0.9) 30%, rgb(var(--ink) / 0.44) 56%, transparent 80%),
     linear-gradient(to left, rgb(var(--ink) / 0.62), transparent 58%);
@@ -346,8 +346,6 @@
 }
 .cl-air[data-side='left'] > .cl-page { transform-origin: 100% 50%; border-radius: var(--cl-r) 0 0 var(--cl-r); }
 .cl-air[data-side='right'] > .cl-page { transform-origin: 0 50%; border-radius: 0 var(--cl-r) var(--cl-r) 0; }
-.cl-air[data-side='left'] > .jt .jt-clip, .cl-air[data-side='left'] > .jt .jt-shadow { border-radius: 0 var(--cl-r) var(--cl-r) 0; }
-.cl-air[data-side='right'] > .jt .jt-clip, .cl-air[data-side='right'] > .jt .jt-shadow { border-radius: var(--cl-r) 0 0 var(--cl-r); }
 .cl-back { position: absolute; inset: 0; width: 100%; height: 72%; object-fit: cover; object-position: 50% 25%; }
 .cl-back + .cl-fold { background: linear-gradient(to top, var(--bg-raised) 28%, rgb(var(--ink) / 0.86) 52%, rgb(var(--ink) / 0.3)); }
 .cl-fold { position: absolute; inset: 0; }

@@ -128,7 +128,7 @@ import { createUnifiedSearch } from './unified-search.js';
 import { createCinemaPager, createUnifiedDiscover } from './unified-discover.js';
 import { createDiscoverShell } from './shell/discover.js';
 import { createCardFacts } from './shell/card-facts.js';
-import { installCardLife, setCardMarks } from './card-life.js';
+import { dwellOf, installCardLife, setCardMarks } from './card-life.js';
 import { installCardPaths } from './card-paths.js';
 import { onPref, pref } from '../lib/prefs.js';
 import '../lib/tune/look.js';
@@ -4679,7 +4679,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   shelfTurns(pref('look.shelfTurns'));
   teardown.push(onPref('look.shelfTurns', shelfTurns));
   setCardMarks(cardFacts.mark);
-  const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, bounds: () => root.querySelector('.app').getBoundingClientRect() });
+  const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, mode: () => dwellOf(pref('look.cardWindow'), pref('look.cardWait')), bounds: () => root.querySelector('.app').getBoundingClientRect() });
   const cardPaths = installCardPaths(root, { el, glyph, life: cardLife, back: () => handleBack() });
   teardown.push(() => { cardPaths.destroy(); cardLife.destroy(); });
   // المزايا المضافة (extras/): كل واحدة ملف ومفتاح في الإعدادات، ولا يعرفها شيء غير هذا السطر

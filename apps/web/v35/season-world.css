@@ -159,6 +159,8 @@
 @media (min-width: 700px) {
   .v35 .cn-detail.cn-sw.cn-sp-page > .cn-detail-body { container-type: inline-size; padding-top: 92px; }
   .v35 .cn-sp-shelf { --sp-spine: 64px; --sp-gap: 6px; --sp-wide: 100cqw; height: clamp(340px, 54svh, 560px); }
+  /* wide.css يحدّ كل ما في صفحة العمل بـ580px، والرف يقص ما زاد عن عرضه: كان نصفه الأيسر أسود (المالك، 31 ديسمبر 2026) */
+  .v35 .cn-detail.cn-sw .cn-sp-shelf { max-width: none; }
   .v35 .cn-sp-shelf[data-alone='y'] { height: clamp(340px, 54svh, 560px); }
   .v35 .cn-detail.cn-sw .cn-sp-head > .cn-detail-mark .cn-mark-logo { max-width: 360px; max-height: 92px; }
   /* صف واحد فوق الرف: الشعار، ثم الحقائق والقصة بجانبه، ثم الزر على اليسار. لا فراغ في الوسط ولا زر تحت الرف */

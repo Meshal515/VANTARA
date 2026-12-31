@@ -29,8 +29,11 @@ export const coverSize = (w, h, a) => (a > w / h ? { w: h * a, h } : { w, h: w /
 export const pose = (p) => ({ bleed: 0, over: 0, ry: 0, rx: 0, rz: 0, z: 0, p: 1100, r: 0, shadow: 0, gloss: 0, ...p });
 
 const LERP = ['x', 'y', 'w', 'h', 'bleed', 'ry', 'rx', 'rz', 'z', 'p', 'shadow', 'gloss'];
+const corners = (r) => (Array.isArray(r) ? r : [r, r, r, r]);
+/** زاوية واحدة، أو أربع بترتيب CSS (أعلى اليسار ثم مع عقارب الساعة): صفحة الكتاب مدورة من جهة واحدة. */
+const mixR = (a, b, t) => (Array.isArray(a) || Array.isArray(b) ? corners(a).map((v, i) => mix(v, corners(b)[i], t)) : mix(a, b, t));
 export function mixPose(a, b, t) {
-  const o = { r: b.r };
+  const o = { r: mixR(a.r, b.r, t) };
   for (const k of LERP) o[k] = mix(a[k], b[k], t);
   return o;
 }
@@ -39,6 +42,15 @@ const EDGE = 0.08;
 const covered = (q, a, t) => { q.over = mix(a.over, q.bleed * clamp((1 - t) / EDGE), clamp(t / EDGE)); return q; };
 /** مقياس نافذة وضعها `q` وصندوقها في التخطيط `F`. */
 const scaleOf = (q, F) => ({ sx: (q.w + 2 * q.bleed) / F.w, sy: (q.h + 2 * q.bleed) / F.h });
+
+/**
+ * زاوية تُرى `q.r` بكسل في هذه اللحظة، مكتوبة على صندوق ممدود: التمديد مختلف في المحورين، فلكل محور رقمه. كانت تُحسب مرة عند
+ * البداية فتتمدد مع النافذة من 17 إلى 48 ثم تقفز إلى 16 حين تستقر (المالك، 31 ديسمبر 2026).
+ */
+export function cornerRadius(q, F) {
+  const { sx, sy } = scaleOf(q, F), r = corners(q.r);
+  return `${r.map((v) => px(v / sx)).join(' ')} / ${r.map((v) => px(v / sy)).join(' ')}`;
+}
 
 /** transform النافذة: مركزها ينتقل، ثم المنظور حول مركزها هي (فلا يميل طريقها). */
 export function boxTransform(q, F) {
@@ -187,7 +199,7 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
     node.style.transform = r.ry || r.rx || r.rz ? boxTransform({ ...r, bleed: 0 }, r) : '';
     shadow.style.opacity = String(r.shadow);
     gloss.style.opacity = String(r.gloss);
-    clip.style.borderRadius = r.r ? `${r.r}px` : '';
+    clip.style.borderRadius = shadow.style.borderRadius = corners(r.r).map((v) => `${v}px`).join(' ');
     for (const l of layers) { l.node.style.cssText = ''; }
   };
   const restPose = (s) => pose({ ...layoutBox(node), ...s.rest });
@@ -210,7 +222,7 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
 
   /**
    * @param {object} next
-   * @param {{ from?: object|null, turn?: number, tip?: number, lift?: number, dip?: number, flip?: boolean, held?: boolean, link?: (at: Function) => any[], ms?: number, onEnd?: (on: boolean) => void }} o
+   * @param {{ from?: object|null, turn?: number, tip?: number, lift?: number, dip?: number, flip?: boolean, held?: boolean, link?: (at?: Function) => any[], ms?: number, onEnd?: (on: boolean) => void }} o
    */
   function go(next, o = {}) {
     if (!spec && !o.from) { show(next); o.link?.(); o.onEnd?.(true); return null; }
@@ -244,18 +256,20 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
 
     const turned = o.flip && Math.abs(start.ry) < 90;
     path = turned ? flipPath(start, end, o) : foldPath(start, end, o);
-    fades = turned ? (t) => (t > 0.5 ? 1 : 0) : (t) => (fresh ? clamp((t - 0.24) / 0.36) : 1);
+    fades = turned ? (t) => (t > 0.5 ? 1 : 0) : (t) => (fresh ? clamp((t - 0.12) / 0.6) : 1);
     const times = [];
     for (let i = 0; i <= STEPS; i++) times.push([i / STEPS, i / STEPS > 0.5]);
     if (turned) times.splice(STEPS / 2 + 1, 0, [0.5, true]);
     const at = (fn) => times.map(([t, back]) => ({ offset: t, ...fn(path(t, back), t, back) }));
-    const small = start.r && start.w * start.h < end.w * end.h ? start : end.r ? end : start;
-    const ss = scaleOf(small, F);
-    clip.style.borderRadius = small.r ? `${px(small.r / ss.sx)} / ${px(small.r / ss.sy)}` : '0';
-    shadow.style.borderRadius = clip.style.borderRadius;
+    // ظلها بزاوية نهايتها: يظهر معها، فيكون صحيحًا حين يُرى
+    const last = end.w * end.h >= start.w * start.h ? end : start;
+    shadow.style.borderRadius = cornerRadius(last, F);
     node.style.transform = '';
     const parts = [
       [node, at((q) => ({ transform: boxTransform(q, F) }))],
+      // الاستثناء الوحيد من «transform وopacity وحدهما»: زاوية على صندوق ممدود لا تثبت إلا أن تُكتب مع كل إطار. عنصر واحد، على
+      // الكمبيوتر والآيباد وحدهما، ولو تأخر إطار منها بقي الحجم على المركّب سلسًا والزاوية تلحقه
+      [clip, at((q) => ({ borderRadius: cornerRadius(q, F) }))],
       [shadow, at((q) => ({ opacity: q.shadow }))],
       [gloss, at((q) => ({ opacity: q.gloss }))],
     ];
@@ -267,12 +281,12 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
       const f = l === fresh ? fades : () => l.o ?? 1;
       const grow = same && l === top ? (t) => mix(l.o ?? 1, 1, clamp(t * 2)) : f;
       parts.push([l.node, at((q, t, back) => ({
-        transform: plateTransform(q, F, fit ?? { a: from.a, x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) }, 1 + 0.06 * bell(t)),
+        transform: plateTransform(q, F, fit ?? { a: from.a, x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) }),
         opacity: turned && l === fresh ? (back ? 1 : 0) : grow(t),
       }))]);
     });
     if (same) { top.image = next.image; top.node.firstChild.style.objectPosition = `${next.image.x * 100}% ${next.image.y * 100}%`; }
-    parts.push(...(o.link?.() ?? []).filter(Boolean));
+    parts.push(...(o.link?.(at) ?? []).filter(Boolean));
 
     run = track(parts, {
       held: o.held, ms: o.ms ?? DUR.join, easing: o.easing ?? EASE.move,

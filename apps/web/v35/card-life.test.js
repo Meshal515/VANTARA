@@ -1,6 +1,6 @@
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cardOf, artOf, cardWork, installCardLife, markCard, pointerAt, setCardMarks, springStep, takesPress, tiltPose, tiltTransform, workOf } from './card-life.js';
+import { dwellOf, cardOf, artOf, cardWork, installCardLife, markCard, pointerAt, setCardMarks, springStep, takesPress, tiltPose, tiltTransform, workOf } from './card-life.js';
 import { OVER_SCENE, sceneReady, windowPlace } from './card-window.js';
 import { boxTransform, pose } from './shared-element.js';
 
@@ -90,7 +90,7 @@ describe('المشهد', () => {
 });
 
 // ───── السلوك: جذر فيه ستون بطاقة، ومؤشر حقيقي الأحداث، وساعة نتحكم بها ─────
-function stage({ width = 1440, height = 900, cards = 60 } = {}) {
+function stage({ width = 1440, height = 900, cards = 60, mode } = {}) {
   const { document, window } = parseHTML('<!doctype html><html><body><div class="v35"><div class="app"></div></div></body></html>');
   const root = document.querySelector('.v35'), app = root.firstElementChild;
   const frames = [];
@@ -111,7 +111,7 @@ function stage({ width = 1440, height = 900, cards = 60 } = {}) {
     return cardWork(c, { ref: `anime:${i + 1}`, work: { id: i + 1 } });
   });
   const asked = [];
-  const life = installCardLife(root, { win, el, glyph: () => '', isReduced: () => false, bounds: () => ({ left: 0, right: width }), describe: (card) => { asked.push(workOf(card).ref); return null; } });
+  const life = installCardLife(root, { win, el, glyph: () => '', isReduced: () => false, bounds: () => ({ left: 0, right: width }), describe: (card) => { asked.push(workOf(card).ref); return null; }, ...(mode && { mode }) });
   let clock = 0;
   return {
     root, document, life, list, asked, heard, win,
@@ -142,7 +142,7 @@ describe('السلوك على الجذر', () => {
     s.move(s.root, 5, 890);
     expect(s.run(400)).toBe(0);
     expect(s.life.state()).toMatchObject({ live: 0, running: false, windows: 0 });
-    expect(s.root.querySelectorAll('.cl-on, .cl-light, .cl-glow, .cl-art')).toHaveLength(0);
+    expect(s.root.querySelectorAll('.cl-on, .cl-glow, .cl-art')).toHaveLength(0);
     expect(s.list.every((c) => !c.firstElementChild.style.transform)).toBe(true);
   });
   it('والمؤشر ساكن على بطاقة: الحلقة تقف حين تستقر (الخمول صفر إطارات)', () => {
@@ -157,6 +157,31 @@ describe('السلوك على الجذر', () => {
     expect(s.asked).toEqual([]);
     vi.advanceTimersByTime(1000);
     expect(new Set(s.asked)).toEqual(new Set(['anime:60']));
+  });
+  // كان الجار ينفتح بعد 130ms من إغلاق النافذة قبله (المالك، 31 ديسمبر 2026)
+  it('الوقفة كاملة كل مرة بما اختاره، للأول ولجاره بعده، والحركة تبدؤها من جديد', () => {
+    for (const seconds of ['0.5', '1', '3']) {
+      const s = stage({ mode: () => dwellOf('auto', seconds) }), ms = Number(seconds) * 1000, at = (i, dx = 60) => { s.asked.length = 0; s.move(s.list[i], i * 200 + dx, 60); };
+      // البطاقة تُسأل عند 110ms تجهيزًا، ثم مرة لحظة الفتح
+      const waits = () => { vi.advanceTimersByTime(ms - 5); expect(s.asked).toHaveLength(1); };
+      at(0); waits(); vi.advanceTimersByTime(10); expect(s.asked).toEqual(['anime:1', 'anime:1']);
+      at(1); waits(); at(1, 90); waits(); vi.advanceTimersByTime(10); expect(s.asked).toEqual(['anime:2', 'anime:2']);
+      s.life.destroy();
+    }
+  });
+  it('«بالزر الأيمن»: الوقوف لا يفتح ولا يسأل، والزر يفتح. و«مقفلة»: لا شيء، والزر يبقى لقائمة الشاشة. والتغيير يسري فورًا', () => {
+    let how = 'press';
+    const s = stage({ mode: () => dwellOf(how, '0.5') }), right = () => s.fire(s.list[0], 'contextmenu', { pointerType: 'mouse', clientX: 60, clientY: 60 });
+    s.move(s.list[0], 60, 60); vi.advanceTimersByTime(6000);
+    expect(s.asked).toEqual([]);
+    expect(right().defaultPrevented).toBe(true);
+    expect(s.asked).toEqual(['anime:1']);
+    how = 'off'; s.asked.length = 0;
+    s.move(s.list[1], 260, 60); vi.advanceTimersByTime(6000);
+    expect([right().defaultPrevented, s.asked]).toEqual([false, []]);
+    how = 'auto';
+    s.move(s.list[2], 460, 60); vi.advanceTimersByTime(505);
+    expect(s.asked).toEqual(['anime:3', 'anime:3']);
   });
   it('التمرير يلغي الوقفة: بطاقة جاءت تحت المؤشر وحدها لا تنفتح', () => {
     const s = stage();
@@ -190,7 +215,7 @@ describe('السلوك على الجذر', () => {
     const s = stage();
     s.move(s.list[0], 60, 60); s.run(3);
     s.life.destroy();
-    expect(s.root.querySelectorAll('.cl-on, .cl-light')).toHaveLength(0);
+    expect(s.root.querySelectorAll('.cl-on, .cl-glow')).toHaveLength(0);
     s.move(s.list[1], 260, 60);
     expect(s.run(5)).toBe(0);
     expect(takesPress(s.list[1])).toBe(false);
