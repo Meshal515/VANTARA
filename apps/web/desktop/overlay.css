@@ -95,7 +95,7 @@ html.desktop-overlay .pp-route__text strong {
 }
 html.desktop-overlay .pp-route__text small {
   color: var(--text-2);
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   line-height: var(--lh-title);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -347,12 +347,12 @@ html.desktop-overlay .pwa-player .pp-metric { display: flex; align-items: center
 /* سطر طويل (تسلسل البدء): الاسم فوق والقيمة تحته بعرض اللوحة، لا تتراكب */
 html.desktop-overlay .pwa-player .pp-metric--wide { flex-direction: column; align-items: stretch; gap: var(--sp-4); }
 html.desktop-overlay .pwa-player .pp-metric--wide b { white-space: normal; line-height: var(--lh-body); text-align: start; }
-html.desktop-overlay .pp-metric span { flex: 1; min-width: 0; font-size: var(--fs-body); color: var(--text-2); }
+html.desktop-overlay .pp-metric span { flex: 1; min-width: 0; font-size: var(--fs-meta); color: var(--text-2); }
 html.desktop-overlay .pp-metric b { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-1); }
 html.desktop-overlay .pp-metric--ok b { color: var(--ok); }
 html.desktop-overlay .pp-metric--warn b { color: var(--warn); }
 html.desktop-overlay .pp-metric--bad b { color: var(--bad); }
-html.desktop-overlay .pp-metric--soft b { color: var(--text-2); font-size: var(--fs-body); }
+html.desktop-overlay .pp-metric--soft b { color: var(--text-2); font-size: var(--fs-meta); }
 html.desktop-overlay .pp-metric--mute b { color: var(--text-3); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="network"] .pp-row-item { margin-top: var(--sp-12); }
 /* شريحة القياس فوق الفيديو: تحت الشريط العلوي حين يظهر، وفي الزاوية حين يختفي */
@@ -378,7 +378,7 @@ html.desktop-overlay .pp-next small { font-size: var(--fs-caption); font-weight:
 html.desktop-overlay .pp-next strong { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
 html.desktop-overlay .pp-next span { font-size: var(--fs-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
 html.desktop-overlay .pp-next__row { display: flex; gap: var(--sp-8); margin-top: var(--sp-12); }
-html.desktop-overlay .pp-next__btn { flex: 1; min-height: 40px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font-weight: var(--fw-strong); font-size: var(--fs-body); }
+html.desktop-overlay .pp-next__btn { flex: 1; min-height: 40px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font-weight: var(--fw-strong); font-size: var(--fs-meta); }
 html.desktop-overlay .pp-next__btn--primary { background: var(--accent); color: var(--on-accent); }
 html.desktop-overlay .pp-next__btn:hover { filter: brightness(1.12); }
 /* اختيار صديق: حرف أول في دائرة كـavatar() في الـAPK (36dp بلون SURFACE_3) */

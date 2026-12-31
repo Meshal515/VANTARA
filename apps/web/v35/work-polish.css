@@ -38,7 +38,7 @@
 .v35 #detail :is(.mw-desc, .summary).clamped:dir(ltr) { padding-right: 1em; margin-right: -1em; }
 /* رأس الفصول وصفوفها */
 .v35 #detail .mw-shead { margin-bottom: var(--sp-16); }
-.v35 #detail :is(.mw-shead small, .mw-count, .mw-sort) { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 #detail :is(.mw-shead small, .mw-count, .mw-sort) { font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-2); }
 .v35 #detail :is(.mw-src .source-chip, .mw-ranges button) { height: 36px; min-height: 36px; border-radius: var(--r-pill); background: none; padding: 0; margin-inline-end: var(--sp-12); font-size: var(--fs-body); color: var(--text-3); }
 .v35 #detail .mw-src .source-chip b { opacity: 1; font-size: var(--fs-meta); }
 .v35 #detail .mw-src .source-chip[aria-checked='true'],
@@ -80,7 +80,7 @@
 .v35 #detail[data-look='page'] .detail-folio { justify-content: flex-start; direction: rtl; }
 .v35 #detail[data-look='page'] .detail-folio b { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: 58px; letter-spacing: -3px; }
 .v35 #detail[data-look='page'] .detail-folio span { font-size: var(--fs-body-lg); color: var(--text-2); }
-.v35 #detail[data-look='page'] .detail-kicker { font-size: var(--fs-body); color: var(--text-2); }
+.v35 #detail[data-look='page'] .detail-kicker { font-size: var(--fs-meta); color: var(--text-2); }
 .v35 #detail[data-look='page'] .detail-meta h1 { font-size: var(--fs-title-lg); }
 .v35 #detail[data-look='page'] .detail-sub { justify-content: flex-start; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); text-align: right; }
 .v35 #detail[data-look='page'] #detailWho { display: block; }
@@ -88,7 +88,7 @@
 .v35 #detail[data-look='page'] .read-cta { position: relative; overflow: hidden; min-height: 54px; border-radius: var(--r-pill); }
 .v35 #detail[data-look='page'] .read-cta small { font-size: var(--fs-meta); font-weight: var(--fw-label); opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
 .v35 #detail[data-look='page'] .detail-quick { gap: var(--sp-8); margin-top: var(--sp-12); border: 0; }
-.v35 #detail[data-look='page'] .quick-btn { min-height: 48px; border-radius: var(--r-pill); background: var(--surface-1); font-size: var(--fs-body); font-weight: var(--fw-strong); }
+.v35 #detail[data-look='page'] .quick-btn { min-height: 48px; border-radius: var(--r-pill); background: var(--surface-1); font-size: var(--fs-meta); font-weight: var(--fw-strong); }
 .v35 #detail[data-look='page'] .quick-btn + .quick-btn { border: 0; }
 .v35 #detail[data-look='page'] .quick-btn[aria-pressed='true'] { background: var(--surface-3); color: var(--text-1); }
 .v35 #detail[data-look='page'] .block { padding-top: var(--sp-40); }
@@ -126,7 +126,7 @@
 /* رقم الفصل يسود خانته: الدائرة لا تظهر إلا على المقروء، أو حين تمر الفأرة، أو في وضع التعليم. مساحة لمسها تبقى */
 .v35 #detail[data-look='resume'] .mw-cell:not(.read) .mw-cell-mark i { width: 7px; height: 7px; border-radius: 50%; box-shadow: none; border: 0; background: var(--text-4); }
 .v35 #detail[data-look='resume'] .mw-cell.here .mw-cell-mark i { background: currentColor; opacity: 0.6; }
-.v35 #detail[data-look='resume'] .mw-quick-btn { border-radius: var(--r-pill); font-size: var(--fs-body); color: var(--text-1); }
+.v35 #detail[data-look='resume'] .mw-quick-btn { border-radius: var(--r-pill); font-size: var(--fs-meta); color: var(--text-1); }
 
 /* «ويبتوني»: خط الزمن أبيض وأسود. الجديد نقطة مضيئة، والقديم مفرّغ بخط رفيع */
 .v35 #detail[data-look='webtoon'] .mw-ch .n { box-shadow: inset 0 0 0 1.5px var(--veil-4); color: var(--text-1); }
@@ -158,8 +158,8 @@
 /* «معلومات»: القيمة بجانب اسمها، لا في طرف الشاشة الآخر */
 .v35 .wl .wl-facts > div { justify-content: flex-start; gap: 0; }
 /* عرض لا أساس مرونة: على الكمبيوتر الخانة عمودية، والأساس يصير ارتفاعًا فارغًا بين الاسم وقيمته */
-.v35 .wl .wl-facts > div > small { flex: none; min-width: 92px; color: var(--text-3); font-size: var(--fs-body); }
-.v35 .wl .wl-facts > div > b { text-align: right; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-1); }
+.v35 .wl .wl-facts > div > small { flex: none; min-width: 92px; color: var(--text-3); font-size: var(--fs-meta); }
+.v35 .wl .wl-facts > div > b { text-align: right; font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-1); }
 .v35 .wl-episode .wl-facts { padding: 0; background: none; }
 /* الشخصيات: الاسم في وسط وجهه، سطران */
 .v35 .wl :is(.wl-ring, .wl-grid4) .ch > :is(b, span) { font-size: var(--fs-meta); }
@@ -169,7 +169,7 @@
 .v35 .wl-card .wl-tall .ch { display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--sp-8) var(--sp-8); }
 .v35 .wl-card .wl-tall .ch > img { position: absolute; inset: 0; object-fit: cover; }
 .v35 .wl-card .wl-tall .ch > :is(b, span) { position: relative; inset: auto; z-index: 2; text-align: right; }
-.v35 .wl-card .wl-tall .ch > b { font-size: var(--fs-body); line-height: var(--lh-title); }
+.v35 .wl-card .wl-tall .ch > b { font-size: var(--fs-meta); line-height: var(--lh-title); }
 .v35 .wl-card .wl-tall .ch > span { margin-top: var(--sp-2); font-size: var(--fs-caption); color: var(--text-2); }
 .v35 .wl .wl-ring .ch > :is(b, span) { text-align: center; }
 /* «المنصة»: شريط التشغيل سطح مصمت، والاسم يُقص من آخره */
@@ -182,7 +182,7 @@
 .v35 .wl-platform .er.cur { box-shadow: inset -3px 0 0 var(--accent); border-radius: 0; background: none; outline: 0; }
 /* «البطاقة الطائرة»: الغلاف وحده في الضوء، بلا شعار شبحي مبتور خلفه */
 .v35 .wl-card .wl-logo-layer { display: none; }
-.v35 .wl-card .wl-info .wl-sub { font-size: var(--fs-body); color: var(--text-2); }
+.v35 .wl-card .wl-info .wl-sub { font-size: var(--fs-meta); color: var(--text-2); }
 .v35 .wl-card .sp > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: var(--fs-body-lg); line-height: var(--lh-title); }
 .v35 .wl-card .sp > span { font-size: var(--fs-meta); color: var(--text-2); }
 /* القصة اللاتينية من حافة الصفحة العربية كبقية الأقسام */
@@ -209,7 +209,7 @@
 .v35 .cn-detail:not(.cn-sw) :is(.cn-ep-sub, .cn-ep-over, .cn-eps-count) { font-size: var(--fs-meta); }
 .v35 .cn-detail:not(.cn-sw) .cn-ep-sub { color: var(--text-2); }
 .v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: var(--fs-body-lg); line-height: var(--lh-read); }
-.v35 .cn-detail:not(.cn-sw) :is(.cn-detail-body > .cn-facts, .cn-genre-line) { font-size: var(--fs-body); color: var(--text-2); }
+.v35 .cn-detail:not(.cn-sw) :is(.cn-detail-body > .cn-facts, .cn-genre-line) { font-size: var(--fs-meta); color: var(--text-2); }
 /* القصة القصيرة بالعربية: ثلاثة أسطر محجوزة لنص من سطرين تترك فراغًا فوق «المزيد». الحجز قبل وصولها وحده */
 .v35 .cn-detail .cn-synopsis.clamped:not(:empty):not(.cn-pending) { min-height: 0; }
 /* اسم الممثل كاملًا: عمود 74px كان يقص «McConaughey» من آخره */

@@ -263,7 +263,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-strong);
   padding: var(--sp-12) var(--sp-16);
   border-radius: var(--card-r);

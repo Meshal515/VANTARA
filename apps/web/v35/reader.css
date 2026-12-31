@@ -802,7 +802,7 @@
  * الأسفل بتصميمه الحالي (كبسولة ودائرة تُسحب) ولونه وحده أسود صلب (قرار المالك). السلوك كما هو. */
 .v35 .rd-top { background: var(--bg); padding-bottom: var(--sp-6); gap: var(--sp-4); padding-inline: var(--sp-8); }
 .v35 .rd-titles strong { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
-.v35 .rd-titles span { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-2); }
+.v35 .rd-titles span { font-size: var(--fs-meta); font-weight: var(--fw-strong); color: var(--text-2); }
 .v35 .rd-top .icon-btn { color: var(--text-1); }
 .v35 .rd-tl-btn { height: 36px; padding: 0 var(--sp-12); border: 0; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-1); font-size: var(--fs-body); font-weight: var(--fw-strong); }
 .v35 .rd-tl-btn[aria-pressed='true'] { background: var(--paint); color: var(--on-paint); }
@@ -816,7 +816,7 @@
 .v35 .rd-chapter-choice { border-bottom: 0; border-radius: var(--r-md); min-height: 52px; padding: var(--sp-12) var(--sp-8); }
 .v35 .rd-chapter-choice.is-current { background: var(--surface-2); color: var(--text-1); }
 .v35 .rd-chapter-choice__number { font-weight: var(--fw-title); font-size: var(--fs-title-sm); }
-.v35 .rd-chapter-choice__title { color: var(--text-4); font-size: var(--fs-body); }
+.v35 .rd-chapter-choice__title { color: var(--text-4); font-size: var(--fs-meta); }
 .v35 .rd-chapter-choice.is-read .rd-chapter-choice__number, .v35 .rd-chapter-choice.is-read .rd-chapter-choice__title { color: var(--text-4); }
 .v35 .rd-chapter-local { color: var(--text-2); }
 .v35.rd .sheet-item { min-height: 56px; border-radius: var(--r-md); color: var(--text-1); font-size: var(--fs-title-sm); font-weight: var(--fw-strong); }

@@ -36,7 +36,7 @@
 /* قبل الكتابة: شرائح هادئة بلا حدود، وقائمة رائج مرقّمة بغلاف صغير (الرقم بلون الواجهة) */
 .us-sh .us-link{margin-inline-start:auto;font-size:var(--fs-meta);font-weight:var(--fw-label);color:var(--text-3)}
 .us-chips{display:flex;flex-wrap:wrap;gap:var(--sp-8);padding:0 var(--us-g)}
-.us-chip{display:inline-flex;align-items:center;height:38px;padding:0 var(--sp-16);border-radius:var(--r-pill);background:var(--veil-1);color:var(--text-1);font-size:var(--fs-body);font-weight:var(--fw-label);transition:background-color 120ms ease,transform 120ms ease}
+.us-chip{display:inline-flex;align-items:center;height:38px;padding:0 var(--sp-16);border-radius:var(--r-pill);background:var(--veil-1);color:var(--text-1);font-size:var(--fs-meta);font-weight:var(--fw-label);transition:background-color 120ms ease,transform 120ms ease}
 .us-chip:active{transform:scale(.97);background:var(--veil-2)}
 .us-chip--recent{padding:0;gap:0}
 .us-chip-go{display:inline-flex;align-items:center;gap:var(--sp-8);height:100%;padding:0 var(--sp-6) 0 0;padding-inline:var(--sp-12) var(--sp-4);color:inherit;font:inherit;max-width:60vw}

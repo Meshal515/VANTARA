@@ -276,7 +276,7 @@
   color: var(--accent-text);
 }
 .v35 .shortcut-label {
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-title);
   white-space: nowrap;
   overflow: hidden;
@@ -438,7 +438,7 @@
   margin-top: 0;
   min-height: 0;
   align-self: end;
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-strong);
 }
 
@@ -640,7 +640,7 @@
 .v35 #detail .mw-h { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 #detail .mw-story .mw-h { margin-bottom: var(--sp-8); }
 .v35 #detail .mw-desc {
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   line-height: var(--lh-read);
   color: var(--text-2);
   unicode-bidi: plaintext;
@@ -1057,7 +1057,7 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
   background: var(--surface-2);
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
 }
-.v35 #detail .mw-selhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding-inline-start: var(--sp-4); font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); }
+.v35 #detail .mw-selhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding-inline-start: var(--sp-4); font-size: var(--fs-meta); font-weight: var(--fw-strong); color: var(--text-1); }
 .v35 #detail .mw-selclose { width: 40px; height: 40px; margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-6)) 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
 .v35 #detail .mw-selacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-8); margin-top: var(--sp-12); }
 .v35 #detail .mw-selbtn {
@@ -1174,7 +1174,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-title {
   margin-top: var(--sp-8);
   min-height: calc(2 * 1.35em);
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-strong);
   line-height: var(--lh-title);
   /* اللاتيني يُقطع من آخره ويبقى على حافة العربي تحته (يمينًا) كما في النموذج */
@@ -2094,7 +2094,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   border-radius: 50%;
   background: var(--bg);
   box-shadow: inset 0 0 0 2px var(--accent-line);
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-title);
   color: var(--text-1);
   font-variant-numeric: tabular-nums;

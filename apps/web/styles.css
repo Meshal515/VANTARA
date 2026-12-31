@@ -559,7 +559,7 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 }
 .toast--in:not(.v35 *) { opacity: 1; transform: none; }
 .toast--out:not(.v35 *) { opacity: 0; transform: translateY(-10px) scale(.98); }
-.toast__title:not(.v35 *) { font-size: var(--fs-body); font-weight: var(--fw-strong); }
+.toast__title:not(.v35 *) { font-size: var(--fs-meta); font-weight: var(--fw-strong); }
 .toast__copy:not(.v35 *) { display: grid; gap: var(--sp-2); min-width: 0; text-align: right; unicode-bidi: plaintext; }
 /* تنبيه من شخص: وجهه وسطر واحد، على سطح التطبيق الداكن */
 .toast--person:not(.v35 *) {

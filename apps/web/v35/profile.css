@@ -93,7 +93,7 @@
 .v35 .pf-themed .pf-stats { padding: var(--sp-16) var(--sp-16); }
 .v35 .pf-stat { display: grid; min-width: 0; }
 .v35 .pf-stat strong { font-size: var(--fs-display); font-weight: var(--fw-title); line-height: var(--lh-tight); color: var(--text-1); font-variant-numeric: tabular-nums; }
-.v35 .pf-stat span { font-size: var(--fs-body); font-weight: var(--fw-label); line-height: var(--lh-body); color: var(--text-2); }
+.v35 .pf-stat span { font-size: var(--fs-meta); font-weight: var(--fw-label); line-height: var(--lh-body); color: var(--text-2); }
 
 /* ── الأقسام ── */
 .v35 .pf-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-40); padding: var(--sp-40) 0 var(--sp-24); }
@@ -124,7 +124,7 @@
 .v35 .pf-slot--empty :is(.pf-first-frame, .pf-card-frame) { display: grid; place-items: center; }
 .v35 .pf-slot-plus { font-size: var(--fs-title-lg); font-weight: var(--fw-label); color: var(--text-2); }
 .v35 .pf-slot-hint { color: var(--text-3); }
-.v35 .pf-slot-remove { display: none; width: 100%; min-height: 44px; margin-top: var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--danger); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-title); cursor: pointer; }
+.v35 .pf-slot-remove { display: none; width: 100%; min-height: 44px; margin-top: var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--danger); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-title); cursor: pointer; }
 .v35 .pf-top5[data-arranging='true'] .pf-slot-remove { display: block; }
 .v35 .pf-top5[data-arranging='true'] .pf-arrange { color: var(--text-1); }
 .v35 .pf-skel { background: var(--surface-2); animation: v35-pulse 1.4s ease-in-out infinite; }

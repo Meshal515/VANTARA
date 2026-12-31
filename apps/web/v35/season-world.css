@@ -46,7 +46,7 @@
 .v35 .cn-sw-facts > * + *::before { content: '·'; margin-inline: var(--sp-8); color: var(--text-3); }
 .v35 .cn-sw-facts > .cn-imdb::before { order: 3; }
 .v35 .cn-sw-soon { color: var(--text-1); }
-.v35 .cn-detail.cn-sw > .cn-detail-body > .cn-genre-line { margin: var(--sp-6) 0 0; font-size: var(--fs-body); color: var(--text-2); text-align: start; }
+.v35 .cn-detail.cn-sw > .cn-detail-body > .cn-genre-line { margin: var(--sp-6) 0 0; font-size: var(--fs-meta); color: var(--text-2); text-align: start; }
 .v35.v35 .cn-detail.cn-sw #cinemaPlay { width: 100%; max-width: none; height: 52px; margin: var(--sp-16) 0 0; border-radius: var(--cn-r, var(--r-cinema)); background: var(--accent); color: var(--on-accent); font-size: var(--fs-title-sm); font-weight: var(--fw-title); }
 .v35.v35 .cn-detail.cn-sw #cinemaPlay:disabled { background: var(--surface-2); color: var(--text-2); }
 .v35 .cn-sw-reel { margin-top: var(--sp-16); }
@@ -165,8 +165,8 @@
 
 /* ───── عن المسلسل، البطولة، قد يعجبك ───── */
 .v35 .cn-detail.cn-sw :is(.cn-about, .cn-cast, .cn-credits, .cn-similar) { max-width: none; margin-top: var(--sp-48); }
-.v35 .cn-detail.cn-sw .cn-about > .cn-facts { margin-top: var(--sp-12); font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
-.v35 .cn-detail.cn-sw .cn-about > .cn-genre-line { margin: var(--sp-8) 0 var(--sp-12); font-size: var(--fs-body); color: var(--text-2); text-align: start; }
+.v35 .cn-detail.cn-sw .cn-about > .cn-facts { margin-top: var(--sp-12); font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 .cn-detail.cn-sw .cn-about > .cn-genre-line { margin: var(--sp-8) 0 var(--sp-12); font-size: var(--fs-meta); color: var(--text-2); text-align: start; }
 .v35 .cn-detail.cn-sw .cn-about .cn-synopsis { margin-top: var(--sp-12); font-size: var(--fs-body-lg); line-height: var(--lh-read); }
 .v35 .cn-detail.cn-sw .cn-cast .cn-section-title { margin-bottom: var(--sp-16); }
 
@@ -212,8 +212,8 @@
   .v35 .cn-detail.cn-sw .cn-ep-top { gap: var(--sp-12); }
   .v35 .cn-detail.cn-sw .cn-ep-no { font-size: var(--fs-hero); }
   .v35 .cn-detail.cn-sw .cn-ep-title { font-size: var(--fs-title-sm); }
-  .v35 .cn-detail.cn-sw .cn-ep-sub { font-size: var(--fs-body); }
-  .v35 .cn-detail.cn-sw .cn-ep-over { font-size: var(--fs-body); }
+  .v35 .cn-detail.cn-sw .cn-ep-sub { font-size: var(--fs-meta); }
+  .v35 .cn-detail.cn-sw .cn-ep-over { font-size: var(--fs-meta); }
   .v35 .cn-detail.cn-sw .cn-ep-seen { top: 12px; inset-inline-start: 12px; width: 36px; height: 36px; }
   .v35 .cn-detail.cn-sw .cn-ep-art .cn-progress { inset: 0 0 auto; }
   .v35 .cn-ep-kick { position: absolute; inset-inline-start: 0; bottom: 100%; margin-bottom: var(--sp-2); }

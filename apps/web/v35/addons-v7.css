@@ -125,7 +125,7 @@
 .v7-addon .v7-tab.active .v7-count{color:var(--v7-accent)}
 .v7-addon .v7-tools{gap:var(--sp-8);margin-bottom:var(--sp-6)}
 .v7-addon .v7-search,.v7-addon .v7-filter{height:42px;border:0;border-radius:var(--r-md);background:var(--surface-1)}
-.v7-addon .v7-filter{min-width:0;gap:var(--sp-8);padding:0 var(--sp-12);font-size:var(--fs-body);color:var(--text-2)}
+.v7-addon .v7-filter{min-width:0;gap:var(--sp-8);padding:0 var(--sp-12);font-size:var(--fs-meta);color:var(--text-2)}
 .v7-addon .v7-menu{border:0;box-shadow:var(--shadow-3),0 0 0 1px var(--v7-line)}
 .v7-addon .v7-section-head{margin:var(--sp-20) 0 var(--sp-2)}
 .v7-addon .v7-section-head h3,.v7-addon .v7-group-title{font-size:var(--fs-meta);font-weight:var(--fw-strong);color:var(--text-3);letter-spacing:.01em}
@@ -150,7 +150,7 @@
 /* الأفعال: بلا إطارات. «تثبيت» بلون القسم الخفيف، و«فتح» كلمة؛ الحذف رمز */
 .v7-addon .v7-actions{gap:var(--sp-4)}
 .v7-addon .v7-native-actions,.v7-addon .v7-native-actions[class]{width:auto;min-width:0}
-.v7-addon .v7-simple-btn{height:36px;min-width:0;padding:0 var(--sp-8);border:0;border-radius:var(--r-pill);background:transparent;color:var(--v7-accent);font-size:var(--fs-body);font-weight:var(--fw-strong)}
+.v7-addon .v7-simple-btn{height:36px;min-width:0;padding:0 var(--sp-8);border:0;border-radius:var(--r-pill);background:transparent;color:var(--v7-accent);font-size:var(--fs-meta);font-weight:var(--fw-strong)}
 .v7-addon .v7-go{width:36px;padding:0;font-size:0;color:var(--text-3)}
 .v7-addon .v7-go svg{width:18px;height:18px}
 .v7-addon .v7-trash,.v7-addon .v7-trash-holder{width:36px;min-width:36px}
@@ -158,7 +158,7 @@
 .v7-addon .v7-trash:active{color:var(--danger);background:var(--danger-soft)}
 .v7-addon .v7-trash svg{width:18px;height:18px}
 .v7-addon .v7-flip,.v7-addon .v7-flip[class]{width:74px;min-width:74px;height:34px}
-.v7-addon .v7-face{border-radius:var(--r-pill);font-size:var(--fs-body);font-weight:var(--fw-strong);gap:var(--sp-4)}
+.v7-addon .v7-face{border-radius:var(--r-pill);font-size:var(--fs-meta);font-weight:var(--fw-strong);gap:var(--sp-4)}
 .v7-addon .v7-front{background:var(--v7-soft);color:var(--v7-accent)}
 .v7-addon .v7-rear{background:transparent;border:0;color:var(--v7-accent)}
 .v7-addon .v7-rear svg{width:16px;height:16px}
@@ -166,7 +166,7 @@
 .v7-addon .v7-empty{min-height:38vh;gap:var(--sp-8)}
 .v7-addon .v7-empty-symbol{width:56px;height:56px;border:0;border-radius:var(--r-lg);background:var(--surface-1);color:var(--text-3)}
 .v7-addon .v7-empty h3{font-size:var(--fs-title);font-weight:var(--fw-strong)}
-.v7-addon .v7-empty p{font-size:var(--fs-body)}
+.v7-addon .v7-empty p{font-size:var(--fs-meta)}
 .v7-addon .v7-diagnostic:empty{display:none}
 /* النافذة: سطوح بلا حدود */
 .v7-addon .v7-dialog{border:0;border-radius:var(--r-xl);box-shadow:var(--shadow-3),0 0 0 1px var(--v7-line)}
@@ -245,7 +245,7 @@
 .v7-addon .v7-fallback.v7-initial{border-radius:var(--r-lg);font-size:var(--fs-title);background:var(--surface-2);color:var(--text-1)}
 .v7-addon .v7-fallback svg{width:26px;height:26px;stroke:var(--text-2)}
 .v7-addon .v7-name{font-size:var(--fs-title-sm);font-weight:var(--fw-strong);color:var(--text-1)}
-.v7-addon .v7-meta{font-size:var(--fs-body);margin-top:var(--sp-4);color:var(--text-2)}
+.v7-addon .v7-meta{font-size:var(--fs-meta);margin-top:var(--sp-4);color:var(--text-2)}
 .v7-addon .v7-why{font-size:var(--fs-meta);color:var(--text-2)}
 .v7-addon .v7-actions{gap:var(--sp-6)}
 .v7-addon .v7-flip,.v7-addon .v7-flip[class]{width:88px;min-width:88px;height:40px}

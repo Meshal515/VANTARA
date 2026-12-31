@@ -3584,7 +3584,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .ins-row-main .insights-rank-copy { width: 46%; flex: none; }
 .v35 .ins-del { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--text-4); cursor: pointer; border-radius: 50%; }
 .v35 .ins-del:active { background: var(--danger-soft); color: var(--danger); }
-.v35 .ins-more { display: block; margin: var(--sp-16) auto 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-label); min-height: 44px; cursor: pointer; }
+.v35 .ins-more { display: block; margin: var(--sp-16) auto 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-label); min-height: 44px; cursor: pointer; }
 .v35 .ins-empty { text-align: center; color: var(--text-3); padding: var(--sp-24) 0; }
 .v35 .ins-sk { display: block; margin: 0 auto; background: linear-gradient(90deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0/300% 100%; animation: uv-shim 1.5s linear infinite; }
 .v35 .ins-sk-total { width: 180px; height: 44px; border-radius: var(--r-sm); margin-top: var(--sp-32); }
@@ -4187,7 +4187,7 @@ html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: 
 
 /* «الموجز» */
 .v35 .digest-title { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-title); font-weight: var(--fw-title); }
-.v35 .digest-sub { margin: 0 0 var(--sp-16); color: var(--text-4); font-size: var(--fs-body); }
+.v35 .digest-sub { margin: 0 0 var(--sp-16); color: var(--text-4); font-size: var(--fs-meta); }
 .v35 .digest-list { display: grid; gap: var(--sp-4); }
 .v35 .digest-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-8); border-radius: var(--r-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .digest-row:active { background: var(--surface-1); }
@@ -4269,7 +4269,7 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .vs-row-copy strong { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); color: var(--text-1); }
 .v35 .vs-row-copy small { font-size: var(--fs-meta); color: var(--text-4); }
 .v35 button.vs-row:active { opacity: 1; background: var(--surface-2); }
-.v35 .vs-pill-btn { min-height: 36px; padding: 0 var(--sp-16); background: var(--surface-2); box-shadow: none; color: var(--text-1); font-size: var(--fs-body); }
+.v35 .vs-pill-btn { min-height: 36px; padding: 0 var(--sp-16); background: var(--surface-2); box-shadow: none; color: var(--text-1); font-size: var(--fs-meta); }
 .v35 .vs-pill-btn--primary { background: var(--paint); color: var(--on-paint); }
 .v35 .vs-pill-btn--danger { background: var(--danger-soft); color: var(--danger); }
 .v35 .vs-code-card { padding: var(--sp-16); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: none; }
@@ -4306,7 +4306,7 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .sec-card__head > svg { flex: none; width: 26px; height: 26px; margin-top: var(--sp-2); color: var(--text-1); }
 .v35 .sec-card--bare .sec-card__head > svg, .v35 .sec-card--bare strong { color: var(--danger); }
 .v35 .sec-card strong { display: block; font-size: var(--fs-title-sm); font-weight: var(--fw-title); }
-.v35 .sec-card small { display: block; margin-top: var(--sp-4); color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-body); }
+.v35 .sec-card small { display: block; margin-top: var(--sp-4); color: var(--text-2); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .v35 .sec-card__acts { display: flex; gap: var(--sp-8); flex-wrap: wrap; }
 .v35 .sec-card__btn { flex: 1 1 140px; height: 46px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-1); font-weight: var(--fw-title); font-size: var(--fs-body-lg); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms; }
 .v35 .sec-card__btn.is-primary { background: var(--text-1); color: var(--on-paint); }

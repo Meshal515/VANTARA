@@ -16,7 +16,7 @@
 .vup .vup__mark img { width: 36px; height: 36px; }
 .vup .vup__names { min-width: 0; }
 .vup .vup__title { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-title); }
-.vup .vup__facts { display: flex; flex-wrap: wrap; align-items: baseline; margin: var(--sp-4) 0 0; font-size: var(--fs-body); font-weight: var(--fw-text); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vup .vup__facts { display: flex; flex-wrap: wrap; align-items: baseline; margin: var(--sp-4) 0 0; font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .vup .vup__facts > * + *::before { content: '·'; margin-inline: var(--sp-6); }
 .vup .vup__what { margin: var(--sp-24) 0 0; font-size: var(--fs-body-lg); font-weight: var(--fw-strong); color: var(--text-2); }
 .vup .vup__notes { list-style: none; margin: var(--sp-12) 0 0; padding: 0; display: grid; gap: var(--sp-16); }

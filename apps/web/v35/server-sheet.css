@@ -395,7 +395,7 @@
   padding: var(--sp-12) 0 var(--sp-12);
   border: 0;
   background: none;
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-label);
   color: var(--text-3);
   white-space: nowrap;
@@ -427,7 +427,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-label);
   color: var(--text-2);
   cursor: pointer;
@@ -953,7 +953,7 @@
 .v35 .sheet .ss-none {
   margin: 0;
   padding: var(--sp-32) 0;
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   color: var(--text-3);
   text-align: center;
 }
@@ -1028,7 +1028,7 @@
   border-radius: var(--r-md);
   background: none;
   color: var(--text-2);
-  font-size: var(--fs-body);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-label);
 }
 .v35 .an-pick-together:active {

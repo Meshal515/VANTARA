@@ -162,7 +162,7 @@
 .v35 .uv-slot-line{display:flex;align-items:baseline;gap:var(--sp-8);font-size:var(--fs-meta);color:var(--text-2)}
 .v35 .uv-slot-time{font-size:var(--fs-title-sm);font-weight:var(--fw-title);color:var(--text-1);font-variant-numeric:tabular-nums}
 .v35 .uv-slot.aired .uv-slot-time{color:var(--text-2)}
-.v35 .uv-slot-title{display:block;font-size:var(--fs-body);font-weight:var(--fw-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.v35 .uv-slot-title{display:block;font-size:var(--fs-meta);font-weight:var(--fw-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .v35 .uv-slot-when{font-size:var(--fs-caption);color:var(--uv-t2)}
 .v35 .uv-slot:not(.aired) .uv-slot-when{color:var(--text-2)}
 @media (prefers-reduced-motion:reduce){.v35 .uv-slot-img,.v35 .uv-air-days button::after{transition:none}}
@@ -188,7 +188,7 @@
 .v35 .uv .hl-side{background:var(--veil-3)}
 .v35 .uv-hlogo{max-height:66px;max-width:72%}
 .v35 .uv-htitle{font-size:var(--fs-title-lg);line-height:33px}
-.v35 .uv-hmeta{height:22px;margin-top:var(--sp-12);max-width:100%;font-size:var(--fs-body);font-weight:var(--fw-label);color:var(--text-2)}
+.v35 .uv-hmeta{height:22px;margin-top:var(--sp-12);max-width:100%;font-size:var(--fs-meta);font-weight:var(--fw-label);color:var(--text-2)}
 .v35 .uv-hmeta b{min-width:0;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--fw-title);color:var(--text-1)}
 .v35 .uv-hmeta i{flex:none;margin-inline:var(--sp-8);background:var(--veil-5)}
 .v35 .uv-hinfo .hl-dots{display:block;position:absolute;inset:auto 0 0;height:6px;margin:0 auto}
@@ -227,7 +227,7 @@
 .v35 .uv-door-cv:nth-child(3){inset-inline-start:10px;top:4px;z-index:1;opacity:.55}
 .v35 .uv-door-cv .uv-img{width:100%;height:100%;object-fit:cover;display:block}
 .v35 .uv-door-text{flex:1;min-width:0;display:grid;gap:var(--sp-2)}
-.v35 .uv-door-l{font-size:var(--fs-body);font-weight:var(--fw-title);line-height:18px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v35 .uv-door-l{font-size:var(--fs-meta);font-weight:var(--fw-title);line-height:18px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v35 .uv-door-s{font-size:var(--fs-caption);line-height:16px;color:var(--uv-t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v35 .uv-door-chev{flex:none;color:var(--text-4);transform:scaleX(-1)}
 
@@ -269,5 +269,5 @@ html[data-motion='off'] .uv-page{transition:none!important}
 
 /* «الكل» في آخر التحديثات الموحد: روابط الأقدم لكل قسم (#323 O-2) */
 .uv-page .uv-older{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-6) var(--sp-12);padding:var(--sp-20) var(--uv-g,var(--sp-20)) var(--sp-8);color:var(--text-3);font-size:var(--fs-meta)}
-.uv-page .uv-older-tab{color:var(--accent);font-weight:var(--fw-strong);font-size:var(--fs-body);padding:var(--sp-6) 0}
+.uv-page .uv-older-tab{color:var(--accent);font-weight:var(--fw-strong);font-size:var(--fs-meta);padding:var(--sp-6) 0}
 .uv-page .uv-timeline{padding:0 var(--uv-g,var(--sp-20))}

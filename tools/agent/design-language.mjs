@@ -182,7 +182,8 @@ const SIZE = [['--fs-badge', 11], ['--fs-caption', 12], ['--fs-meta', 13], ['--f
 const SPACE = [2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64];
 const near = (list, x) => list.reduce((b, k) => (Math.abs(Math.log(k[1] / x)) < Math.abs(Math.log(b[1] / x)) - 1e-9 ? k : b));
 /** فوق 47 رقم مصوّر (ترتيب، موسم، عدّاد): رسم لا نص، يبقى بمقاسه. */
-const sizeToken = (px) => (px === 0 || px > 47 ? null : v(near(SIZE, Math.max(px, 11))[0]));
+// 13.5 كانت سطر المعلومات: إلى 13 لا 14، فالسطر الواحد لا يفقد آخر كلمة فيه
+const sizeToken = (px) => (px === 0 || px > 47 ? null : v(px === 13.5 ? '--fs-meta' : near(SIZE, Math.max(px, 11))[0]));
 const weightToken = (w) => v(w < 575 ? '--fw-text' : w < 641 ? '--fw-label' : w < 775 ? '--fw-strong' : '--fw-title');
 const lineToken = (n) => (n < 1.07 ? null : v(n < 1.29 ? '--lh-tight' : n < 1.44 ? '--lh-title' : n < 1.68 ? '--lh-body' : '--lh-read'));
 /** المسافة إلى أقرب درجة. التعادل: أفقيًا للأضيق (لا نص يُقصّ)، ورأسيًا للأوسع (تتنفس). والسالب كموجبه، فيبقى الزوج متطابقًا. */

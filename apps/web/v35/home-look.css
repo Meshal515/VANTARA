@@ -76,7 +76,7 @@
 
 /* سطر المعلومات: واحد، بنقاط فاصلة */
 .v35 .ah-hero .ah-meta,
-.v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-2); }
 .v35 .ah-hero .ah-meta > span + span::before,
 .v35 .cn-bill .cn-facts > span + span::before { content: '·'; margin-inline: var(--sp-8); color: var(--text-4); }
 /* النقطة المرسومة في cinema.css لصفحة العمل: هنا «·» وحدها */
@@ -100,7 +100,7 @@
   .v35 .mg-amb-layer.in { opacity: 0.45; }
   .v35 :is(.mg-copy:not(.flow-lines), .mg-lines) { display: flex; flex-direction: column; align-items: center; gap: var(--sp-6); }
   .v35 .mg-hero .mg-copy .hero-name { order: -1; margin: 0; font-size: var(--fs-title-lg); }
-  .v35 .mg-copy .hero-kicker { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+  .v35 .mg-copy .hero-kicker { font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-2); }
   .v35 .mg-hero .mg-acts { margin-top: var(--sp-12); }
 
   /* الشعار */
