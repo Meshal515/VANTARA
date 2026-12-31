@@ -114,13 +114,24 @@ export const SCENES = {
     out.push(await a.see('اكتشف: فتح تصنيف', (x) => x.tap('#worldDiscover .dw-door'), 1000), (await a.wait(700), await a.see('اكتشف: رجوع من التصنيف', back, 900)));
     return out;
   } },
+  discoverSearch: { group: 'discover', app: { section: 'manga' }, run: async (a) => {
+    await toDiscover(a);
+    const out = [await a.see('اكتشف: فتح البحث', (x) => x.tap('#worldDiscover .dw-find-open'), 1000), (await a.wait(700), await a.see('البحث: رجوع إلى اكتشف', back, 900))];
+    await a.wait(500); await a.run(() => document.querySelector('#worldDiscover .dw-fan').scrollIntoView({ block: 'center', behavior: 'instant' })); await a.wait(500);
+    out.push(await a.see('اكتشف: اختر لي', (x) => x.tap('#worldDiscover .dw-dice .dw-btn--go, #worldDiscover .dw-fan ~ * .dw-btn--go'), 500), (await a.wait(3200), await a.see('اختر لي: رجوع', back, 900)));
+    return out;
+  } },
+  filmSearch: { group: 'film', app: { section: 'manga', slow: 6 }, run: async (a) => {
+    await toDiscover(a);
+    return [await a.see('اكتشف والبحث', async (x) => { for (let i = 0; i < 2; i++) { await x.tap('#worldDiscover .dw-find-open'); await x.wait(1500); await back(x); await x.wait(1000); } }, 300)];
+  } },
   /** المسار نفسه في مقطع المالك، متصلًا (FILM=1). */
   filmDiscover: { group: 'film', app: { section: 'manga', slow: 6 }, run: async (a) => {
     await toDiscover(a);
     const show = (sel, n) => a.run(([s, i]) => { const c = document.querySelectorAll(s)[i]; for (const x of document.querySelectorAll('[data-judge]')) delete x.dataset.judge; c.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); c.dataset.judge = 'now'; }, [sel, n]);
     await show('#worldDiscover .dw-door', 0); await a.wait(400);
     return [await a.see('رحلة اكتشف', async (x) => {
-      const go = async (sel, n, stay = 1300) => { await show(sel, n); await x.wait(300); await x.tap('[data-judge="now"]'); await x.wait(stay); }, leave = async () => { await back(x); await x.wait(900); };
+      const go = async (sel, n, stay = 1300) => { for (let i = 0; i < 60 && !await a.run(([q, k]) => document.querySelectorAll(q).length > k && !document.querySelector('.page.active .skeleton, .page.active .dw-sk'), [sel, n]); i++) await x.wait(100); await show(sel, n); await x.wait(300); await x.tap('[data-judge="now"]'); await x.wait(stay); }, leave = async () => { await back(x); await x.wait(900); };
       await go('#worldDiscover .dw-door', 0); await go('#discoverList .dw-po', 0); await leave(); await go('#discoverList .dw-po', 2); await leave(); await leave();
       await go('#worldDiscover .dw-because-head', 0); await leave();
     }, 300)];

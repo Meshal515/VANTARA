@@ -319,26 +319,27 @@ export function veil(page, { doc = globalThis.document } = {}) {
  * docs/audits/GLASS_UI_PLACEMENT.md: F1 وR1). فالتلاشي نفسه بمدته ومنحناه يُطبَّق على طبقات الشريط كلٌّ وحدها:
  * زجاج كل كبسولة وحافتها وصبغتها وظلها، والعدسة، والأيقونات. scale يبقى على الشريط لأنه لا يعزل الزجاج.
  */
-export function glassDockLayers(nav, from, to, timing) {
+/** `frames(a, b)`: إطارات الحركة بين حالتين، فتتبع الطبقات توقيت الشريط نفسه. */
+export function glassDockLayers(nav, from, to, timing, frames = (a, b) => [a, b]) {
   if (nav.ownerDocument?.documentElement?.dataset?.material !== 'glass') return null;
   const out = [];
   for (const cap of nav.querySelectorAll('.dock-cap')) {
     const cs = nav.ownerDocument.defaultView?.getComputedStyle?.(cap);
     const on = { backgroundColor: cs?.backgroundColor ?? 'transparent', boxShadow: cs?.boxShadow ?? 'none' }, off = { backgroundColor: 'transparent', boxShadow: 'none' };
-    out.push(cap.animate([from ? on : off, to ? on : off], timing));
-    for (const pseudoElement of ['::before', '::after']) out.push(cap.animate([{ opacity: from }, { opacity: to }], { ...timing, pseudoElement }));
+    out.push(cap.animate(frames(from ? on : off, to ? on : off), timing));
+    for (const pseudoElement of ['::before', '::after']) out.push(cap.animate(frames({ opacity: from }, { opacity: to }), { ...timing, pseudoElement }));
   }
-  for (const el of nav.querySelectorAll('.g-lens, .g-glyphs')) out.push(el.animate([{ opacity: from }, { opacity: to }], timing));
+  for (const el of nav.querySelectorAll('.g-lens, .g-glyphs')) out.push(el.animate(frames({ opacity: from }, { opacity: to }), timing));
   return out;
 }
+/** يغيب مع اكتمال الستار، ويرجع من لحظة بدء انكشافه. */
 const DOCK = COVER[1].offset;
-const dockKeys = (on, off) => [{ ...on }, { ...off, offset: DOCK }, { ...off }];
+const dockAway = (a, b) => [a, { ...b, offset: DOCK }, b], dockBack = (a, b) => [a, { ...a, offset: 1 - DOCK }, b];
 function dockTo(nav, shown, timing) {
-  const glass = glassDockLayers(nav, shown ? 0 : 1, shown ? 1 : 0, { ...timing, duration: MS * DOCK, delay: shown ? MS * (1 - DOCK) : 0, fill: 'both' });
-  const small = { scale: String(DEPTH) }, full = { scale: '1' };
-  if (glass) return [nav.animate(shown ? [small, full] : [full, small], timing), ...glass];
-  const out = dockKeys({ opacity: 1, ...full }, { opacity: 0, ...small });
-  return [nav.animate(shown ? out.reverse().map(({ offset, ...f }) => (offset === undefined ? f : { ...f, offset: 1 - offset })) : out, timing)];
+  const frames = shown ? dockBack : dockAway, small = { scale: String(DEPTH) }, full = { scale: '1' }, [a, b] = shown ? [0, 1] : [1, 0];
+  const glass = glassDockLayers(nav, a, b, timing, frames);
+  const at = (on) => (glass ? {} : { opacity: on });
+  return [nav.animate(frames({ ...at(a), ...(shown ? small : full) }, { ...at(b), ...(shown ? full : small) }), timing), ...(glass ?? [])];
 }
 export function dockIn(nav, { doc = globalThis.document } = {}) {
   if (!nav?.animate || motionReduced(doc)) return;

@@ -4,8 +4,8 @@
  */
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { unique, worldOf } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf, rectIn, track } from '../shared-element.js';
-import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
+import { track } from '../shared-element.js';
+import { DUR, EASE, press, reduced, run, weave } from '../motion-system.js';
 import { WORLDS } from './parts.js';
 
 const MOODS = [['any', 'أي شيء'], ['Action', 'حماس'], ['Comedy', 'ضحك'], ['Mystery', 'لغز'], ['Romance', 'رومانسية'], ['Horror', 'رعب'], ['Fantasy', 'خيال']];
@@ -28,7 +28,7 @@ export function reelFrames(index, turns = TURNS, start = 0) {
 }
 
 export function createPick(ctx) {
-  const { el, glyph, parts, q, feed, open, owned, inList, toggleList, haptic, routes } = ctx;
+  const { el, glyph, parts, q, feed, open, owned, inList, toggleList, haptic } = ctx;
   let world = 'all', mood = 'any', spinning = false, token = 0, items = [], landed = null, ui = null;
   let lately = null; // ما وقف عنده في هذه الجلسة، ولو لم يُحفظ
   const recent = () => { if (lately) return lately; try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { return []; } };
@@ -42,6 +42,9 @@ export function createPick(ctx) {
     return best.length >= 4 ? best : free.length >= 4 ? free : all;
   };
   const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(ctx.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /** كلام الصفحة: القديم يذوب في مكانه والجديد يظهر معه. وقبل أن تُفتح الصفحة يُكتب كما هو. */
+  const say = (...nodes) => { const put = () => ui.copy.replaceChildren(...nodes); if (ctx.currentPage() === 'discoverPick') weave(ui.copy, put); else put(); };
 
   let center = 0;
   /** `keep`: بطاقات ظاهرة الآن تبقى هي نفسها في أول الشريط، فلا يُعاد رسم غلاف تراه العين. */
@@ -73,35 +76,15 @@ export function createPick(ctx) {
     const list = given ?? shuffle(pool()).slice(0, 7), mid = Math.min(3, list.length >> 1);
     if (turn) parts.join(ui.reel, () => paintReel(list, mid)); else paintReel(list, mid);
     ui.page.dataset.state = 'idle';
-    ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'ما مزاجك الليلة؟'));
     ui.go.querySelector('span').textContent = 'اختر لي';
     ui.go.disabled = list.length < 2;
     if (list[mid]) dim(list[mid]);
-    if (list.length < 2) ui.copy.replaceChildren(parts.note('لم يبقَ شيء بهذا المزاج', 'جرّب مزاجًا أو عالمًا آخر.'));
+    if (list.length >= 2) say(el('p', 'dw-pick-ask', 'ما مزاجك الليلة؟')); else say(parts.note('لم يبقَ شيء بهذا المزاج', 'جرّب مزاجًا أو عالمًا آخر.'));
   }
-  // ───── الخلفية: ضوء هادئ وأنت تختار، ثم الغلاف المختار نفسه يتمدد حتى يصير المشهد ─────
-  let win = null;
+  // ───── الخلفية: ضوء هادئ وأنت تختار، ثم مشهد العمل المختار يظهر فوقه ─────
   const dim = (x) => { const l = ui.glow.turn(x.small ?? x.cover); track(l, { ms: DUR.big, onEnd: () => ui.glow.settle(true) }); };
-  function closeScene() {
-    if (!win) return;
-    const w = win, card = ui.reel.children[center];
-    win = null;
-    // المشهد يعود غلافًا في العجلة قبل أن تدور
-    const to = card ? { ...rectIn(card, ui.back), r: 12 } : null;
-    if (!to || !landed) return w.destroy();
-    const spec = { ...w.spec, image: w.spec.image, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: to };
-    w.go(spec, { turn: -14, lift: 80, ms: DUR.big, onEnd: () => w.destroy(), link: () => [[w.node.querySelector('.jt-clip'), [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 1 }]]] });
-  }
-  async function openScene(x, card, src) {
-    dim(x);
-    if (x.kind === 'manga' || !src) return;
-    const mine = token, a = knownRatio(src) ?? await ratioOf(src);
-    if (!a || mine !== token || landed !== x) return;
-    const from = { ...rectIn(card, ui.back), r: 12 };
-    win = createJoint(ui.back, { className: 'dw-jt' });
-    win.show({ id: 'card', image: { src: x.cover, a: card.offsetWidth / card.offsetHeight, x: 0.5, y: 0.5 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: from });
-    win.go({ id: x.ref, image: { src, a, x: 0.5, y: 0.3 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 40 } }, { from, turn: 14, lift: 80 });
-  }
+  const closeScene = () => ui.scene.set(null);
+  function openScene(x, src) { dim(x); if (x.kind !== 'manga' && src) ui.scene.set(src); }
 
   /** ما وقف عنده مؤخرًا لا يعود قريبًا. تخزين ممتلئ لا يوقف العجلة: كانت هذه الكتابة ترمي فيبقى الزر «يدور» بلا حركة. */
   function remember(ref) { lately = [ref, ...recent().filter((r) => r !== ref)].slice(0, 30); try { localStorage.setItem(LAST_KEY, JSON.stringify(lately)); } catch { /* تبقى لهذه الجلسة */ } }
@@ -126,7 +109,7 @@ export function createPick(ctx) {
     strip[stop] = chosen;
     remember(chosen.ref);
     ui.page.dataset.state = 'spin';
-    ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'لحظة…'));
+    say(el('p', 'dw-pick-ask', 'لحظة…'));
     closeScene();
     landed = null;
     paintReel(strip, mid, same);
@@ -155,9 +138,9 @@ export function createPick(ctx) {
     haptic();
     card.classList.add('is-chosen');
     press(card.querySelector('img') ?? card);
-    void openScene(x, card, x.kind === 'manga' ? null : extra?.fanart ?? x.wide);
+    openScene(x, x.kind === 'manga' ? null : extra?.fanart ?? x.wide);
     const acts = el('div', 'dw-acts');
-    const see = parts.btn('dw-btn dw-btn--go', null, () => open(x, win?.node ?? card));
+    const see = parts.btn('dw-btn dw-btn--go', null, () => open(x));
     see.innerHTML = `${glyph(x.kind === 'manga' ? 'book' : 'play', { size: 19, filled: x.kind !== 'manga' })}<span>${x.kind === 'manga' ? 'اقرأ' : 'شاهد'}</span>`;
     const save = parts.btn('dw-side', 'مكتبتي', () => { toggleList(x); paint(); });
     const paint = () => { const on = inList(x); save.innerHTML = glyph(on ? 'check' : 'plus', { size: 22 }); save.setAttribute('aria-pressed', String(on)); };
@@ -165,8 +148,7 @@ export function createPick(ctx) {
     const again = parts.btn('dw-side', 'من جديد', () => void spin());
     again.innerHTML = ctx.dice;
     acts.append(see, save, again);
-    ui.copy.replaceChildren(parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), parts.text('p', 'dw-about', x.text), acts);
-    [...ui.copy.children].forEach((n, i) => run(n, [{ opacity: 0, transform: 'translate3d(0, 14px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.page, easing: EASE.enter, delay: i * 45, fill: 'backwards' }));
+    say(parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), parts.text('p', 'dw-about', x.text), acts);
   }
 
   function build() {
@@ -188,45 +170,25 @@ export function createPick(ctx) {
     const bar = el('header', 'dw-pick-bar');
     bar.append(back, worlds.nav);
     const glow = parts.glow();
-    art.append(glow.node);
+    const wide = el('div', 'dw-pick-scene');
+    art.append(glow.node, wide);
     page.replaceChildren(art, el('div', 'dw-shade'), bar, reel, copy, foot);
-    ui = { page, back: art, glow, reel, copy, foot, go, worlds, moods };
+    ui = { page, scene: parts.still(wide), glow, reel, copy, foot, go, worlds, moods };
   }
 
   return {
-    /** `fan`: مروحة الصفحة الرئيسية. أغلفتها السبعة نفسها تنفرد إلى العجلة، ثم تدور. والرجوع يجمعها. */
+    /** `fan`: مروحة الصفحة الرئيسية. أغلفتها السبعة هي أول العجلة، والعجلة تدور بعد أن تصل الصفحة لا معها. */
     open(w = 'all', { now = false, fan = null } = {}) {
       if (!ui) build();
       token += 1; spinning = false;
-      win?.destroy(); win = null;
+      closeScene();
       world = w; mood = fan ? 'any' : mood;
       ui.worlds.set(w); ui.moods.set(mood);
       next = now ? draw() : null;
-      const mine = token, cards = fan ? [...fan.children] : [];
-      const seen = cards.length === 7 && cards.some((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
-      const starts = seen && !reduced() ? cards.map((c) => { const r = c.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: c.offsetWidth, rz: new DOMMatrix(getComputedStyle(c).transform) }; }) : null;
-      const angle = (m) => (Math.atan2(m.b, m.a) * 180) / Math.PI;
-      const begin = () => { if (now && mine === token) void spin(); };
-      if (starts) routes.go('discoverPick', {
-        land() {
-          const box = ui.reel.getBoundingClientRect(), all = [...ui.reel.children];
-          const late = (y) => [{ opacity: 0, transform: `translate3d(0px, ${y}px, 0px)`, offset: 0 }, { opacity: 0, transform: `translate3d(0px, ${y}px, 0px)`, offset: 0.5 }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)', offset: 1 }];
-          track([...all.map((c, i) => {
-            const s = starts[i], to = reelPose(i - center);
-            const dx = s.cx - (box.left + box.width / 2), dy = s.cy - (box.top + box.height / 2), k = s.w / c.offsetWidth;
-            const far = Math.abs(i - center) * 0.05;
-            const from = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotateZ(${angle(s.rz).toFixed(2)}deg) scale(${k.toFixed(4)})`;
-            return [c, [{ transform: from, opacity: 1, offset: 0 }, { transform: from, opacity: 1, offset: far }, { transform: to.transform, opacity: to.opacity, offset: 1 }]];
-          }), [ui.copy, late(18)], [ui.foot, late(34)]], { onEnd: begin });
-        },
-        home: {
-          leave() { const c = ui.reel.children[center], i = c?.querySelector('img'); return c && i?.naturalWidth ? { p: { ...rectIn(c, document.documentElement), y: c.getBoundingClientRect().top, x: c.getBoundingClientRect().left, r: 12 }, image: { src: i.currentSrc || i.src, a: i.naturalWidth / i.naturalHeight, x: 0.5, y: 0.5 } } : null; },
-          land(got) { const c = fan.children[3], i = c?.querySelector('img'); if (!c?.isConnected || !got) return; routes.carry(got.p, c, { images: [got.image, ...(i?.naturalWidth && i.src !== got.image.src ? [{ src: i.src, a: i.naturalWidth / i.naturalHeight, x: 0.5, y: 0.5 }] : [])], turn: 24, lift: 90 }); },
-        },
-      });
-      idle(starts ? fan.items : null);
+      const mine = token;
+      idle(fan?.items ?? null);
       ctx.showPage('discoverPick');
-      if (!starts) begin();
+      if (now) setTimeout(() => { if (mine === token && ctx.currentPage() === 'discoverPick') void spin(); }, reduced() ? 0 : DUR.page);
     },
     spin,
     state: () => ({ world, mood, spinning, landed }),

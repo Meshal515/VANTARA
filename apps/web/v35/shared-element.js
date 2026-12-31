@@ -1,5 +1,7 @@
 /**
- * الوصل (Shared element): شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص، بعمق ثلاثي الأبعاد.
+ * الوصل داخل الصفحة: شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص. لا يعبر بين صفحتين أبدًا (قرار المالك، 31 ديسمبر
+ * 2026): فتح الصفحات والرجوع منها في page-motion.js وحده. مستعملوه: نافذة البطاقة على الكمبيوتر والتابلت (card-window.js)،
+ * وتبديل قوائم «اكتشف» والبحث (flipKeyed).
  *
  * النافذة (joint) عنصر حقيقي على الشاشة لا شبح يُبدَّل: تأخذ مكانها الجديد في التخطيط فورًا، ثم تُرى آتية من حيث
  * كانت. مقاسها يتغير بـscale، والصورة داخلها يُعكس عليها التكبير فلا تتمدد، وتبقى مقصوصة كـobject-fit: cover في
@@ -7,7 +9,6 @@
  *
  *   const j = createJoint(host, { place });          نافذة داخل حاوية
  *   j.go(spec, { from, turn, lift, flip, scrub })    من حيث هي الآن (أو من عنصر) إلى مكان spec
- *   flight.join(from, to, …)                         نافذة عابرة بين صفحتين (createFlight)
  *   flipKeyed(root, mutate)                          ما يبقى بين قائمتين ينتقل إلى مكانه الجديد
  *
  * المقاطعة تكمل من الموضع الظاهر. والسحب يمسك الحركة بالإصبع (seek) ثم يطلقها أمامًا أو خلفًا. وبعد كل حركة لا
@@ -315,100 +316,6 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
   };
   node.joint = api;
   return api;
-}
-
-// ───── بين صفحتين ─────
-/**
- * هواء فوق الصفحات: نافذة تعبر من عنصر في صفحة إلى عنصر في أخرى، ثم تُزال وقد غطّت الحقيقي تمامًا. كل عبور جديد
- * يلغي ما قبله (رجوع سريع لا يترك نافذة معلّقة).
- */
-/** كلمات عنصر نصي بمواضعها على الشاشة وحجم خطها. */
-export function textPose(node) {
-  const doc = node?.ownerDocument, view = doc?.defaultView, words = [];
-  if (!view?.NodeFilter || !doc.createRange) return null;
-  const walk = doc.createTreeWalker(node, view.NodeFilter.SHOW_TEXT), range = doc.createRange();
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const m of n.data.matchAll(/\S+/g)) {
-    range.setStart(n, m.index);
-    range.setEnd(n, m.index + m[0].length);
-    const r = range.getBoundingClientRect();
-    words.push({ t: m[0], x: r.left, y: r.top, w: r.width, h: r.height });
-  }
-  return words.length ? { size: parseFloat(view.getComputedStyle(node).fontSize) || 16, words } : null;
-}
-
-export function createFlight(root) {
-  const doc = root.ownerDocument;
-  let air = null;
-  const live = new Set();
-  const layer = () => { if (!air?.isConnected) { air = doc.createElement('div'); air.className = 'jt-air'; air.setAttribute('aria-hidden', 'true'); root.append(air); } return air; };
-  const clean = () => { if (!live.size) { air?.remove(); air = null; } };
-  const fixed = (r) => (n) => Object.assign(n.style, { left: px(r.x), top: px(r.y), width: px(r.w), height: px(r.h) });
-
-  return {
-    get busy() { return live.size > 0; },
-    layer,
-    /** يحمل عناصر عابرة ويضمن إزالتها. */
-    hold(cleanup) { const h = { stop: () => { if (live.delete(h)) { cleanup(); clean(); } } }; live.add(h); return h; },
-    stop() { for (const h of [...live]) h.stop(); clean(); },
-    /**
-     * @param {object} from وضع البداية (مستطيل على الشاشة + r، ry…)
-     * @param {object} to وضع النهاية
-     * @param {{ images: object[], veil?: HTMLElement|null, fade?: boolean, melt?: HTMLElement|null, onEnd?: Function }} o
-     *   `melt`: الهدف الحقيقي. يظهر تحت الطائر في نصف الطريق الثاني والطائر يذوب فيه، فتظليل الوجهة لا يحل فجأة في آخر إطار.
-     */
-    join(from, to, { images, veil = null, fade = false, melt = null, onEnd = () => {}, ...o }) {
-      if (reduced()) { onEnd(); return null; }
-      const host = layer();
-      const j = createJoint(host, { className: 'jt--air' });
-      const first = images[0], last = images[images.length - 1];
-      const rest = { r: 0, ...to };
-      const h = this.hold(() => { j.destroy(); });
-      const end = () => {
-        onEnd();
-        if (!fade) return h.stop();
-        const a = j.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.linear, fill: 'forwards' });
-        a.onfinish = h.stop; a.oncancel = h.stop;
-      };
-      j.show({ id: 'a', image: first, place: fixed(from), rest: { ...from, x: undefined, y: undefined, w: undefined, h: undefined } });
-      if (veil) { veil.classList.add('jt-veil'); j.node.querySelector('.jt-clip').append(veil); }
-      j.go({ id: 'b', image: last, place: fixed(to), rest }, {
-        from, ...o,
-        link: () => [...(veil ? [[veil, [{ opacity: from.veil ?? 0 }, ...(from.veil && !to.veil ? [{ opacity: 0, offset: 0.55 }] : !from.veil && to.veil && to.late ? [{ opacity: 0, offset: 0.45 }] : []), { opacity: to.veil ?? 1 }]]] : []),
-          ...(melt ? [
-            [melt, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1, offset: 0.7 }, { opacity: 1, offset: 1 }]],
-            [j.node.querySelector('.jt-clip'), [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 1 }]],
-          ] : []),
-          ...(o.link?.() ?? [])],
-        onEnd: end,
-      });
-      return j;
-    },
-    /**
-     * نص يعبر كلمةً كلمة: كل كلمة من مكانها في المصدر إلى مكانها في الوجهة، بحجم الوجهة من أول إطار فلا يتشوش. فاسم من سطر
-     * يصير سطرين بلا قفزة. `from` من `textPose` قبل التبديل. ويبقى حتى يتلاشى المشهد الطائر تحته، فلا يخفت الاسم لحظة التسليم.
-     */
-    text(node, from, { onEnd = () => {} } = {}) {
-      const to = reduced() ? null : textPose(node);
-      if (!to || !from || from.words.length !== to.words.length) { onEnd(); return; }
-      const cs = doc.defaultView.getComputedStyle(node), k = from.size / to.size, box = doc.createElement('div');
-      box.className = 'jt-words';
-      const moves = to.words.map((b, i) => {
-        const a = from.words[i], n = doc.createElement('span');
-        n.textContent = b.t;
-        Object.assign(n.style, { position: 'absolute', left: px(b.x), top: px(b.y), width: px(b.w), height: px(b.h), lineHeight: px(b.h), transformOrigin: '0 0', whiteSpace: 'nowrap', font: cs.font, letterSpacing: cs.letterSpacing, color: cs.color });
-        n.style.lineHeight = px(b.h);
-        box.append(n);
-        const one = { transform: `translate3d(${px(a.x - b.x)}, ${px(a.y - b.y)}, 0px) scale(${k.toFixed(4)})` }, two = { transform: 'translate3d(0px, 0px, 0px) scale(1)' };
-        // كلمة تنتقل إلى سطر آخر تعبر جارتها: تخفت وهي تعبر فلا تتراكب الحروف
-        const line = (w, all) => Math.round((w.y - all[0].y) / (w.h || 1));
-        if (line(a, from.words) === line(b, to.words)) return [n, [one, two]];
-        return [n, [{ ...one, opacity: 1, offset: 0 }, { opacity: 0, offset: 0.12 }, { opacity: 0, offset: 0.55 }, { ...two, opacity: 1, offset: 1 }]];
-      });
-      layer().append(box);
-      const h = this.hold(() => box.remove());
-      track(moves, { onEnd: () => track([[box, [{ opacity: 1 }, { opacity: 1 }]]], { ms: DUR.small, onEnd: () => { onEnd(); h.stop(); } }) });
-    },
-  };
 }
 
 // ───── ما يبقى بين قائمتين ─────

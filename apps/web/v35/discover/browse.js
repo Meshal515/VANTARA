@@ -3,8 +3,8 @@
  * صفوف. التصنيف نفسه في عالم آخر بلمسة، بلا مغادرة الصفحة.
  */
 import { GENRES, browse, faceOf, unique } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { reveal } from '../motion-system.js';
+import { afterMotion } from '../page-motion.js';
 import { WORLDS } from './parts.js';
 
 const SORTS = [['popular', 'الأشهر'], ['score', 'الأعلى تقييمًا'], ['newest', 'الأحدث']];
@@ -68,7 +68,7 @@ export function createBrowse(ctx) {
     tools.replaceChildren(...bits);
   }
 
-  function paintHead(dir = 1) {
+  function paintHead() {
     // صورة اختارها لكتالوجه: هي رأس صفحته. رسم مربع أو شعار (SVG) يظهر كاملًا، لا مقصوصًا
     if (spec.art?.mark) { const m = Object.assign(el('img', 'dw-head-mark'), { src: spec.art.src, alt: '', referrerPolicy: 'no-referrer' }); headSrc = spec.art.src; head.replaceChildren(m); return; }
     const face = spec.art ? { src: spec.art.src, at: '50% 50%' } : spec.genre ? faceOf(feed(), spec.world, spec.genre) : null;
@@ -76,22 +76,13 @@ export function createBrowse(ctx) {
     const src = face?.src ?? first?.wide ?? null;
     headSrc = src;
     if (!src) return;
-    const [x, y] = (face?.at ?? '50% 30%').split(' ').map((v) => parseFloat(v) / 100);
-    const put = (a) => {
-      if (headSrc !== src || !win) return;
-      const at = { id: src, image: { src, a: a ?? 1.78, x, y }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 30 } };
-      // العالم الآخر: الرأس نفسه ينقلب إلى مشهده الجديد
-      if (win.spec) win.go(at, { turn: dir * 26, dip: 0.18, lift: 80 }); else win.show(at);
-    };
-    const a = knownRatio(src);
-    if (a) put(a); else { if (!win.spec) put(null); void ratioOf(src).then((r) => { if (win?.spec?.id === src) win.spec.image.a = r ?? 1.78; else put(r); }); }
+    win.set(src, face?.at ?? '50% 30%');
   }
 
   function build() {
     const page = q('discoverList');
-    win?.destroy();
     head = el('div', 'dw-head-art');
-    win = createJoint(head, { className: 'dw-jt' });
+    win = parts.still(head);
     headSrc = null;
     const top = el('header', 'dw-head');
     const back = parts.btn('dw-back', 'رجوع', ctx.back);
@@ -157,6 +148,9 @@ export function createBrowse(ctx) {
           // قائمة بلا مشهد معروف سلفًا (كتالوج إضافة): أول عمل له مشهد يحمل رأس الصفحة
           if (!headSrc && items.some((x) => x.wide)) { spec.items = items; paintHead(); }
         }
+        // النتائج تُبنى بعد أن تصل الصفحة: بناؤها في منتصف الحركة كان يقطع إطاراتها
+        await new Promise((r) => afterMotion(q('discoverList'), r));
+        if (mine !== token) return;
         const nodes = lay(items);
         const first = page === hops;
         if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
@@ -183,6 +177,6 @@ export function createBrowse(ctx) {
       ctx.showPage('discoverList');
       void load();
     },
-    destroy() { token += 1; io?.disconnect(); win?.destroy(); },
+    destroy() { token += 1; io?.disconnect(); },
   };
 }

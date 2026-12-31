@@ -2004,9 +2004,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; }, get workFromRef() { return workFromRef; },
     }));
   }
-  // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج من مكان بلاطته (home-catalogs.js)
+  // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج (home-catalogs.js)
   const catalogWorks = (spec) => discoverShell()?.libraryItems(spec) ?? [];
-  const openCatalog = (spec, from = null) => (discoverShell() ? discoverShell().catalog(spec, from) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
+  const openCatalog = (spec) => (discoverShell() ? discoverShell().catalog(spec) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
   let cinemaPager = null;
   const unifiedDiscover = createUnifiedDiscover({
     el, glyph,

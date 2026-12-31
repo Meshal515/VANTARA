@@ -39,13 +39,14 @@ describe('الرئيسية بكتالوجاته', () => {
     expect(h.arrange(homePlan('anime', 'me'), [row('season')]).at(-1)).toBe(first);
     expect(asked).toHaveLength(1);
   });
-  it('بلاطة: اسمها وصورتها، والضغط يفتح صفحتها من مكانها وبصورتها', () => {
+  // كانت تمرر مكان البلاطة لتطير صورتها إلى رأس الصفحة. لا شيء يطير بين صفحتين (المالك، 31 ديسمبر 2026)
+  it('بلاطة: اسمها وصورتها، والضغط يفتح صفحتها بصورتها وبلا مصدر تطير منه', () => {
     tile('season', { src: 'https://x.y/s.webp', kind: 'image', from: 'link' });
     const [box] = home().arrange(homePlan('anime', 'me'), [row('season')]), b = box.querySelector('.hc-tile');
     expect([box.className, b.querySelector('.hc-name').textContent, b.querySelector('img').getAttribute('src')]).toEqual(['hc-row hc-row--one', 'الأفضل هذا الموسم', 'https://x.y/s.webp']);
     b.onclick();
-    const [spec, from] = opened[0];
-    expect([spec.world, spec.title, spec.art.src, from.node === b, from.art === b.querySelector('.hc-art')]).toEqual(['anime', 'الأفضل هذا الموسم', 'https://x.y/s.webp', true, true]);
+    const [spec, ...rest] = opened[0];
+    expect([spec.world, spec.title, spec.art.src, rest.filter(Boolean)]).toEqual(['anime', 'الأفضل هذا الموسم', 'https://x.y/s.webp', []]);
   });
   it('بلاطتان متجاورتان صف واحد، وصف بينهما يفرقهما', () => {
     tile('season'); tile('trending'); tile('top');
