@@ -1,7 +1,7 @@
 // رحلات حساب على خادم حقيقي (server-rig.mjs): كل خيار في الإعدادات يصل الخادم ويبقى، وكلمة مرور المالك، والبلاغ.
 // node --experimental-transform-types tools/ui-qa/server-journeys.mjs [جزء من اسم الرحلة]
 import { sleep } from './app-rig.mjs';
-import { launchOnServer } from './server-rig.mjs';
+import { SERVER_URL, launchOnServer } from './server-rig.mjs';
 import { seed } from './back-seed.mjs';
 
 const only = process.argv[2] ?? '';
@@ -145,9 +145,25 @@ await journey('«الخوادم» من الإعدادات: الرجوع إليه
   await servers();
   const set = await h.call('POST', '/v1/pin', { action: 'set', pin: '4821' }, h.first);
   expect(set.status === 200, `وضع الرمز: ${set.status} ${JSON.stringify(set.json)}`);
-  await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); }); await sleep(3500);
+  // انتهى توكن ربع الساعة: أول نداء يُرد 401 فيجدد التطبيق جلسته، وعندها يعلم أن على الحساب رمزًا
+  let expired = false;
+  await p.route((u) => String(u).startsWith(SERVER_URL), async (route) => {
+    const q = route.request();
+    if (expired || q.method() === 'OPTIONS' || q.url().includes('/v1/session') || !q.headers().authorization) return route.fallback();
+    expired = true;
+    return route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, json: { error: 'unauthorized' } });
+  });
+  await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); });
+  for (let i = 0; i < 40 && !h.serverCalls.some((c) => /POST \/v1\/session 4/.test(c)); i += 1) await sleep(500);
+  expect(h.serverCalls.some((c) => /POST \/v1\/session 4/.test(c)), `لم يجدد جلسته: ${h.serverCalls.slice(-6)}`);
+  await sleep(900);
+  expect(!(await gate(p)).lock && !(await gate(p)).page, 'القفل ظهر فوق شاشة الخوادم نفسها');
   await back(p); await sleep(1500);
-  expect((await gate(p)).lock, `حساب برمز: ${JSON.stringify(await gate(p))}`);
+  expect((await gate(p)).lock && (await gate(p)).page !== 'settingsPane', `حساب برمز: ${JSON.stringify(await gate(p))}`);
+  for (const d of '4821') { await p.evaluate((n) => [...document.querySelectorAll('.vpin--solid button')].find((b) => b.getBoundingClientRect().width && b.textContent.trim() === n).click(), d); await sleep(120); }
+  await sleep(2500);
+  const open = await gate(p);
+  expect(!open.lock && open.page === 'settingsPane', `بعد الرمز: ${JSON.stringify(open)}`);
 });
 
 console.log(failed ? `\n${failed} رحلة فشلت` : '\nserver-journeys: كلها نجحت');

@@ -2683,7 +2683,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
    */
   const openWorks = new Map(), trail = [];
   let reopening = false;
-  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null } = {}) {
+  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, root: fromBar = false } = {}) {
     if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
@@ -2708,8 +2708,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(accountSecuritySection().MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
-    // وجهات الشريط بداية طريق جديد. و«الاجتماع» ليس منها: يُفتح من جرس أو ملف أو قائمة، والرجوع منه إلى من فتحه
-    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') { state.stack = []; sheetReturn = null; trail.length = 0; }
+    // وجهة من الشريط أو القائمة (root) بداية طريق جديد، والرئيسية دائمًا. والوجهة نفسها من رابط داخل صفحة («اكتشف أنمي» في مكتبة
+    // فارغة، «كل المشاهدات» في ملفك، الجرس) خطوة في الطريق: الرجوع منها إلى من فتحها
+    if (id === 'home' || (fromBar && accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis')) { state.stack = []; sheetReturn = null; trail.length = 0; }
     else if (push && (from !== id || (work && openWorks.get(id) && openWorks.get(id).key !== work.key))) {
       state.stack.push(from);
       if (WORK_PAGES.has(from) && openWorks.has(from)) trail.push({ ...openWorks.get(from), depth: state.stack.length, top: sourceScroll, ratio: from === 'detail' ? q('detailCover')?.style.getPropertyValue('--art-ratio') : null });
@@ -2893,7 +2894,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       pic.textContent = [...String(displayName)][0] || 'ح';
     }
   }
-  function navTo(id) {
+  function navTo(id, { root: fromBar = false } = {}) {
     if (id === 'search') return openSearch({ focus: false });
     if (id === 'profile') return openProfile(me());
     if (sync.localMode && (id === 'majlis' || id === 'friends' || id === 'notifications')) {
@@ -2901,7 +2902,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     if (id === 'notifications') return openSocial('notifications');
     if (id === 'friends') return openSocial('friends');
-    showPage(id);
+    showPage(id, { root: fromBar });
   }
   function openMajlis(only) {
     if (only === 'recs') return openSocial('recs');
@@ -4186,7 +4187,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     loadMoreDiscover: () => void loadMoreDiscover(),
     clearDiscoverSearch,
     clearSearch,
-    navTo: (_e, t) => navTo(t.dataset.arg),
+    navTo: (_e, t) => navTo(t.dataset.arg, { root: true }),
     openCategories,
     openCollection: (_e, t) => void openCollection(t.dataset.arg),
     openDrawer,

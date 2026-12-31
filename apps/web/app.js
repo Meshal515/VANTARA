@@ -909,9 +909,12 @@ function activeSwitchSession() {
   return switchFlow?.activeSession ?? null;
 }
 
-/** جلسة الحساب الذي بدأ منه المسار ما زالت هي القائمة: لم يُربط خادم آخر ولم يُدخل حساب غيره. */
+/**
+ * الحساب الذي بدأ منه المسار ما زال هو القائم: لم يُربط خادم آخر ولم يُدخل حساب غيره. وحساب وُضع عليه رمز من جهاز آخر تسقط
+ * جلسته ويبقى هو مقفلًا: قائم، ولا يُدخل إليه إلا برمزه (enterStanding).
+ */
 function sessionStands(ctx) {
-  if (!ctx || !sync.signedIn || sync.user?.userId !== ctx.userId) return false;
+  if (!ctx || !(sync.signedIn || sync.locked) || sync.user?.userId !== ctx.userId) return false;
   return ctx.localMode ? Boolean(sync.localMode) : !sync.localMode && (sync.serverId || DEFAULT_SERVER_ID) === ctx.serverId;
 }
 /** إلى التطبيق حيث كان. حساب صار مقفلًا يُسأل رمزه قبل أن يُرى منه شيء. */

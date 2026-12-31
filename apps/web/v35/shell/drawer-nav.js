@@ -218,10 +218,10 @@ export function createDrawerNav(ctx) {
   // ‹3› stateful statements in between stay in shell.js
   function drawerNavigate(key) {
     closeDrawer();
-    if (['home', 'library', 'discover', 'settings', 'majlis'].includes(key)) return navTo(key);
+    if (['home', 'library', 'discover', 'settings', 'majlis'].includes(key)) return navTo(key, { root: true });
     if (key === 'favorites' || key === 'later' || key === 'history') {
       ctx.state.libraryFilter = key === 'favorites' ? 'favorite' : key;
-      return navTo('library');
+      return navTo('library', { root: true });
     }
     if (key === 'downloads') return void ctx.downloadsUI.open();
     if (key === 'insights') return showPage('insights');

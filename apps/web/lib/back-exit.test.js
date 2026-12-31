@@ -106,10 +106,11 @@ describe('الرجوع من «الخوادم» المفتوحة من الإعد�
     expect(t.locks).toEqual([]);
   });
   it('حساب مقفل برمز: الرمز أولًا ولا يُفتح شيء قبله، من الرجوع ومن زر الترحيب سواء', async () => {
-    for (const how of ['back', 'pill']) {
+    // signedIn: false: وُضع الرمز من جهاز آخر، فسقطت الجلسة وبقي الحساب مقفلًا (tools/ui-qa/server-journeys.mjs «الخوادم»)
+    for (const how of ['back', 'pill']) for (const signedIn of [true, false]) {
       const t = setup();
       await t.open();
-      t.sync.locked = true;
+      Object.assign(t.sync, { locked: true, signedIn });
       if (how === 'back') t.back('servers'); else await t.pill();
       await settle();
       expect(t.went).toEqual(['servers']);
