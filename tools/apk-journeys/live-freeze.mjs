@@ -31,6 +31,9 @@ const launch = async () => {
 };
 
 let page = await launch();
+// نطاق الحساب يثبت بعد أول شاشة: طلب قبلها يُلغى («Account scope changed»)
+const settled = async () => { await page.waitForFunction(() => document.querySelector('#root')?.firstElementChild && !document.querySelector('#root > .gate--boot'), null, { timeout: 60_000 }); await wait(4_000); };
+await settled();
 // جهاز استُعمل أسابيع: أربعة آلاف عمل تعلّم الجهاز أسماءها
 await page.evaluate(() => {
   const A = ['eternal', 'regressing', 'knight', 'villain', 'family', 'alone', 'captain', 'battlefield', 'lord', 'money', 'legacy', 'pain'], B = ['sword', 'tower', 'mage', 'academy', 'hunter', 'emperor', 'healer', 'duke', 'reader', 'blade'], C = ['returns', 'rises', 'awakens', 'falls', 'regression', 'chronicle', 'saga', 'story'];
@@ -40,9 +43,11 @@ await page.evaluate(() => {
   put('vantara.manga.officialIds.v1', (i) => [name(i), 300000 + i]);
   localStorage.setItem('vantara.manga.refAliases.v1', JSON.stringify(Object.fromEntries(Array.from({ length: 1200 }, (_, i) => [`ext:${name(i)}`, [`ext:${name(i)} alt`]]))));
 });
+page = await launch();
+await settled();
 const added = await page.evaluate(async (pkgs) => {
   const { KEIYOUSHI } = await import('/lib/extension-engine.js'), plugin = globalThis.Capacitor.Plugins.ExtensionEngine, out = {};
-  await plugin.addRepo({ url: KEIYOUSHI.url, fingerprint: KEIYOUSHI.fingerprint });
+  for (let i = 0; ; i += 1) { try { await plugin.addRepo({ url: KEIYOUSHI.url, fingerprint: KEIYOUSHI.fingerprint }); break; } catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 3000)); } }
   for (const pkg of pkgs) { const t = performance.now(); out[pkg.replace('eu.kanade.tachiyomi.extension.', '')] = await Promise.race([plugin.installExtension({ repo: KEIYOUSHI.url, pkg }).then(() => `${Math.round(performance.now() - t)}ms`, (e) => String(e?.message ?? e).slice(0, 80)), new Promise((r) => setTimeout(r, 40_000, 'مهلة'))]); }
   return out;
 }, PKGS);
