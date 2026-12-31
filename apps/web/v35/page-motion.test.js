@@ -51,6 +51,12 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     for (const x of [...shade.anims, ...b.anims]) expect(x.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
     expect([a.classes.has('page-out'), a.classes.has('page-over'), b.classes.has('page-in')]).toEqual([true, false, true]);
   });
+  // مقطع الرجوع من تصنيف طويل (31 ديسمبر 2026): الصفحة تُقص إلى طول الشاشة لحظة الرجوع، والمركز كان يُحسب على طولها كله، فتنزلق للأعلى
+  it('back from a long, scrolled page pushes out in place: the drift does not grow with the height of the page', () => {
+    vi.stubGlobal('innerHeight', 800);
+    const drift = (height, top) => { const p = page({ top, bottom: top + height, left: 0, width: 390, height }); pageOut(p, { back: true, doc: doc() }); return of(p, 'scale').frames.at(-1).translate; };
+    expect([drift(800, 0), drift(3000, 0), drift(12000, -5000)]).toEqual(Array(3).fill('0.00px -6.40px'));
+  });
   it('back is the same transition reversed: the page fades out as it pushes out, then the veil lifts off a page that does not move', () => {
     const a = page(); const b = page();
     pageOut(a, { back: true, doc: doc() }); pageIn(b, { back: true, doc: doc() });

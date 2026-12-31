@@ -225,6 +225,8 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
   const maxScroll = hasRealScrollHeight ? Math.max(0, Math.max(r.height, page.scrollHeight) - boxHeight) : targetScroll;
   const short = hasRealScrollHeight ? Math.max(0, targetScroll - maxScroll) : 0;
   const finalTop = short > 0.5 ? top - short : top;
+  // الصفحة نفسها تُقص الآن إلى طول الشاشة: مركز اندفاعها مركز ما بقي منها، لا مركز طولها كله (كانت تنزلق للأعلى بقدر طولها)
+  for (const unit of plan?.plan ?? []) if (unit[0] === page) unit[1] = { left: r.left, top: finalTop, width: r.width, height: boxHeight };
   const restore = save(page, ['position','top','left','width','height','minHeight','overflow']);
 
   // ── مرحلة الكتابة الكاملة (دفعة واحدة بلا قراءات تخطيط متداخلة) ──

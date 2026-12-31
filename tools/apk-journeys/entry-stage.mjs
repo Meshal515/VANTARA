@@ -84,5 +84,6 @@ export async function mountReturn() {
   document.body.append(stage);
   await new Promise((r) => setTimeout(r, 1500));
   const b = stage.querySelector('.gate__resume'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
-  return { x, y, dpr: devicePixelRatio, height: Math.round(r.height), mine: b.contains(hit), hit: String(hit?.className ?? '') };
+  // الصفحة تبدأ تحت شريط الحالة: موضع اللمسة على الشاشة = موضعها في الصفحة + ارتفاعه
+  return { x, y: y + Math.max(0, screen.height - innerHeight), dpr: devicePixelRatio, height: Math.round(r.height), mine: b.contains(hit), hit: String(hit?.className ?? '') };
 }

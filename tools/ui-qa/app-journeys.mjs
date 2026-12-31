@@ -27,6 +27,12 @@ async function journey(name, options, run) {
 }
 const expect = (ok, why) => { if (!ok) throw new Error(why); };
 
+// جدار الترحيب أغلفة تمشي بلا توقف: إن بقي حيًا تحت الرئيسية أكل المعالج والبطارية طوال الجلسة ولا يراه أحد
+await journey('الدخول: لا يبقى من شاشات الترحيب شيء تحت الرئيسية، ولا حركة بلا نهاية والشاشة ساكنة', {}, async (p) => {
+  const left = await p.evaluate(() => ({ nodes: document.querySelectorAll('.eworld, .eveil, .gate, .vwel, .vchoose, .page-veil').length,
+    endless: document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations === Infinity && !/Scroll|View/.test(a.timeline?.constructor?.name ?? '')).map((a) => String(a.effect.target?.className ?? '').slice(0, 40)) }));
+  expect(!left.nodes && !left.endless.length, JSON.stringify(left));
+});
 await journey('مانجا: بحث وفتح وقراءة، والمكتبة والتقدم باقيان بعد إعادة التشغيل', {}, async (p) => {
   await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('.dw-input', 'Work 12'); await sleep(1800);
   await found(p, 'Work 12'); await sleep(2500); await p.click('#libraryBtn');

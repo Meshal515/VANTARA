@@ -521,6 +521,7 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
     for (const a of document.getAnimations()) {
       if (/Scroll|View/.test(a.timeline?.constructor?.name ?? '')) continue;
       const n = a.effect?.target, times = a.effect?.getComputedTiming?.().iterations;
+      if (n?.closest?.('.eworld')) continue; // جدار الترحيب: boot يركّب الرئيسية فوقه بلا دخول. زواله بعد الدخول في tools/ui-qa/app-journeys.mjs
       if (n?.matches?.('.skeleton, .skeleton-line, .an-skel, .cn-skel')) out.onSkeleton += 1;
       if (times === Infinity && n?.checkVisibility?.()) out.endless.push(`${a.animationName ?? 'js'}@${String(n.className?.baseVal ?? n.className).slice(0, 40)}`);
     }
@@ -945,7 +946,7 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     }
     const at = seen.find((x) => x.text === text);
     if (!at) { steps.tree = seen.map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); }
-    await wait(5_600); await show(); await wait(450);
+    await wait(7_000); await show(); await wait(450);
     await device.shell(`input tap ${Math.round(at.x)} ${Math.round(at.y)}`); await wait(900);
     return seen;
   };
@@ -984,7 +985,9 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     steps.watching = await page.evaluate(setWatching);
     await plays(4, 'tune-player-watching');
     await device.shell('input keyevent 4'); await wait(700);
-    const bar = await control('المزيد');
+    // لمستان متتاليتان على محاكٍ بطيء قد تخفي إحداهما الأزرار بدل أن تُظهرها: يُعاد الفتح، والقائمة نفسها شرط النجاح
+    let bar = await control('المزيد');
+    for (steps.tries = 1; steps.tries < 3 && !(await screen()).some((x) => x.text === 'مؤقت النوم'); steps.tries += 1) bar = await control('المزيد');
     steps.jump = bar.map((x) => x.text).filter((t) => /^(?:تقديم|رجوع) \d/.test(t));
     steps.more = (await screen()).map((x) => x.text).filter(Boolean);
     await device.screenshot({ path: join(OUT, 'tune-player-more.png') });
