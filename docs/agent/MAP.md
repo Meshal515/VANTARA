@@ -414,7 +414,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/
 - `account.css` ~1.4kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
 - `app.js` ~2.2kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
-- `index.html` ~100L
+- `index.html` ~100L — tests: manga-home-phone.test.js
 - `old-webview.html` ~50L — tests: old-webview.test.js
 - `styles.css` ~850L — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
 - `sw.js` ~950L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
@@ -797,6 +797,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `library-model.js` ~100L — «مكتبتي» واحدة في دلالتها للأقسام الثلاثة (قرار المالك، 9 نوفمبر): التبويبات نفسها بأسمائها وترتيبها، — exports: LIBRARY_TABS, tabLabel, LIBRARY_FILTERS, workRefOf, libraryShelves, shelfCounts, EMPTY_COPY — tests: library-model.test.js
 - `logo-layer.js` ~200L — A decorative official-logo strip. Never changes work metadata or synthesizes artwork. — exports: transparentLogoPixels, validLogoImage, mountLogoLayer — tests: logo-layer.test.js
 - `majlis.css` ~100L — ورقة معاينة العمل (shell/preview-sheet.js) وعارض الفريم (frame-viewer.js). المجلس نفسه صار مجموعة في messag…
+- `manga-home-phone.css` ~250L — رئيسية المانجا على الجوال: مقفلة كما اعتمدها المالك (31 ديسمبر 2026: «الجوال لا تلمسها نهائيًا»). — tests: manga-home-phone.test.js
 - `manga-work.js` ~300L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, genreNames, chapterFact, teamName, isWideMangaArtwork, rowsForMark +8 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js, work-page-tidy.test.js
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
@@ -850,7 +851,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة
 - `together.js` ~850L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, ROOM_LIFE_MS +3 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
-- `tokens.css` ~100L — لغة فانتارا: كل رمز شكل في التطبيق من هنا وحده (أمر المالك، 31 ديسمبر 2026: «لغة خاصة فينا، ما هي متشتتة»). — tests: appearance.test.js, section-continuity.test.js
+- `tokens.css` ~150L — لغة فانتارا: كل رمز شكل في التطبيق من هنا وحده (أمر المالك، 31 ديسمبر 2026: «لغة خاصة فينا، ما هي متشتتة»). — tests: appearance.test.js, section-continuity.test.js
 - `unified-discover.css` ~40L — «اكتشف» الموحد: بلا حاويات حول الأقسام، حافة يمنى واحدة 20px، وإيقاع 28px بين الأقسام
 - `unified-discover.js` ~350L — «اكتشف» الموحد (توحيد المحتوى): كان شريط «اكتشف» يفتح اكتشاف المانجا وحده، و«التصنيفات» و«كل الأعمال» — exports: DISCOVER_TYPES, createCinemaPager, createUnifiedDiscover — tests: unified-view.test.js
 - `unified-home.js` ~150L — الرئيسية المشتركة (توحيد المحتوى): أعمالك من الأقسام الثلاثة في مكان واحد، كل عمل بوسم نوعه. — exports: KINDS, KIND_TAG, describeRef, collectItems, dedupeByIds, loadIdentity, unifiedFeed, filterItems +1 — tests: unified-home.test.js
@@ -1301,7 +1302,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## tools/agent/
 - `apply-recipe.mjs` ~70L — Apply a module-extraction recipe to the current checkout.
 - `dead-code.mjs` ~150L — Provably dead code inside modules, found with TypeScript scope resolution.
-- `design-language.mjs` ~400L — لغة التصميم الواحدة: يحوّل القيمة المكتوبة بيدها إلى رمزها في apps/web/v35/tokens.css، ويمنع الزيادة. — exports: EXEMPT, declarations, parseColor, hueOf, isPurple, colorToken, shadowTokens, transformCss +8 — tests: repository-safety.test.mjs
+- `design-language.mjs` ~500L — لغة التصميم الواحدة: يحوّل القيمة المكتوبة بيدها إلى رمزها في apps/web/v35/tokens.css، ويمنع الزيادة. — exports: EXEMPT, declarations, parseColor, hueOf, isPurple, colorToken, shadowTokens, spaceToken +11 — tests: manga-home-phone.test.js, repository-safety.test.mjs
 - `map.mjs` ~100L — Generated repository map for agents: docs/agent/MAP.md.
 - `module-split.mjs` ~750L — Mechanical, behavior-preserving module extraction for ES modules. — exports: analyze, extract, factory, hoist
 - `shell-sync.mjs` ~80L — Register new web modules everywhere the repository requires, then refresh the shell digest.
