@@ -149,6 +149,7 @@ export function createSearchPage(ctx) {
     best.win.set(x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover);
     return best.node;
   }
+  let told = null; // «تعذّر» المعروضة الآن: إعادة صامتة فشلت مثلها لا تعيد رسمها، فزرها لا يُستبدل تحت الإصبع
   function paintResults() {
     if (!query) return;
     const shown = WORLDS.slice(1).map(([w]) => w).filter((w) => world === 'all' || w === world);
@@ -184,7 +185,9 @@ export function createSearchPage(ctx) {
     }
     if (!wait && !total) {
       // لا نتائج، ولا اتصال: قول واضح وطريق للخروج، ثم ما يُفتح بلمسة. لا عمود ضيق وفراغ تحته
-      const down = shown.every((w) => groups[w] === null);
+      const down = shown.every((w) => groups[w] === null), says = down ? `${world}|${query}` : null;
+      if (says && says === told && ui.results.querySelector('.dw-note')) return;
+      told = says;
       out.splice(0, out.length, ...(elsewhere.length ? [out.at(-1)] : []));
       out.unshift(down
         ? parts.note('تعذّر البحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })

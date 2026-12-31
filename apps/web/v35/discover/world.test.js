@@ -113,6 +113,24 @@ describe('«اكتشف» الواحد', () => {
     document.querySelector('#worldSearch .dw-ask-b').click();
     expect(ctx.browse.mock.calls[0][0].world).toBe('manga');
   });
+  // رحلة المحاكي (31 ديسمبر 2026): كل إعادة صامتة فشلت مثل ما قبلها كانت تستبدل الرسالة وزرها تحت الإصبع فتضيع لمسته
+  it('إعادة صامتة تفشل مثل التي قبلها: «تعذّر البحث» وزرها يبقيان العنصر نفسه', async () => {
+    vi.useFakeTimers();
+    try {
+      const { ctx } = setup();
+      let asked = 0;
+      net.search = async (_q, o) => { asked += 1; for (const w of ['anime', 'manga', 'cinema']) o.onWorld(w, null); };
+      const search = createSearchPage(ctx);
+      search.open({ focus: false, world: 'manga', query: 'solo leveling' });
+      await vi.advanceTimersByTimeAsync(1500);
+      const button = document.querySelector('#worldSearch .dw-note button'), before = asked;
+      expect(button?.textContent).toContain('أعد المحاولة');
+      ctx.showPage('search');
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(asked).toBeGreaterThan(before);
+      expect(document.querySelector('#worldSearch .dw-note button')).toBe(button);
+    } finally { vi.useRealTimers(); }
+  });
   it('العمل في قسم آخر: النتائج تقول أين هو ولمسة تنقلك إليه', async () => {
     const { ctx } = setup();
     ctx.browse = vi.fn();
