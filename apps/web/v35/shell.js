@@ -3370,7 +3370,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       el, glyph, toast, patchAppearance, wide, section: root.dataset.section, account: sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime,
       // المظهر يغيّر الألوان فقط؛ البنية وحدها تعيد التجربة (الشريط والرئيسية)
       apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
-      openSheet, closeSheet, genreAr, catalogWorks, shelfSizes: (worlds) => discoverShell()?.shelfSizes(worlds) ?? {},
+      openSheet, closeSheet, genreAr: (g) => librarySection().genreLabel(g), catalogWorks, shelfSizes: (worlds) => discoverShell()?.shelfSizes(worlds) ?? {},
       works: myWorks, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
       onChange: () => { refreshHomeRows(); pushHomeLayout(); },
       scope: sync.localMode ? null : {

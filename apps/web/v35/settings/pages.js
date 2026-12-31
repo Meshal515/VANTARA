@@ -70,6 +70,7 @@ export function createSettingsPages(ctx) {
     content(body, { group, row }) {
       group(null, [
         row('الإضافات والمصادر', { run: () => ctx.openAddons(), about: 'مستودعات Stremio CloudStream Aniyomi مصادر المانجا' }),
+        row('الكتالوجات', { run: () => ctx.openSettingsPane('myHome'), about: 'أضف كتالوجًا قائمة تصنيف إلى الرئيسية رئيسيتي' }),
         row('التحميلات', { run: () => ctx.openDownloads(), about: 'الحلقات والأفلام والفصول المحمّلة' }),
         ctx.hasStorage() ? row('المساحة', { run: () => ctx.openSettingsPane('storage'), about: 'التخزين وحذف المؤقت' }) : null,
       ]);

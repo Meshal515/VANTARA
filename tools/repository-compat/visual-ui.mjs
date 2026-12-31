@@ -25,6 +25,7 @@ window.draw=(current=5,logo='/qa-logo',style='card')=>{ctx.point.episode=current
 window.servers=async(showDiagnostics=false)=>{const{diagnosticsUi}=await import('/lib/diagnostics-ui.js');globalThis.Capacitor={Plugins:{SystemUi:{diagnostics:async()=>({debug:true,visible:showDiagnostics})}}};await diagnosticsUi.initialize();await diagnosticsUi.setVisible(showDiagnostics);document.querySelector('.v35').innerHTML='<div id="sheet"></div>';const body=document.querySelector('#sheet'),el=(t,c,s)=>{const n=document.createElement(t);if(c)n.className=c;if(s)n.textContent=s;return n};const friends=el('button','an-pick-together');friends.innerHTML=glyph('users')+'<span>شاهد مع أصدقائك</span>';const debug=el('button','aw-link aw-discovery-debug','تشخيص الاكتشاف');window.sheet=createServerSheet(body,{el,title:ctx.m.title,kicker:'الحلقة 5',media:{kind:'anime',poster:'/qa-poster',backdrop:'/qa-background',logo:'/qa-logo'},extraFoot:[friends${phase==='before'?',debug':''}],diagnosticAction:()=>debug,onBest:()=>{},onPick:()=>{}});sheet.update({routes:[],done:false});};
 for(const b of document.querySelectorAll('[data-icon]'))b.innerHTML=glyph(b.dataset.icon);window.draw();window.color('gold');window.ready=true;
 </script></html>`;
+const icons=await import(pathToFileURL(path.resolve(root,'apps/web/v35/icons.js')).href);
 const playerFamilies={};
 for(const [name,file] of [['Web player','pwa/player/player.js'],['Desktop player','desktop/overlay.js']]) {
  // The desktop player exports its real icon family, including imported glyphs and morph geometry.
@@ -36,8 +37,10 @@ for(const [name,file] of [['Web player','pwa/player/player.js'],['Desktop player
   continue;
  }
  const source=await readFile(path.join(root,'apps/web',file),'utf8');
- const from=source.indexOf('const svg ='),last=source.indexOf('\n};',source.indexOf('const ICON =',from))+3;
- playerFamilies[name]=runInNewContext(source.slice(from,last).replace('export const ICON','const ICON')+';ICON');
+ // Its icons come from the app's family (v35/icons.js) through two helpers: evaluate the real declarations with the real helpers.
+ const from=source.indexOf('const g = (name)'),last=source.indexOf('\n};',source.indexOf('const ICON =',from))+3;
+ assert.ok(from>0&&last>from,'Web player icon family declarations');
+ playerFamilies[name]=runInNewContext(source.slice(from,last)+';ICON',{glyph:icons.glyph,seekGlyph:icons.seekGlyph});
 }
 const server=createServer(async(req,res)=>{try{let p=new URL(req.url,'http://local').pathname;if(p==='/'){res.setHeader('Content-Type','text/html');return res.end(html)}if(p.startsWith('/qa-')){const b=await readFile(path.join(out,p.slice(4)+'.img'));res.setHeader('Content-Type',p==='/qa-logo'?'image/png':'image/jpeg');return res.end(b)}const target=path.resolve(root,'apps/web',p.slice(1));if(!target.startsWith(path.resolve(root,'apps/web')+'/'))throw Error();res.setHeader('Content-Type',types[path.extname(target)]||'application/octet-stream');res.end(await readFile(target));}catch{res.statusCode=404;res.end()}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
 const browser=await chromium.launch({executablePath:process.env.VANTARA_CHROMIUM || '/usr/bin/chromium',headless:true,args:['--no-sandbox']});

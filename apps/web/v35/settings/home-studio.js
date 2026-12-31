@@ -317,8 +317,10 @@ export function renderHomeStudio(body, ctx) {
       b.onclick = () => { expanded = null; commit(resetHomeLayout(section, account, storage), 'hero'); };
       head.append(b);
     }
-    const nodes = [head, heroItem(rows), ...on.filter((r) => !r.quiet).map(item)];
+    // الإضافة أول ما تراه: كانت بعد كل الصفوف فلا يُعرف أنها موجودة («وين الكتالوجات؟»، المالك، 31 ديسمبر 2026)
+    const nodes = [head];
     if (ctx.openSheet) { const b = el('button', 'tn-add hs-add'); b.type = 'button'; b.innerHTML = glyph('plus', { size: 20 }); b.append(el('span', null, 'أضف كتالوجًا')); b.onclick = addCatalog; nodes.push(b); }
+    nodes.push(heroItem(rows), ...on.filter((r) => !r.quiet).map(item));
     if (off.length) nodes.push(Object.assign(el('div', 'hs-head'), {}), ...off.map(offer));
     if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
     const need = { cinema: 'أفلام أو مسلسلات', anime: 'أنمي', unified: 'أفلام أو مسلسلات أو أنمي' }[section];
