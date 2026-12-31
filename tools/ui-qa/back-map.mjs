@@ -148,7 +148,7 @@ const BASES = {
   cinemaHome: { say: 'رئيسية السينما', to: async () => { await section('cinema'); await nav('home'); }, y: [0, 620] },
   // باب في القائمة الجانبية: الرجوع منه إلى الصفحة التي تحتها والقائمة مغلقة
   drawer: { say: 'القائمة الجانبية', only: 'phone', to: async () => { await section('manga'); await nav('home'); }, over: async () => { await click('[data-act="openDrawer"]'); await sleep(800); }, y: [0, 420], doors: 24 },
-  search: { say: 'البحث بنتائج', to: async () => { await section('manga'); await nav('search'); await p.fill('#searchInput', 'Work'); await sleep(2400); }, y: [0, 420] },
+  search: { say: 'البحث بنتائج', to: async () => { await section('manga'); await nav('search'); await p.locator('.dw-input >> visible=true').fill('Fixture'); await sleep(2600); }, y: [0, 420] },
   searchIdle: { say: 'البحث قبل الكتابة', to: async () => { await section('anime'); await nav('search'); await sleep(800); }, y: [0] },
   mangaDiscover: { say: 'اكتشف المانجا', to: async () => { await section('manga'); await drawer('discover'); await sleep(900); }, y: [420] },
   animeDiscover: { say: 'اكتشف الأنمي', to: async () => { await section('anime'); await drawer('discover'); await sleep(900); }, y: [420] },
