@@ -5,6 +5,7 @@ import { accountPrefs } from '../../lib/account-prefs.js';
 import { heardFromPlayer } from '../../lib/tune/player.js';
 import { TUNE_PAGES, tuneGroups } from '../../lib/tune/index.js';
 import { categoryOf } from '../settings-center.js';
+import { fontOf } from './previews.js';
 import { renderTune, tuneIndex } from './tune.js';
 
 let doc, sheet;
@@ -83,8 +84,26 @@ describe('صفحة المشاهدة: أسطر بقيمها، وكل سطر يف�
     await p.press('.tn-tool[data-value="subs.edge"]'); await p.press('[data-value="outline"]');
     await p.press('.tn-tool[data-value="subs.size"]'); await p.press('[aria-label="الحجم: أكثر"]');
     const cue = p.at().querySelector('.tn-cue');
-    expect([cue.style.color, cue.dataset.edge, p.at().querySelector('.tn-screen').style.getPropertyValue('--cue-size')]).toEqual(['#ffe45c', 'outline', '1.1']);
+    // المعاينة بحجم المشغّل الحقيقي: 18 نقطة × 110% (SubtitleView.kt). كانت نسبة من عرضها، ضعف ما يظهر في الفيديو
+    expect([cue.style.color, parseFloat(cue.style.fontSize)]).toEqual(['#ffe45c', 19.8]);
+    expect(cue.style.webkitTextStroke).toContain('#000');
+    expect(cue.tagName).toBe('DIV'); // `.sheet p` في core.css كانت تسحق حجمه على الجوال
     expect(p.row('subs.font').querySelector('.tn-sample').style.color).toBe('#ffe45c');
+  });
+  it('خط الترجمة: قائمة خطوط يقبلها المتصفح، فلا يُرمى السطر كله ولا يتغير الخط', async () => {
+    for (const id of ['device', 'plex', 'lalezar']) expect(fontOf(id)).not.toMatch(/\b(?:inherit|initial|unset|revert)\b|var\(/);
+    const p = page();
+    await p.open('subs.font');
+    await p.press('.tn-tool[data-value="subs.font"]'); await p.press('[data-value="lalezar"]');
+    expect(p.at().querySelector('.tn-cue').style.fontFamily).toContain('VT-lalezar');
+    expect(p.at().querySelector('.tn-pick[data-value="plex"] span').style.fontFamily).toContain('VT-plex');
+  });
+  it('الورقة تبقى تتابع بعد أن يُعاد رسم الصفحة تحتها', async () => {
+    const p = page();
+    await p.open('subs.font');
+    p.body.replaceChildren();
+    setPref('subs.color', 'ffe45c'); await settle(); setPref('subs.color', '8fe3ff'); await settle();
+    expect(sheet.querySelector('.tn-cue').style.color).toBe('#8fe3ff');
   });
   it('السيرفر: المعاينة تختار بترتيب ورقة السيرفرات نفسه', async () => {
     const p = page();

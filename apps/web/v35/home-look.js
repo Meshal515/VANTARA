@@ -3,7 +3,7 @@
  *
  * «السينمائي» (الأساس): الصورة تملأ أغلب الشاشة وتغوص. «المتوسّع»: بنر عريض ينفتح ويضيق (hero-expand.js)،
  * والمانجا فيه مسرح أغلفتها نفسه. الاختيار في المظهر.
- * الشكل كله في home-look.css تحت `data-home-style` على جذر التطبيق. والعمق صفوف في DEPTH_SPECS يركّبها
+ * الشكل كله في home-look.css تحت `data-home-<القسم>` على جذر التطبيق. والعمق صفوف في DEPTH_SPECS يركّبها
  * mountDepth، فيجري على خيط الرسم مع الإصبع لا من JavaScript.
  */
 import { homeStyleOf } from './appearance.js';
@@ -15,9 +15,9 @@ const HOMES = { manga: '#mangaHome .mg-hero', anime: '#animeHome .ah-hero', cine
 const mounted = new Map();
 
 /** البنر السينمائي على الجوال: شاشة طولية، فالغلاف الطولي يملؤها بلا قص (قرار المالك، 30 ديسمبر 2026). */
-export const portraitHero = () => Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches) && homeStyleOf() === 'cinematic';
+export const portraitHero = (section) => Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches) && homeStyleOf(undefined, section) === 'cinematic';
 
-export const expandingHero = () => homeStyleOf() === 'calm';
+export const expandingHero = (section) => homeStyleOf(undefined, section) === 'calm';
 
 function unmount(section) {
   const m = mounted.get(section);
@@ -41,7 +41,7 @@ export function mountHomeDepth(section, hero, active, restyle = null) {
     if (mounted.get(section) !== entry || !globalThis.window) return;
     if (!hero.isConnected) return void (tries > 0 ? requestAnimationFrame(() => go(tries - 1)) : unmount(section));
     const phone = Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches);
-    entry.off = mountDepth('home', `${section}-${homeStyleOf()}${phone ? '' : '-wide'}`, {
+    entry.off = mountDepth('home', `${section}-${section === 'manga' ? 'cinematic' : homeStyleOf(undefined, section)}${phone ? '' : '-wide'}`, {
       hero, active,
       scope: `.v35 ${HOMES[section]}`,
       styleId: `home-depth-${section}`,

@@ -152,6 +152,16 @@ describe('مركز الإعدادات', () => {
     expect(tools).toHaveLength(6);
     tools[1].onclick();
     [...body.querySelectorAll('.ls-opt')][1].onclick();
-    expect(homeStyleOf(readAppearance(storage))).toBe('calm');
+    // لكل قسم بنره: كان الاختيار واحدًا للأقسام كلها (المالك، 31 ديسمبر 2026)
+    expect([homeStyleOf(readAppearance(storage), 'manga'), homeStyleOf(readAppearance(storage), 'anime')]).toEqual(['book', 'cinematic']);
+  });
+  it('السينمائي للأنمي والمتوسّع للسينما معًا، ومن اختار المتوسّع للكل من قبل يبقى له حتى يغيّر قسمًا', () => {
+    const storage = memory(), of = (s) => homeStyleOf(readAppearance(storage), s);
+    patchAppearance(() => ({ home: 'calm' }), storage);
+    expect([of('anime'), of('cinema'), of('manga')]).toEqual(['calm', 'calm', 'gallery']);
+    patchAppearance((x) => ({ homes: { ...x.homes, anime: 'cinematic' } }), storage);
+    expect([of('anime'), of('cinema'), of('manga')]).toEqual(['cinematic', 'calm', 'gallery']);
+    patchAppearance((x) => ({ homes: { ...x.homes, cinema: 'book', manga: 'calm' } }), storage);
+    expect([of('anime'), of('cinema'), of('manga')]).toEqual(['cinematic', 'calm', 'gallery']);
   });
 });

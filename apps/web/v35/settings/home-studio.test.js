@@ -152,7 +152,13 @@ it('مجموعة جديدة: اسم، ومجلد باسمه وكتالوجاته
   await go().onclick(); await draw();
   expect(readHomeLayout('cinema', 'me', storage).own.map((c) => [c.id, c.title])).toEqual([[set.id, 'نجمي']]);
   row().querySelector('.hs-main').onclick();
-  press('احذفها من رئيسيتي', row());
+  press('احذفها من رئيسيتي…', row());
+  // لا حذف بضغطة: تأكيد يقول ما يضيع، وزره مقفل نصف ثانية (المالك، 31 ديسمبر 2026)
+  const sure = sheet.querySelector('[data-key="sure-yes"]');
+  expect([sure.disabled, sheet.querySelector('.sure-what strong').textContent, readHomeLayout('cinema', 'me', storage).own.length]).toEqual([true, 'نجمي', 1]);
+  await new Promise((r) => setTimeout(r, 520));
+  expect(sure.disabled).toBe(false);
+  sure.onclick();
   expect(readHomeLayout('cinema', 'me', storage).own).toEqual([]);
 });
 

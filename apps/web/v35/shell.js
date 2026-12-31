@@ -43,7 +43,8 @@ import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
 import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
 import { updatableLink } from '../lib/server-update.js';
-import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
+import { announceCover, coverCandidates, knownCover, nativeCover, onCoverKnown, rememberCover } from './covers.js';
+import { setImageRescue } from '../lib/image-heal.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
 import { clearPerf, formatReport, readPerf, summarize } from '../lib/translate-perf.js';
@@ -101,6 +102,7 @@ import { parsePassport, restorePassport, summary as backupSummary } from '../lib
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { refreshHomeLooks } from './home-look.js';
+import { openSure } from './sure.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
 import { createSettingsPages } from './settings/pages.js';
@@ -704,6 +706,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   void engine.sources().then((list) => { if (Array.isArray(list) && list.length) art.forgetSources(new Set(list.map((x) => x.id))); }).catch(() => {});
   // ‹3› shell/cards.js: declarations that were here moved with the section above
 
+  setImageRescue((url) => nativeCover(url, null, { timeoutMs: 10_000 }));
+  /** غلاف من مرجعه واسمه ورابطه، بالطريق الذي ترسم به كل بطاقة: رابط مصدر يرفض وسم الصورة يُجلب بمحرّكه. */
+  const mountCover = (box, { ref, title, cover }) => mountImage(box, workFromRef(ref, title, cover));
   async function mountImage(container, work, opts = {}) {
     const token = String(Math.random());
     container.dataset.imageToken = token;
@@ -1814,6 +1819,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var personalRatingSection$;
   function personalRatingSection() {
     return (personalRatingSection$ ??= createPersonalRating({
+      askDeleteForAll: (o) => cardsSection().askDeleteForAll(o),
       get sync() { return sync; },
       get me() { return me; },
       get pendingRating() { return pendingRating; }, set pendingRating(v) { pendingRating = v; },
@@ -1916,11 +1922,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
         body.append(el('div', 'settings-group-label', 'إلغاء'));
         body.append(
           sheetItem('close', 'ألغِ تعليم فصول (من ← إلى)', () => openChapterRange(w, false), { danger: true }),
-          sheetItem('trash', 'ألغِ تعليم كل الفصول', () => {
+          sheetItem('trash', 'ألغِ تعليم كل الفصول…', () => {
             closeSheet();
-            const n = clearChapterMarks(sync, ref);
-            refreshChaptersSoon(w);
-            toast(n ? `ألغيت تعليم ${countLabel(n, 'chapter')}` : 'لا فصل معلّم');
+            openSure({
+              openSheet, closeSheet, el, title: 'تلغي تعليم كل الفصول؟', about: titleOf(w), cover: (box) => mountImage(box, w),
+              lines: [`${countLabel(readCount, 'chapter')} مقروءة تعود كأنك لم تقرأها، على كل أجهزتك.`, 'لا يرجع التعليم بعدها.'], yes: 'ألغِ تعليمها كلها',
+              run: () => { const n = clearChapterMarks(sync, ref); refreshChaptersSoon(w); toast(n ? `ألغيت تعليم ${countLabel(n, 'chapter')}` : 'لا فصل معلّم'); },
+            });
           }, { danger: true }),
         );
       }
@@ -2879,7 +2887,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       afterDock(() => {
         if (from !== 'home') {
           for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh();
-          if (!state.heroItems.length) refreshFriendsHero();
+          refreshFriendsHero();
           renderHome({ ifChanged: true });
         }
         void refreshHomeUpdates();
@@ -3379,7 +3387,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // المظهر يغيّر الألوان فقط؛ البنية وحدها تعيد التجربة (الشريط والرئيسية)
       apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
       openSheet, closeSheet, genreAr: (g) => librarySection().genreLabel(g), catalogWorks, shelfSizes: (worlds) => discoverShell()?.shelfSizes(worlds) ?? {},
-      works: myWorks, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
+      works: myWorks, mine: () => homeSection().homeMine(), mountCover, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
       onChange: () => { refreshHomeRows(); pushHomeLayout(); },
       scope: sync.localMode ? null : {
         get: () => layoutScope(sync.user?.userId ?? null),
@@ -4048,8 +4056,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // شكل بنر الرئيسية على الجوال (home-look.css): الصفوف تُركَّب من جديد حين يتغيّر وحده
     const motionWas = document.documentElement.dataset.motion;
     applyMotion();
-    const homeStyle = homeStyleOf();
-    if (root.dataset.homeStyle !== homeStyle || document.documentElement.dataset.motion !== motionWas) { root.dataset.homeStyle = homeStyle; refreshHomeLooks(); }
+    // سمة لكل قسم على الجذر: لا تتبدل مع تبديل القسم، فلا يُعاد حساب الصفحة في منتصف حركته
+    const homes = [['homeAnime', homeStyleOf(undefined, 'anime')], ['homeCinema', homeStyleOf(undefined, 'cinema')], ['homeManga', homeStyleOf(undefined, 'manga')],
+      // manga-home-phone.css مختوم كما اعتمده المالك ويقرأ هذا الاسم: معناه فيه «معرض الأغلفة»
+      ['homeStyle', homeStyleOf(undefined, 'manga') === 'gallery' ? 'cinematic' : 'scene']];
+    if (homes.some(([k, v]) => root.dataset[k] !== v) || document.documentElement.dataset.motion !== motionWas) { for (const [k, v] of homes) root.dataset[k] = v; refreshHomeLooks(); }
     // المادة: «الحالي» بلا أي سمة، وGlass سمة على <html> بمستوى الجهاز (glass.js). الشريط ينشئ عدسته أو يزيلها
     syncGlass({ doc: document });
     dockCtl?.refreshMaterial?.();

@@ -10,6 +10,7 @@ import { artRatio, isLocalArt } from '../../lib/art.js';
 import { kitsuArt } from '../../lib/kitsu-art.js';
 import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
+import { openSure } from '../sure.js';
 import { settled } from '../motion-system.js';
 import { onLongPress } from '../social-kit.js';
 import { markCard, takesPress } from '../card-life.js';
@@ -566,13 +567,34 @@ export function createCards(ctx) {
    * «حذف العمل» (المالك وحده): يُحذف من التطبيق كله عند الجميع — الرئيسيات والقوائم والبحث وآخر التحديثات —
    * ولا يُفتح، ويبقى في أرشيف المالك لإعادته. غير المالك لا يرى الخيار ولا يعرف أن عملًا حُذف.
    */
-  function deleteWork(work) {
+  function deleteWork(work, after = null) {
     if (!iAmOwner()) return;
     const keys = [work._work?.key, ...(work._work?.keys ?? []), String(work.id)].filter(Boolean);
     const cover = work.coverUrl ?? work.cover ?? work._work?.thumbnailUrl ?? null;
-    if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return toast('تعذّر حذف العمل. جرّب بعد لحظة');
-    for (const node of ctx.root.querySelectorAll('.work-card')) if (node._work && (String(node._work.id) === String(work.id) || keys.includes(node._work._work?.key))) node.remove();
-    toast('حُذف العمل من التطبيق. تجده في الإعدادات ← أرشيف الأعمال المحذوفة');
+    askDeleteForAll({
+      ref: String(work.id), title: titleOf(work), cover, row: () => descriptorOf(work), after,
+      remove: () => {
+        if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return false;
+        for (const node of ctx.root.querySelectorAll('.work-card')) if (node._work && (String(node._work.id) === String(work.id) || keys.includes(node._work._work?.key))) node.remove();
+        return true;
+      },
+    });
+  }
+  /**
+   * الحذف من الخادم عن كل الأعضاء: يُشرح ويُؤكد في كل طريق إليه (البطاقة وصفحة العمل، والأقسام الثلاثة)، ومعه ما يقصده أكثر الناس:
+   * إزالته من مكتبته هو. كان يقع بضغطة واحدة (المالك، 31 ديسمبر 2026).
+   */
+  function askDeleteForAll({ ref, title, cover, remove, after = null }) {
+    if (!iAmOwner()) return;
+    const mine = Boolean(libraryEntry(ref)?.row);
+    openSure({
+      openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, el,
+      title: 'تحذفه من الخادم للجميع؟', about: title, cover: (box) => ctx.mountCover(box, { ref, title, cover }),
+      lines: ['يختفي عن كل الأعضاء: الرئيسية والبحث والمكتبات وآخر التحديثات، ولا يُفتح.', 'تستطيع إرجاعه من الإعدادات ← الخادم ← أعمال محذوفة.'],
+      instead: mine ? { label: 'أزله من مكتبتي فقط', run: () => { sync.enqueue('library.remove', { seriesRef: ref }); toast('أُزيل من مكتبتك'); } } : null,
+      yes: 'احذفه للجميع',
+      run: () => { if (!remove()) return toast('تعذّر حذف العمل. جرّب بعد لحظة'); toast('حُذف من الخادم. تجده في الإعدادات ← الخادم ← أعمال محذوفة'); after?.(); },
+    });
   }
 
   function openCardActions(work) {
@@ -582,18 +604,21 @@ export function createCards(ctx) {
       title.dir = 'auto';
       body.append(title);
       body.append(
-        sheetItem('library', libraryEntry(ref)?.row ? 'في المكتبة' : 'أضف إلى المكتبة', () => {
+        // ما أضفته تزيله من مكانه: كان الضغط يقول «العمل في مكتبتك» ولا طريق لإزالته هنا
+        sheetItem('library', libraryEntry(ref)?.row ? 'في «أتابعها» — أزله منها' : 'أضف إلى «أتابعها»', () => {
           ctx.closeSheet();
-          if (!libraryEntry(ref)?.row) { sync.enqueue('library.add', descriptorOf(work)); toast('أضيف إلى مكتبتك'); }
-          else toast('العمل في مكتبتك');
+          const had = Boolean(libraryEntry(ref)?.row);
+          if (had) sync.enqueue('library.remove', { seriesRef: ref }); else sync.enqueue('library.add', descriptorOf(work));
+          toast(had ? 'أُزيل من «أتابعها»' : 'أُضيف إلى «أتابعها»');
         }, { pressed: !!libraryEntry(ref)?.row }),
-        sheetItem('clock', inCollection('read_later', ref) ? 'في أقرأ لاحقًا' : 'اقرأ لاحقًا', () => {
+        sheetItem('clock', inCollection('read_later', ref) ? 'في «لاحقًا» — أزله منها' : 'اقرأه لاحقًا', () => {
           ctx.closeSheet();
-          if (!inCollection('read_later', ref)) { sync.enqueue('readLater.set', { ...descriptorOf(work), member: true }); toast('في «أقرأ لاحقًا»'); }
-          else toast('العمل في «أقرأ لاحقًا»');
+          const had = inCollection('read_later', ref);
+          sync.enqueue('readLater.set', { ...descriptorOf(work), member: !had });
+          toast(had ? 'أُزيل من «لاحقًا»' : 'أُضيف إلى «لاحقًا»');
         }, { pressed: inCollection('read_later', ref) }),
         ...(ctx.inHistory(ref) ? [sheetItem('trash', 'احذف من آخر المشاهدات', () => { ctx.closeSheet(); ctx.forgetWork(ref); })] : []),
-        ...(iAmOwner() ? [sheetItem('trash', 'حذف العمل', () => {
+        ...(iAmOwner() ? [sheetItem('trash', 'احذفه من الخادم للجميع…', () => {
           ctx.closeSheet();
           deleteWork(work);
         }, { danger: true })] : []),
@@ -756,5 +781,5 @@ export function createCards(ctx) {
     return true;
   }
 
-  return { DEX_TRIED_KEY, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+  return { DEX_TRIED_KEY, askDeleteForAll, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
 }

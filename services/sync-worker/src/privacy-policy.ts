@@ -31,6 +31,9 @@ export const PRIVACY_SETTING_KEYS = new Set([
   'shareInsights',
   'shareInsightTime',
   'shareInsightProgress',
+  'insightAudience',
+  'insightViewers',
+  'insightTotal',
 ]);
 
 export interface EffectivePrivacy {
@@ -46,8 +49,36 @@ export interface EffectivePrivacy {
   shareTop: boolean;
   shareActivity: boolean;
   shareInsights: boolean;
+  /** «كل أصدقائك» وحدها. من يحكم لشخص بعينه يستعمل `insightsFor`: نسيانه يغلق ولا يفتح. */
   shareInsightTime: boolean;
   shareInsightProgress: boolean;
+  /** من يرى إحصائياته (المالك، 31 ديسمبر 2026: «خصوصية بحتة، وتقدر تخلي اللي تبيه»). */
+  insightAudience: 'none' | 'some' | 'all';
+  insightViewers: readonly string[];
+  insightTime: boolean;
+  insightProgress: boolean;
+  /** مجموع ساعاته في دائرة الخادم: يظهر لكل الأعضاء بلا أعماله، ومن لا يريده يقفله وحده. */
+  insightTotal: boolean;
+}
+
+export const MAX_INSIGHT_VIEWERS = 50;
+
+/**
+ * «كل أصدقائك» تحتاج الإعداد القديم مفتوحًا أيضًا: عميل قديم أغلقه يُغلق، ولو بقي الجديد «الكل». وغياب الجديد: القديم وحده كما كان.
+ */
+function audienceOf(parsed: Record<string, unknown>): 'none' | 'some' | 'all' {
+  const open = parsed['shareInsights'] === true;
+  const chosen = parsed['insightAudience'];
+  if (chosen === 'some') return 'some';
+  if (chosen === 'none') return 'none';
+  return open ? 'all' : 'none';
+}
+
+/** ما يُسمح لهذا الناظر من إحصائيات صاحب السياسة. صاحبها يرى كل شيء، وغيره مغلق إلا أن يُختار. */
+export function insightsFor(policy: EffectivePrivacy, viewerId: string, ownerId: string): { time: boolean; progress: boolean } {
+  if (viewerId === ownerId) return { time: true, progress: true };
+  const chosen = policy.insightAudience === 'all' || (policy.insightAudience === 'some' && policy.insightViewers.includes(viewerId));
+  return { time: chosen && policy.insightTime, progress: chosen && policy.insightProgress };
 }
 
 export function parseSettingsJson(raw: unknown): Record<string, unknown> {
@@ -88,10 +119,17 @@ export function effectivePrivacy(raw: unknown, now = 0): EffectivePrivacy {
       shareInsights: false,
       shareInsightTime: false,
       shareInsightProgress: false,
+      insightAudience: 'none',
+      insightViewers: [],
+      insightTime: false,
+      insightProgress: false,
+      insightTotal: false,
     };
   }
 
-  const shareInsights = parsed['shareInsights'] === true;
+  const insightAudience = audienceOf(parsed), shareInsights = insightAudience === 'all';
+  const insightTime = parsed['shareInsightTime'] !== false, insightProgress = parsed['shareInsightProgress'] !== false;
+  const viewers = parsed['insightViewers'];
   return {
     privateAll: false,
     incognito,
@@ -105,8 +143,13 @@ export function effectivePrivacy(raw: unknown, now = 0): EffectivePrivacy {
     shareTop: parsed['shareTop'] !== false,
     shareActivity: parsed['shareActivity'] !== false,
     shareInsights,
-    shareInsightTime: shareInsights && parsed['shareInsightTime'] !== false,
-    shareInsightProgress: shareInsights && parsed['shareInsightProgress'] !== false,
+    shareInsightTime: shareInsights && insightTime,
+    shareInsightProgress: shareInsights && insightProgress,
+    insightAudience,
+    insightViewers: insightAudience === 'some' && Array.isArray(viewers) ? viewers.filter((v): v is string => typeof v === 'string' && v.length > 0).slice(0, MAX_INSIGHT_VIEWERS) : [],
+    insightTime,
+    insightProgress,
+    insightTotal: parsed['insightTotal'] !== false,
   };
 }
 

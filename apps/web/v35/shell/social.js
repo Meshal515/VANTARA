@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { withInsightAudience } from '../../lib/insight-privacy.js';
 import { packs } from '../../lib/lettering.js';
 import { basePack } from '../../lib/tune/lettering.js';
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
@@ -188,7 +189,7 @@ export function createSocial(ctx) {
   }
 
   function setMySettings(fields) {
-    sync.enqueue('settings.patch', { fields });
+    sync.enqueue('settings.patch', { fields: withInsightAudience(fields) });
   }
 
   // ‹6› stateful statements in between stay in shell.js

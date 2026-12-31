@@ -51,7 +51,8 @@ export async function mountMangaBanner() {
   const stage = el('div', 'v35');
   document.getElementById('designStage')?.remove(); // رحلة سقطت قبل أن تُغلق مسرحها
   stage.id = 'designStage';
-  stage.dataset.homeStyle = 'cinematic';
+  for (const k of ['homeAnime', 'homeCinema']) stage.dataset[k] = 'cinematic';
+  stage.dataset.homeManga = 'gallery';
   stage.dataset.section = 'manga';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   stage.innerHTML = '<section class="mg-hero" data-k="hero"><div class="mg-amb" data-k="heroAmb"></div><div class="mg-stage" data-k="heroTrack"></div><div class="mg-copy" data-k="heroCopy"></div></section>';
@@ -295,7 +296,7 @@ export function readHome() {
   const acts = [...(hero?.querySelectorAll('.cn-bill-actions button, .hl-acts button, .mg-acts button') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
   const x = box.left + box.width / 2, y = box.top + box.height / 2;
   return {
-    section, style: root.dataset.homeStyle, scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
+    section, style: root.dataset[{ anime: 'homeAnime', cinema: 'homeCinema', manga: 'homeManga' }[section]], scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
     hero: hero ? Math.round(hero.getBoundingClientRect().height) : 0, scene: look(scene), front: look(front),
     cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-art:not(.flow-off) .cn-bill-img.loaded')),
     title: section === 'manga' ? document.querySelector('.mg-copy .hero-name')?.textContent ?? null : null,

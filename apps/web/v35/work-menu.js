@@ -55,6 +55,6 @@ export function workOptionEntries(s) {
     { id: 'completed', icon: 'check', label: s.completed ? 'مكتمل — المس للإلغاء' : 'علّمه مكتملًا', pressed: Boolean(s.completed) },
   ];
   out.push({ id: 'report', icon: 'flag', label: 'أبلغ عن مشكلة', pressed: false });
-  if (s.canDelete) out.push({ id: 'delete', icon: 'trash', label: 'حذف العمل', pressed: false, danger: true });
+  if (s.canDelete) out.push({ id: 'delete', icon: 'trash', label: 'احذفه من الخادم للجميع…', pressed: false, danger: true });
   return out;
 }

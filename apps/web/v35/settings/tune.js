@@ -260,7 +260,8 @@ export function renderTune(body, ctx) {
       queued = false;
       const hush = quiet;
       quiet = false;
-      if (!root.isConnected) return off();
+      // صفحة أُعيد رسمها والورقة فوقها مفتوحة (حفظ يتبع الحساب يفعلها): الورقة تبقى تتابع. كانت المعاينة تقف بعد أول تغيير
+      if (!root.isConnected && !live?.node.isConnected) return off();
       const at = globalThis.document?.activeElement;
       const host = at && (root.contains(at) || live?.node.contains(at)) ? at.closest?.('[data-pref], [data-row], .tn-tools') : null;
       const where = host && [host.matches('.tn-tools') ? '.tn-tools' : host.dataset.pref ? `[data-pref="${host.dataset.pref}"]` : `[data-row="${host.dataset.row}"]`, at.dataset.value ? `[data-value="${at.dataset.value}"]` : at.closest('[data-id]') ? `[data-id="${at.closest('[data-id]').dataset.id}"] ${at.matches('.hs-grip') ? '.hs-grip' : '.tn-off'}` : ''].join(' ').trim();

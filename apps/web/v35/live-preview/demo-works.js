@@ -37,9 +37,11 @@ export const WORKS = Object.freeze({ manga: list('manga'), anime: list('anime'),
  * «رئيسيتي» ترتّب رئيسية المستخدم، فتعرض أعماله هو: ما في رئيسيته الآن يحل مكان الأعمال التجريبية في هذا الإطار وحده.
  * قسم لم تُحمَّل رئيسيته بعد يبقى بمواضعه بلا صور، ولا تظهر فيه رسوم «المظهر».
  */
-export function useWorks(own) {
+export function useWorks(own, mine = null) {
   for (const [section, all] of Object.entries(WORKS)) {
-    const from = (own?.[section] ?? []).filter((o) => o?.title && (o.cover || o.wide));
+    let from = (own?.[section] ?? []).filter((o) => o?.title && (o.cover || o.wide));
+    // آخر الثمانية مكتمل: هو ما يملأ صف «مكتمل، اقرأه دفعة واحدة»
+    if (section === 'manga' && mine?.finished) from = [...from.filter((o) => o.title !== mine.finished.title).slice(0, all.length - 1), mine.finished];
     all.forEach((w, i) => {
       const o = from.length ? from[i % from.length] : null;
       Object.assign(w, { title: o?.title ?? 'عمل', cover: o ? o.cover ?? o.wide : null, wide: o ? o.wide ?? o.cover : null, logo: null, story: o?.story ?? '', genres: o?.genres?.length ? o.genres : w.genres });
@@ -54,7 +56,7 @@ const CHAPTERS = ['شمس لا تغيب', 'سيف بلا غمد', 'أول الط
 
 // ───── أشكال المصادر ─────
 const anilist = (w, manga = false) => ({
-  id: w.id, idMal: null, type: manga ? 'MANGA' : 'ANIME', format: manga ? 'MANGA' : 'TV', status: w.n % 3 === 2 ? 'FINISHED' : 'RELEASING',
+  id: w.id, idMal: null, type: manga ? 'MANGA' : 'ANIME', format: manga ? 'MANGA' : 'TV', status: w.n % 3 === 2 || w.n === 7 ? 'FINISHED' : 'RELEASING',
   episodes: 12, duration: 24, season: 'FALL', seasonYear: w.year, averageScore: w.score, meanScore: w.score, popularity: 90_000 - w.n * 900, favourites: 4000,
   isAdult: false, countryOfOrigin: 'JP', source: 'ORIGINAL', title: { romaji: w.title, english: w.title, native: null }, synonyms: [],
   coverImage: { large: w.cover, extraLarge: w.cover, medium: w.cover, color: null }, bannerImage: w.wide, description: w.story, genres: w.genres, tags: [],
@@ -178,17 +180,26 @@ export const mangaWork = (w = WORKS.manga[0]) => ({
 
 const HOUR = 3_600_000;
 /** سجل مشاهدة ومكتبة لشخص تجريبي: «تابع» و«أتابعها» فيهما ما يُرى. */
-export function demoRows(now = Date.now()) {
+/** @param {{ history?: object[], friends?: object[], finished?: object|null }|null} mine رئيسية المانجا عنده الآن («رئيسيتي»): تُعرض كما هي، والصف الذي ليس عنده لا يُختلق له */
+export function demoRows(now = Date.now(), mine = null) {
   const view = (w, i, unit) => {
     const ref = w.section === 'manga' ? `ext:${w.title}` : w.section === 'anime' ? `anime:${w.id}` : `cinema:${w.imdb}`;
     return { user_id: 'demo', series_ref: ref, series_title: w.title, cover_url: w.cover, chapter_number: unit, chapter_label: w.section === 'manga' ? String(unit) : `الحلقة ${unit}`, viewed_at: now - (i + 1) * 3 * HOUR, removed: 0 };
   };
+  const read = (o, i, user) => ({ user_id: user, series_ref: o.ref, series_title: o.title, cover_url: o.cover, chapter_number: null, chapter_label: o.label || 'الفصل 1', viewed_at: now - (i + 1) * HOUR, removed: 0 });
+  // فصل بلا رقم يُقبل بلا دليل قراءة: كانت صفوف التجربة تسقط من «تابع القراءة» لأن لا علامة قراءة لها، فلا يظهر الصف ولا يتبع ترتيبه
+  const own = mine?.history ? mine.history.map((o, i) => read(o, i, 'demo')) : WORKS.manga.slice(0, 4).map((w, i) => ({ ...view(w, i, null), chapter_label: `الفصل ${31 + i * 6}` }));
+  const theirs = (mine?.friends ?? []).flatMap((o, i) => readersOf(o).map((name) => read(o, i, `friend${demoFriends(mine).findIndex((f) => f.displayName === name)}`)));
   return {
     accounts: [{ user_id: 'demo', display_name: 'أنت', created_at: 1 }],
-    work_views: [...WORKS.manga.slice(0, 4).map((w, i) => view(w, i, 31 + i * 6)), ...WORKS.anime.slice(1, 5).map((w, i) => view(w, i, 3 + i)), ...WORKS.cinema.slice(1, 4).map((w, i) => view(w, i, 2 + i))],
+    work_views: [...own, ...theirs, ...WORKS.anime.slice(1, 5).map((w, i) => view(w, i, 3 + i)), ...WORKS.cinema.slice(1, 4).map((w, i) => view(w, i, 2 + i))],
     library: [...WORKS.manga.slice(3, 7), ...WORKS.anime.slice(2, 6)].map((w, i) => ({ id: `l${i}`, user_id: 'demo', series_ref: w.section === 'manga' ? `ext:${w.title}` : `anime:${w.id}`, series_title: w.title, cover_url: w.cover, status: 'reading', added_at: now - i * DAY, removed: 0 })),
   };
 }
+
+const readersOf = (o) => (o.readers?.length ? o.readers : ['صديق']);
+/** أصدقاء المعاينة: بأسماء من يقرؤون فعلًا، بلا صورهم (الإطار بلا شبكة ولا مفتاح). */
+export const demoFriends = (mine = null) => [...new Set((mine?.friends ?? []).flatMap(readersOf))].map((displayName, k) => ({ userId: `friend${k}`, displayName, avatarKey: null }));
 
 /** «آخر التحديثات» كما يرسلها الخادم. */
 export function demoTimeline(section, now = Date.now()) {

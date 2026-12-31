@@ -44,3 +44,43 @@ export function healImage(img, sources, { before = null } = {}) {
   if (globalThis.navigator?.onLine !== false) timer = setTimeout(again, DELAYS[n]);
   return true;
 }
+
+// ───── حارس التطبيق كله: لا أيقونة صورة مكسورة في أي مكان ─────
+const DEAD = 'img-dead';
+const guarded = new WeakSet();
+const lost = new Map(); // رابط جرّبه المحرّك ولم يصل: لا يُسأل عنه مع كل بطاقة
+const LOST_MS = 10 * 60_000;
+let rescue = null;
+/** طريق ثانٍ لرابط رفضه وسم الصورة: محرّك المصادر يجلبه بترويسات مصدره. `(url) => Promise<string|null>` */
+export const setImageRescue = (fn) => { rescue = fn; };
+
+/**
+ * كل شاشة كانت مسؤولة عن فشل صورها، ومن نسي ترك أيقونة المتصفح المكسورة (المالك، 31 ديسمبر 2026: «ما أبيها تطلع نهائيًا في أي
+ * محل»). هنا مرة للتطبيق كله: الفاشلة تختفي في لحظتها وتظهر أرضية مكانها، ومن لا معالج لها تُجلب بمحرّك المصدر ثم تُعاد مع الشبكة.
+ * شاشة لها بدائلها تعمل كما كانت: تبديل الرابط يرجعها حين يصل.
+ */
+export function guardImages(doc = globalThis.document) {
+  if (!doc?.addEventListener || guarded.has(doc)) return;
+  guarded.add(doc);
+  doc.addEventListener('load', (e) => { if (e.target?.tagName === 'IMG') e.target.classList.remove(DEAD); }, true);
+  doc.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img?.tagName !== 'IMG') return;
+    img.classList.add(DEAD);
+    const url = img.currentSrc || img.src;
+    // معالج الشاشة يعمل بعدنا: إن بدّل الرابط أو أزال الصورة أو تولّى إعادتها فالأمر له
+    setTimeout(() => void second(img, url), 0);
+  }, true);
+}
+async function second(img, url) {
+  const mine = () => img.isConnected && !img.onerror && !tries.has(img) && (img.currentSrc || img.src) === url && img.classList.contains(DEAD);
+  if (!mine() || !/^https?:/i.test(url)) return;
+  if (rescue && !(Date.now() - (lost.get(url) ?? -Infinity) < LOST_MS)) {
+    const local = await rescue(url).catch(() => null);
+    if (!mine()) return;
+    if (local && local !== url) { img.src = local; return; }
+    if (lost.size > 400) lost.clear();
+    lost.set(url, Date.now());
+  }
+  healImage(img, [url]);
+}

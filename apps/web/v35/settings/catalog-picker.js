@@ -61,7 +61,7 @@ export function artEditor({ el, glyph, toast, openSheet, closeSheet, row, arts, 
 }
 
 /** «أضف كتالوجًا»: ثلاث مجموعات أسماء، ثم «من اختيارك». الضغطة تضيف وتغلق. */
-export function openCatalogPicker({ el, glyph, openSheet, closeSheet, section, genreAr, taken, shelves, library, add }) {
+export function openCatalogPicker({ el, glyph, openSheet, closeSheet, section, genreAr, taken, shelves, library, mountCover, add }) {
   openSheet((sheet) => {
     const root = el('div', 'st-sheet hc-add');
     const front = () => {
@@ -101,7 +101,8 @@ export function openCatalogPicker({ el, glyph, openSheet, closeSheet, section, g
         b.type = 'button';
         b.setAttribute('aria-pressed', 'false');
         const art = el('span');
-        if (x.cover) art.append(Object.assign(new Image(), { src: x.cover, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }));
+        // بطريق أغلفة التطبيق نفسه: رابط المصدر في وسم صورة مباشرة كان يُرفض ويترك مربعًا مكسورًا (المالك، 31 ديسمبر 2026)
+        void mountCover(art, x);
         const t = el('small', null, x.title);
         t.dir = 'auto';
         b.append(art, t);

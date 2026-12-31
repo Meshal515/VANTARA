@@ -102,6 +102,7 @@ import { devicePresenceOn } from './lib/device-presence.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
 import { showExtensionConsent } from './lib/extension-consent.js';
+import { guardImages } from './lib/image-heal.js';
 import { BEAT_MS, beatInterval, IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
 import { createUsageMeter } from './lib/usage-meter.js';
 import {
@@ -114,6 +115,9 @@ import {
   unreadCount,
   digestNotifications,
 } from './lib/notifications.js';
+
+// قبل أول شاشة: صورة فاشلة لا تُظهر أيقونة المتصفح المكسورة في أي مكان
+guardImages();
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const el = (tag, className, text) => {

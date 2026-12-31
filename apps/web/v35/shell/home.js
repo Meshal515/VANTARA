@@ -19,6 +19,7 @@ import { mangaWork } from '../../lib/discover-feed.js';
 import { createHomeCatalogs } from '../home-catalogs.js';
 import { wideCard } from '../home-rows.js';
 import { normalizeTitle } from '../../lib/catalog.js';
+import { isRemovedAny } from '../../lib/removed-works.js';
 import { createHomeStage } from '../home-stage.js';
 
 /** «فهد» · «فهد ونورة» · «فهد و3 غيره»: من يقرأ العمل، تحت غلافه. */
@@ -150,17 +151,39 @@ export function createHome(ctx) {
     const faceOf = new Map(friends.map((p) => [p.userId, { displayName: p.displayName, avatarKey: p.avatarKey ?? null }]));
     const nameOf = new Map(friends.map((p) => [p.userId, p.displayName]));
     return rankFriendsReading(sync.rows('work_views'), { me: ctx.me(), friendIds, canonical: canonicalRefOf })
-      .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _faces: e.readerIds.map((id) => faceOf.get(id)).filter(Boolean).slice(0, 3), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }));
+      .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _faces: e.readerIds.map((id) => faceOf.get(id)).filter(Boolean).slice(0, 3), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }))
+      .map((w) => ({ ...w, _heroNote: w._viewLabel }));
   }
 
+  /**
+   * البنر من المصدر الذي اختاره صاحبه. كان يُملأ مرة بأول ما يصل ثم لا يُسأل ثانية: مصدر تأخر لحظة أخذ مكانه غيره وبقي، فيأتي
+   * «ما يقرؤه أصدقاؤك» مرة ولا يأتي مرة (المالك، 31 ديسمبر 2026). الآن: المختار يحل محل بديله حين يصل، وما عُرض منه آخر مرة يفتح
+   * به، فلا يُرى بديل أصلًا إلا لمن لا شيء عنده في مصدره.
+   */
+  const HERO_MAX = 6;
+  let heroFrom = null;
+  const heroKey = () => `vantara.manga.hero.v1:${sync.user?.userId ?? 'local'}`;
+  const heroWant = () => ({ trending: 'trending', recent: 'recent' }[planOf().hero] ?? 'friends');
+  const heroSaved = (want) => {
+    try { const v = JSON.parse(globalThis.localStorage?.getItem(heroKey()) ?? 'null'); return v?.from === want && Array.isArray(v.works) ? v.works.filter((w) => typeof w?.ref === 'string' && !isRemovedAny([w.ref])).map((w) => ({ ...workFromRef(w.ref, w.title, w.cover), genres: w.genres ?? [], status: w.status, _heroNote: w.note ?? null })) : []; } catch { return []; }
+  };
+  const heroOffTarget = () => !ctx.state.heroItems.length || heroFrom !== heroWant();
   function refreshFriendsHero() {
-    // أصدقاء لم يقرؤوا شيئًا خلال أسبوعين لا يتركون البانر فراغًا: الرائج مكانهم.
-    const withCover = (list) => list.filter((w) => w.coverImage?.large && !isAdult(w));
-    const chosen = { trending: ctx.state.home.trending, recent: ctx.state.home.updates }[planOf().hero];
-    const friends = withCover(chosen?.length ? chosen : friendsReading());
-    const next = (friends.length ? friends : withCover(ctx.state.home.trending ?? [])).slice(0, 6);
+    const want = heroWant(), withCover = (list) => (list ?? []).filter((w) => w.coverImage?.large && !isAdult(w));
+    const mine = withCover({ trending: ctx.state.home.trending, recent: ctx.state.home.updates }[want] ?? friendsReading()).slice(0, HERO_MAX);
+    const trending = withCover(ctx.state.home.trending);
+    let next = mine, from = want;
+    if (!mine.length && heroFrom === want && ctx.state.heroItems.length) return;
+    if (!mine.length) { next = withCover(heroSaved(want)); from = 'saved'; if (!next.length) { next = trending.slice(0, HERO_MAX); from = 'instead'; } }
+    // صديق قرأ عملًا أو اثنين: هما أولًا، والرائج يكمل المعرض فلا يقف غلاف وحده في فراغ
+    else if (mine.length < 4) { const has = new Set(mine.map((w) => normalizeTitle(titleOf(w)))); next = [...mine, ...trending.filter((w) => !has.has(normalizeTitle(titleOf(w))))].slice(0, 5); }
+    heroFrom = from;
+    if (mine.length) try { globalThis.localStorage?.setItem(heroKey(), JSON.stringify({ from: want, works: next.map((w) => ({ ref: String(w.id), title: titleOf(w), cover: w.coverImage.large, genres: w.genres, status: w.status, note: w._heroNote })) })); } catch { /* يُسأل المصدر نفسه */ }
     if (next.length === ctx.state.heroItems.length && next.every((w, i) => w.id === ctx.state.heroItems[i]?.id)) return;
+    // العمل الذي أمامه يبقى أمامه إن بقي في القائمة الجديدة
+    const now = ctx.state.heroItems[ctx.state.heroIndex]?.id, at = next.findIndex((w) => w.id === now);
     ctx.state.heroItems = next;
+    ctx.state.heroIndex = Math.max(0, at);
     renderHero();
   }
 
@@ -364,7 +387,7 @@ export function createHome(ctx) {
   }
 
   function renderHome({ ifChanged = false } = {}) {
-    if (!ctx.state.heroItems.length) refreshFriendsHero();
+    if (heroOffTarget()) refreshFriendsHero();
     ctx.root.querySelector('#mangaHome')?.classList.toggle('hs-on', staged());
     const specs = [];
     const history = historyWorks();
@@ -445,7 +468,6 @@ export function createHome(ctx) {
       if (ctx.currentPage() !== 'home') { homeRepaintTimer = 0; return; }
       if (handsBusy() || motionActive(ctx.q('home'))) { homeRepaintTimer = setTimeout(tick, HANDS_QUIET_MS); return; }
       homeRepaintTimer = 0;
-      if (!ctx.state.heroItems.length) refreshFriendsHero();
       renderHome();
     };
     homeRepaintTimer = setTimeout(tick, 250);
@@ -577,5 +599,17 @@ export function createHome(ctx) {
     }
   }
 
-  return { globalPopular, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero, renderHome, repaintHomeWhenIdle };
+  /** رئيسية المانجا كما هي الآن، لمعاينة «رئيسيتي»: ما يقرؤه هو، وما يقرؤه أصدقاؤه، والعمل المكتمل المختار له. */
+  function homeMine() {
+    const slim = (w) => ({ ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null, label: w._viewLabel ?? null });
+    const rows = sync.localMode ? [] : friendsReading().slice(0, 8), names = new Map((deps.friends?.() ?? []).map((p) => [p.displayName, p]));
+    const shownPick = ctx.root.querySelector('#homeSections [data-kind="pick"]')?.dataset.workId, pick = (ctx.state.home.trending ?? []).find((w) => String(w.id) === shownPick);
+    return {
+      history: historyWorks().slice(0, 8).map(slim),
+      friends: rows.map((w) => ({ ...slim(w), readers: (w._faces ?? []).map((f) => f.displayName).filter((n) => names.has(n)) })),
+      finished: pick ? { title: titleOf(pick), cover: pick.coverImage?.extraLarge ?? pick.coverImage?.large ?? null, wide: pick.wideBanner ?? null, genres: pick.genres ?? [] } : null,
+    };
+  }
+
+  return { globalPopular, homeMine, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero, renderHome, repaintHomeWhenIdle };
 }

@@ -2,7 +2,7 @@
  * «المظهر» استوديو: المعاينة الحية هي الشاشة، والاختيارات تحتها (الجوال) أو بجانبها (الكمبيوتر). كل ضغطة تُحفظ وتظهر في
  * المعاينة فورًا، والصفحة لا تُبنى من جديد: الإطار الحي يبقى نفسه.
  */
-import { ACCENTS, BRAND_DEFAULT, HOME_STYLES, glassAvailable, homeStyleOf, onAccent, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from '../appearance.js';
+import { ACCENTS, BRAND_DEFAULT, glassAvailable, homeStyleOf, homeStylesOf, onAccent, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from '../appearance.js';
 import { readStructure, setUnifyContent, writeStructure } from '../experience.js';
 import { SECTION_LABEL, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 import { styleSketch } from './sketch.js';
@@ -93,7 +93,7 @@ export function renderAppearanceStudio(body, ctx) {
       const now = workStyleOf(section, a);
       return [options(`نمط صفحة العمل في ${SECTION_LABEL[section]}`, stylesOf(section).map((s) => option({ art: styleSketch(section, s.id), name: s.name, note: s.note, on: s.id === now, disabled: Boolean(s.soon), run: () => saveLook((x) => ({ style: { ...x.style, [section]: s.id } })) })))];
     },
-    banner: () => [options('بنر الرئيسية', HOME_STYLES.map((s) => option({ art: styleSketch('home', s.id), name: s.name, note: s.note, on: homeStyleOf(look()) === s.id, run: () => saveLook(() => ({ home: s.id })) })))],
+    banner: () => [options(`بنر رئيسية ${SECTION_LABEL[section] ?? 'الأنمي'}`, homeStylesOf(section).map((s) => option({ art: styleSketch('home', s.id), name: s.name, note: s.note, on: homeStyleOf(look(), section) === s.id, run: () => saveLook((x) => ({ homes: { ...x.homes, [section]: s.id } })) })))],
     color() {
       const a = look();
       const target = colorTarget === 'unified' ? 'unified' : section;
@@ -176,7 +176,7 @@ export function renderAppearanceStudio(body, ctx) {
   function summary(id) {
     const a = look();
     if (id === 'style') return a.unifiedLook ? 'موحد' : stylesOf(section).find((s) => s.id === workStyleOf(section, a))?.name ?? '';
-    if (id === 'banner') return HOME_STYLES.find((s) => s.id === homeStyleOf(a))?.name ?? '';
+    if (id === 'banner') return homeStylesOf(section).find((s) => s.id === homeStyleOf(a, section))?.name ?? '';
     if (id === 'color') return ACCENTS.find((c) => c.id === a.accent?.[section])?.name ?? 'أبيض';
     if (id === 'surface') return shellOLED(storage) ? 'أسود صافٍ' : 'داكنة';
     if (id === 'motion') return a.motion === false ? 'هادئة' : 'كاملة';
@@ -192,7 +192,7 @@ export function renderAppearanceStudio(body, ctx) {
     const strip = panel.querySelector('.ls-opts, .ls-colors');
     if (strip) { if (same) strip.scrollLeft = keep; else strip.querySelector('.is-on')?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'instant' }); }
     const s = stylesOf(section).find((x) => x.id === workStyleOf(section, look()));
-    const note = tool === 'style' && !look().unifiedLook ? `${s?.name}: ${s?.note}` : tool === 'banner' ? (() => { const h = HOME_STYLES.find((x) => x.id === homeStyleOf(look())); return `${h.name}: ${h.note}`; })() : 'معاينة حية بأعمال للمعاينة فقط. مرّر داخلها.';
+    const note = tool === 'style' && !look().unifiedLook ? `${s?.name}: ${s?.note}` : tool === 'banner' ? (() => { const h = homeStylesOf(section).find((x) => x.id === homeStyleOf(look(), section)); return `${h.name}: ${h.note}`; })() : 'معاينة حية بأعمال للمعاينة فقط. مرّر داخلها.';
     caption.textContent = note;
   }
 

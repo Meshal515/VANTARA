@@ -116,12 +116,12 @@
   .v35 .ah-lift, .v35 .mg-lift, .v35 .cn-bill-lift, .v35 .cn-bill-ticks { position: relative; z-index: 2; }
 
   /* ── السينمائي ── */
-  .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); }
-  .v35[data-home-style='cinematic'] .ah-art { position: absolute; inset: 0; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; }
-  .v35[data-home-style='cinematic'] .ah-art-img { object-position: 50% 30%; }
-  .v35[data-home-style='cinematic'] .ah-art-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0) 150px); }
-  .v35[data-home-style='cinematic'] .ah-stage::after,
-  .v35[data-home-style='cinematic'] .cn-bill::after {
+  .v35[data-home-anime='cinematic'] .ah-stage { position: relative; height: var(--hl-h); }
+  .v35[data-home-anime='cinematic'] .ah-art { position: absolute; inset: 0; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; }
+  .v35[data-home-anime='cinematic'] .ah-art-img { object-position: 50% 30%; }
+  .v35[data-home-anime='cinematic'] .ah-art-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0) 150px); }
+  .v35[data-home-anime='cinematic'] .ah-stage::after,
+  .v35[data-home-cinema='cinematic'] .cn-bill::after {
     content: '';
     position: absolute;
     inset-inline: 0;
@@ -130,37 +130,37 @@
     pointer-events: none;
     background: linear-gradient(to top, var(--hl-bg) 4%, transparent), linear-gradient(to top, var(--hl-bg), transparent 62%);
   }
-  .v35[data-home-style='cinematic'] .ah-stage::after { bottom: 0; }
-  .v35[data-home-style='cinematic'] .ah-lift { position: absolute; inset: auto 0 8px; }
-  .v35[data-home-style='cinematic'] .ah-body { display: flex; flex-direction: column; align-items: center; margin: 0; }
-  .v35[data-home-style='cinematic'] .ah-mark { height: 84px; justify-content: center; }
-  .v35[data-home-style='cinematic'] .ah-mark .ah-logo { max-height: 84px; object-position: center bottom; }
-  .v35[data-home-style='cinematic'] .ah-name { text-align: center; }
-  .v35[data-home-style='cinematic'] .ah-meta { max-width: 100%; justify-content: center; }
-  .v35[data-home-style='cinematic'] .ah-lineup { padding-top: var(--sp-12); }
+  .v35[data-home-anime='cinematic'] .ah-stage::after { bottom: 0; }
+  .v35[data-home-anime='cinematic'] .ah-lift { position: absolute; inset: auto 0 8px; }
+  .v35[data-home-anime='cinematic'] .ah-body { display: flex; flex-direction: column; align-items: center; margin: 0; }
+  .v35[data-home-anime='cinematic'] .ah-mark { height: 84px; justify-content: center; }
+  .v35[data-home-anime='cinematic'] .ah-mark .ah-logo { max-height: 84px; object-position: center bottom; }
+  .v35[data-home-anime='cinematic'] .ah-name { text-align: center; }
+  .v35[data-home-anime='cinematic'] .ah-meta { max-width: 100%; justify-content: center; }
+  .v35[data-home-anime='cinematic'] .ah-lineup { padding-top: var(--sp-12); }
   /* بلا صورة عريضة: الغلاف نفسه في منتصف المشهد فوق ضوئه */
-  .v35[data-home-style='cinematic'] .ah-art-poster { inset-inline: 0; margin-inline: auto; top: calc(var(--top-h) + var(--safe-top) + 10px); width: auto; height: calc(var(--hl-h) - 300px); }
+  .v35[data-home-anime='cinematic'] .ah-art-poster { inset-inline: 0; margin-inline: auto; top: calc(var(--top-h) + var(--safe-top) + 10px); width: auto; height: calc(var(--hl-h) - 300px); }
 
-  .v35[data-home-style='cinematic'] .cn-bill { height: calc(var(--hl-h) + 24px); }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0 0 24px; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before { height: 170px; background: linear-gradient(to bottom, rgb(var(--ink) / 0.8), rgb(var(--ink) / 0.55) 55%, rgb(var(--ink) / 0)); }
-  .v35[data-home-style='cinematic'] .cn-bill::after { bottom: 0; }
-  .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; inset: auto 0 30px; }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-info { margin: 0; height: auto; padding-top: 0; gap: 0; justify-items: center; }
-  .v35[data-home-style='cinematic'] .cn-bill-top { justify-items: center; gap: var(--sp-12); max-width: 100%; }
-  .v35[data-home-style='cinematic'] .cn-bill-mark { height: 84px; justify-content: center; }
-  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { object-position: center bottom; }
-  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
+  .v35[data-home-cinema='cinematic'] .cn-bill { height: calc(var(--hl-h) + 24px); }
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0 0 24px; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage::before { height: 170px; background: linear-gradient(to bottom, rgb(var(--ink) / 0.8), rgb(var(--ink) / 0.55) 55%, rgb(var(--ink) / 0)); }
+  .v35[data-home-cinema='cinematic'] .cn-bill::after { bottom: 0; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-lift { position: absolute; inset: auto 0 30px; }
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-info { margin: 0; height: auto; padding-top: 0; gap: 0; justify-items: center; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-top { justify-items: center; gap: var(--sp-12); max-width: 100%; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-mark { height: 84px; justify-content: center; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-mark .cn-mark-logo { object-position: center bottom; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
   /* الغلاف يحمل اسمه في أسفله غالبًا: التلاشي يغطيه وشعار العمل الواضح فوقه */
-  .v35[data-home-style='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
-  .v35[data-home-style='cinematic'] .ah-hero.is-cover .ah-art-img { object-position: 50% 0; }
-  .v35[data-home-style='cinematic'] :is(.cn-bill.is-cover, .ah-hero.is-cover .ah-stage)::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
+  .v35[data-home-cinema='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
+  .v35[data-home-anime='cinematic'] .ah-hero.is-cover .ah-art-img { object-position: 50% 0; }
+  .v35[data-home-cinema='cinematic'] :is(.cn-bill.is-cover, .ah-hero.is-cover .ah-stage)::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
 
   /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
-  .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 6px; margin: var(--sp-12) auto 0; }
-  .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto 0 6px; margin: 0 auto; }
-  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: var(--paint); }
+  .v35 .hl-dots { display: block; position: relative; height: 6px; margin: var(--sp-12) auto 0; }
+  .v35[data-home-cinema='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto 0 6px; margin: 0 auto; }
+  .v35 .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: var(--paint); }
 
 
   /* «أفلام» و«مسلسلات» تُقرأ فوق أي صورة */
@@ -182,17 +182,17 @@
   .v35 .mg-copy .hero-kicker { font-size: var(--fs-body-lg); font-weight: var(--fw-label); color: var(--text-2); margin-top: var(--sp-6); }
 
   .v35 .ah-hero, .v35 .cn-bill { position: relative; overflow: hidden; overflow: clip; }
-  .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); overflow: hidden; overflow: clip; }
-  .v35[data-home-style='cinematic'] .cn-bill { height: var(--hl-h); margin-bottom: 0; }
-  .v35[data-home-style='cinematic'] .ah-art,
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
-  .v35[data-home-style='cinematic'] .ah-art-img,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
-  .v35[data-home-style='cinematic'] .ah-art-shade { background: none; }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before,
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
-  .v35[data-home-style='cinematic'] .ah-stage::after,
-  .v35[data-home-style='cinematic'] .cn-bill::after {
+  .v35[data-home-anime='cinematic'] .ah-stage { position: relative; height: var(--hl-h); overflow: hidden; overflow: clip; }
+  .v35[data-home-cinema='cinematic'] .cn-bill { height: var(--hl-h); margin-bottom: 0; }
+  .v35[data-home-anime='cinematic'] .ah-art,
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
+  .v35[data-home-anime='cinematic'] .ah-art-img,
+  .v35[data-home-cinema='cinematic'] .cn-bill .cn-bill-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+  .v35[data-home-anime='cinematic'] .ah-art-shade { background: none; }
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage::before,
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
+  .v35[data-home-anime='cinematic'] .ah-stage::after,
+  .v35[data-home-cinema='cinematic'] .cn-bill::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -203,22 +203,22 @@
       linear-gradient(to left, rgb(var(--ink) / 0.86), rgb(var(--ink) / 0.42) 32%, transparent 60%),
       linear-gradient(to bottom, rgb(var(--ink) / 0.66), transparent 120px);
   }
-  .v35[data-home-style='cinematic'] .ah-lift,
-  .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; z-index: 2; inset: auto var(--hl-pad) 52px auto; width: min(560px, calc(100% - 2 * var(--hl-pad))); }
-  .v35[data-home-style='cinematic'] .ah-body,
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-info { position: static; display: flex; flex-direction: column; align-items: flex-start; gap: 0; height: auto; max-width: none; margin: 0; padding: 0; }
-  .v35[data-home-style='cinematic'] .cn-bill-top { gap: var(--sp-16); }
-  .v35[data-home-style='cinematic'] .ah-mark,
-  .v35[data-home-style='cinematic'] .cn-bill-mark { height: 140px; max-width: 460px; }
-  .v35[data-home-style='cinematic'] .ah-mark { margin-bottom: var(--sp-20); }
-  .v35[data-home-style='cinematic'] .ah-mark .ah-logo,
-  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { max-height: 140px; max-width: 460px; }
-  .v35[data-home-style='cinematic'] .ah-hero .ah-name { font-size: var(--fs-hero); }
-  .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 7px; margin-top: var(--sp-20); }
-  .v35[data-home-style='cinematic'] .mg-hero .hl-dots { margin-inline: auto; }
-  .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; margin: 0; }
-  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 24px; height: 7px; background: var(--paint); }
-  .v35[data-home-style='cinematic'] .ah-lineup { padding-top: var(--sp-16); }
+  .v35[data-home-anime='cinematic'] .ah-lift,
+  .v35[data-home-cinema='cinematic'] .cn-bill-lift { position: absolute; z-index: 2; inset: auto var(--hl-pad) 52px auto; width: min(560px, calc(100% - 2 * var(--hl-pad))); }
+  .v35[data-home-anime='cinematic'] .ah-body,
+  .v35[data-home-cinema='cinematic'] .cn-hero-alt .cn-bill-info { position: static; display: flex; flex-direction: column; align-items: flex-start; gap: 0; height: auto; max-width: none; margin: 0; padding: 0; }
+  .v35[data-home-cinema='cinematic'] .cn-bill-top { gap: var(--sp-16); }
+  .v35[data-home-anime='cinematic'] .ah-mark,
+  .v35[data-home-cinema='cinematic'] .cn-bill-mark { height: 140px; max-width: 460px; }
+  .v35[data-home-anime='cinematic'] .ah-mark { margin-bottom: var(--sp-20); }
+  .v35[data-home-anime='cinematic'] .ah-mark .ah-logo,
+  .v35[data-home-cinema='cinematic'] .cn-bill-mark .cn-mark-logo { max-height: 140px; max-width: 460px; }
+  .v35[data-home-anime='cinematic'] .ah-hero .ah-name { font-size: var(--fs-hero); }
+  .v35 .hl-dots { display: block; position: relative; height: 7px; margin-top: var(--sp-20); }
+  .v35 .mg-hero .hl-dots { margin-inline: auto; }
+  .v35[data-home-cinema='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; margin: 0; }
+  .v35 .hl-dots > i { position: absolute; top: 0; right: 0; width: 24px; height: 7px; background: var(--paint); }
+  .v35[data-home-anime='cinematic'] .ah-lineup { padding-top: var(--sp-16); }
   /* عناوين «تصفّح» في الآيباد كانت «ا…»: الصورة فوق الكلام لا بجانبه حين تضيق البطاقة */
   .v35 #mangaHome .shortcut { min-width: 0; }
 }

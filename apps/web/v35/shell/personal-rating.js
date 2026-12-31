@@ -97,10 +97,8 @@ export function createPersonalRating(ctx) {
           if (target) {
             const kind = String(target.ref).startsWith('cinema:') ? 'cinema' : String(target.ref).startsWith('anime:') ? 'anime' : 'manga';
             const id = String(target.ref).split(':').slice(1).join(':');
-            if (!iAmOwner() || !removeWorkEverywhere(sync, { key: target.ref, kind, keys: [target.ref, id].filter(Boolean), title: target.title ?? null, cover: target.cover ?? null })) return;
-            toast('حُذف العمل من التطبيق. تجده في الإعدادات ← أرشيف الأعمال المحذوفة');
-          } else deleteWork(w);
-          goBack();
+            ctx.askDeleteForAll({ ref: target.ref, title: target.title ?? 'عمل', cover: target.cover ?? null, after: goBack, remove: () => removeWorkEverywhere(sync, { key: target.ref, kind, keys: [target.ref, id].filter(Boolean), title: target.title ?? null, cover: target.cover ?? null }) });
+          } else deleteWork(w, goBack);
         },
       };
       for (const x of workOptionEntries({ rating: ratingOf(ref), completed: inCollection('completed', ref), canDelete: iAmOwner() })) {

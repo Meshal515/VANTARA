@@ -2,7 +2,7 @@
  * «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شكله، ويصير مصدر
  * البنر. المعاينة الحية بجانب القائمة ترسم الرئيسية نفسها بهذا الترتيب، وتنزل إلى الصف الذي تلمسه.
  */
-import { HERO_BASE, LAYOUT_LIMIT, SHAPE_NAMES, addOwnCatalog, editOwnCatalog, homeRows, layoutChanged, layoutSize, patchHomeLayout, readHomeLayout, removeOwnCatalog, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
+import { HERO_BASE, LAYOUT_LIMIT, SHAPE_NAMES, addOwnCatalog, editOwnCatalog, homeRows, layoutChanged, layoutSize, mergeOrder, patchHomeLayout, readHomeLayout, removeOwnCatalog, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
 import { MAX_OWN, worldsOf } from '../../lib/home-catalogs.js';
 import { artUrls } from '../../lib/catalog-art.js';
 import { MAX_ADDON_ROWS, catalogChoices, readAddonRows, setChoices } from '../../lib/addon-rows.js';
@@ -10,6 +10,7 @@ import { DUR, EASE, reduced, run } from '../motion-system.js';
 import { readStructure } from '../experience.js';
 import { artEditor, openCatalogPicker, wideArts } from './catalog-picker.js';
 import { draftOf, openSetEditor } from './set-editor.js';
+import { openSure } from '../sure.js';
 import { SECTIONS, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 
 const KIND = { movie: 'أفلام', series: 'مسلسلات', anime: 'أنمي' };
@@ -26,7 +27,7 @@ export function renderHomeStudio(body, ctx) {
   let choices = [];
   let expanded = null;
   // المعاينة هنا للترتيب: عمق التمرير يعتّم البنر وهو يغادر، فيُطفأ فيها وحدها ويبقى النزول إلى الصف ناعمًا
-  const state = () => ({ ...previewState({ section: section === 'unified' ? 'manga' : section, view: 'home', account, choices, storage }), unified: section === 'unified', motion: false, glide: !reduced(), works: ctx.works?.() ?? {}, artUrls: artUrls() });
+  const state = () => ({ ...previewState({ section: section === 'unified' ? 'manga' : section, view: 'home', account, choices, storage }), unified: section === 'unified', motion: false, glide: !reduced(), works: ctx.works?.() ?? {}, mine: ctx.mine?.() ?? null, artUrls: artUrls() });
   /** رئيسية قسم لم يُفتح في هذه الجلسة تُحمَّل كما لو فُتحت، فالمعاينة بأعماله لا بمواضع فارغة. */
   const fill = (id) => { const lacks = id === 'unified' ? SECTIONS.map(([s]) => s).filter((s) => !ctx.works?.()[s]?.length) : ctx.works?.()[id]?.length ? [] : [id]; if (lacks.length) void Promise.all(lacks.map((s) => ctx.loadWorks?.(s))).catch(() => {}).then(() => { if (root.isConnected && section === id) view.live?.update(state()); }); };
   const root = el('div', `ls ls--home${wide ? ' ls--wide' : ''}`);
@@ -60,7 +61,7 @@ export function renderHomeStudio(body, ctx) {
     const worlds = worldsOf(section);
     openCatalogPicker({
       el, glyph, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, section, genreAr: ctx.genreAr, taken: ownOf(), shelves: ctx.shelfSizes?.(worlds) ?? {},
-      library: (ctx.catalogWorks?.({ shelf: 'all' }) ?? []).filter((x) => worlds.includes(x.kind)),
+      library: (ctx.catalogWorks?.({ shelf: 'all' }) ?? []).filter((x) => worlds.includes(x.kind)), mountCover: ctx.mountCover,
       add: (c) => { const id = addOwnCatalog(section, account, c, storage); expanded = id; commit(Boolean(id), id); if (id) list.querySelector(`.hs-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' }); },
     });
   }
@@ -73,7 +74,7 @@ export function renderHomeStudio(body, ctx) {
     const draft = row ? draftOf({ title: row.title, spec: row.own }, row.name) : drafts.get(at) ?? drafts.set(at, draftOf()).get(at);
     openSetEditor({
       el, glyph, toast: ctx.toast, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, section, genreAr: ctx.genreAr, shelves: ctx.shelfSizes?.(worldsOf(section)) ?? {},
-      works: (spec) => ctx.catalogWorks?.(spec) ?? [], getRuntime: ctx.getRuntime, choices: setChoices(addons), draft, isNew: !row,
+      works: (spec) => ctx.catalogWorks?.(spec) ?? [], getRuntime: ctx.getRuntime, choices: section === 'manga' ? [] : setChoices(addons), draft, isNew: !row,
       save: (c) => {
         const grows = new TextEncoder().encode(JSON.stringify(c.spec)).length - (row ? new TextEncoder().encode(JSON.stringify(row.own)).length : 0);
         if (layoutSize(account, storage) + grows > LAYOUT_LIMIT) { ctx.toast('رئيسيتك كبرت عن حد المزامنة. قلّل المجلدات أو كتالوجاتها.'); return false; }
@@ -85,7 +86,7 @@ export function renderHomeStudio(body, ctx) {
         if (!row) {
           const ids = shown().map((r) => r.id).filter((x) => x !== id), after = ids.findIndex((x) => ['continue', 'history', 'recent'].includes(x));
           ids.splice(after + 1, 0, id);
-          patchHomeLayout(at, account, (l) => ({ order: [...ids, ...l.order.filter((x) => !ids.includes(x))] }), storage);
+          patchHomeLayout(at, account, () => ({ order: mergeOrder(ids, all().map((r) => r.id)) }), storage);
         }
         commit(true, id);
         return true;
@@ -101,13 +102,16 @@ export function renderHomeStudio(body, ctx) {
   }
 
   // ───── الترتيب: سحب بالمقبض، أو السهمان من لوحة المفاتيح ─────
-  const shown = () => all().filter((r) => !r.hidden && !r.quiet);
+  const roomy = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 500px)')?.matches ?? false;
+  /** صف لا يظهر في رئيسية هذا الجهاز لا يُعرض للترتيب: «تصفّح» للجوال وحده، وكان يُسحب على الكمبيوتر ولا يتغير شيء (المالك، 31 ديسمبر 2026). */
+  const away = (r) => r.quiet || (r.phone && roomy);
+  const shown = () => all().filter((r) => !r.hidden && !away(r));
   function reorder(id, to) {
     const ids = shown().map((r) => r.id);
     const from = ids.indexOf(id);
     if (from < 0 || to === from || to < 0 || to >= ids.length) return;
     ids.splice(to, 0, ...ids.splice(from, 1));
-    patch((l) => ({ order: [...ids, ...l.order.filter((x) => !ids.includes(x))] }), id);
+    patch(() => ({ order: mergeOrder(ids, all().map((r) => r.id)) }), id);
   }
   function drag(handle, item, id) {
     handle.addEventListener('pointerdown', (e) => {
@@ -183,8 +187,11 @@ export function renderHomeStudio(body, ctx) {
       change.append(el('span', null, 'عدّل اسمها ومجلداتها'));
       change.onclick = () => openSet(r);
       drop.innerHTML = glyph('trash', { size: 18 });
-      drop.append(el('span', null, 'احذفها من رئيسيتي'));
-      drop.onclick = () => show(r, false);
+      drop.append(el('span', null, 'احذفها من رئيسيتي…'));
+      drop.onclick = () => openSure({
+        openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, el, title: 'تحذف المجموعة؟', about: r.name,
+        lines: [`${foldersAr(r.own.folders.length)} بصورها وكتالوجاتها وترتيبها. إضافاتك نفسها لا تتأثر.`, 'لا ترجع بعدها. لإخفائها من مكان وتركها في آخر، انقلها بالسحب.'], yes: 'احذف المجموعة', run: () => show(r, false),
+      });
       acts.append(change, drop);
       box.append(acts);
       return box;
@@ -351,7 +358,7 @@ export function renderHomeStudio(body, ctx) {
   function paint() {
     const rows = all();
     const on = rows.filter((r) => !r.hidden);
-    const off = rows.filter((r) => r.hidden && !r.quiet);
+    const off = rows.filter((r) => r.hidden && !away(r));
     const head = el('div', 'hs-head');
     head.append(el('h3', null, 'في رئيسيتك'));
     if (layoutChanged(readHomeLayout(section, account, storage))) {
@@ -374,7 +381,7 @@ export function renderHomeStudio(body, ctx) {
       }
       nodes.push(adds);
     }
-    nodes.push(heroItem(rows), ...on.filter((r) => !r.quiet).map(item));
+    nodes.push(heroItem(rows), ...on.filter((r) => !away(r)).map(item));
     if (off.length) nodes.push(Object.assign(el('div', 'hs-head'), {}), ...off.map(offer));
     if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
     const need = { cinema: 'أفلام أو مسلسلات', anime: 'أنمي', unified: 'أفلام أو مسلسلات أو أنمي' }[section];

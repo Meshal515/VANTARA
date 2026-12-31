@@ -60,7 +60,7 @@ const STEPS = [
 
 /** يُحفظ ما اختاره فوق المحفوظ: الأنماط والألوان تُدمج حقلًا حقلًا. */
 const save = (look) => patchAppearance((now) => ({
-  ...(look.home ? { home: look.home } : {}),
+  ...(look.home ? { home: look.home, homes: {} } : {}),
   ...(look.style ? { style: { ...now.style, ...look.style } } : {}),
   ...(look.accent ? { accent: { ...now.accent, ...look.accent } } : {}),
 }));

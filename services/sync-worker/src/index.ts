@@ -24,6 +24,7 @@ import {
   SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS,
   canViewCollection,
   effectivePrivacy,
+  insightsFor,
 } from './privacy-policy.ts';
 import {
   SYNC_PROTOCOL,
@@ -3257,8 +3258,7 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     if (id === viewerId) return true;
     const p = policies.get(id);
     if (!p) return kind === 'activity';
-    if (kind === 'time') return p.shareInsightTime;
-    if (kind === 'progress') return p.shareInsightProgress;
+    if (kind !== 'activity') return insightsFor(p, viewerId, id)[kind];
     return p.shareActivity;
   };
   const summary = summariseWeek(
@@ -3400,19 +3400,18 @@ async function handleInsights(env: Env, viewerId: string, targetId: string, work
   ).bind(targetId).first<{ user_id: string; data: string | null }>();
   if (!account) return json({ error: 'not_found' }, { status: 404 });
   const policy = effectivePrivacy(account.data);
-  const timeShared = owner || policy.shareInsightTime;
-  const progressShared = owner || policy.shareInsightProgress;
-  // في وضع الخصوصية الشامل، حتى المجاميع تُحجب عن الأصدقاء؛ أما القفل العادي فيُبقي المجاميع بالقسم كما هو.
+  const { time: timeShared, progress: progressShared } = insightsFor(policy, viewerId, targetId);
+  // «عشان نعرف كم واحد في السيرفر كم شاف» (المالك، 31 ديسمبر 2026): مجموع ساعاته في دائرة الخادم للكل، بلا عمل ولا عنوان.
+  // تفاصيله لمن اختاره، ومن أقفل مجموعه أيضًا (أو وضعه الخاص) لا يصل منه رقم واحد
   if (!timeShared && !progressShared) {
-    if (!owner && policy.privateAll) {
-      return json({ userId: targetId, locked: true, timeShared: false, progressShared: false, totalMs: 0, sections: { manga: 0, anime: 0, cinema: 0 }, content: [] });
-    }
-    const rows = await env.DB.prepare('SELECT section, COALESCE(SUM(active_ms), 0) AS t FROM work_insights WHERE user_id = ? GROUP BY section')
-      .bind(targetId).all<{ section: string; t: number }>();
     const sections: Record<string, number> = { manga: 0, anime: 0, cinema: 0 };
-    for (const r of rows.results ?? []) if (r.section in sections) sections[r.section] = Number(r.t ?? 0);
+    if (policy.insightTotal) {
+      const rows = await env.DB.prepare('SELECT section, COALESCE(SUM(active_ms), 0) AS t FROM work_insights WHERE user_id = ? GROUP BY section')
+        .bind(targetId).all<{ section: string; t: number }>();
+      for (const r of rows.results ?? []) if (r.section in sections) sections[r.section] = Number(r.t ?? 0);
+    }
     const totalMs = Object.values(sections).reduce((a, b) => a + b, 0);
-    return json({ userId: targetId, locked: true, timeShared: false, progressShared: false, totalMs, sections, content: [] });
+    return json({ userId: targetId, locked: true, hidden: !policy.insightTotal, timeShared: false, progressShared: false, totalMs, sections, content: [] });
   }
   if (workRef && workRef.length > 200) return json({ error: 'invalid_work' }, { status: 400 });
   const [times, manga, anime] = await env.DB.batch<Record<string, unknown>>([
@@ -3468,7 +3467,8 @@ async function handleStats(env: Env, viewerId: string, targetId: string, now: nu
   if (viewerId !== targetId) {
     const raw = await env.DB.prepare('SELECT data FROM settings WHERE user_id = ?').bind(targetId).first<{ data: string }>();
     const policy = effectivePrivacy(raw?.data);
-    if (!policy.shareInsightTime || !policy.shareInsightProgress) {
+    const seen = insightsFor(policy, viewerId, targetId);
+    if (!seen.time || !seen.progress) {
       return json({ locked: true }, { status: 403 });
     }
   }
@@ -3701,7 +3701,7 @@ export default {
       if (!userId) return json({ error: 'unauthorized' }, { status: 401 }, cors);
 
       let response: Response | null = null;
-      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true, unifiedPrivacy: true, privateAllSupported: true });
+      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true, unifiedPrivacy: true, insightViewers: true, privateAllSupported: true });
       else if (path === '/v1/notify/device' && request.method === 'POST') response = await registerNotifyDevice(env, userId, now, request.headers.get(INTERNAL_DEVICE_HEADER));
       else if (path.startsWith('/v1/source-latest') && (request.method === 'GET' || request.method === 'POST')) response = await handleSourceLatest(request, env, path, now);
       // Update Engine: الأجهزة مجسّات تبلّغ ما تراه، والخط الزمني ذاكرة VANTARA الثابتة

@@ -146,7 +146,7 @@ export function createAnimeToday(h) {
   async function prepare(m) {
     // السينمائي على الجوال: الغلاف الطولي يملأ الشاشة كما في السينما (المالك، 30 ديسمبر: «المفروض غلاف هنا وليس بنر»)،
     // وهو غلاف العمل نفسه الذي تراه في التشكيلة تحته
-    if (portraitHero() && m.poster) {
+    if (portraitHero('anime') && m.poster) {
       const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
       const [logo] = await Promise.all([wait(logoSoon(m), LOGO_WAIT), wait(decoded(m.poster), 6000)]);
       return { src: m.poster, logo, cover: true };
@@ -288,7 +288,7 @@ export function createAnimeToday(h) {
   function todayHero(week, now = Date.now(), { fill = [], chosen = [], why = null } = {}) {
     const picked = chosen.length ? chosen.map((m) => ({ ...m, airingAt: null, _why: why })) : null;
     const again = () => { if (hero?.isConnected) hero.replaceWith(todayHero(week, Date.now(), { fill, chosen, why }) ?? ''); };
-    const hero = expandingHero() ? expandingToday(week, now, fill, picked) : cinematicToday(week, now, picked);
+    const hero = expandingHero('anime') ? expandingToday(week, now, fill, picked) : cinematicToday(week, now, picked);
     if (hero) onHero?.(hero, again);
     return hero;
   }
@@ -298,7 +298,7 @@ export function createAnimeToday(h) {
     const todays = week.filter((m) => meccaDay(m.airingAt) === today);
     const order = chosen ?? todayRow(week, todays, now);
     if (!order.length) return null;
-    const cover = portraitHero();
+    const cover = portraitHero('anime');
     const s = el('section', `ah-hero${cover ? ' is-cover' : ''}`);
     const art = el('div', 'ah-art');
     art.append(el('div', 'ah-art-shade'));

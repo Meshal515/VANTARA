@@ -17,17 +17,31 @@ const LINE = {
 };
 /** جملة تُسمع بصوتها: [النص، النبرة، نوع الفقاعة، دورها]. */
 const BUBBLE = { speech: ['سأعود قبل الغروب، لا تنتظروني.', 'calm', 'speech', 'speech'], thought: ['لماذا أشعر أنني رأيته من قبل؟', undefined, 'thought', 'speech'], narration: ['بعد ثلاث سنوات، في العاصمة.', undefined, 'narration', 'narration'], shout: ['ابتعدوا عنه الآن!', 'shout', 'speech', 'speech'], rage: ['لن أسامحك أبدًا!', 'rage', 'speech', 'speech'], whisper: ['لا ترفع صوتك.', 'whisper', 'speech', 'speech'], fun: ['من أكل نصيبي؟', 'playful', 'speech', 'speech'], dread: ['اركعوا أمام ملككم.', 'lord', 'speech', 'speech'] };
-/** عائلة CSS لخط ترجمة، ويُحمَّل عند أول حاجة. */
-export function fontOf(id) { if (id === 'device' || id === 'pack') return ''; const { family } = loadFace(id); return `"${family}", `; }
+const DEVICE_FACE = 'system-ui, sans-serif';
+/**
+ * قائمة خطوط كاملة لخط ترجمة، ويُحمَّل عند أول حاجة. كانت تنتهي بـ`inherit`، وهي كلمة لا تُقبل داخل قائمة: يرمي المتصفح السطر كله
+ * بصمت فلا يتغير الخط مهما اختير (المالك، 31 ديسمبر 2026).
+ */
+export function fontOf(id) { if (id === 'device' || id === 'pack') return DEVICE_FACE; const { family } = loadFace(id); return `"${family}", ${DEVICE_FACE}`; }
 
 /** اسم الخيار بشكله: الخط بخطه. */
-export function faceOf(def, o, name) { if (def.look === 'font') name.style.fontFamily = `${fontOf(o.id)}var(--font, inherit)`; }
+export function faceOf(def, o, name) { if (def.look === 'font' && o.id !== 'device' && o.id !== 'pack') name.style.fontFamily = fontOf(o.id); }
 /** «شكل الترجمة» قيمته شكلها نفسه. */
 faceOf.sample = (el) => {
   const v = el('span', 'value tn-sample', 'هكذا');
-  Object.assign(v.style, { fontFamily: `${fontOf(pref('subs.font'))}inherit`, color: `#${pref('subs.color')}`, fontWeight: pref('subs.bold') ? '800' : '500' });
+  Object.assign(v.style, { fontFamily: fontOf(pref('subs.font')), color: `#${pref('subs.color')}`, fontWeight: pref('subs.bold') ? '700' : '400' });
   return v;
 };
+
+let ruler = null;
+/** حجم حرف الترجمة ببكسل الصفحة كما يرسمه المشغّل: أندرويد 18 نقطة، وويندوز 40 من 720 تشمل ارتفاع السطر كله (libass). */
+export function subtitlePx({ desktop, height, size, face }) {
+  if (!desktop) return 18 * (size / 100);
+  ruler ??= document.createElement('canvas').getContext?.('2d') ?? null;
+  let tall = 1.35;
+  if (ruler) { ruler.font = `100px ${face}`; const m = ruler.measureText('لا'); tall = ((m.fontBoundingBoxAscent ?? 0) + (m.fontBoundingBoxDescent ?? 0)) / 100 || tall; }
+  return (height * (40 / 720) * (size / 100)) / tall;
+}
 
 function scene(el, cls = '') {
   const node = el('section', `tn-scene ${cls}`.trim());
@@ -80,7 +94,9 @@ const VIEWS = {
       node.style.setProperty('--rd-bg', READ_BACKGROUNDS.find((b) => b.id === v.bg)?.hex ?? '#000');
       node.style.setProperty('--rd-dim', String(1 - v.dim / 100));
       node.style.setProperty('--page-gap', `${v.gap}px`);
-      node.dataset.mode = v.mode; node.dataset.dir = v.dir; node.dataset.fit = v.fit; node.dataset.width = v.width;
+      node.dataset.mode = v.mode; node.dataset.dir = v.dir; node.dataset.fit = v.fit;
+      // عرض الصفحة من عرض شاشتك: كان الخيار بلا أثر هنا
+      node.style.setProperty('--page-w', v.width === 'full' ? '100%' : `${Math.min(100, (Number(v.width) / (globalThis.innerWidth || 390)) * 100).toFixed(1)}%`);
       if (src) for (const c of cards) if (!c.querySelector('img')) c.prepend(Object.assign(new Image(), { src, alt: '', decoding: 'async' }));
       if (was && was !== now) swap(pages);
       was = now;
@@ -90,7 +106,7 @@ const VIEWS = {
   voices({ el, art, section, row }) {
     const at = row.section ?? (section === 'cinema' ? 'cinema' : 'anime');
     const { node, picture } = scene(el);
-    const file = el('div', 'tn-file'), line = el('p', 'tn-line');
+    const file = el('div', 'tn-file'), line = el('div', 'tn-line');
     node.append(file, line);
     let was = '';
     return { node, update() {
@@ -110,21 +126,40 @@ const VIEWS = {
       if (moved) for (const n of [file.querySelector('.is-on'), line]) if (n) swap(n);
     } };
   },
-  /** الترجمة فوق مشهد بنسبة الفيديو نفسها: خطها وحجمها ولونها وحدها وارتفاعها كما سيرسمها المشغّل. */
-  subtitle({ el, art, section }) {
-    const { node, picture } = scene(el, 'tn-screen');
-    const line = el('p', 'tn-cue');
-    line.append(el('span', null, 'وصلنا أخيرًا.'), el('br'), el('span', null, 'لا تلتفت خلفك.'));
-    node.append(line);
-    node.setAttribute('aria-label', 'الترجمة بشكلها الآن');
-    return { node, update() {
-      const box = pref('subs.box'), edge = pref('subs.edge');
-      picture(art?.(section === 'cinema' ? 'cinema' : 'anime', 'wide'));
-      node.style.setProperty('--cue-size', String(pref('subs.size') / 100));
-      node.style.setProperty('--cue-rise', `${pref('subs.pos')}%`);
-      Object.assign(line.style, { fontFamily: `${fontOf(pref('subs.font'))}inherit`, color: `#${pref('subs.color')}`, fontWeight: pref('subs.bold') ? '700' : '400' });
+  /**
+   * قطعة من الشاشة وأنت تشاهد، بحجمها الحقيقي (1:1): الحرف هنا بمقاس الحرف في المشغّل على هذا الجهاز. كانت الشاشة كلها مصغّرة
+   * والحرف ضعف نسبته، فما يُختار هنا يُرى هناك أصغر. الأرقام من المشغّلين: `SubtitleView.kt` و`subtitleStyle` في player-tune.mjs.
+   */
+  subtitle({ el, art, section, row }) {
+    const { node, picture } = scene(el, 'tn-screen'), stage = el('div', 'tn-full'), line = el('div', 'tn-cue');
+    line.append('وصلنا أخيرًا.', el('br'), 'لا تلتفت خلفك.');
+    stage.append(node.firstChild, line);
+    node.append(stage);
+    node.setAttribute('aria-label', 'الترجمة كما ستظهر في المشغّل، بحجمها الحقيقي');
+    const w = () => globalThis.innerWidth || 390, h = () => globalThis.innerHeight || 844;
+    const desktop = Boolean(globalThis.VantaraDesktop);
+    let drawn = 0;
+    const draw = () => {
+      const long = Math.max(w(), h()), short = Math.min(w(), h());
+      const px = subtitlePx({ desktop, height: short, size: pref('subs.size'), face: fontOf(pref('subs.font')) }), at = (pref('subs.pos') / 100) * short;
+      Object.assign(stage.style, { width: `${long}px`, height: `${short}px` });
+      const edge = pref('subs.edge'), k = desktop ? short / 720 : 1, box = pref('subs.box');
+      Object.assign(line.style, {
+        fontFamily: fontOf(pref('subs.font')), fontSize: `${px.toFixed(2)}px`, color: `#${pref('subs.color')}`, fontWeight: pref('subs.bold') ? '700' : '400', bottom: `${at.toFixed(1)}px`,
+        webkitTextStroke: edge === 'outline' ? `${(desktop ? 6.4 * k : 3.2).toFixed(1)}px #000` : '', textShadow: edge === 'shadow' ? '0 1px 4px #000' : 'none',
+      });
       line.dataset.box = box;
-      line.dataset.edge = edge;
+      // ارتفاع فوق حافة القطعة: ننزل بالمشهد حتى يبقى السطر أمام العين
+      const room = node.clientHeight || 0, top = at + line.offsetHeight + 12;
+      stage.style.transform = `translate3d(-50%, ${room && top > room ? Math.round(top - room) : 0}px, 0)`;
+    };
+    return { node, update() {
+      picture(art?.(row?.section ?? (section === 'cinema' ? 'cinema' : 'anime'), 'wide'));
+      draw();
+      // الخط يصل بعد لحظة أول مرة، ومقاسه يُقاس به
+      const mine = ++drawn;
+      void globalThis.document?.fonts?.load?.(`20px ${fontOf(pref('subs.font'))}`, 'لا').then(() => { if (mine === drawn && node.isConnected) draw(); }, () => {});
+      (globalThis.requestAnimationFrame ?? setTimeout)(() => { if (mine === drawn && node.isConnected) draw(); });
     } };
   },
   /** أربعة سيرفرات معروفة، والأفضل لك منها بالترتيب الذي في ورقة السيرفرات. */

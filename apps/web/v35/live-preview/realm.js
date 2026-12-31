@@ -3,7 +3,8 @@
  * التطبيق، ولا جسر أندرويد، ولا سجل الرجوع. فما تراه هنا هو ما ستراه، ولا شيء منه يصل بيانات المستخدم.
  * العزل يُركَّب قبل استيراد القشرة: وحداتها تقرأ التخزين والجسر عند التحميل.
  */
-import { WORKS, demoAddonRuntime, demoExtensionEngine, demoFetch, demoImage, demoRows, demoTimeline, mangaWork, useWorks } from './demo-works.js';
+import { guardImages } from '../../lib/image-heal.js';
+import { WORKS, demoAddonRuntime, demoExtensionEngine, demoFetch, demoFriends, demoImage, demoRows, demoTimeline, mangaWork, useWorks } from './demo-works.js';
 
 const memory = new Map();
 const storage = { getItem: (k) => (memory.has(String(k)) ? memory.get(String(k)) : null), setItem: (k, v) => void memory.set(String(k), String(v)), removeItem: (k) => void memory.delete(String(k)), clear: () => memory.clear(), key: (i) => [...memory.keys()][i] ?? null, get length() { return memory.size; } };
@@ -20,6 +21,7 @@ Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(v) { src.
 const attribute = Element.prototype.setAttribute;
 HTMLImageElement.prototype.setAttribute = function set(name, v) { attribute.call(this, name, name === 'src' ? demoImage(v) : v); };
 
+guardImages(document);
 // يُمرَّر ويُرى ولا يُفتح منه شيء: الضغطة داخل المعاينة لا تنقل المستخدم إلى عمل تجريبي
 for (const type of ['click', 'pointerdown', 'contextmenu', 'keydown', 'submit']) document.addEventListener(type, (e) => { if (type === 'pointerdown') return void e.stopPropagation(); e.preventDefault(); e.stopPropagation(); }, { capture: true });
 
@@ -65,7 +67,7 @@ function mount(s) {
   shell?.destroy();
   document.getElementById('root').replaceChildren();
   shell = mountV35({
-    sync, mount: (n) => document.getElementById('root').replaceChildren(n), go: async () => {}, friends: () => [], presence: async () => [], version: 'preview', switchAccount: () => {}, openReader: () => {},
+    sync, mount: (n) => document.getElementById('root').replaceChildren(n), go: async () => {}, friends: () => demoFriends(last.mine), presence: async () => [], version: 'preview', switchAccount: () => {}, openReader: () => {},
     addonRuntime: async () => demoAddonRuntime(choices),
   }, { page: 'home' });
   mounted = bootKey(s);
@@ -89,9 +91,9 @@ globalThis.__vantaraPreview = {
     adoptArtUrls(s.artUrls); // صور بلاطاته من جهازه: الإطار بلا قاعدة
     const changed = (pick) => JSON.stringify(pick(prev) ?? null) !== JSON.stringify(pick(s) ?? null);
     store(s);
-    const works = JSON.stringify(s.works ?? null);
+    const works = JSON.stringify([s.works ?? null, s.mine ?? null]);
     const other = Boolean(s.works) && works !== own;
-    if (other) { own = works; useWorks(s.works); tables = demoRows(); }
+    if (other) { own = works; useWorks(s.works, s.mine); tables = demoRows(Date.now(), s.mine ?? null); }
     const fresh = other || mounted !== bootKey(s);
     if (fresh) mount(s);
     else if (changed((x) => x.appearance)) shell.look.apply();

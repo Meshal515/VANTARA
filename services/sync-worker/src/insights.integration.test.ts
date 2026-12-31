@@ -91,4 +91,38 @@ describe('per-work insights privacy and attribution', () => {
       expect(r.totalMs).toBe(50000);
     }
   });
+
+  // «تقدر تخلي اللي تبيه» (المالك، 31 ديسمبر 2026): بالاسم، وفي كل طريق يعطي أرقامه
+  it('shows numbers only to the friends chosen by name, on every route, and closing it closes them all', async () => {
+    const { env, db } = sqliteEnv({ VANTARA_SESSION_SECRET: SECRET });
+    const C = (db.prepare('SELECT user_id FROM accounts WHERE user_id NOT IN (?, ?) LIMIT 1').get(A, B) as any).user_id as string;
+    await op(env, A, 'usage.work', { seriesRef: 'anime:123', section: 'anime', seriesTitle: 'Private Anime', activeMs: 61234 });
+    await op(env, A, 'usage.add', { activeMs: 98765 });
+    const sees = async (viewer: string) => {
+      const insights = await (await call(env, viewer, `/v1/insights/${A}`)).json() as any;
+      const week = await (await call(env, viewer, '/v1/week')).json() as any;
+      return { ms: insights.totalMs, works: insights.content.length, stats: (await call(env, viewer, `/v1/stats/${A}`)).status, week: week.content.people.find((p: any) => p.userId === A)?.activeMs };
+    };
+    // المقفل: ساعاته في دائرة الخادم، ولا عمل ولا يوم
+    const shut = { ms: 61234, works: 0, stats: 403, week: 0 }, open = { ms: 61234, works: 1, stats: 200, week: 98765 }, gone = { ...shut, ms: 0 };
+    expect([await sees(B), await sees(C)]).toEqual([shut, shut]);
+    await op(env, A, 'settings.patch', { fields: { shareInsights: false, insightAudience: 'some', insightViewers: [B] } });
+    expect([await sees(B), await sees(C), await sees(A)]).toEqual([open, shut, open]);
+    // القائمة نفسها لا تصل لغير صاحبها: لا يعرف أحد من اختير ومن تُرك
+    expect(await (await call(env, C, '/v1/sync?since=0')).text()).not.toContain('insightViewers');
+    await op(env, A, 'settings.patch', { fields: { insightViewers: [C, 7, null, ''] } });
+    expect([await sees(B), await sees(C)]).toEqual([shut, open]);
+    await op(env, A, 'settings.patch', { fields: { shareInsights: true, insightAudience: 'all' } });
+    expect([await sees(B), await sees(C)]).toEqual([open, open]);
+    // عميل قديم أغلقها بإعداده القديم وحده: تُغلق
+    await op(env, A, 'settings.patch', { fields: { shareInsights: false } });
+    expect([await sees(B), await sees(C)]).toEqual([shut, shut]);
+    // حتى مجموعه: يقفله وحده، فلا يصل منه رقم، وصاحبه يرى كل شيء
+    await op(env, A, 'settings.patch', { fields: { insightTotal: false } });
+    expect([await sees(B), await sees(A)]).toEqual([gone, open]);
+    expect(await (await call(env, B, `/v1/insights/${A}`)).json()).toMatchObject({ locked: true, hidden: true, sections: { manga: 0, anime: 0, cinema: 0 } });
+    // والوضع الخاص يغلب كل اختيار
+    await op(env, A, 'settings.patch', { fields: { insightTotal: true, insightAudience: 'some', insightViewers: [B], privateAll: true } });
+    expect(await sees(B)).toEqual(gone);
+  });
 });

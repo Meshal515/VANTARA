@@ -21,7 +21,7 @@ export const SHAPE_NAMES = Object.freeze({ covers: 'أغلفة', wide: 'عريض
  */
 export const HOME_ROWS = Object.freeze({
   manga: [
-    { id: 'browse', title: 'تصفّح', note: 'أربعة أبواب للأعمال' },
+    { id: 'browse', title: 'تصفّح', note: 'أربعة أبواب للأعمال', phone: true },
     { id: 'history', title: 'تابع القراءة', note: 'من حيث وقفت' },
     { id: 'libraryReading', title: 'أعمال تتابعها', note: 'من مكتبتك', shape: 'covers' },
     { id: 'friends', title: 'يقرأها أصدقاؤك', note: 'من سجلّهم', shape: 'covers' },
@@ -112,6 +112,20 @@ export function resetHomeLayout(section, account, storage = globalThis.localStor
 }
 /** تنسيق غيّره: ما يرجعه «الترتيب الأصلي». */
 export const layoutChanged = (l) => Boolean(l.order.length || l.hidden.length || l.hero || Object.keys(l.names).length || Object.keys(l.shapes).length);
+
+/**
+ * ترتيب جديد لما يراه هذا الجهاز، وما لا يراه (مخفي، أو للجوال وحده) يبقى بعد جاره الذي كان قبله. كان يُرمى في آخر القائمة، فترتيب
+ * من الكمبيوتر ينقل «تصفّح» إلى آخر رئيسية الجوال.
+ */
+export function mergeOrder(ids, before) {
+  const out = [...ids];
+  before.forEach((id, i) => {
+    if (out.includes(id)) return;
+    const near = before.slice(0, i).reverse().find((x) => out.includes(x));
+    out.splice(near ? out.indexOf(near) + 1 : 0, 0, id);
+  });
+  return out;
+}
 
 /** يرتّب معرّفات بالمحفوظ: ما لا يعرفه المحفوظ (صف جديد) يدخل بعد جاره الذي قبله في الترتيب المصمّم. */
 export function orderIds(ids, saved) {

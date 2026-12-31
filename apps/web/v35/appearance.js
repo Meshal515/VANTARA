@@ -125,7 +125,22 @@ export const HOME_STYLES = Object.freeze([
   { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
   { id: 'calm', name: 'المتوسّع', note: 'بنر عريض يتسع، وبقية الأعمال بجانبه' },
 ]);
-export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
+/** بنرا رئيسية المانجا (المالك، 31 ديسمبر 2026): الحالي باسمه، وثانٍ من طبيعتها. */
+export const MANGA_HOME_STYLES = Object.freeze([
+  { id: 'gallery', name: 'معرض الأغلفة', note: 'الغلاف في الوسط، والبقية على جانبيه' },
+  { id: 'book', name: 'الكتاب المفتوح', note: 'الغلاف كاملًا وقصته أمامه، وبقية الكتب على كعوبها' },
+]);
+export const homeStylesOf = (section) => (section === 'manga' ? MANGA_HOME_STYLES : HOME_STYLES);
+/**
+ * بنر هذا القسم. لكل قسم اختياره: كان واحدًا للكل، فمن أراد السينمائي للأنمي والمتوسّع للسينما لم يقدر (المالك، 31 ديسمبر 2026).
+ * `home` الاختيار الأقدم: يبقى لقسم لم يُختر له بعد.
+ */
+export function homeStyleOf(a = readAppearance(), section = 'anime') {
+  const set = homeStylesOf(section), own = a?.homes?.[section];
+  if (set.some((s) => s.id === own)) return own;
+  return section !== 'manga' && a?.home === 'calm' ? 'calm' : set[0].id;
+}
+const liveHomes = (homes) => Object.fromEntries(['anime', 'cinema', 'manga'].filter((k) => homes && typeof homes === 'object' && homeStylesOf(k).some((s) => s.id === homes[k])).map((k) => [k, homes[k]]));
 
 const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEMA_WORK_STYLES };
 
@@ -182,7 +197,8 @@ export function readAppearance(storage = globalThis.localStorage) {
       // المادة (قرار المالك، 21 نوفمبر): «الحالي» الافتراضي، وGlass خيار مستقل (docs/audits/GLASS_UI_PLACEMENT.md)
       material: v.material === 'glass' ? 'glass' : 'current',
       // السينمائي هو الأساس، فلا يُكتب إلا الاختيار الآخر
-      ...(homeStyleOf(v) === 'calm' ? { home: 'calm' } : {}),
+      ...(v.home === 'calm' ? { home: 'calm' } : {}),
+      ...(Object.keys(liveHomes(v.homes)).length ? { homes: liveHomes(v.homes) } : {}),
       // «الحركة الكاملة» هي الأساس، فلا يُكتب إلا إطفاؤها
       ...(v.motion === false ? { motion: false } : {}),
     };

@@ -76,7 +76,8 @@ export function createMangaBanner(ctx) {
     const w = ctx.state.heroItems[i], kept = copies.get(i);
     if (kept?.w === w && kept.root.isConnected) return kept;
     kept?.root.remove();
-    const kicker = [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
+    // «ما يقرؤه أصدقاؤك» يقول من يقرؤه: هو سبب ظهوره هنا
+    const kicker = w._heroNote || [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
     const name = el('h3', 'hero-name', titleOf(w));
     name.dir = 'auto';
     const acts = el('div', 'mg-acts');

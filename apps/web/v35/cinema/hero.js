@@ -66,7 +66,7 @@ export function createCinemaHero(ctx) {
   });
 
   function billboard(items) {
-    return expandingHero() ? expanding(items) : cinematic(items);
+    return expandingHero('cinema') ? expanding(items) : cinematic(items);
   }
 
   function cinematic(items) {
@@ -81,7 +81,7 @@ export function createCinemaHero(ctx) {
     // tween: ما يوقفه من يعيد رسم الرئيسية (cinema/home.js)
     ctx.state.hero = { index: 0, tween: { kill: () => clearTimeout(timer) }, items };
 
-    const coverOf = (m) => (portraitHero() && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null);
+    const coverOf = (m) => (portraitHero('cinema') && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null);
     box.classList.toggle('is-cover', items.some(coverOf));
     const painted = (img) => (img.complete && img.naturalWidth ? null : new Promise((done) => {
       img.addEventListener('load', done, { once: true });
