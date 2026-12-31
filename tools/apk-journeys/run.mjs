@@ -11,7 +11,7 @@ import { appPage } from './webview.mjs';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { boot } from '../ui-qa/rig.mjs';
+import { boot as mountShell } from '../ui-qa/rig.mjs';
 import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
@@ -81,6 +81,14 @@ const [PART, PARTS] = /^\d+\/\d+$/.test(process.env.JOURNEY_PART ?? '') ? proces
 const ALL = (readFileSync(new URL(import.meta.url), 'utf8').match(/^await journey\('/gm) ?? []).length;
 let asked = 0;
 const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
+/**
+ * القشرة تُركَّب بعد أن يرسم التطبيق نفسه أول شاشاته. على جهاز بطيء كان يرسم الترحيب بعدنا فوق ما ركّبناه، فتسقط الرحلة على زر
+ * لم يعد موجودًا (المحاكي وخدمات جوجل تعيد تشغيل نفسها، 31 ديسمبر 2026).
+ */
+async function boot(page, options) {
+  await page.waitForFunction(() => document.querySelector('#root')?.firstElementChild && !document.querySelector('#root > .gate--boot'), null, { timeout: 45_000 });
+  await mountShell(page, options);
+}
 async function journey(name, run) {
   if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;

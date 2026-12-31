@@ -304,11 +304,10 @@ class VerificationActivity : Activity() {
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                     // شهادة غير صالحة قبل ظهور الموقع: صفحة حجب من المزوّد غالبًا. لا تُقبل أبدًا، ومسار المحرك يفحصها بالشدة نفسها
                     if (!landed) { handler.cancel(); reroute("tls_error"); return }
-                    handler.cancel()
                     // إعلان أو متتبّع داخل الصفحة بشهادة تالفة: يُمنع هو وحده. كان يُسقط التحقق كله بعد أن ظهر الموقع
                     val broken = VerificationPolicy.endpoint(error.url.orEmpty())
-                    if (broken != null && !VerificationPolicy.sameSite(current, broken)) return
-                    complete("failed", "tls_error")
+                    if (broken != null && !VerificationPolicy.sameSite(current, broken)) { handler.cancel(); return }
+                    handler.cancel(); complete("failed", "tls_error")
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (!request.isForMainFrame) return

@@ -482,9 +482,14 @@ export function createAnime(deps) {
   function setSeen() { return animeWorkPageSection().setSeen.apply(this, arguments); }
   function settleWork() { return animeWorkPageSection().settleWork.apply(this, arguments); }
 
-  async function openAnime(m, { episode = null, position = null, clip = null, play = false, focusEpisodes = false, preserveEpisodeControls = false, local = null, tries = 0 } = {}) {
+  async function openAnime(m, { episode = null, position = null, clip = null, play = false, focusEpisodes = false, preserveEpisodeControls = false, local = null, tries = 0, quiet = false } = {}) {
     // محذوف من التطبيق: لا يُفتح (ولا من رابط أو سجل قديم)، بلا ذكر لسبب
     if (removedAnime(m)) { deps.toast?.('هذا العمل غير متاح'); return; }
+    /**
+     * إعادة تلقائية وهو في الصفحة: التفاصيل تُجلب بصمت وتُملأ في مكانها. كانت كل إعادة تبني الصفحة من الصفر، فتغلق القائمة التي
+     * فتحها وترجعه إلى أولها وتومض، أربع مرات على شبكة ضعيفة (كشفها المحاكي، 31 ديسمبر 2026).
+     */
+    const inPlace = quiet && state.view?.id === m.id && deps.currentPage() === 'anime';
     const token = ++state.detailToken;
     state.detailController?.abort();
     const detailController = new AbortController();
@@ -493,7 +498,7 @@ export function createAnime(deps) {
     state.local = local;
     state.detailLoad = null;
     state.episodeRange = null;
-    if (!preserveEpisodeControls) state.epQuery = '';
+    if (!preserveEpisodeControls && !inPlace) state.epQuery = '';
     state.detail = m;
     state.malTitles = {};
     if (state.art?.id !== m.id) state.art = null;
@@ -514,7 +519,7 @@ export function createAnime(deps) {
       // العمل يفتح من أعلاه (البطل ظاهر) أيًّا كان موضع الصفحة السابقة
       window.scrollTo?.({ top: 0, behavior: 'instant' });
     };
-    open();
+    if (inPlace) state.view.token = token; else open();
     // لقطات الحلقات والشعار وخلفية IMDb من ani.zip: المخبّأ يصل في لحظة، والبطل
     // ينتظره قليلًا فيُختار مرة واحدة (لا بانر يتبدّل بعد ثانية بخلفية أخرى)
     void artworkLoading.then((art) => {
@@ -556,7 +561,7 @@ export function createAnime(deps) {
     paintHero(state.detail ?? m);
     // لمسة أو عجلة أثناء التحميل = المستخدم يتصفّح؛ لا نعيده للأعلى بعدها
     let userScrolled = false;
-    const returning = Boolean(deps.isReopening?.());
+    const returning = inPlace || Boolean(deps.isReopening?.());
     const touched = () => (userScrolled = true);
     const INPUT = ['touchstart', 'wheel', 'keydown'];
     for (const ev of INPUT) window.addEventListener?.(ev, touched, { once: true, passive: true });
@@ -621,15 +626,15 @@ export function createAnime(deps) {
         const wait = Math.min(30_000, Math.max(3_000, (error?.retryAt ?? Date.now() + 8_000) - Date.now()));
         eps?.replaceChildren(el('p', 'an-note', `AniList مزدحم الآن. نعيد المحاولة تلقائيًا خلال ${Math.ceil(wait / 1000)} ثانية.`));
         setTimeout(() => {
-          if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local });
+          if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local, quiet: true });
         }, wait);
       } else {
         // الصفحة لا تنتهي إلى جملة وهيكل تحميل (المالك، 31 ديسمبر 2026): نعيد وحدنا ثلاث مرات ومع عودة الشبكة، ومعها زر
-        const again = () => { if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local, tries: tries + 1 }); };
+        const again = () => { if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local, tries: tries + 1, quiet: true }); };
         const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
         const retry = el('button', 'aw-link an-retry', 'أعد المحاولة');
         retry.type = 'button';
-        retry.onclick = again;
+        retry.onclick = () => { const said = eps?.querySelector('.an-note'); if (said) said.textContent = 'نجلب التفاصيل…'; retry.remove(); again(); };
         eps?.replaceChildren(el('p', 'an-note', offline ? 'لا اتصال بالإنترنت. نكمل وحدنا حين يعود.' : tries < 3 ? 'التفاصيل تأخرت. نعيد المحاولة وحدنا…' : 'تعذّر جلب تفاصيل الأنمي.'), retry);
         for (const n of q('anime').querySelectorAll('.an-skel, .wl-desc--wait')) n.remove();
         if (offline) globalThis.addEventListener?.('online', again, { once: true });

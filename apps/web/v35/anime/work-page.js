@@ -148,7 +148,9 @@ export function createAnimeWorkPage($ctx) {
     paintSources(m);
     paintLogo(m);
     // يبقى مربوطًا حتى يُفتح عمل آخر: الرجوع للصفحة من «الكل» يجدها تنطوي كما تركتها
-    const live = () => deps.currentPage() === 'anime' && state.detailToken === token;
+    // بهويتها لا برقم طلبها: إعادة تلقائية في مكانها (anime.js) تجدد الرقم والصفحة هي نفسها
+    const view = state.view;
+    const live = () => deps.currentPage() === 'anime' && state.view === view && state.detailToken === view.token;
     // الأنماط: حركة كل نمط بنظام الأساسي نفسه (CSS بخط زمني للتمرير + تسليم الانزلاق في collapse-hero)
     // العمق مع التمرير من جدول depth.js لكل الأنماط، «الأساسي» منها (كان بنسختين يدويتين في anime.css
     // وanime-depth.js). مداه في «الأساسي» ارتفاع البطل ناقص الشريط كما كان.

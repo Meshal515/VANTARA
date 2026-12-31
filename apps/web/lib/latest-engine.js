@@ -22,9 +22,9 @@ import { isSourceChallenge } from './source-verification.js';
 import { normalizeTitle } from './catalog.js';
 
 export const SLOW_HOST_MS = 1_500;
-export /** كم دورة يُعاد فيها فصل جديد فشل فحصه قبل أن يُترك. */
+/** كم دورة يُعاد فيها فصل جديد فشل فحصه قبل أن يُترك. */
 const MAX_DUE_TRIES = 5;
-const MAX_CARRY = 1_500;
+export const MAX_CARRY = 1_500;
 export const PLAN_600_DEFAULTS = Object.freeze({
   SOFT_TARGET_WORKS: 600,
   MAX_EXPAND_PAGES: 3,
