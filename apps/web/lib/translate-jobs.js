@@ -372,7 +372,8 @@ export function createJobRunner(deps) {
         let transient = false;
         let listing = Promise.resolve(); // قائمة صفحات الفصل التالي: تصل فيبدأ الجميع، لا بعد مهلة
         const worker = async () => {
-          while (live(job) && !blocked) {
+          for (let turn = 1; live(job) && !blocked; turn += 1) {
+            if (turn % 50 === 0) await sleep(0); // دورات بلا انتظار حقيقي لا تحبس الخيط عن اللمس والرجوع
             if (offline()) { await sleep(20_000); continue; }
             const next = nextWork(job, busy);
             if (!next) return;
@@ -438,6 +439,7 @@ export function createJobRunner(deps) {
           }
         };
         await Promise.all(Array.from({ length: LINE_LOOKAHEAD }, worker));
+        await sleep(0);
         if (disposed) return;
 
         if (blocked) {

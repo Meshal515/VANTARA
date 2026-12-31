@@ -61,6 +61,7 @@ export const REFILL = 10;
 const DRAW_AHEAD = 2;
 const DWELL_MS = 2_000;
 /** فقاعة مقطوعة تنتظر الصورة الجارة: وأنت قربها، وفي المقدّمة. بعدها تُترجم بما معها. */
+const MAX_ROUNDS = 400;
 const SEAM_WAIT_MS = 3_000;
 const SEAM_JOB_WAIT_MS = 30_000;
 const JOIN_WAIT_MS = 1_200;
@@ -738,8 +739,11 @@ export function createPageLine({
     if (limit === null) return;
     work.heldAt ??= now();
     if (now() - work.heldAt < limit) return void wake(work.heldAt + limit);
-    for (const [, by] of waits(work)) { const key = seamKey(placeOf(work), by); if (!seams.has(key)) seams.set(key, { state: 'off' }); }
-    schedule();
+    // لا دورة جديدة إلا إن تغيّر شيء. ما ينتظر حدًا يُقرأ الآن أو ردًّا في الطريق (وكلاهما بمهلته) يوقظه وصوله هو: كانت الدورة تُعاد في
+    // اللحظة نفسها والسبب باقٍ، بلا نهاية، فيتجمّد التطبيق كله وأنت تقرأ (بلاغ المالك، 31 ديسمبر 2026)
+    let freed = false;
+    for (const [, by] of waits(work)) { const key = seamKey(placeOf(work), by); if (!seams.has(key)) { seams.set(key, { state: 'off' }); freed = true; } }
+    if (freed) schedule();
   }
 
   /** كم حرفًا تتسع له الفقاعة بحجم مريح: يصوغ المترجم عليه، فلا يصغر الخط ليدخل الكلام. */
@@ -966,10 +970,17 @@ export function createPageLine({
     // 5) لا شيء بقي للقارئ: ما فات
     if (debts.size) review();
   }
+  /** دورات متتالية في اللحظة نفسها. فوق الحد لا يكون عملًا بل دورانًا: تنتظر الدورة التالية قليلًا، فيبقى اللمس والرجوع حيّين أيًا كان السبب. */
+  let rounds = 0;
+  const cycle = () => { pumpQueued = false; pump(); };
   function schedule() {
     if (pumpQueued) return;
     pumpQueued = true;
-    queueMicrotask(() => { pumpQueued = false; pump(); });
+    if (!rounds) setTimeout(() => { rounds = 0; }, 0);
+    rounds += 1;
+    if (rounds <= MAX_ROUNDS) return void queueMicrotask(cycle);
+    if (rounds === MAX_ROUNDS + 1) record({ at: now(), from: 'line', step: 'spin', error: 'spinning' });
+    setTimeout(cycle, 50);
   }
   capacity?.subscribe?.(schedule);
   // التطبيق يغيب وقد لا يعود: ما بُثّ من صفحات في منتصفها مدفوع ومعروض، فيُحفظ الآن ويُسأل بعدها عن الباقي وحده
