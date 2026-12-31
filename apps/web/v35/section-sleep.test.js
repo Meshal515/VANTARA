@@ -36,12 +36,14 @@ describe('the home page sleeps behind other pages instead of being thrown away (
   // بعد النوم لا مهمة طويلة في الرجوع في الأقسام الثلاثة. الإثبات بعين المستخدم: tools/ui-qa/motion-stress.mjs.
   // واكتشف ومكتبتي والبحث: يُرجع إليها من العمل مثل الرئيسية (مهمة الرجوع 160 ← 85ms بمعالج ×6، 31 ديسمبر 2026)
   it('the home, discover, library and search pages out of view keep their styles and layout, are not painted, and add no scroll', () => {
-    const body = block('.v35 :is(#home, #discover, #library, #search).page:not(.active):not(.page-out)');
-    expect(body).toMatch(/content-visibility:\s*hidden/);
-    expect(body).toMatch(/display:\s*block/);
-    expect(body).toMatch(/position:\s*absolute/);
-    expect(body).toMatch(/height:\s*100vh/);
-    expect(body).toMatch(/overflow:\s*hidden/);
-    expect(body).not.toMatch(/(^|[\s;])(visibility|pointer-events)\s*:/);
+    for (const id of ['home', 'discover', 'library', 'search']) {
+      const body = block(`.v35 #${id}.page:not(.active):not(.page-out)`);
+      expect(body).toMatch(/content-visibility:\s*hidden/);
+      expect(body).toMatch(/display:\s*block/);
+      expect(body).toMatch(/position:\s*absolute/);
+      expect(body).toMatch(/height:\s*100vh/);
+      expect(body).toMatch(/overflow:\s*hidden/);
+      expect(body).not.toMatch(/(^|[\s;])(visibility|pointer-events)\s*:/);
+    }
   });
 });
