@@ -7,7 +7,7 @@
  */
 import { workOf } from '../card-life.js';
 import { logoReady, sceneReady } from '../card-window.js';
-import { countLabel, freshLabel } from '../plural.js';
+import { countLabel, freshLabel, leftLabel } from '../plural.js';
 import { FORMAT_AR, fetchAnimeDetail } from '../../lib/anime-meta.js';
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { GENRES_AR, TYPE_AR, resolveWork } from '../../lib/cinema-meta.js';
@@ -22,7 +22,6 @@ export function budget(max, perMs, now = () => Date.now()) {
 }
 
 const text = (v) => (typeof v === 'string' ? v : v?.english ?? v?.romaji ?? v?.native ?? '');
-const minutes = (ms) => Math.max(1, Math.round(ms / 60_000));
 
 export function createCardFacts(ctx) {
   const { sync } = ctx;
@@ -55,7 +54,7 @@ export function createCardFacts(ctx) {
     if (w && n != null) {
       const movie = kind === 'anime' ? w.format === 'MOVIE' : w.type === 'movie' || !Number(n);
       const label = movie ? null : kind === 'cinema' && w.season ? `الموسم ${w.season} · الحلقة ${n}` : `الحلقة ${n}`;
-      const left = e?.duration && !e.done ? `بقي ${countLabel(minutes(e.duration - e.position), 'minute')}` : null;
+      const left = e?.duration && !e.done ? leftLabel(e.position, e.duration) : null;
       const ratio = e?.duration && !e.done ? Math.min(1, e.position / e.duration) : 0;
       return { movie, season: w.season ?? null, episode: Number(n), position: e?.done ? null : e?.position ?? null, done: Boolean(e?.done), label: [label ?? (e?.done ? 'شوهد' : 'بدأته'), left].filter(Boolean).join(' · '), ratio };
     }
