@@ -5,14 +5,17 @@
  * أرسل ومن أي عمل، ورسالته فقاعة قبل أول صفحة. وفي النهاية «اقرأ الفصل كامل»
  * يفتح القارئ الذكي على نفس الفصل ومن أول صفحة أرسلها.
  *
- * الصور تُجلب من المصدر بمحرّك هذا الجهاز لا من خادمنا، وقائمة الفصل تُطلب
- * من جديد لأن روابط الصور الموقّعة تنتهي؛ المحفوظ بديلٌ لا أصل.
+ * الصور تُجلب من المصدر بمحرّك هذا الجهاز لا من خادمنا، وتُحفظ عليه (lib/frame-pages.js): المرة الثانية بلا شبكة.
+ *
+ * يُفتح فوق ما فُتح منه لا مكانه، ويدخل ويخرج بحركة الطبقات الواحدة (page-motion.js). كان مكانه يُبنى من جديد عند الرجوع
+ * فتظهر قائمة الأصدقاء لحظة فوق المحادثة (مقطع المالك، 31 ديسمبر 2026).
  */
 
 import { refForTitle } from './work-ref.js';
 import { glyph, iconButton } from './icons.js';
 import { countLabel } from './plural.js';
-import { resolveFramePages } from '../lib/frame.js';
+import { DUR } from './motion-system.js';
+import { layerIn, layerOut } from './page-motion.js';
 import { chapterNumberOf } from '../lib/catalog.js';
 
 const el = (tag, cls, text) => {
@@ -30,8 +33,9 @@ const parse = (text, fallback) => {
 };
 
 /**
- * @param {{ engine: any, mount: (n: Element) => void, exit: () => void,
- *           readChapter: (target: object) => void, immersive?: (on: boolean) => void }} deps
+ * @param {{ engine: any, frames: { page: Function, peek: Function }, mount: (n: Element) => void, over?: boolean,
+ *           exit: () => void, readChapter: (target: object) => void }} deps
+ *   `over`: رُكّب فوق الواجهة فتحته ما فُتح منه. `exit` يرد ما تحته، ثم يخرج العارض بحركته ويزول.
  * @param {{ frame: any, fromName: string, fromAvatar?: string|null, toLabel: string }} ctx
  */
 export function openFrameViewer(deps, ctx) {
@@ -66,12 +70,21 @@ export function openFrameViewer(deps, ctx) {
   }
   scroll.append(intro);
 
-  const slots = stored.map((page, i) => {
+  function shape(slot, { width, height }) {
+    if (!width || !height) return;
+    slot.style.aspectRatio = `${width} / ${height}`;
+    // شريط طويل (ويبتون) يُقرأ بعرضه، والصفحة تُرى كلها
+    slot.classList.toggle('fv-strip', height / width > 2.2);
+  }
+  const slots = stored.map((_page, i) => {
     const slot = el('div', 'rd-page');
-    slot.append(el('div', 'skeleton'));
+    // أول صفحة معروفة من بطاقتها: مقاسها وأعلاها هنا من أول إطار، فلا مربع رمادي ولا قفزة حين تكتمل
+    const known = i === 0 ? deps.frames.peek(frame) : null;
+    if (known) { shape(slot, known); slot.append(Object.assign(new Image(), { src: known.src, alt: '', className: 'fv-known' })); }
+    else slot.append(el('div', 'skeleton'));
     slot.setAttribute('aria-label', `صفحة ${i + 1} من ${stored.length}`);
     scroll.append(slot);
-    return { page, slot };
+    return { slot };
   });
 
   const end = el('section', 'rd-end fv-end');
@@ -104,30 +117,26 @@ export function openFrameViewer(deps, ctx) {
       for (const s of slots) s.slot.remove();
       return;
     }
-    let fresh = null;
-    try {
-      fresh = await deps.engine.pages(frame.source_id, chapter);
-    } catch {
-      // القائمة تعذّرت: الروابط المحفوظة قد تكفي، وإلا تظهر كل صفحة بسببها
-    }
-    const pages = resolveFramePages(stored, fresh);
     // بالتتابع: فريمٌ من عشر صفحات لا يستحق ضغط المصدر بطلبات متوازية
-    for (let i = 0; i < slots.length && alive; i++) await draw(slots[i], pages[i]);
+    for (let i = 0; i < slots.length && alive; i++) await draw(slots[i], i);
   }
-  async function draw(s, page) {
+  async function draw(s, i) {
     try {
-      const image = await deps.engine.pageImage(frame.source_id, page);
+      const { src } = await deps.frames.page(frame, i);
       const img = new Image();
       img.alt = '';
-      img.src = image.src;
+      img.src = src;
       await img.decode().catch(() => {});
-      if (img.naturalWidth) {
-        s.slot.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
-        // شريط طويل (ويبتون) يُقرأ بعرضه، والصفحة تُرى كلها
-        s.slot.classList.toggle('fv-strip', img.naturalHeight / img.naturalWidth > 2.2);
-      }
-      s.slot.replaceChildren(img);
+      if (!img.naturalWidth) throw new Error('unreadable');
+      s.slot.classList.remove('rd-page--error');
+      shape(s.slot, { width: img.naturalWidth, height: img.naturalHeight });
+      const known = s.slot.querySelector('.fv-known');
+      if (!known) return s.slot.replaceChildren(img);
+      // الصفحة الكاملة فوق أعلاها المعروف، نقطة بنقطة، ثم يذهب ما تحتها
+      s.slot.append(img);
+      setTimeout(() => known.remove(), DUR.enter);
     } catch {
+      if (s.slot.querySelector('.fv-known')) return; // أعلى الصفحة ظاهر من بطاقتها: لا يُستبدل بخطأ
       const box = el('div', 'rd-page-error');
       box.innerHTML = glyph('image');
       box.append(el('span', null, 'لم تُحمّل الصفحة'));
@@ -136,7 +145,7 @@ export function openFrameViewer(deps, ctx) {
       retry.innerHTML = `${glyph('refresh')}<span>أعد</span>`;
       retry.onclick = () => {
         s.slot.replaceChildren(el('div', 'skeleton'));
-        void draw(s, page);
+        void draw(s, i);
       };
       box.append(retry);
       s.slot.classList.add('rd-page--error');
@@ -147,12 +156,17 @@ export function openFrameViewer(deps, ctx) {
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="exit"]')) exit();
   });
+  let leaving = false;
   function exit() {
+    if (leaving) return;
+    leaving = true;
     alive = false;
-    deps.immersive?.(false);
     deps.exit();
+    if (!deps.over) return;
+    root.inert = true;
+    layerOut(root, () => root.remove());
   }
-  deps.immersive?.(true);
+  if (deps.over) layerIn(root);
   void load();
   return {
     handleBack() {
@@ -161,7 +175,6 @@ export function openFrameViewer(deps, ctx) {
     },
     destroy() {
       alive = false;
-      deps.immersive?.(false);
     },
   };
 }

@@ -422,7 +422,12 @@ export function createTogether(deps) {
       img.onerror = () => cover.classList.add('is-empty');
       cover.append(img);
     } else cover.classList.add('is-empty');
-    const title = el('bdi', 'tg-card-title', media?.label ?? 'دعوة');
+    // اسم العمل وحده في سطره كاملًا، والموسم والحلقة تحته: في سطر واحد كان الاسم اللاتيني يقلب ترتيبه فيُقص من أوله
+    const [name, ...rest] = String(media?.label ?? 'دعوة').split(' — ');
+    const title = el('div', 'tg-card-title');
+    title.append(el('bdi', 'tg-card-name', media?.title ?? name));
+    const place = media?.unit ?? rest.join(' — ');
+    if (place) title.append(el('span', 'tg-card-unit', place));
     const who = el('div', 'tg-card-who');
     const people = el('div', 'tg-card-people');
     const status = el('span', 'tg-card-status');
@@ -648,6 +653,8 @@ export function createTogether(deps) {
     person: personById,
     openInvite,
     /** حالة غرفة برمزها: بياناتها إن كانت حية، وnull إن انتهت. */
+    /** غرفة انتهت يقينًا (رمزها عُرف أنه انتهى، أو مضى عمرها): بلا سؤال الخادم. */
+    isOver,
     status: (code) => cachedInfo({ baseUrl: deps.baseUrl(), token: token(), code }),
     card,
     mountStrip,

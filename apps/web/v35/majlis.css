@@ -1,7 +1,12 @@
 /* ورقة معاينة العمل (shell/preview-sheet.js) وعارض الفريم (frame-viewer.js). المجلس نفسه صار مجموعة في messages.css. */
+/* فوق المحادثة التي فُتح منها (110) وما فيها */
+.v35.fv { z-index: 120; }
 .v35.fv .rd-scroll {
   padding-top: calc(var(--top-h) + var(--safe-top));
 }
+/* أعلى الصفحة من بطاقتها، تحت الصفحة الكاملة حين تصل */
+.v35 .rd-page > img.fv-known { position: absolute; inset: 0 0 auto; height: auto; animation: none; }
+.v35 .rd-page > .fv-known + img { position: relative; }
 .v35 .fv-intro {
   max-width: 820px;
   margin: 0 auto;

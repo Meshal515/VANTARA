@@ -7,7 +7,8 @@
  */
 import { momentOf } from '../../lib/moment.js';
 import { createPresencePace } from '../presence-pace.js';
-import { DUR, EASE, reduced, reveal, run } from '../motion-system.js';
+import { DUR, EASE, reveal, run } from '../motion-system.js';
+import { layerIn, layerOut } from '../page-motion.js';
 import { dayLabel, clockTime, el, people, shortAgo } from '../social-kit.js';
 import { ACTION_ICON, button, createBits, goMark, shortTitle } from './bits.js';
 import { countLabel } from '../plural.js';
@@ -27,7 +28,7 @@ const media = (q) => globalThis.matchMedia?.(q) ?? { matches: false };
  *   preview: Function, openAt: Function, openProfile: (id: string) => void, openFrame: (id: string) => void,
  *   openSheet: Function, closeSheet: Function, toast: Function, mediaUrl: Function, markSeen: Function,
  *   wideArt?: Function, knownWork?: Function, placeOf?: Function, library: () => object[], encodeAvatar: Function,
- *   pageImage?: Function | null, together?: object, active: () => boolean, visible: () => boolean,
+ *   frames?: { thumb: Function, peek: Function } | null, together?: object, active: () => boolean, visible: () => boolean,
  * }} ctx
  */
 export function createMessages(ctx) {
@@ -113,7 +114,7 @@ export function createMessages(ctx) {
     return days > 1.5 && days < 7 ? new Date(at).toLocaleDateString('ar', { weekday: 'long' }) : shortAgo(at);
   };
   function row(c) {
-    const b = button(`ms-row${c.id === current && wide() ? ' is-current' : ''}${c.unread ? ' is-unread' : ''}`, '', '', () => select(c.id, { from: b }));
+    const b = button(`ms-row${c.id === current && wide() ? ' is-current' : ''}${c.unread ? ' is-unread' : ''}`, '', '', () => select(c.id));
     b.dataset.conv = c.id;
     const copy = el('span', 'ms-row-copy');
     const top = el('span', 'ms-row-top');
@@ -245,7 +246,7 @@ export function createMessages(ctx) {
     build();
     offerNewest();
     // خرجت من المجموعة (من هنا أو من جهاز آخر) أو أُزلت منها: محادثتها لا تبقى مفتوحة
-    if (current && !store.conversations().some((c) => c.id === current)) { thread?.destroy()?.remove(); thread = null; current = null; }
+    if (current && !store.conversations().some((c) => c.id === current)) { thread?.destroy()?.remove(); thread = null; current = null; cover(false); }
     // الكمبيوتر لا يبدأ بعمود فارغ: أول محادثة مفتوحة
     if (wide() && !current && ctx.active()) { const first = store.conversations()[0]; if (first) return select(first.id, { quiet: true }); }
     renderSide();
@@ -263,28 +264,20 @@ export function createMessages(ctx) {
       onRecommend: (note, done) => send.pickWork(current, { note, done }), onRoom: () => send.pickWork(current, { room: true }),
     });
   }
-  const parts = (node) => node.querySelectorAll('.mt-list, .mt-compose, .mt-who-copy');
-  /** الوجه نفسه ينتقل من صفه إلى رأس المحادثة. */
-  function flyFace(face, fromRect) {
-    if (!face || !fromRect?.width || reduced()) return;
-    const to = face.getBoundingClientRect();
-    if (!to.width) return;
-    const x = fromRect.left + fromRect.width / 2 - (to.left + to.width / 2);
-    const y = fromRect.top + fromRect.height / 2 - (to.top + to.height / 2);
-    run(face, [{ transform: `translate3d(${x}px, ${y}px, 0) scale(${fromRect.width / to.width})` }, { transform: 'none' }], { duration: DUR.page, easing: EASE.enter });
-  }
-  function select(id, { from = null, focus = null, quiet = false } = {}) {
+  /**
+   * القائمة تحت محادثة الجوال مخفية ما دامت المحادثة مفتوحة أو نائمة: الرجوع إليها كان يُظهر «الأصدقاء» من خلالها 150ms
+   * (مقطع المالك، 31 ديسمبر 2026). والشريط السفلي معها ما دامت أمامه.
+   */
+  function cover(page, dock = page) { ctx.page?.classList?.toggle('is-under-chat', page); ctx.mount?.classList?.toggle('has-chat', dock); }
+  function select(id, { focus = null, quiet = false } = {}) {
     build();
-    const rect = from?.querySelector('.ms-face')?.getBoundingClientRect() ?? null;
     const fresh = !thread;
     current = id;
     if (!thread) mountThread();
     thread.open(id, focus, { quiet });
     if (fresh && !wide()) {
-      // السواد يغطي القائمة أولًا ثم يطلع منه الكلام: لا كلامان فوق بعضهما
-      run(thread.node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.tap, easing: EASE.linear });
-      flyFace(thread.face, rect);
-      for (const part of parts(thread.node)) run(part, [{ opacity: 0, transform: 'translate3d(0, 28px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.page, easing: EASE.enter, delay: DUR.tap });
+      const mine = thread;
+      layerIn(thread.node, { onComplete: () => { if (thread === mine && !mine.asleep) cover(true); } });
     }
     renderSide();
     renderInfo();
@@ -296,20 +289,13 @@ export function createMessages(ctx) {
     if (thread?.closeLayer()) return true;
     // العمود الأوسط جزء من الصفحة على الكمبيوتر: الرجوع يغادر الصفحة لا المحادثة
     if (!thread || wide()) return false;
-    const back = built.side.querySelector(`[data-conv="${CSS.escape(current)}"] .ms-face`);
-    const rect = thread.face?.getBoundingClientRect() ?? null;
     const old = thread.destroy();
     thread = null;
     current = null;
+    cover(false);
     old.inert = true;
-    old.style.pointerEvents = 'none';
-    old.style.opacity = '0';
-    for (const part of [...parts(old), old.querySelector('.mt-head')]) { part.style.opacity = '0'; run(part, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.tap, easing: EASE.linear }); }
-    run(old, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.exit, easing: EASE.exit });
-    // الإزالة بمؤقت لا بنهاية الحركة: حركة توقفت في WebView لا تترك طبقة فوق الصفحة
-    setTimeout(() => old.remove(), reduced() ? 0 : DUR.exit);
+    layerOut(old, () => old.remove());
     renderSide();
-    if (ctx.active()) flyFace(built.side.querySelector(`[data-conv]`) && back?.isConnected ? back : null, rect);
     return true;
   }
   /** تغيّر العرض (تدوير، تكبير نافذة): المحادثة المفتوحة تنتقل إلى مكانها الجديد كما هي. */
@@ -317,6 +303,7 @@ export function createMessages(ctx) {
     if (!built) return;
     const id = current;
     if (thread) { thread.destroy()?.remove(); thread = null; }
+    cover(false);
     current = null;
     rowCache.clear();
     if (!ctx.active()) return;
@@ -350,6 +337,7 @@ export function createMessages(ctx) {
   return {
     show() {
       build();
+      if (thread?.asleep && !wide()) cover(true);
       thread?.wake();
       render();
       if (!entered && !thread) { entered = true; reveal(built.side.children); }
@@ -375,7 +363,7 @@ export function createMessages(ctx) {
       unsubscribe?.();
       unsubscribe = null;
       // صفحة أخرى فُتحت فوق محادثة الجوال: لا تبقى معلقة فوقها
-      if (thread && !wide()) { thread.destroy()?.remove(); thread = null; current = null; }
+      if (thread && !wide()) { thread.destroy()?.remove(); thread = null; current = null; cover(false); }
     },
     /** فُتح شيء من المحادثة ويُرجع منه إليها: تنام مكانها، و`show` يوقظها كما تُركت. */
     sleep({ until = null } = {}) {
@@ -384,6 +372,7 @@ export function createMessages(ctx) {
       this.hide();
       thread = kept;
       thread?.sleep(until);
+      if (thread && !wide()) cover(true, false);
     },
     /** المجلس أو رسالة بعينها (إشعار، رابط، «آخر ما صار»). */
     open: (focus) => select(SERVER_ROOM, { focus }),

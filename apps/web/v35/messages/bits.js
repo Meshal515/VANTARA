@@ -179,6 +179,8 @@ export function createBits({ ctx, kit, presence }) {
     }
     stage.append(goMark(work.ref));
     const foot = button('mt-foot', '', '', () => ctx.preview(asWork(work), work.at ? { chapter: { label: work.at.label, number: work.at.number ?? null } } : {}));
+    // ورقته تمتلئ من أول إطار: ما يُقال عنه يُجهَّز والبطاقة على الشاشة، ويُسأل المصدر من لحظة نزول الإصبع
+    if (ctx.previewFacts) { whenNear(card, () => ctx.previewFacts.warm(asWork(work))); foot.addEventListener('pointerdown', () => ctx.previewFacts.touch(asWork(work)), { passive: true }); }
     const copy = el('span', 'mt-work-copy');
     copy.append(el('bdi', 'mt-work-title', shortTitle(work.title)));
     const place = [work.at?.label, work.at?.clock].filter(Boolean).join(' · ');
@@ -214,5 +216,5 @@ export function createBits({ ctx, kit, presence }) {
     return { ref: p.seriesRef, title: known?.title ?? p.seriesTitle, cover: known?.cover ?? null, wide: known?.wide ?? null, at: p.chapterLabel ? { label: p.chapterLabel, number: p.chapterNumber ?? null } : null };
   };
 
-  return { avatarOf, banner, hasBanner, stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
+  return { whenNear, avatarOf, banner, hasBanner, stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
 }
