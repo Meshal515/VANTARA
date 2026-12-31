@@ -6,8 +6,14 @@ on:
     branches: [feat/addons-v7-native-manager-20261027]
     paths: [.github/workflows/android-stable-candidate.yml]
   workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: 'رقم تشغيل بنى النسخة من قبل: فحص الترقية وحده عليها (تشخيص). فارغ = تُبنى الآن'
+        type: string
+        default: ''
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: stable-candidate-${{ github.ref }}
   cancel-in-progress: false
@@ -19,6 +25,7 @@ env:
   VANTARA_RUNTIME_DEBUG: 'true'
 jobs:
   apk:
+    if: ${{ !inputs.candidate_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -218,6 +225,7 @@ jobs:
   upgrade:
     name: Stable upgrade on the emulator
     needs: apk
+    if: ${{ !cancelled() && (needs.apk.result == 'success' || inputs.candidate_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -229,6 +237,8 @@ jobs:
         with:
           name: VANTARA-stable-candidate-NOT-PUBLISHED
           path: ${{ runner.temp }}/candidate
+          run-id: ${{ inputs.candidate_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Download the published Stable APK
         env:
           GH_TOKEN: ${{ github.token }}

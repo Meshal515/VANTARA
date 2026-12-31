@@ -29,6 +29,15 @@ const start = async () => {
   await page.waitForFunction(() => document.readyState === 'complete' && document.querySelector('#root')?.firstElementChild, null, { timeout: 60_000 });
   return { page, errors };
 };
+/** لماذا ماتت العملية: انهيار التطبيق، أو من أغلقها. بلا هذا لا يُعرف عطل التطبيق من حال المحاكي. */
+const autopsy = async () => {
+  const log = await shell(`logcat -d -v time -t 8000`);
+  writeFileSync(join(OUT, 'upgrade-logcat.txt'), log);
+  const lines = log.split('\n').filter((l) => /FATAL|AndroidRuntime|am_crash|am_kill|am_proc_died|has died|Killing \d+|Fatal signal|ANR in|Force stopping|lowmemorykiller|chromium.*(FATAL|ERROR:)/.test(l) && /vantara|AndroidRuntime|chromium/.test(l));
+  console.log(`التطبيق الآن: pid=${await shell(`pidof ${PKG}`) || 'ميت'}\n  ${lines.slice(-30).map((l) => l.slice(0, 260)).join('\n  ')}`);
+  await device.screenshot({ path: join(OUT, 'upgrade-failed.png') }).catch(() => {});
+};
+process.on('uncaughtException', async (error) => { console.log('✗ ' + (error?.stack ?? error)); await autopsy().catch((e) => console.log('لا سجل: ' + e.message)); process.exit(1); });
 const stop = async () => { await shell('input keyevent HOME'); await wait(3000); await shell(`am force-stop ${PKG}`); };
 
 const COUNT = 600, AT = Date.now() - 40 * 86_400_000;
