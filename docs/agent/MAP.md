@@ -921,7 +921,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `scene.js` ~200L — مشهد «اكتشف» الافتتاحي: عمل واحد يملأ الشاشة، وتقلّبه أنت (سحب، أو الشريط المصوّر على الكمبيوتر، أو الأسهم). — exports: createScene
 - `search.js` ~250L — البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف — exports: createSearchPage — tests: world.test.js
 - `summit.js` ~70L — القمة: منصة واحدة وقائمة أسماء. حين تختار اسمًا يظهر عمله فوق السابق في مكانه، والسابق تحته حتى يكتمل: لا ف… — exports: createSummit
-- `world.js` ~400L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, oncePerShow, createDiscoverWorld — tests: world.test.js
+- `world.js` ~350L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, oncePerShow, createDiscoverWorld — tests: world.test.js
 
 ## apps/web/v35/downloads/
 - `active.js` ~200L — (section of downloads.js createDownloadsUI) — exports: metaLine, row, summaryBar, trackList

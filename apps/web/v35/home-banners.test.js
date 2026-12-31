@@ -58,9 +58,9 @@ it('الموحدة: الغلاف يتبع الإصبع والذي يليه يط�
   expect(x(cards()[0])).toBeGreaterThan(20);
   expect(cards()[1].style.visibility).toBe('visible');
   expect(x(cards()[1])).toBeLessThan(0);
-  // كلام العملين معًا بقدر السحب، وأزرارهما في مكانها
+  // كلام واحد يُقرأ في كل لحظة (كان الاثنان فوق بعض في منتصف الطريق: المالك، 31 ديسمبر 2026)، وأزرارهما في مكانها
   const [a, b] = [...document.querySelectorAll('.uv-hi')];
-  expect(Number(a.children[1].style.opacity) + Number(b.children[1].style.opacity)).toBeCloseTo(1, 3);
+  expect(Math.min(Number(a.children[1].style.opacity), Number(b.children[1].style.opacity))).toBe(0);
   expect([x(a.children[2]), x(b.children[2])]).toEqual([0, 0]);
   await point(reel, 'pointerup', 300, 400);
   expect(cards().map((c) => c.classList.contains('on'))).toEqual([false, true, false]);
@@ -143,10 +143,10 @@ it('الأنمي: سحب البنر يمينًا يختار التالي في ت
   const before = body();
   await hold(stage, 200 + step * 90);
   // العملان موجودان معًا: القديم يمشي مع الإصبع، والجديد يدخل من الجهة الأخرى، وصورته تظهر فوق صورته
-  const next = [...hero.querySelectorAll('.ah-body')].find((n) => n !== before && Number(n.firstElementChild.style.opacity) > 0);
+  const next = [...hero.querySelectorAll('.ah-body')].find((n) => n !== before && n.firstElementChild.style.opacity !== '');
   expect(Math.sign(x(before.firstElementChild))).toBe(step);
   expect(Math.sign(x(next.firstElementChild))).toBe(-step);
-  expect(Number(before.firstElementChild.style.opacity) + Number(next.firstElementChild.style.opacity)).toBeCloseTo(1, 3);
+  expect(Math.min(Number(before.firstElementChild.style.opacity), Number(next.firstElementChild.style.opacity))).toBe(0);
   await point(stage, 'pointerup', 200 + step * 90, 400);
   await vi.advanceTimersByTimeAsync(50);
   expect(covers.findIndex((c) => c.classList.contains('sel'))).toBe(at + step);

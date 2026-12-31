@@ -138,12 +138,15 @@ export function pictureLayers(out, into, side, width) {
     into && { node: into, solid: true, at: (t) => ({ x: -shift * (1 - t), s: 1.12 - 0.12 * t, o: t }) },
   ].filter(Boolean);
 }
+/** كلام القديم ينتهي قبل أن يبدأ كلام الجديد: لا نصّان فوق بعض في منتصف الطريق (المالك، 31 ديسمبر 2026). */
+const TURN = 0.45;
+const leaves = (t) => Math.max(0, 1 - t / TURN), enters = (t) => Math.max(0, (t - TURN) / (1 - TURN));
 /** الكلام: القديم يمشي مع الإصبع ويخفت، والجديد يدخل من الجهة الأخرى معه. */
 export function copyLayers(out, into, side, width) {
   const shift = side * width * 0.6; // اسمان لا يتراكبان وهما يمران
   return [
-    ...out.map((node) => ({ node, at: (t) => ({ x: shift * t, o: 1 - t }) })),
-    ...into.map((node) => ({ node, at: (t) => ({ x: -shift * (1 - t), o: t }) })),
+    ...out.map((node) => ({ node, at: (t) => ({ x: shift * t, o: leaves(t) }) })),
+    ...into.map((node) => ({ node, at: (t) => ({ x: -shift * (1 - t), o: enters(t) }) })),
   ];
 }
 /** الأزرار في مكانها: ما تشابه منها لا يتغير فيه بكسل (home-look.css يجمع الطبقتين جمعًا)، وما اختلف يذوب. */

@@ -758,9 +758,14 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   if (top.acts.left < 8 || top.acts.right > top.width - 8) fail('أزرار البنر تلامس طرف الشاشة');
   await page.screenshot({ path: join(OUT, 'home-cinema.png') }).catch(() => {});
   // إصبع حقيقي يصعد ببطء: المشهد يميل ويخفت، والأزرار تغيب
-  await device.shell(`input swipe ${px(top.width / 2, top)} ${px(top.height * 0.75, top)} ${px(top.width / 2, top)} ${px(top.height * 0.45, top)} 900`);
-  await new Promise((r) => setTimeout(r, 900));
-  const down = seen.down = await read();
+  // محاكٍ متعثر يبتلع بعض السحبة (55 من 185، مرة من أربع، 31 ديسمبر 2026): تُعاد مرة وتُكتب في النتيجة، وشروط المشهد كما هي
+  let down;
+  for (seen.swipes = 1; seen.swipes <= 2; seen.swipes += 1) {
+    await device.shell(`input swipe ${px(top.width / 2, top)} ${px(top.height * 0.75, top)} ${px(top.width / 2, top)} ${px(top.height * 0.45, top)} 900`);
+    await new Promise((r) => setTimeout(r, 900));
+    down = seen.down = await read();
+    if (down.scrollY >= 80) break;
+  }
   await page.screenshot({ path: join(OUT, 'home-cinema-down.png') }).catch(() => {});
   if (down.scrollY < 80) fail('الصفحة لم تنزل');
   if (down.scene.transform === top.scene.transform || down.scene.opacity >= 1 || down.front.opacity >= 1) fail('لا عمق مع النزول');

@@ -348,14 +348,13 @@ export function flipKeyed(root, mutate, { near = 300, leave = true } = {}) {
   // ما لا مكان له في الوجهة يغادر من حيث كان: يغوص ويخفت بترتيبه، ثم يُزال. لا شيء ينقطع
   if (leave) {
     const base = root.getBoundingClientRect(), gone = [...old.values()].filter((o) => !o.n.isConnected);
-    if (gone.length) tracks.push(track(gone.map((o, i) => {
+    if (gone.length) tracks.push(track(gone.map((o) => {
       o.n.removeAttribute('data-join');
       o.n.setAttribute('aria-hidden', 'true');
       o.n.classList.add('jt-gone');
       Object.assign(o.n.style, { position: 'absolute', margin: '0', left: px(o.r.left - base.left), top: px(o.r.top - base.top + root.scrollTop), width: px(o.r.width), height: px(o.r.height) });
       root.append(o.n);
-      const d = Math.min(0.3, i * 0.05), out = 'perspective(900px) translate3d(0px, 0px, -140px) rotateX(14deg)';
-      return [o.n, [{ opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateX(0deg)', offset: 0 }, { opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateX(0deg)', offset: d }, { opacity: 0, transform: out, offset: d + 0.6 }, { opacity: 0, transform: out, offset: 1 }]];
+      return [o.n, [{ opacity: 1 }, { opacity: 0 }]];
     }), { ms: DUR.big, onEnd: () => { for (const o of gone) o.n.remove(); } }));
   }
   for (const [n, o, r] of plans) {

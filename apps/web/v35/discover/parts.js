@@ -174,12 +174,13 @@ export function createParts({ el, glyph, genreAr }) {
   }
   /** نصوص متراكبة في مكان واحد: القديم يخرج والجديد يدخل على زمن النافذة نفسه، كل سطر بعمقه. */
   const stackStates = (box) => new Map([...box.children].map((n) => [n, [...n.children].map((c) => { const s = globalThis.getComputedStyle?.(c); return { opacity: s?.opacity ?? '1', transform: s?.transform === 'none' || !s ? 'translate3d(0px, 0px, 0px)' : s.transform }; })]));
-  function stackSwap(box, fresh, states, { dir = 1, axis = 'x', far = 74 } = {}) {
-    const to = (k, d) => { const s = far * (1 - Math.min(k, 3) * 0.17) * d; return `perspective(900px) translate3d(${axis === 'x' ? s : 0}px, ${axis === 'y' ? s : 0}px, -90px) ${axis === 'x' ? `rotateY(${(-d * 24).toFixed(0)}deg)` : `rotateX(${(d * 34).toFixed(0)}deg)`}`; };
+  function stackSwap(box, fresh, states, { dir = 1, axis = 'x', far = SHIFT.swap } = {}) {
+    // إزاحة خفيفة وتلاشٍ، بلا ميل ولا عمق (المالك، 31 ديسمبر 2026: «كرهت الانتقالات المبهرجة»)
+    const to = (_k, d) => (axis === 'x' ? `translate3d(${far * d}px, 0px, 0px)` : `translate3d(0px, ${far * d}px, 0px)`);
     const out = [];
     for (const [n, kids] of states) { n.classList.add('is-old'); [...n.children].forEach((c, k) => { if (kids[k]) out.push([c, [{ ...kids[k], offset: 0 }, { opacity: 0, transform: to(k, dir), offset: 0.4 + k * 0.02 }, { opacity: 0, transform: to(k, dir), offset: 1 }]]); }); }
     box.append(fresh);
-    [...fresh.children].forEach((c, k) => out.push([c, [{ opacity: 0, transform: to(k, -dir), offset: 0 }, { opacity: 0, transform: to(k, -dir), offset: 0.4 + k * 0.05 }, { opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateY(0deg)', offset: 1 }]]));
+    [...fresh.children].forEach((c, k) => out.push([c, [{ opacity: 0, transform: to(k, -dir), offset: 0 }, { opacity: 0, transform: to(k, -dir), offset: 0.4 + k * 0.05 }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)', offset: 1 }]]));
     return out;
   }
   /** بعد الحركة طبقة واحدة: الجديدة، أو السابقة إن رجع الإصبع. */
@@ -187,9 +188,9 @@ export function createParts({ el, glyph, genreAr }) {
   /** تبديل نص وحده بلا نافذة (رقم القمة، سطر معلوماتها). */
   function stackTurn(box, fresh, o) { if (reduced() || !box.childElementCount) { box.replaceChildren(fresh); return; } const states = stackStates(box); box.turn?.drop(); box.turn = track(stackSwap(box, fresh, states, o), { onEnd: () => stackKeep(box, fresh) }); }
   /** المشترك بين القائمتين يمشي إلى مكانه، والجديد يدخل بعده بترتيبه. */
-  function join(root, mutate, { rise = 22, stagger = SHIFT.stagger, leave = true } = {}) {
-    const { fresh, tracks } = flipKeyed(root, mutate, { leave });
-    fresh.forEach((n, i) => run(n, [{ opacity: 0, transform: `perspective(900px) translate3d(0px, ${rise}px, -80px) rotateX(-14deg)` }, { opacity: 1, transform: 'perspective(900px) translate3d(0px, 0px, 0px) rotateX(0deg)' }], { duration: DUR.big, easing: EASE.enter, delay: DUR.tap + Math.min(i, SHIFT.staggerMax) * stagger, fill: 'backwards' }));
+  function join(root, mutate) {
+    const { fresh, tracks } = flipKeyed(root, mutate);
+    fresh.forEach((n) => run(n, [{ opacity: 0, transform: `translate3d(0px, ${SHIFT.reveal}px, 0px)` }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' }));
     return tracks;
   }
   /** أسماء بلا حاويات، والمختار أكبر وأوضح (لغة «مكتبتي»). */

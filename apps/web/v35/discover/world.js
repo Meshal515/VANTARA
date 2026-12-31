@@ -8,8 +8,7 @@ import { glyph } from '../icons.js';
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
-import { track } from '../shared-element.js';
-import { DUR, SHIFT, reduced, reveal } from '../motion-system.js';
+import { DUR, EASE, SHIFT, reduced, reveal, run } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';
 import { KIND, WORLDS, createParts } from './parts.js';
@@ -236,7 +235,7 @@ export function createDiscoverWorld(ctx) {
       news.length >= 3 ? latest(news) : null, genres(), top.length ? summit.node : null, slotFor[0],
       w.pool.length > 6 ? chance(unique([...w.top, ...w.pool]).slice(0, 14)) : null, slotFor[1], catalogs(), slotAdd,
     ].filter(Boolean);
-    if (turning) crossBody(blocks); else ui.body.replaceChildren(...blocks);
+    if (turning) crossBody(blocks, dir); else ui.body.replaceChildren(...blocks);
     if (top.length) summit.set(top);
     watchSections(blocks);
     void becauseYou(slotFor);
@@ -257,41 +256,34 @@ export function createDiscoverWorld(ctx) {
   }
   let crossed = false;
   /**
-   * من عالم إلى عالم والصفحة واحدة: ما يبقى (التصنيف نفسه، العمل نفسه) يمشي إلى مكانه الجديد، والقديم يغوص مقطعًا
-   * مقطعًا، والجديد يدخل بعده بترتيبه. والمقطع الذي أمامك يبقى أمامك.
+   * من عالم إلى عالم والصفحة واحدة: القديم يتلاشى في مكانه والجديد يظهر من جهته، بقاعدة التبويبات في التطبيق كله. والمقطع الذي
+   * أمامك يبقى أمامك. كانت المقاطع تغوص وتميل والبطاقات تطير بين القائمتين، ومهمة 209ms على جهاز ضعيف (31 ديسمبر 2026).
    */
-  function crossBody(blocks) {
-    const body = ui.body, old = [...body.children].filter((n) => !blocks.includes(n) && !n.classList.contains('dw-was'));
+  function crossBody(blocks, dir = 1) {
+    const body = ui.body, line = 130;
     for (const n of body.querySelectorAll(':scope > .dw-was')) n.remove();
-    const line = 130;
-    const anchor = [...body.children].find((n) => n.matches('.dw-sec') && n.getBoundingClientRect().bottom > line);
-    const inBody = anchor && anchor.getBoundingClientRect().top < line + 40;
-    const cls = anchor && [...anchor.classList].find((c) => c !== 'dw-sec'), headTop = (n) => (n?.querySelector('.dw-sh') ?? n)?.getBoundingClientRect().top, was = headTop(anchor);
-    const bodyTop = body.getBoundingClientRect().top;
-    const layer = el('div', 'dw-was');
-    layer.setAttribute('aria-hidden', 'true');
-    layer.inert = true;
-    parts.join(body, () => {
-      const tops = old.map((n) => n.offsetTop);
-      if (!reduced()) {
-        const keys = new Set(blocks.flatMap((b) => [...b.querySelectorAll('[data-join]')].map((n) => n.dataset.join)));
-        old.forEach((n, i) => {
-          for (const k of n.querySelectorAll('[data-join]')) { if (keys.has(k.dataset.join)) k.classList.add('jt-wait'); k.removeAttribute('data-join'); }
-          Object.assign(n.style, { position: 'absolute', insetInline: '0', top: `${tops[i]}px` });
-        });
-        layer.append(...old);
-      }
-      body.replaceChildren(...blocks);
-      if (inBody && cls) {
-        const now = body.querySelector(`:scope > .${cls}`);
-        if (now) scrollBy({ top: headTop(now) - was, behavior: 'instant' });
-      }
-      if (layer.childElementCount) { layer.style.top = `${bodyTop - body.getBoundingClientRect().top}px`; body.append(layer); }
-    }, { leave: false });
+    const headTop = (n) => (n?.querySelector('.dw-sh') ?? n)?.getBoundingClientRect().top;
+    // القياس كله قبل أي كتابة
+    const at = new Map([...body.children].map((n) => [n, n.getBoundingClientRect()])), base = body.getBoundingClientRect().top, first = body.firstElementChild; // أول مقطع حشوته أقل بأسلوبه، وخارج الصفحة تضيع
+    const anchor = [...at].find(([n, r]) => n.matches('.dw-sec') && r.bottom > line)?.[0], was = headTop(anchor);
+    const inBody = anchor && at.get(anchor).top < line + 40, cls = anchor && [...anchor.classList].find((c) => c !== 'dw-sec');
+    const seen = [...at.keys()].filter((n) => !blocks.includes(n) && at.get(n).height > 0 && at.get(n).bottom > 0 && at.get(n).top < innerHeight);
+    body.replaceChildren(...blocks);
     crossed = true;
-    const seen = [...layer.children].filter((n) => { const b = n.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight && b.height > 0; });
-    if (!seen.length) return void layer.remove();
-    track(seen.map((n, i) => { const d = Math.min(0.5, i * 0.14); return [n, [{ opacity: 1, transform: 'perspective(1400px) translate3d(0px, 0px, 0px)', offset: 0 }, { opacity: 1, transform: 'perspective(1400px) translate3d(0px, 0px, 0px)', offset: d }, { opacity: 0, transform: 'perspective(1400px) translate3d(0px, -18px, -160px)', offset: d + 0.5 }, { opacity: 0, transform: 'perspective(1400px) translate3d(0px, -18px, -160px)', offset: 1 }]]; }), { ms: DUR.big + SHIFT.stagger * seen.length, onEnd: () => layer.remove() });
+    if (inBody) { const now = body.querySelector(`:scope > .${cls}`); if (now) scrollBy({ top: headTop(now) - was, behavior: 'instant' }); }
+    if (reduced()) return;
+    if (seen.length) {
+      const layer = el('div', 'dw-was');
+      layer.setAttribute('aria-hidden', 'true');
+      layer.inert = true;
+      layer.style.top = '0'; // بلا موضع يقع بعد المحتوى الجديد: صفحة سوداء حتى يظهر
+      const shift = inBody ? body.getBoundingClientRect().top : base;
+      for (const n of seen) Object.assign(n.style, { position: 'absolute', insetInline: '0', top: `${at.get(n).top - shift}px`, ...(n === first ? { paddingTop: 'var(--sp-32)' } : null) });
+      layer.append(...seen);
+      body.append(layer);
+      run(layer, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.tap, easing: EASE.move, fill: 'forwards', onDone: () => layer.remove() });
+    }
+    for (const n of blocks.filter((b) => b.matches('.dw-sec')).slice(0, 4)) run(n, [{ opacity: 0, transform: `translate3d(${-SHIFT.swap * dir}px, 0px, 0px)` }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)' }], { duration: DUR.enter, delay: seen.length ? DUR.tap * 0.7 : 0, easing: EASE.enter, fill: 'backwards' });
   }
   function paintEmpty() {
     if (feed) return;
