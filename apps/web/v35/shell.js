@@ -4717,8 +4717,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ‹6› shell/experience.js: declarations that were here moved with the section above
   function openProfile(userId = me()) {
     root.dataset.ownProfile = String(userId === me());
-    showPage('profile');
+    // يُبنى قبل أن يُظهر: كانت الصفحة تظهر بما فيها ثم تُرسم من جديد، فيُحسب أسلوبها مرتين بين الضغطة والحركة
+    if (currentPage() !== 'profile') expectArrival(q('profile'));
     void profile.show(userId);
+    showPage('profile');
   }
 
   async function restoreAddonWork(ref, fallback) {
