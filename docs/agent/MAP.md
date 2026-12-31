@@ -758,7 +758,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +15
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +24 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
 - `card-life.css` ~450L — ═════════════ البطاقات على الكمبيوتر والآيباد (card-life.js، card-window.js، card-paths.js) ═════════════ — tests: card-paths.test.js
-- `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ولمعة تتبعه، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +7 — tests: card-facts.test.js, card-life.test.js
+- `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ولمعة تتبعه، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +7 — tests: card-facts.test.js, card-life.test.js, profile-page.test.js
 - `card-paths.js` ~250L — التنقل بين البطاقات على الكمبيوتر والآيباد: صفوف تتقلب صفحةً صفحة بسهمين يظهران عند المرور، والأسهم في لوحة… — exports: SHELVES, neighbour, pageStep, installCardPaths — tests: card-paths.test.js
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `card-window.js` ~250L — نافذة البطاقة: الغلاف نفسه يتحول من موضعه وميله إلى مشهد العمل، ثم يعود إليه. — exports: windowPlace, OVER_SCENE, logoReady, sceneReady, createCardWindow — tests: card-life.test.js
@@ -1024,7 +1024,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork, previewFacts: facts
 - `saved-updates.js` ~30L — آخر ما عُرض في «آخر التحديثات» على الرئيسية، يُقرأ في الإقلاع بلا انتظار: مخزن الجهاز خلف جسر أندرويد، ورده… — exports: readSavedUpdates, saveUpdates — tests: saved-updates.test.js
 - `saved-works.js` ~150L — الأعمال المحفوظة (section of shell.js mountV35) — exports: byRef, descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView +5 — tests: library-index.test.js
-- `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, quiet, sectionsOpen +4 — tests: section-continuity.test.js
+- `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, quiet, sectionsOpen +4 — tests: section-continuity.test.js, section-warm.test.js
 - `server-manage.js` ~200L — «إدارة الخادم»: روابط الدعوة وطلبات الانضمام. الأعضاء وإجراءاتهم في owner-panel.js (قائمة واحدة، لا اثنتان). — exports: settle, manageError, timeLeft, createServerManage — tests: server-manage.test.js
 - `sheets.js` ~30L — (section of shell.js mountV35) — exports: openTextActions
 - `social.js` ~250L — الاجتماع (section of shell.js mountV35) — exports: doubleConfirm, keyRow, mySettings, renderSocial, renderTranslationSettings, setMySettings — tests: server-manage.test.js

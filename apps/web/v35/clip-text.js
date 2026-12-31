@@ -78,9 +78,19 @@ export function clipAll(list) {
 export function installClip(root) {
   if (!globalThis.MutationObserver || !globalThis.IntersectionObserver) return () => {};
   let queue = new Set(), frame = 0;
-  const flush = () => { frame = 0; const now = queue; queue = new Set(); clipAll([...now].filter((n) => n.isConnected)); };
+  // صف نائم (content-visibility) لا تُقاس حروفه: يُعاد إليه بعد قليل، حين يستيقظ
+  const asleep = new Set();
+  let nap = 0;
+  const flush = () => {
+    frame = 0;
+    const now = [...queue].filter((n) => n.isConnected);
+    queue = new Set();
+    const awake = now.filter((n) => n.checkVisibility?.({ contentVisibilityAuto: true }) !== false || (asleep.add(n), false));
+    clipAll(awake);
+    if (asleep.size) nap ||= setTimeout(() => { nap = 0; for (const n of asleep) if (n.isConnected) near.observe(n); asleep.clear(); }, 500);
+  };
   const soon = (el) => { queue.add(el); frame ||= requestAnimationFrame(flush); };
-  const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { near.unobserve(e.target); soon(e.target); } }, { rootMargin: '500px 700px' });
+  const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { near.unobserve(e.target); soon(e.target); } }, { rootMargin: '500px 700px', scrollMargin: '0px 700px' });
   const add = (n) => { if (n.nodeType !== 1) return; if (n.matches(CLIPPED)) near.observe(n); for (const x of n.querySelectorAll(CLIPPED)) near.observe(x); };
   // نص كُتب من جديد في مكانه (ترجمة وصلت) يُضاف عقدة نص، فصاحبها هو الذي يُقاس
   const watch = new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.nodeType === 3) { const own = m.target.closest?.(CLIPPED); if (own) near.observe(own); } else add(n); });
@@ -91,5 +101,5 @@ export function installClip(root) {
   const sized = () => { if (globalThis.innerWidth !== width) { width = globalThis.innerWidth; again(); } };
   globalThis.addEventListener?.('resize', sized, { passive: true });
   void root.ownerDocument.fonts?.ready?.then?.(again);
-  return () => { watch.disconnect(); near.disconnect(); if (frame) cancelAnimationFrame(frame); globalThis.removeEventListener?.('resize', sized); };
+  return () => { watch.disconnect(); near.disconnect(); if (frame) cancelAnimationFrame(frame); clearTimeout(nap); globalThis.removeEventListener?.('resize', sized); };
 }

@@ -1,5 +1,6 @@
 // صفحة الملف (profile.js): لا تُبنى مرتين، والقفل والعين لصاحبها وحده.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setCardMarks } from '../card-life.js';
 import { parseHTML } from 'linkedom';
 
 vi.mock('../../lib/silk.js', () => ({ createSilk: () => ({ setPalette() {}, destroy() {} }), followImage: () => () => {}, silkPaletteForSrc: async () => null }));
@@ -53,6 +54,17 @@ describe('الملف الشخصي', () => {
     profile.hide();
     await profile.show('me');
     expect(all('#profileBody img, .pf-banner, .pf-card, .pf-top5, .pf-stats')).toEqual(before);
+  });
+  // صورة المالك (31 ديسمبر 2026): أغلفة «أكملتها» كلها فارغة وتحتها اسم فقط. رمز «شوهد» كان أول ما يُضاف إلى البطاقة، فيُكتب الاسم مكان الغلاف
+  it('عمل عليه رمز حالته: غلافه في إطاره، واسمه وتفاصيله في مكانهما', async () => {
+    setCardMarks(() => { const mark = document.createElement('i'); mark.className = 'cl-mark'; return mark; });
+    try {
+      await profile.show('me');
+      const card = document.querySelector('.pf-pane:not(.pf-off) .pf-card');
+      expect(card.querySelectorAll('.cl-mark')).toHaveLength(1);
+      expect(card.querySelector('.pf-card-frame img')).not.toBeNull();
+      expect(card.querySelector('.pf-card-title').textContent).toBe('A');
+    } finally { setCardMarks(null); }
   });
   it('عمل جديد في السجل يدخل وحده، بلا إعادة بناء الصفحة', async () => {
     vi.useFakeTimers();

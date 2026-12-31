@@ -183,8 +183,8 @@ html,
  * (card-life.css) والجوال خارجها، فكانت المعلومة تطلع وتنزل 18 إلى 40 بكسل من بطاقة لجارتها. */
 @media (max-width: 699px) {
   @supports (grid-template-rows: subgrid) {
-    .v35.v35 :is(.an-strip, .cn-strip, .dw-rail)[data-shelf] { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; grid-template-rows: auto auto auto; row-gap: 0; justify-content: start; }
-    .v35.v35 :is(.an-strip, .cn-strip, .dw-rail)[data-shelf] > :is(.an-card, .cn-poster, .dw-po) { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; align-content: start; }
+    .v35.v35 :is(.an-strip[data-shelf], .cn-strip[data-shelf], .dw-rail:has(> .dw-po)) { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; grid-template-rows: auto auto auto; row-gap: 0; justify-content: start; }
+    .v35.v35 :is(.an-strip[data-shelf], .cn-strip[data-shelf], .dw-rail:has(> .dw-po)) > :is(.an-card, .cn-poster, .dw-po) { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; align-content: start; }
     .v35.v35 .dw-rail > .dw-po { width: 132px; row-gap: 0; }
     .v35.v35 .dw-grid > .dw-po { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
   }

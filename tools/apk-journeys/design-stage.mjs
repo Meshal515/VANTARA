@@ -242,11 +242,12 @@ export async function openingUnderLoad() {
     await gate.promise;
     await Promise.resolve();
     let most = running();
+    // إلى أين تذهب الحركة الجارية: على محاكٍ بطيء تنتهي كلها بين إطارين، فلا تُقرأ من شفافية لحظة
+    const cover = Number((host.querySelector('.page-veil')?.getAnimations() ?? []).find((a) => a.playState === 'running')?.effect.getKeyframes().at(-1).opacity ?? 0);
     busy(200);
-    let cover = 0;
-    for (let i = 0; i < 40 && host.querySelector('.page-veil'); i += 1) { most = Math.max(most, running()); cover = Math.max(cover, Number(getComputedStyle(host.querySelector('.page-veil')).opacity)); await frame(); }
+    for (let i = 0; i < 40 && host.querySelector('.page-veil'); i += 1) { most = Math.max(most, running()); await frame(); }
     await new Promise((r) => setTimeout(r, 700));
-    return { answered, dimming, most, cover: Number(cover.toFixed(2)), left: host.querySelectorAll('.page-veil').length, clean: old.className === 'page' && next.className === 'page active' };
+    return { answered, dimming, most, cover, left: host.querySelectorAll('.page-veil').length, clean: old.className === 'page' && next.className === 'page active' };
   } finally { host.remove(); }
 }
 
