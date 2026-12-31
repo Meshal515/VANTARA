@@ -7,7 +7,8 @@
  */
 import { EMOJI_GROUPS } from '../emoji.js';
 import { REACTIONS, actionPosition } from './timeline.js';
-import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
+import { DUR, EASE, SHIFT, press, reduced, run, swapImage, weave } from '../motion-system.js';
+import { layerIn, layerOut } from '../page-motion.js';
 import { clockTime, dayLabel, el, onLongPress } from '../social-kit.js';
 import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRecording, toggleVoice } from '../voice.js';
 import { countLabel } from '../plural.js';
@@ -29,6 +30,21 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modif
 export function grouped(messages) {
   const same = (a, b) => a && b && a.type !== 'system' && b.type !== 'system' && a.from === b.from && Math.abs(b.at - a.at) < GROUP_GAP_MS && dayLabel(a.at) === dayLabel(b.at);
   return messages.map((m, i) => ({ m, first: !same(messages[i - 1], m), last: !same(m, messages[i + 1]) }));
+}
+
+/**
+ * غرف انتهت خلف بعضها سطر واحد يُطوى: تاريخ المجموعة كلام، لا دفتر غرف. غرفة وحدها بين رسالتين تبقى كما هي.
+ * @returns {Array<{ key: string, m?: object, first?: boolean, last?: boolean, rooms?: object[] }>}
+ */
+export function foldRooms(rows, isOver) {
+  const out = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (row.m.type !== 'together' || !isOver(row.m)) out.push({ key: row.m.id, ...row });
+    else if (last?.rooms) last.rooms.push(row);
+    else out.push({ key: `rooms:${row.m.id}`, rooms: [row] });
+  }
+  return out.map((u) => (u.rooms?.length === 1 ? { key: u.rooms[0].m.id, ...u.rooms[0] } : u));
 }
 
 /** سطر الحدث: لك بصيغة المخاطب، ولغيرك بالاسم ثم ما حدث (بلا تذكير ولا تأنيث لا نعرفه). */
@@ -222,8 +238,9 @@ export function createThread(o) {
     const r = m.raw.row;
     const box = button('mt-frame', '', `لقطة من ${m.work.title}`);
     const shot = el('span', 'mt-frame-shot');
-    void Promise.resolve(ctx.mountImage(shot, bits.asWork(m.work))).then(() => firstPage(shot, r, m.pages ?? []));
-    box.onclick = () => { ctx.markSeen('frame', r.id); pageGrow(shot, () => ctx.openFrame(r.id)); };
+    void firstPage(shot, r, m);
+    // المحادثة تبقى حية تحت العارض: ما يعمل فيها (مقطع، لوحة مفاتيح) يسكن
+    box.onclick = () => { ctx.markSeen('frame', r.id); ctx.moments?.rest(); field?.blur(); ctx.openFrame(r.id); };
     if (m.pages?.length > 1) shot.append(el('span', 'mt-badge', `${m.pages.length} صفحات`));
     const cap = el('span', 'mt-work-copy');
     cap.append(el('bdi', 'mt-work-title', m.work.title));
@@ -231,33 +248,24 @@ export function createThread(o) {
     box.append(shot, cap);
     return box;
   }
-  /** الصفحة نفسها تكبر من البطاقة إلى وسط الشاشة، والعارض يفتح تحتها فلا سواد بينهما. */
-  function pageGrow(shot, open) {
-    const img = shot.querySelector(':scope > img');
-    const from = shot.getBoundingClientRect();
-    if (!img?.naturalWidth || !from.width || reduced()) return open();
-    const w = Math.min(innerWidth, (innerHeight * img.naturalWidth) / img.naturalHeight);
-    const h = (w * img.naturalHeight) / img.naturalWidth;
-    const to = { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2 };
-    const fly = el('div', 'mo-fly');
-    const copy = img.cloneNode();
-    copy.style.cssText = `left:${to.left}px;top:${to.top}px;width:${w}px;height:${h}px`;
-    const veil = el('i');
-    fly.append(veil, copy);
-    ctx.mount.append(fly);
-    run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'both' });
-    const s = from.width / w;
-    const done = run(copy, [{ transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${s})`, clipPath: `inset(0 0 ${Math.max(0, h - from.height / s)}px 0 round ${16 / s}px)` }, { transform: 'none', clipPath: 'inset(0 0 0 0 round 0px)' }], { duration: DUR.big, easing: EASE.enter, fill: 'both' });
-    setTimeout(() => { open(); requestAnimationFrame(() => run(fly, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, fill: 'forwards' })); setTimeout(() => fly.remove(), DUR.small + 60); }, DUR.big);
-    return done;
-  }
-  function firstPage(shot, r, pages) {
-    if (!ctx.pageImage || !pages.length) return;
-    ctx.pageImage(r.source_id, pages[0]).then((src) => {
-      const img = new Image();
-      img.onload = () => { shot.querySelector(':scope > img')?.remove(); shot.prepend(img); };
-      img.src = src;
-    }).catch(() => {});
+  /**
+   * الصفحة التي أُرسلت لا غلاف العمل: من الذاكرة مع البطاقة، أو من القرص، وإلا الغلاف حتى تُجلب من مصدرها حين تقترب من
+   * الشاشة. تُحفظ على الجهاز، فلا يظهر الغلاف قبلها مرة ثانية.
+   */
+  async function firstPage(shot, r, m) {
+    const put = (known) => {
+      const img = Object.assign(new Image(), { alt: '', src: known.src });
+      const old = shot.querySelector(':scope > img');
+      if (!old) return shot.prepend(img);
+      void img.decode().catch(() => {}).then(() => { if (img.naturalWidth) swapImage(old, img); });
+    };
+    const pages = ctx.frames && m.pages?.length ? ctx.frames : null;
+    const ready = pages?.peek(r);
+    if (ready) return put(ready);
+    const kept = await pages?.thumb(r, { fetch: false }).catch(() => null);
+    if (kept) return put(kept);
+    await ctx.mountImage(shot, bits.asWork(m.work));
+    if (pages) bits.whenNear(shot, () => void pages.thumb(r).then(put, () => {}));
   }
 
   function content(m) {
@@ -508,8 +516,8 @@ export function createThread(o) {
   function jumpTo(key) {
     const find = () => list?.querySelector(`[data-key="${CSS.escape(key)}"]`);
     if (!find()) {
-      const all = messages(), i = all.findIndex((m) => m.id === key);
-      if (i >= 0) { oldest = all[Math.max(0, i - 10)].id; paint(); }
+      const all = units(messages()), i = all.findIndex((u) => (u.rooms ?? [u]).some((r) => r.m.id === key));
+      if (i >= 0) { if (all[i].rooms) unfolded.add(all[i].key); oldest = all[Math.max(0, i - 10)].key; paint(); }
     }
     const target = find();
     if (!target) return ctx.toast('الرسالة الأصلية لم تعد موجودة');
@@ -550,11 +558,14 @@ export function createThread(o) {
   function paintAll(c, all) {
     paintHead();
     const fromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-    const known = oldest ? all.findIndex((m) => m.id === oldest) : -1;
-    const start = known >= 0 ? known : Math.max(0, all.length - FIRST);
-    oldest = all[start]?.id ?? null;
+    const every = units(all);
+    const known = oldest ? every.findIndex((u) => u.key === oldest) : -1;
+    const start = known >= 0 ? known : Math.max(0, every.length - FIRST);
+    oldest = every[start]?.key ?? null;
     earlier = start;
-    const rows = grouped(all).slice(start);
+    // المطوي سطر واحد، والمفتوح سطره ثم غرفه
+    const lines = every.slice(start).flatMap((u) => (u.rooms ? [u, ...(unfolded.has(u.key) ? u.rooms : [])] : [u]));
+    const rows = lines.filter((u) => u.m);
     const nodes = [];
     const startKey = `start:${c.startsAt}:${c.memberIds.length}:${bits.convName(c)}`;
     if (!start) {
@@ -562,9 +573,10 @@ export function createThread(o) {
       nodes.push(dayNodes.get(startKey));
     }
     let day = null;
-    for (const row of rows) {
-      const d = dayLabel(row.m.at ?? 0);
+    for (const row of lines) {
+      const d = dayLabel((row.m ?? row.rooms[0].m).at ?? 0);
       if (d !== day) { day = d; if (!dayNodes.has(d)) dayNodes.set(d, el('div', 'mt-day', d)); nodes.push(dayNodes.get(d)); }
+      if (row.rooms) { nodes.push(roomsLine(row)); continue; }
       const s = sig(row);
       const old = cache.get(row.m.id);
       const n = old?.sig === s ? old.node : itemNode(row);
@@ -572,10 +584,10 @@ export function createThread(o) {
       nodes.push(n);
     }
     const live = pass.map;
-    for (const key of cache.keys()) if (!live.has(key)) cache.delete(key);
+    for (const key of cache.keys()) if (!live.has(key) && !key.startsWith('rooms:')) cache.delete(key);
     if (layer && layerKey && !live.has(layerKey)) closeLayer();
     const typists = store.typing(id);
-    if (!rows.length) { if (!dayNodes.has('hello')) dayNodes.set('hello', hello(c)); nodes.push(dayNodes.get('hello')); }
+    if (!all.length) { if (!dayNodes.has('hello')) dayNodes.set('hello', hello(c)); nodes.push(dayNodes.get('hello')); }
     if (typists.length) nodes.push(typingNode(typists));
     const newborn = nodes.filter((n) => n.parentNode !== list);
     nodes.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] ?? null); });
@@ -597,6 +609,32 @@ export function createThread(o) {
     }
     markRead();
   }
+  const units = (all) => foldRooms(grouped(all), (m) => Boolean(ctx.together?.isOver?.(m.raw?.row ?? m.invite ?? {})));
+  /** أسطر الغرف التي فتحها صاحبها في هذه المحادثة. */
+  const unfolded = new Set();
+  /** «انتهت 12 غرفة»: اللمسة تفتحها في مكانها، وثانية تطويها. */
+  function roomsLine(unit) {
+    const open = unfolded.has(unit.key), text = `انتهت ${countLabel(unit.rooms.length, 'room')}`, key = `${unit.key}:line`;
+    const old = cache.get(key);
+    if (old?.sig === `${text}:${open}`) return old.node;
+    const line = button('mt-rooms', '', '', () => {
+      if (!unfolded.delete(unit.key)) unfolded.add(unit.key);
+      // ما تحت السطر ينزاح أو يرجع والسطر نفسه في مكانه تحت الإصبع
+      const top = line.getBoundingClientRect().top;
+      weave(list, () => {
+        paint();
+        const now = list.querySelector(`[data-key="${CSS.escape(key)}"]`);
+        if (now) scroller.scrollTop += now.getBoundingClientRect().top - top;
+        ownScrollAt = Date.now();
+      });
+    });
+    line.dataset.key = key;
+    line.setAttribute('aria-expanded', String(open));
+    line.append(el('span', null, text));
+    line.insertAdjacentHTML('beforeend', bits.icon('chevronDown', { size: 17 }));
+    cache.set(key, { sig: `${text}:${open}`, node: line });
+    return line;
+  }
   /** واقف على آخر المحادثة: ما يطول تحته يبقيه عليها. */
   let pinned = true;
   const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; pinned = true; };
@@ -605,7 +643,7 @@ export function createThread(o) {
   /** اقترب من أعلى المرسوم: أربعون قبله، وما تحت العين يبقى في مكانه. */
   function older() {
     if (!earlier) return;
-    oldest = messages()[Math.max(0, earlier - STEP)]?.id ?? null;
+    oldest = units(messages())[Math.max(0, earlier - STEP)]?.key ?? null;
     paint();
   }
 
@@ -924,6 +962,7 @@ export function createThread(o) {
     cache.clear();
     dayNodes.clear();
     shown.clear();
+    unfolded.clear();
     lastRead = 0;
     oldest = null;
     id = convId;
@@ -986,8 +1025,7 @@ export function createThread(o) {
     if (!until) return rest();
     void Promise.resolve(until).catch(() => {}).then(() => {
       if (!asleep || nap !== mine || !node) return;
-      if (o.overlay && !reduced()) run(node, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move });
-      setTimeout(rest, o.overlay && !reduced() ? DUR.small : 0);
+      if (o.overlay) layerOut(node, rest); else rest();
     });
   }
   function wake() {
@@ -997,7 +1035,8 @@ export function createThread(o) {
     const hidden = node.classList.contains('is-asleep');
     node.classList.remove('is-asleep');
     node.inert = false;
-    if (hidden && o.overlay && !reduced()) run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.move });
+    // وما تحتها مخفي طوال ذلك (hub.js: cover)، فلا تُرى القائمة من خلالها
+    if (hidden && o.overlay) layerIn(node);
     onViewport();
     scroller.scrollTop = place;
     ownScrollAt = Date.now();
