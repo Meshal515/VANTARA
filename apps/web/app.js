@@ -39,6 +39,7 @@ import { shellOLED } from './v35/appearance.js';
 import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
 import { screenSafeExit } from './screens/safe-exit.js';
+import { rememberServerOwner } from './screens/server-card.js';
 import { holdWorld } from './screens/entry-world.js';
 import { choiceDue, chooseLook, offerChoice, settleChoice } from './screens/choose-look.js';
 import {
@@ -889,6 +890,7 @@ let switchFlow = null;
 
 function captureActiveSessionContext() {
   if (!sync?.signedIn || !sync.user?.userId) return null;
+  rememberServerOwner(sync); // مالك الخادم على بطاقته، مما زامنه الجهاز
   const uid = sync.user.userId;
   const prof = sync.rows('profiles', (p) => p.user_id === uid)[0];
   const srvId = sync.localMode ? null : (sync.serverId || getResidency().serverId || DEFAULT_SERVER_ID);

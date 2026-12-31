@@ -65,7 +65,7 @@ describe('كل فعل في مكان واحد', () => {
   it('إدارة الخادم فيها كل ما للمالك، ومنطقة الخطر آخرها، والعضو لا يراها', () => {
     const a = app('owner'), body = a.open('serverManage');
     expect([...body.querySelectorAll('.st-group h2')].map((n) => n.textContent)).toEqual(['الأعضاء', 'ما يعمل عليه', 'منطقة الخطر']);
-    expect(a.rows(body).map((r) => r.title)).toEqual(['الأعضاء', 'طلبات الانضمام', 'روابط الدعوة', 'من ينضم', 'الاسترداد والثقة', 'مفتاح الترجمة', 'آخر التحديثات', 'أعمال محذوفة', 'تحديث الخادم', 'انقل الخادم', 'عنوان الخادم', 'أعد بناء بيانات هذا الجهاز']);
+    expect(a.rows(body).map((r) => r.title)).toEqual(['طلبات الانضمام', 'تحديث الخادم', 'الأعضاء', 'روابط الدعوة', 'من ينضم', 'الاسترداد والثقة', 'مفتاح الترجمة', 'آخر التحديثات', 'أعمال محذوفة', 'انقل الخادم', 'عنوان الخادم', 'أعد بناء بيانات هذا الجهاز']);
     const m = app('member');
     expect(m.rows(m.open('serverManage'))).toHaveLength(0);
     const seen = m.ids.flatMap((id) => m.rows(m.open(id)).map((r) => r.title));

@@ -829,6 +829,7 @@ export function openCreateServerWizard({
   let lastError = '';
   let avatarFile = null;
   let avatarUrl = null;
+  let building = null;
 
   const w = openWindow({ kind: 'page', label: 'إنشاء خادم شخصي', mount, canClose: () => !running, onClose });
   const { panel } = w;
@@ -878,7 +879,9 @@ export function openCreateServerWizard({
     const bar = el('div', 'vacct__progress');
     bar.setAttribute('aria-hidden', 'true');
     for (let s = 1; s <= 3; s += 1) bar.append(el('span', s <= step ? 'on' : ''));
-    const { hero, rename } = placeHero(step === 1);
+    // وهو يُبنى: وجهه نفسه مع كل تقدم، فلا تختفي صورته وتظهر
+    building = running ? building ?? placeHero(false) : null;
+    const { hero, rename } = building ?? placeHero(step === 1);
     const main = el('div', 'vacct__main');
     const foot = el('div', 'vacct__foot');
     const errEl = el('p', 'vacct__error', lastError);

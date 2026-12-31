@@ -2527,7 +2527,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 /* مفتاح تشغيل وإطفاء: مربّع الاختيار نفسه مرسومًا، فيبقى للوصول دلالته */
 /* مفتاح التشغيل الموحّد (قرار المالك، 4 ديسمبر 2026): مفتاح «تفعيل الإضافة» نفسه في كل VANTARA.
    مفعّل: مسار أبيض ومقبض أسود يسارًا. متوقف: مسار أسود بخط داخلي ومقبض رمادي يمينًا. المقبض ينتقل بنابض ويتمدد عند اللمس. */
-.v35 .switch-input {
+:is(.v35, .vacct) .switch-input {
   appearance: none;
   -webkit-appearance: none;
   flex: none;
@@ -2543,8 +2543,8 @@ html[data-motion='off'] .v35 .dock-scrim {
   cursor: pointer;
   transition: background-color 200ms, box-shadow 200ms;
 }
-.v35 .switch-input::before { content: ''; position: absolute; inset: -8px -2px; }
-.v35 .switch-input::after {
+:is(.v35, .vacct) .switch-input::before { content: ''; position: absolute; inset: -8px -2px; }
+:is(.v35, .vacct) .switch-input::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -2555,12 +2555,12 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--text-2);
   transition: left 240ms cubic-bezier(0.3, 1.5, 0.5, 1), width 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms;
 }
-.v35 .switch-input:active::after { width: 33px; left: 16px; }
-.v35 .switch-input:checked { background: var(--text-1); box-shadow: none; }
-.v35 .switch-input:checked::after { left: 3px; background: var(--bg); }
-.v35 .switch-input:checked:active::after { left: 3px; }
-.v35 .switch-input:disabled { opacity: .45; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .v35 .switch-input::after { transition: none; } }
+:is(.v35, .vacct) .switch-input:active::after { width: 33px; left: 16px; }
+:is(.v35, .vacct) .switch-input:checked { background: var(--text-1); box-shadow: none; }
+:is(.v35, .vacct) .switch-input:checked::after { left: 3px; background: var(--bg); }
+:is(.v35, .vacct) .switch-input:checked:active::after { left: 3px; }
+:is(.v35, .vacct) .switch-input:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { :is(.v35, .vacct) .switch-input::after { transition: none; } }
 
 /* ───────────────────────── الإشعارات ───────────────────────── */
 

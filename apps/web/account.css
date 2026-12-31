@@ -56,6 +56,41 @@
   mask: radial-gradient(closest-side, #000, rgba(0, 0, 0, 0.62) 34%, rgba(0, 0, 0, 0.2) 64%, rgba(0, 0, 0, 0.05) 84%, transparent);
 }
 
+/* إدارة الخادم: ما ينتظر المالك لوحتان أولًا، ثم بقية الصفحة سطور كغيرها */
+.v35 .st-group[data-group='todo'] { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: var(--sp-12); margin-top: var(--sp-16); }
+.v35 .st-group[data-group='todo'] > .setting { display: grid; align-content: space-between; justify-items: start; gap: var(--sp-8); min-height: 104px; padding: var(--sp-16); border-radius: var(--r-xl); background: var(--surface-1); text-align: start; }
+.v35 .st-group[data-group='todo'] > .setting > .chev { display: none; }
+.v35 .st-group[data-group='todo'] > .setting > .value { order: -1; margin: 0; max-width: 100%; color: var(--text-2); font-size: var(--fs-title-sm); font-weight: var(--fw-strong); text-align: start; }
+.v35 .st-group[data-group='todo'] > .setting.is-due { background: var(--surface-3); }
+.v35 .st-group[data-group='todo'] > .setting.is-due > .value { color: var(--text-1); font-size: var(--fs-title-lg); font-weight: var(--fw-title); line-height: var(--lh-tight); }
+
+/* الدعوة: الرمز والرابط ومدته معًا */
+.sm-share { display: grid; justify-items: center; gap: var(--sp-16); }
+.sm-qr { width: min(208px, 56vw); overflow: hidden; border-radius: var(--r-lg); background: var(--paint); }
+.sm-qr canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.sm-share-side { display: grid; gap: var(--sp-12); width: 100%; min-width: 0; }
+.v35 .sheet .sm-terms { margin: 0; color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-label); text-align: center; }
+/* الطلب: من هو، ورقمه، ثم قرار واحد كبير وقرار صغير بعيد عنه */
+.sm-asks { display: grid; gap: var(--sp-12); }
+.sm-ask { display: grid; gap: var(--sp-16); padding: var(--sp-16); border-radius: var(--r-xl); background: var(--surface-1); }
+.sm-ask-head { display: flex; align-items: center; gap: var(--sp-12); }
+.sm-ask-copy { flex: 1; min-width: 0; display: grid; gap: var(--sp-2); }
+.sm-ask-copy strong { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); line-height: var(--lh-title); overflow-wrap: anywhere; text-align: right; }
+.sm-ask-copy small { color: var(--text-2); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; text-align: right; }
+.sm-ask-number { flex: none; display: grid; justify-items: center; gap: var(--sp-2); min-width: 58px; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-lg); background: var(--veil-2); }
+.sm-ask-number small { color: var(--text-2); font-size: var(--fs-caption); }
+.sm-ask-number b { font-size: var(--fs-title); font-weight: var(--fw-title); line-height: 1; font-variant-numeric: tabular-nums; }
+.sm-ask-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-24); }
+.v35 .sm-ask-actions .btn-primary { flex: 1; max-width: 240px; min-height: 48px; }
+.v35 .sm-ask-no { all: unset; box-sizing: border-box; min-height: 48px; padding: 0 var(--sp-16); display: inline-grid; place-items: center; color: var(--danger); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .sm-ask-no:disabled { opacity: 0.45; }
+.v35 .sm-ask-no:focus-visible { outline: 2px solid var(--paint); outline-offset: 2px; border-radius: var(--r-pill); }
+@media (min-width: 700px) {
+  .sm-share { grid-template-columns: 208px minmax(0, 1fr); align-items: center; gap: var(--sp-24); }
+  .sm-qr { width: 208px; }
+  .v35 .sheet .sm-terms { text-align: start; }
+}
+
 /* لحظة الدخول: ستار فوق كل شيء حتى تجهز الرئيسية. لا يلتقط لمسة */
 .eveil { position: fixed; inset: 0; z-index: 1000; pointer-events: none; background: var(--bg); }
 
@@ -434,14 +469,6 @@
 .gate .gate-members__stack .eface + .eface { margin-inline-start: calc(-1 * var(--sp-8)); }
 .gate .gate-members__more { border: 0; background: var(--en-s2); }
 
-/* الانتظار: رقم يطابقه المالك، والخطوة القادمة عند من */
-.gate .gate__wait { display: grid; justify-items: center; gap: var(--sp-12); width: 100%; max-width: 380px; margin-bottom: var(--sp-16); }
-.gate .gate__wait-number { display: flex; align-items: baseline; gap: var(--sp-12); }
-.gate .gate__wait-number small { color: var(--en-2); font-size: var(--fs-body); font-weight: var(--fw-label); }
-.gate .gate__wait-number b { font-size: var(--fs-hero); font-weight: var(--fw-title); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; }
-.gate .gate__wait-text { margin: 0; color: var(--en-2); font-size: var(--fs-body); line-height: var(--lh-read); text-wrap: pretty; }
-.gate .gate__wait-text b { color: var(--text-1); font-weight: var(--fw-strong); }
-
 /* شاشة قصيرة: الزر الأبيض وما تحته يبقيان ظاهرين، والوجه يصغر لهما */
 @media (max-width: 699px) {
   .vacct--page .vacct__hero--building .vacct__hero-name, .vacct--page .vacct__hero--step .vacct__hero-name { display: none; }
@@ -506,6 +533,182 @@
   .gate .gate__subbtn--danger:hover { color: var(--en-danger); }
   .gate .gate-members:hover:not(:disabled) { background: var(--veil-2); }
 }
+
+:is(.gate, .vacct) .gate__sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* لا قفزة بين حسابين ولا بين خادمين: الاسم والحال كل واحد في صندوق ثابت الارتفاع والعرض، موجود ولو فرغ (المالك، 31 ديسمبر 2026) */
+.gate { --name: var(--fs-display); }
+@media (max-width: 699px) and (max-height: 720px) { .gate { --name: var(--fs-title-lg); } }
+@media (min-width: 700px) { .gate { --name: var(--fs-hero); } }
+.gate:not(.gate--cards):not(.gate--empty) .gate__caption { position: relative; }
+.gate:not(.gate--cards):not(.gate--empty) .gate__name { display: block; box-sizing: border-box; height: calc(var(--name) * 1.2); font-size: calc(var(--name) * var(--fit, 1)); line-height: calc(var(--name) * 1.2); white-space: nowrap; }
+.gate:not(.gate--cards):not(.gate--empty) .gate__name--two { font-size: calc(var(--name) * 0.5); line-height: calc(var(--name) * 0.6); white-space: normal; }
+.gate:not(.gate--cards):not(.gate--empty) .gate__status { width: 100%; max-width: none; height: 1.55em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gate .gate__status-ic { margin-inline-end: var(--sp-6); vertical-align: -0.19em; }
+.gate .gate__extra--note { position: absolute; inset-inline: 0; top: calc(var(--name) * 1.2 + 31px); margin: 0 !important; }
+.gate .gate__extra--note p { margin: 0; color: var(--en-2); font-size: var(--fs-meta); line-height: var(--lh-body); }
+
+/* الخوادم: العنوان يُقرأ فوق أبيض خالص (تعتيمه من عندنا لا من الصورة)، ونقطة الحال على حافة الزاوية المدوّرة نفسها */
+.gate--places .gate__brand { position: relative; }
+.gate--places .gate__brand::before { content: ''; position: absolute; z-index: -1; inset: -40px -50vw -90px; background: linear-gradient(to bottom, transparent, rgb(var(--ink) / 0.72) 40px, rgb(var(--ink) / 0.72) 64%, transparent); pointer-events: none; }
+.gate--places :is(.gate-card__live, .gate-card__pulse) { bottom: calc(7.9% - 9px); inset-inline-end: calc(7.9% - 9px); }
+/* تحت الحال مكان واحد محجوز: من في الخادم، أو رقم طلبك، أو ما تقدر عليه الآن */
+.gate--places:not(.gate--cards):not(.gate--empty) .gate__caption { min-height: calc(var(--name) * 1.2 + 85.25px); }
+.gate--places.gate--waiting:not(.gate--cards):not(.gate--empty) .gate__caption { min-height: calc(var(--name) * 1.2 + 133.6px); }
+.gate .gate__slot { display: grid; place-items: center; min-height: 44px; max-width: 34ch; margin: 0; color: var(--en-2); font-size: var(--fs-body); line-height: var(--lh-body); text-wrap: balance; }
+/* رقم الطلب في إطاره: لا يُقرأ مع اسم الخادم كاسم واحد */
+.gate .gate__wait-number { display: inline-flex; align-items: center; gap: var(--sp-12); min-height: 44px; padding: 0 var(--sp-16); border-radius: var(--r-lg); background: var(--surface-2); }
+.gate .gate__wait-number small { color: var(--en-2); font-size: var(--fs-body); font-weight: var(--fw-label); }
+.gate .gate__wait-number b { font-size: var(--fs-title-lg); font-weight: var(--fw-strong); line-height: 1; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.gate:not(.gate--cards) .gate__wait { max-width: 350px; margin: 0; color: var(--en-2); font-size: var(--fs-meta); line-height: var(--lh-body); text-wrap: pretty; }
+.gate:not(.gate--cards) .gate__wait b { color: var(--text-1); font-weight: var(--fw-strong); }
+@media (min-width: 1000px), (min-width: 700px) and (orientation: landscape) { .gate--places:not(.gate--cards) .gate__brand::before { content: none; } }
+
+/* ───────────────────────── بطاقة الخادم (screens/server-card.js): الشكل الثاني لاختيار الخادم، تجربة Debug ───────────────────────── */
+
+.scard {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font-family: 'Vantara Sans', system-ui, sans-serif;
+  text-align: start;
+  container-type: inline-size;
+}
+.scard::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-strong); pointer-events: none; }
+/* الصورة مربعة كاملة بعرض البطاقة، وأسفلها يذوب في لونها */
+.scard__art { position: absolute; inset: 0 0 auto; z-index: -1; display: grid; place-items: center; aspect-ratio: 1; }
+.scard__art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scard__art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--shade-1), transparent 26%, transparent 48%, color-mix(in srgb, var(--surface-1) 62%, transparent) 76%, var(--surface-1)); }
+.scard--bare .scard__art { overflow: hidden; background: linear-gradient(200deg, var(--surface-3), var(--surface-2)); }
+.scard--bare .scard__art::after { background: linear-gradient(to bottom, var(--shade-3), var(--shade-3) 58%, var(--surface-1) 97%); }
+.scard__mosaic { position: absolute; inset: -8% -8% -30%; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: var(--sp-6); transform: rotate(-6deg); }
+.scard__mosaic img { position: static; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: var(--r-md); }
+/* الحرف فوق ما يعتّم الغلاف: كامل، لا يذوب مع الصورة */
+.scard__letter { position: relative; z-index: 1; margin-bottom: 18cqw; font-size: 40cqw; font-weight: var(--fw-title); line-height: 1; }
+.scard__state {
+  position: absolute;
+  top: 12px;
+  inset-inline-start: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: 30px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-pill);
+  background: var(--shade-4);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+}
+.scard__state > span { overflow: hidden; text-overflow: ellipsis; }
+.scard__state i { flex: none; position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.scard.is-live .scard__state i { background: var(--success); }
+.scard.is-wait .scard__state i { background: var(--paint); }
+.scard.is-wait .scard__state i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: en-pulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+/* ما لا يُفتح الآن يُرى منطفئًا قبل أن تُقرأ كلمته */
+.scard:is(.is-ended, .is-away) :is(.scard__art img, .scard__letter) { filter: grayscale(1) brightness(0.6); }
+.scard__body { display: grid; gap: var(--sp-8); min-width: 0; padding: var(--sp-16) var(--sp-20) var(--sp-20); }
+.scard__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: clamp(var(--fs-title), 12cqw, var(--fs-hero));
+  font-weight: var(--fw-title);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.scard__name:empty { display: none; }
+.scard__meta { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: 28px; color: var(--text-2); font-size: var(--fs-body); font-weight: var(--fw-label); }
+.scard__words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; line-height: var(--lh-title); text-align: right; }
+.scard__faces { flex: none; display: inline-flex; }
+.scard__faces .eface { width: 28px; box-shadow: 0 0 0 2.5px var(--surface-1); }
+.scard__faces .eface + .eface { margin-inline-start: calc(-1 * var(--sp-8)); }
+.scard__number { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); min-height: 60px; padding: 0 var(--sp-20); background: var(--veil-2); }
+.scard .scard__number.gate__wait-number { display: flex; min-height: 60px; padding: 0 var(--sp-20); border-radius: 0; background: var(--veil-2); }
+.scard__number small { color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-label); }
+.scard__number b { font-size: var(--fs-title-lg); font-weight: var(--fw-strong); line-height: 1; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.scard--ghost { background: var(--bg-raised); }
+.scard--ghost::after { box-shadow: inset 0 0 0 1.5px var(--veil-3); }
+.scard--ghost .scard__name { font-size: clamp(var(--fs-title-sm), 8cqw, var(--fs-title)); }
+.scard__mark { position: absolute; inset: 0 0 auto; display: grid; place-items: center; aspect-ratio: 1; }
+.scard__mark svg { width: 22cqw; height: 22cqw; }
+
+/* ───────────────────────── اختيار الخادم ببطاقات (gate--cards): الشكل الثاني، تجربة Debug وحدها ─────────────────────────
+ * الحالي هو الصورة المدوّرة والجيران أعلاه. حين يختار المالك واحدًا يُحذف الآخر بقواعده. */
+
+.gate--cards { --card: min(84vw, 400px); --card-h: min(56vh, calc(var(--card) * 1.4)); }
+.gate--cards.gate--tight { --card-h: min(49vh, calc(var(--card) * 1.34)); }
+/* ما يقف خلف العنوان من عندنا لا من الصورة: يُقرأ فوق أبيض خالص */
+.gate--cards .gate__brand { position: relative; }
+.gate--cards .gate__brand::before { content: ''; position: absolute; z-index: -1; inset: -64px -50vw -120px; background: linear-gradient(to bottom, transparent, rgb(var(--ink) / 0.8) 58px, rgb(var(--ink) / 0.8) 60%, transparent); pointer-events: none; }
+.gate--cards .gate-flow { position: relative; z-index: 0; min-height: calc(var(--card-h) + 20px); margin-top: var(--sp-4); }
+.gate--cards .gate-flow__stage { height: var(--card-h); }
+.gate--cards .gate-card { width: var(--card); height: var(--card-h); }
+.gate--cards .gate-card__face, .gate--cards .gate-card--ghost .gate-card__face { border-radius: var(--r-xl); background: none; box-shadow: none; }
+.gate--cards .gate-card__face .scard { box-shadow: var(--shadow-3); }
+.gate--cards .gate-card__name { display: none; }
+.gate--cards .gate-card__face::after { border-color: var(--paint); border-width: 2px; inset: -6px; border-radius: calc(var(--r-xl) + 6px); }
+.gate--cards .gate-card__more { position: absolute; top: 5px; inset-inline-end: 5px; isolation: isolate; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-1); cursor: pointer; }
+.gate--cards .gate-card__more::before { content: ''; position: absolute; inset: 5px; z-index: -1; border-radius: 50%; background: var(--shade-4); }
+.gate--cards .gate-card:not(.gate-card--center) .gate-card__more { opacity: 0; pointer-events: none; }
+.gate--cards .gate__caption { position: relative; z-index: 1; min-height: 0; margin-block: 0 var(--sp-12); }
+.gate--cards.gate--tight .gate__caption { min-height: 56px; margin-top: var(--sp-6); }
+.gate--cards .gate__enter { position: relative; z-index: 1; }
+.gate--cards .gate__wait { max-width: 380px; margin: 0; color: var(--en-2); font-size: var(--fs-body); line-height: var(--lh-read); text-wrap: pretty; }
+.gate--cards .gate__wait b { color: var(--text-1); font-weight: var(--fw-strong); }
+.gate--cards .gate__empty-stage { --card-h: min(40vh, 380px); min-height: 0; padding-block: var(--sp-16) var(--sp-12); }
+.gate--cards .gate__empty-stage:empty { display: none; }
+.gate--cards .gate__empty-stage .scard { width: calc(var(--card-h) / 1.36); height: var(--card-h); box-shadow: var(--shadow-3); }
+.gate--cards.gate--empty .gate__name { font-size: var(--fs-display); }
+@media (min-width: 700px) {
+  .gate--cards { --card: min(58vw, 440px); --card-h: min(52vh, calc(var(--card) * 1.36)); }
+  .gate--cards .gate__question { font-size: var(--fs-display); }
+}
+/* الكمبيوتر والآيباد بالعرض: البطاقات كلها ظاهرة بعرض الشاشة، وجدار الأغلفة يهدأ خلفها ولا ينقطع */
+@media (min-width: 1000px), (min-width: 700px) and (orientation: landscape) {
+  .gate--cards { inset: 0; width: auto; border-radius: 0; background: radial-gradient(ellipse 78% 92% at 50% 52%, rgb(var(--ink) / 0.95), rgb(var(--ink) / 0.88) 52%, rgb(var(--ink) / 0.66)); box-shadow: none; }
+  .gate--cards { transition: opacity 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+  :root[data-entry-cover] .gate--cards { opacity: 0; }
+  .gate--cards { --gap: clamp(16px, 2vw, 32px); --room: calc((100vw - 2 * var(--sp-64) - (var(--cols, 1) - 1) * var(--gap)) / var(--cols, 1)); --card: min(var(--room), 38vh, 360px); --card-h: calc(var(--card) * 1.34); }
+  .gate--cards.gate--tight { --card: min(var(--room), 34vh, 320px); --card-h: calc(var(--card) * 1.34); }
+  .gate--cards .gate__top { padding: var(--sp-24) var(--sp-32) 0; }
+  .gate--cards .gate__inner { justify-content: center; padding: 84px var(--sp-64) var(--sp-40); }
+  .gate--cards .gate__brand::before { content: none; }
+  .gate--cards .gate__question { font-size: clamp(var(--fs-hero), 6.4vh, 60px); line-height: var(--lh-tight); }
+  .gate--cards .gate-flow { display: block; min-height: 0; margin: clamp(20px, 4.4vh, 44px) 0 0; overflow: visible; cursor: default; touch-action: auto; }
+  .gate--cards .gate-flow__stage { display: flex; justify-content: center; gap: var(--gap); height: auto; }
+  .gate--cards .gate-card { flex: none; position: relative; left: auto; top: auto; height: var(--card-h); transform: none; will-change: auto; cursor: pointer; }
+  .gate--cards .gate-card__face { transform: scale(0.94); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .gate--cards .gate-card--center .gate-card__face { transform: none; }
+  .gate--cards .gate-card__face::before { content: ''; position: absolute; inset: -6px; border-radius: calc(var(--r-xl) + 6px); box-shadow: 0 0 0 3px var(--paint); opacity: 0; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .gate--cards .gate-card--center .gate-card__face::before { opacity: 1; }
+  .gate--cards.gate--busy .gate-card--center .gate-card__face::before { opacity: 0; }
+  .gate--cards .gate-flow:focus-visible .gate-card--center .gate-card__face { outline: none; }
+  .gate--cards .gate-card:not(.gate-card--center) .gate-card__more { opacity: 1; pointer-events: auto; }
+  .gate--cards .gate__caption { margin-block: clamp(14px, 2.4vh, 24px) clamp(16px, 2.6vh, 24px); }
+  .gate--cards.gate--tight .gate__caption { min-height: 26px; }
+  .gate--cards .gate__wait { max-width: 560px; }
+  .gate--cards:not(.gate--empty) .gate__enter { max-width: 320px; }
+  .gate--cards .gate__empty-stage { margin-top: var(--sp-24); }
+  .gate--cards.gate--empty .gate__name { font-size: var(--fs-hero); }
+  .gate--cards .gate__choices { grid-template-columns: 1fr 1fr; max-width: 560px; }
+  .gate--cards .gate__choices > :only-child { grid-column: 1 / -1; justify-self: center; max-width: 320px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .gate--cards .gate-card:not(.gate-card--center):hover .gate-card__face { opacity: 1 !important; }
+}
+@media (hover: hover) and (min-width: 1000px) { .gate--cards .gate-card:hover .gate-card__face { transform: none; } }
 
 /* ───────────────────────── النوافذ: ورقة أو صفحة ───────────────────────── */
 
@@ -653,6 +856,7 @@
   border-radius: var(--r-lg);
   background: var(--veil-2);
 }
+.vacct .vacct__choice--danger { margin-top: var(--sp-12); color: var(--en-danger); }
 .vacct .vacct__choice-body { flex: 1; min-width: 0; display: grid; gap: var(--sp-4); }
 .vacct .vacct__choice-body strong { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); }
 .vacct .vacct__choice-body small { color: var(--en-2); font-size: var(--fs-meta); font-weight: var(--fw-text); line-height: var(--lh-body); }
@@ -766,33 +970,6 @@
 .vacct .vacct__sec-copy { display: grid; gap: var(--sp-4); min-width: 0; text-align: start; }
 .vacct .vacct__sec-copy strong { color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); }
 .vacct .vacct__sec-copy small { color: var(--en-2); font-size: var(--fs-meta); font-weight: var(--fw-text); line-height: var(--lh-body); }
-.vacct .vacct__sec-row input[type='checkbox'] {
-  -webkit-appearance: none;
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: 52px;
-  height: 32px;
-  margin: 0;
-  border-radius: var(--r-pill);
-  background: var(--veil-4);
-  cursor: pointer;
-  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.vacct .vacct__sec-row input[type='checkbox']::after {
-  content: '';
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--paint);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.vacct .vacct__sec-row input[type='checkbox']:checked { background: var(--paint); }
-.vacct .vacct__sec-row input[type='checkbox']:checked::after { background: var(--bg); transform: translateX(20px); }
-.vacct .vacct__sec-row input[type='checkbox']:focus-visible { outline: 2px solid var(--paint); outline-offset: 3px; }
 .vacct .vacct__sec-drawer { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-12); }
 .vacct .vacct__pin-lens { display: flex; gap: var(--sp-8); }
 .vacct .vacct__pin-len {
@@ -879,27 +1056,18 @@
 .vacct .vacct__paste-field { position: relative; display: block; }
 .vacct .vacct__paste-field:has(.vacct__paste) .vacct__input { padding-right: 86px; }
 .vacct .vacct__paste { position: absolute; top: 5px; right: 5px; min-height: 44px; padding: 0 var(--sp-16); border: 0; border-radius: var(--r-md); background: var(--veil-3); color: var(--text-1); font-size: var(--fs-body); font-weight: var(--fw-strong); cursor: pointer; }
-.vacct .vacct__intents { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); }
-.vacct .vacct__intent {
-  display: grid;
-  align-content: start;
-  gap: var(--sp-4);
-  min-height: 128px;
-  padding: var(--sp-16);
-  border: 0;
-  border-radius: var(--r-xl);
-  background: var(--en-s1);
-  box-shadow: inset 0 0 0 1px var(--en-line);
-  color: var(--text-1);
-  text-align: start;
-  cursor: pointer;
-  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.vacct .vacct__intent-ic { height: 34px; }
-.vacct .vacct__intent-ic svg { width: 24px; height: 24px; }
-.vacct .vacct__intent strong { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); }
-.vacct .vacct__intent small { color: var(--en-2); font-size: var(--fs-meta); font-weight: var(--fw-text); line-height: var(--lh-body); }
-.vacct .vacct__intent[aria-checked='true'] { background: var(--veil-3); box-shadow: inset 0 0 0 2px var(--paint); }
+/* سؤال واحد في الشاشة: جوابان كبيران، ثم ما يلزم الجواب وحده */
+.vacct .vacct__intents { display: grid; gap: var(--sp-12); }
+.vacct .vacct__intent { min-height: 92px; padding: var(--sp-16); border-radius: var(--r-xl); background: var(--surface-2); transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1); }
+.vacct .vacct__intent:active { opacity: 1; transform: scale(0.98); }
+.vacct [data-stage='ask'] > :not(.vacct__intents), .vacct [data-stage='answer'] > .vacct__intents { display: none; }
+.vacct .vacct__main.is-asking { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); }
+.vacct .vacct__main.is-asking > .vacct__foot { display: none; }
+.vacct .vacct__main[data-who='new'] .vacct__foot > .vacct__text { display: none; }
+.vacct .vacct__answer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); min-height: 54px; padding: 0 var(--sp-16); border: 0; border-radius: var(--r-lg); background: var(--surface-2); color: var(--text-1); cursor: pointer; }
+.vacct .vacct__answer strong { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); }
+.vacct .vacct__answer span { color: var(--en-2); font-size: var(--fs-body); font-weight: var(--fw-label); }
+.vacct .vacct__subtitle:empty { display: none; }
 .vacct .vacct__next { display: grid; gap: var(--sp-12); margin: var(--sp-2) 0 0; padding: 0; list-style: none; counter-reset: next; }
 .vacct .vacct__next li { display: flex; gap: var(--sp-12); color: var(--en-2); font-size: var(--fs-body); font-weight: var(--fw-text); line-height: var(--lh-body); text-align: start; counter-increment: next; }
 .vacct .vacct__next li::before {
@@ -985,11 +1153,21 @@
   .vacct--page .vacct__main > .vacct__foot { margin-top: var(--sp-6); padding-bottom: var(--sp-32); }
   :root[data-entry] .vacct:not(.vacct--page) { inset: 0 0 0 auto; width: var(--en-side); overflow: hidden; border-radius: var(--r-xl) 0 0 var(--r-xl); }
   :root[data-entry] .vacct:not(.vacct--page) .vacct__panel { max-width: none; padding-inline: var(--sp-40); background: var(--surface-2); }
+  /* ما فيها أطول من الشاشة: الوجه والفراغ يقصران أولًا، فلا يختبئ شيء خلف الزر الثابت */
+  .vacct--tight { --hero: 84px; }
+  .vacct--tight .vacct__panel { gap: var(--sp-12); padding-top: var(--sp-32); }
+  .vacct--tight .vacct__main > .vacct__foot { padding-bottom: var(--sp-16); }
+  .vacct--tight .vacct__swatches { margin-top: 0; }
+  .vacct--tight .vacct__hero--step .vacct__hero-name { display: none; }
+  .vacct--tight .vacct__guide-head { min-height: 44px; }
+  :root[data-entry] .vacct.vacct--mid { inset: 0; width: auto; align-items: center; border-radius: 0; background: var(--shade-3); }
+  :root[data-entry] .vacct.vacct--mid .vacct__panel { max-width: 520px; padding: var(--sp-32); border-radius: var(--r-xl); background: var(--surface-1); transform: scale(0.96); }
+  :root[data-entry] .vacct.vacct--mid.vacct--in .vacct__panel { transform: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .vacct .vacct__close:hover:not(:disabled) { background: var(--veil-3); }
   .vacct .vacct__choice:hover .vacct__choice-ic { background: var(--paint); color: var(--on-paint); }
-  .vacct .vacct__intent:hover { background: var(--surface-3); }
+  .vacct .vacct__intent:hover, .vacct .vacct__answer:hover { background: var(--surface-3); }
   .vacct .vacct__upload-pill:hover, .vacct .vacct__btn-ghost:hover:not(:disabled) { background: var(--veil-3); }
   .vacct .vacct__guide-head:hover { color: var(--text-1); }
 }

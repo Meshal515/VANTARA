@@ -2,8 +2,8 @@
  * VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين.
  *
  * 1) الرابط: لصق بضغطة، أو صورة رمز QR. يُفحص وحده.
- * 2) الخادم أمامك بصورته، وسؤال واحد: لك حساب هنا أم أنت جديد؟ الجواب يقول الخطوة القادمة قبل الضغط، ويُحفظ مع الطلب
- *    فلا يُسأل بعد القبول مرة ثانية.
+ * 2) الخادم أمامك بصورته، وسؤال واحد وحده: لك حساب هنا أم أنت جديد؟
+ * 3) ما يلزم جوابه فقط: ما سيحدث، واسمك، والزر. ويُحفظ الجواب مع الطلب فلا يُسأل بعد القبول مرة ثانية.
  * الدعوة الفورية تُدخل مباشرة، وغيرها طلب يُحفظ خادمه «بانتظار الموافقة» دون إخراجك من جلستك.
  */
 
@@ -11,9 +11,9 @@ import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer,
 import { deviceCredentialKeyFor, deviceIdFor, deviceIdKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
 import { serverFetch } from '../lib/server-api.js';
 
-import { countLabel } from '../v35/plural.js';
 import { DUR, EASE, run } from '../v35/motion-system.js';
-import { ICON, button, createGlow, el, faceNode, openWindow, windowHead } from './entry-ui.js';
+import { countLabel } from '../v35/plural.js';
+import { ICON, button, choiceRow, createGlow, el, faceNode, openWindow, windowHead } from './entry-ui.js';
 
 export function parseServerInviteInput(raw) {
   const text = String(raw ?? '').trim();
@@ -139,23 +139,26 @@ export function openJoinServer({
   const askField = el('div', 'vacct__fields');
   askField.hidden = true;
   let intent = null;
+  // السؤال وحده في الشاشة؛ والجواب يفتح ما بعده (`stage`)
   const intents = el('div', 'vacct__intents');
   intents.setAttribute('role', 'radiogroup');
   intents.setAttribute('aria-label', 'لك حساب في هذا الخادم؟');
   const option = (key, icon, name, sub) => {
-    const b = button('vacct__intent', undefined, () => setIntent(key));
+    const b = choiceRow(icon, name, sub, () => { setIntent(key); setStage('answer'); });
+    b.classList.add('vacct__intent');
     b.setAttribute('role', 'radio');
     b.dataset.intent = key;
-    const ic = el('span', 'vacct__intent-ic');
-    ic.innerHTML = icon;
-    b.append(ic, el('strong', null, name), el('small', null, sub));
     intents.append(b);
     return b;
   };
   const options = [
-    option('returning', ICON.device, 'لي حساب هنا', 'مفتوح على جهاز ثانٍ، أو كان لي'),
-    option('new', ICON.plus, 'أنا جديد', 'أنشئ حسابي بعد القبول'),
+    option('returning', ICON.person, 'لي حساب هنا', 'مفتوح على جهاز ثانٍ، أو كان لي من قبل'),
+    option('new', ICON.plus, 'أنا جديد', 'أنشئ حسابي بعد أن أدخل'),
   ];
+  // جوابك في سطر، وتغييره بضغطة
+  const answer = button('vacct__answer', undefined, () => setStage('ask'));
+  const answerText = el('strong', null, '');
+  answer.append(answerText, el('span', null, 'غيّر جوابك'));
   const next = el('ol', 'vacct__next');
 
   // الطلب يحمل ما يعرّف صاحبه للمالك: الاسم، ومن أراد فنبذة ورسالة.
@@ -184,7 +187,7 @@ export function openJoinServer({
     reqMessageInput.focus?.();
   });
   reqNameField.append(moreBtn, more);
-  askField.append(intents, next, reqNameField);
+  askField.append(intents, answer, next, reqNameField);
 
   const errorEl = el('p', 'vacct__error');
   errorEl.setAttribute('role', 'alert');
@@ -202,9 +205,21 @@ export function openJoinServer({
   panel.append(head, hero, main);
   if (globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches && !initialUrl) setTimeout(() => urlInput.focus?.(), DUR.exit);
 
+  /** `ask`: السؤال وحده. `answer`: ما يلزم جوابه. */
+  function setStage(next) {
+    const was = askField.dataset.stage;
+    askField.dataset.stage = next;
+    main.classList.toggle('is-asking', next === 'ask' && !askField.hidden);
+    title.textContent = next === 'ask' ? 'لك حساب هنا؟' : intent === 'new' ? 'عرّف بنفسك' : 'ارجع إلى حسابك';
+    if (was && was !== next) run(main, [{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+    if (was && next === 'answer' && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches) reqNameInput.focus?.();
+  }
+
   /** ما سيحدث بعد الضغط، بترتيبه. */
   function setIntent(key) {
     intent = key;
+    main.dataset.who = key;
+    answerText.textContent = key === 'new' ? 'أنا جديد' : 'لي حساب هنا';
     for (const b of options) b.setAttribute('aria-checked', String(b.dataset.intent === key));
     if (!preview) return;
     const instant = preview.joinPolicy === 'invite_auto' && preview.inviteValid;
@@ -212,12 +227,14 @@ export function openJoinServer({
       ? [key === 'new' ? 'تدخل الآن وتنشئ حسابك' : 'تدخل الآن وتختار حسابك']
       : key === 'new'
         ? ['يصل طلبك إلى مالك الخادم', 'بعد قبوله تنشئ حسابك']
-        : ['الخادم لك؟ اقبل الطلب من جهازك الداخل. لغيرك؟ يقبله مالكه', 'ثم تختار وجهك هنا'];
+        : ['الخادم لك؟ اقبل الطلب من جهازك الداخل. لغيرك؟ يقبله مالكه', 'ثم تختار وجهك من هنا'];
     next.replaceChildren(...steps.map((t) => el('li', null, t)));
   }
 
   function showLinkStep() {
     linkField.hidden = false;
+    main.classList.remove('is-asking');
+    delete askField.dataset.stage;
     otherLink.hidden = true;
     hero.classList.add('is-empty');
     askField.hidden = true;
@@ -339,13 +356,15 @@ export function openJoinServer({
     title.textContent = closed ? 'الانضمام مقفول' : preview.legacy ? 'جاهز للدخول' : 'لك حساب هنا؟';
     subtitle.textContent = closed ? 'من له حساب هنا يدخله من جهازه المقبول.'
       : full ? 'المقاعد ممتلئة: يدخل الآن من له حساب فقط.'
-        : preview.legacy ? 'تختار حسابك بعد الدخول.' : 'جوابك يحدد خطوتك القادمة.';
+        : preview.legacy ? 'تختار حسابك بعد الدخول.' : '';
     linkField.hidden = true;
     otherLink.hidden = false;
     hero.classList.remove('is-empty');
     askField.hidden = Boolean(preview.legacy) || closed;
     // الرابط وحده يعرفه من في الخادم؛ والدعوة تُرسل لمن هو جديد
     setIntent(parsed.inviteToken && !full ? 'new' : 'returning');
+    // الدعوة تُرسل لمن هو جديد: جوابه معروف، ويغيّره بضغطة
+    if (!askField.hidden) setStage(intent === 'new' ? 'answer' : 'ask');
     if (!preview.legacy) offerOwnerRecovery();
     actionBtn.disabled = closed;
     actionBtn.textContent = closed ? 'الانضمام مقفول' : preview.legacy || instant ? 'ادخل الخادم' : 'أرسل الطلب';
