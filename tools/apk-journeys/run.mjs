@@ -32,6 +32,10 @@ import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntr
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { openArtCredit, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
+import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
+import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
+import { clearDownloads, plantDownloads, readDownloads } from './ag2-downloads-stage.mjs';
+import { closeEntryStage, runFacesFirst, runJoinAndInvite, runNoJump } from './ag2-entry-stage.mjs';
 import { flipThenTouch, reach } from './reach-stage.mjs';
 import { slowSeam } from './line-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
@@ -1350,6 +1354,9 @@ await journey('تحديث إضافة مانجا معطوب (30 ديسمبر): ا
   await inside(`echo ${Buffer.from(JSON.stringify(saved)).toString('base64')} | base64 -d > ${state}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   const after = await (await open()).evaluate(openRealSource, { id: real.id, pkg });
+  // مفتاحها على الإضافة الحقيقية: المطفأة لا تُسأل، والمشغّلة تُفتح
+  const sw = await (await open()).evaluate(switchRealSource, { id: real.id, pkg });
+  if (sw.off.opened === 'opened' || sw.off.listed !== false || sw.on.opened !== 'opened') throw new Error('المفتاح بلا أثر: ' + JSON.stringify(sw));
   if (after.error || !after.listed || after.version !== real.version) throw new Error('لم يرجع للإصدار السليم: ' + JSON.stringify({ real, after }));
   return { real, after };
 });
@@ -1422,6 +1429,64 @@ await journey('الترجمة وفقاعة يقطعها حد صورتين (31 د
   const r = await Promise.race([page.evaluate(slowSeam), new Promise((_, no) => setTimeout(() => no(new Error('التطبيق تجمّد')), 20_000))]);
   if (!r.both || r.longest > 600 || r.beats < 20) throw new Error(JSON.stringify(r));
   return r;
+});
+
+// التصاميم الأربعة (31 ديسمبر 2026): كما يراها ويلمسها صاحب الجوال
+await journey('مفتاح الإضافة (31 ديسمبر): مقبض لا كلمة، ولمستان تُسمعان', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  await page.evaluate(() => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith('الإضافات')).click());
+  await page.waitForFunction(() => document.querySelector('#utility.active [data-y-root]'), null, { timeout: 15_000 });
+  await page.evaluate(mountAddons, { start: 'stremio', wait: 1500 });
+  const a = await page.evaluate(readAddonSwitch, 'Torrentio'), dpr = await page.evaluate(() => devicePixelRatio);
+  const tap = () => device.shell(`input tap ${Math.round(a.at[0] * dpr)} ${Math.round(a.at[1] * dpr)}`);
+  await tap(); await tap(); await new Promise((r) => setTimeout(r, 4000));
+  const b = await page.evaluate(readAddonSwitch, 'Torrentio');
+  await page.evaluate(closeAddons);
+  if (a.word || !a.seen || b.calls !== 2 || b.on !== a.on) throw new Error(JSON.stringify({ a, b }));
+  return { a, b };
+});
+await journey('إحصائيات المتابعة (31 ديسمبر): الدائرة أول الصفحة، والاختيار لا يفتح صفحة، والباب يفتحها', async () => {
+  const page = await appPage(device, PKG, 60_000), wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
+  for (const [n, rings] of [[1, 1], [5, 1], [10, 2]]) {
+    await page.evaluate(mountStats, n);
+    const s = out[n] = await page.evaluate(readStats);
+    if (s.rings.length !== rings || s.rings.some((r) => r.margin < 8) || s.rowsInView < Math.min(n, 3) || s.cut.length || s.wide || s.doors.some((d) => d < 44)) throw new Error(JSON.stringify(s));
+  }
+  const before = await page.evaluate(readStats);
+  await page.evaluate(() => [...document.querySelectorAll('#journeyStats .ins-mate')][1].click());
+  await wait(900);
+  const s = await page.evaluate(readStats);
+  if (s.on !== 'سارة' || s.works !== 'أعمال سارة' || s.person || JSON.stringify(s.tops) !== JSON.stringify(before.tops)) throw new Error(JSON.stringify(s));
+  await page.evaluate(() => document.querySelector('#journeyStats .ins-door').click());
+  await wait(900);
+  const p = (await page.evaluate(readStats)).person;
+  await page.evaluate(closeStats);
+  if (!p?.days || !p.viewers) throw new Error(JSON.stringify(p));
+  return out;
+});
+await journey('التحميلات (31 ديسمبر): تبويبان لا يختلطان، وبطاقة واحدة للأنواع، بلا إطار فارغ', async () => {
+  const ready = async () => { const p = await appPage(device, PKG, 60_000); await p.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 }); return p; };
+  let page = await ready();
+  await page.evaluate(plantDownloads, { cover: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="300"%3E%3Crect width="200" height="300" fill="%233a6"/%3E%3C/svg%3E' });
+  await page.reload();
+  page = await ready();
+  const r = await page.evaluate(readDownloads);
+  await page.evaluate(clearDownloads);
+  if (!r.opened || r.queue.rows.length !== 3 || r.queue.cards || r.device.rows || !r.device.cards || r.blank || r.sideways > 0 || new Set(r.queue.rows.map((x) => x.height)).size > 1 || r.queue.rows.some((x) => !x.art || x.more < 40)) throw new Error(JSON.stringify(r));
+  return r;
+});
+await journey('الدخول والخوادم (31 ديسمبر): لا قفزة بين الوجوه، والوجوه قبل رد الخادم، والانضمام سؤال سؤال، والدعوة تُقرأ رمزًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const still = await page.evaluate(runNoJump);
+  await page.evaluate(closeEntryStage);
+  const faces = await page.evaluate(runFacesFirst);
+  await page.evaluate(closeEntryStage);
+  const join = await page.evaluate(runJoinAndInvite);
+  await page.evaluate(closeEntryStage);
+  if (still.moved.length || !faces.shownMs || faces.shownMs > 1000 || !faces.same) throw new Error(JSON.stringify({ still, faces }));
+  if (Object.values(join.asked).includes(false) || join.sendBefore || !join.sendAfter || join.answersAfter || !join.qr) throw new Error(JSON.stringify(join));
+  return { still, faces, join };
 });
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
