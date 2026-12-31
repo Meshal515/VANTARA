@@ -17,7 +17,7 @@ import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-st
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
-import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching } from './tune-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
@@ -926,6 +926,25 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     if (!steps.jump.includes('تقديم 30 ثانية') || !steps.more.includes('تعمل بعد 5 ثوانٍ') || !steps.more.includes('مؤقت النوم')) fail('ضبط المشاهدة لم يصل المشغّل');
     return { first: steps.first, second: steps.second, third: steps.third, jump: steps.jump };
   } finally { await leave(); await page.evaluate(closeLanguages).catch(() => {}); await page.evaluate(forgetLanguages).catch(() => {}); }
+});
+
+await journey('أزرار الصوت في القراءة (31 ديسمبر): زر الجهاز نفسه يقلّب لمن اختار ولا يغيّر الصوت، وبعد الخروج يعود للصوت', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const level = async () => /volume is (\d+)/.exec((await device.shell('cmd media_session volume --stream 3 --get')).toString())?.[1] ?? null;
+  const press = async (code) => { await device.shell(`input keyevent ${code}`); await wait(500); };
+  if (!await page.evaluate(listenVolume, true)) throw new Error('الجسر لا يعرف أزرار الصوت');
+  try {
+    const before = await level();
+    await press(25); await press(24); await press(25);
+    const turns = await page.evaluate(volumeTurns), after = await level();
+    if (turns.join() !== '1,-1,1' || before !== after) throw new Error('التقليب بأزرار الصوت: ' + JSON.stringify({ turns, before, after }));
+    await page.evaluate(releaseVolume); await wait(400);
+    await press(25);
+    const later = await page.evaluate(volumeTurns), quieter = await level();
+    if (later.length !== 3 || (before !== null && quieter === before)) throw new Error('الأزرار لم تعد للصوت بعد الخروج: ' + JSON.stringify({ later, before, quieter }));
+    return { turns, before, quieter };
+  } finally { await page.evaluate(releaseVolume).catch(() => {}); }
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

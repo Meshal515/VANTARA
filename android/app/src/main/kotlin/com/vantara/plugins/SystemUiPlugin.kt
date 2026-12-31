@@ -158,10 +158,25 @@ internal class SafDocumentSessionStore<U>(
  */
 @CapacitorPlugin(name = "SystemUi")
 class SystemUiPlugin : Plugin() {
-    private companion object {
-        const val STABLE_PACKAGE = "com.vantara.app"
-        const val MAX_FILE_BYTES = 32L * 1024 * 1024
-        const val MAX_OPEN_DOCUMENTS = 8
+    companion object {
+        @Volatile private var turning: SystemUiPlugin? = null
+
+        /** من MainActivity قبل النظام. `true`: أخذها القارئ فلا يتغير الصوت. الضغط المطوّل يقلّب صفحة واحدة. */
+        @JvmStatic
+        fun volumeKey(event: android.view.KeyEvent): Boolean {
+            val reader = turning ?: return false
+            val down = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> true
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> false
+                else -> return false
+            }
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) reader.notifyListeners("volumeKey", JSObject().put("down", down))
+            return true
+        }
+
+        private const val STABLE_PACKAGE = "com.vantara.app"
+        private const val MAX_FILE_BYTES = 32L * 1024 * 1024
+        private const val MAX_OPEN_DOCUMENTS = 8
     }
 
     /**
@@ -331,6 +346,7 @@ class SystemUiPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        if (turning === this) turning = null
         MainThreadWatch.pause()
         docSessions.closeAndAbortAll()
         super.handleOnDestroy()
@@ -374,6 +390,8 @@ class SystemUiPlugin : Plugin() {
     @PluginMethod
     fun immersive(call: PluginCall) {
         val on = call.getBoolean("on", false) ?: false
+        // «الشاشة لا تنطفئ» من ضبط القراءة. من لا يرسله (إصدار أقدم من الواجهة) كما كان
+        val awake = call.getBoolean("awake", true) ?: true
         val currentActivity = activity ?: return call.reject("no activity")
         currentActivity.runOnUiThread {
             if (currentActivity.isFinishing || currentActivity.isDestroyed) {
@@ -385,12 +403,19 @@ class SystemUiPlugin : Plugin() {
             if (on) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             call.resolve()
         }
+    }
+
+    /** أزرار الصوت تقلّب صفحات القارئ وهو مفتوح. تعود للصوت حين يُغلق، أو حين يغادر المستخدم التطبيق. */
+    @PluginMethod
+    fun volumeKeys(call: PluginCall) {
+        turning = this.takeIf { call.getBoolean("on", false) == true }
+        call.resolve()
     }
 }

@@ -107,6 +107,11 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return SystemUiPlugin.volumeKey(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         WebViewActivityHolder.resumed(this);

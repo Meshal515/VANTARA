@@ -175,6 +175,8 @@ export function createReaderChapter($ctx) {
       const frame = el('div', 'rd-page');
       frame.dataset.index = String(index);
       frame.dataset.seg = String(seg.id);
+      // «صفحتان معًا»: الغلاف وحده، ثم أول كل صفحتين. صفحة بلا أخت تأخذ الشاشة
+      frame.dataset.side = index === 0 || (index % 2 === 1 && index === pages.length - 1) ? 'one' : index % 2 ? 'lead' : 'mate';
       frame.setAttribute('aria-label', `${chapterLabel(row)} — صفحة ${index + 1} من ${pages.length}`);
       frame.append(el('div', 'skeleton'));
       seg.el.append(frame);

@@ -3,7 +3,9 @@ import { bindAccount, prefDefs } from '../../lib/prefs.js';
 import { accountPrefs } from '../../lib/account-prefs.js';
 import { heardFromPlayer } from '../../lib/tune/player.js';
 import { isTune } from '../../lib/tune/index.js';
+import { moveOldReader } from '../../lib/tune/reading.js';
 import { moveOldPlayer } from '../../lib/tune/watching.js';
+import { loadSettings } from '../reader-core.js';
 import { on as onEngine, playbackCapabilities } from '../../lib/anime-engine.js';
 import { renderTune } from '../settings/tune.js';
 
@@ -15,6 +17,7 @@ export function createTune(ctx) {
   }
   bind();
   const off = onEngine('tune', heardFromPlayer);
+  moveOldReader(loadSettings());
   void moveOldPlayer(playbackCapabilities).catch(() => {});
   return {
     isTune,
