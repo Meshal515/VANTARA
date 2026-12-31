@@ -133,10 +133,15 @@ export async function seeSet({ visibleSrc, addon }) {
   const row = { title: box?.querySelector('h2')?.textContent, names: tiles.map((t) => t.textContent), visible: tiles.map((t) => visible(t)), images: tiles.map((t) => Boolean(t.querySelector('img')?.naturalWidth)), side: tiles.length === 2 && Math.abs(tiles[0].getBoundingClientRect().top - tiles[1].getBoundingClientRect().top) < 2 };
   tiles[0]?.click();
   const posters = () => [...page.querySelectorAll('.dw-shelf .dw-po:not(.dw-sk)')];
-  for (let i = 0; i < 100 && !(posters().length && page.textContent.includes('غير مثبّتة')); i++) await wait(50);
+  for (let i = 0; i < 100 && !posters().length; i++) await wait(50);
   await wait(700);
   const first = posters()[0], r = first?.getBoundingClientRect(), hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, innerHeight - r.top - 10));
-  const opened = { asked, title: page.querySelector('h1')?.textContent, shelves: [...page.querySelectorAll('.dw-shelf')].map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.dw-po:not(.dw-sk)').length, s.textContent.includes('غير مثبّتة')]), seen: Boolean(first && (first === hit || first.contains(hit))) };
+  const seen = Boolean(first && (first === hit || first.contains(hit)));
+  // الصف الثاني يُطلب حين يقترب منه: على شاشة المحاكي القصيرة تحتها، فينزل إليه كما ينزل المستخدم (31 ديسمبر 2026)
+  const gone = page.querySelectorAll('.dw-shelf')[1];
+  gone?.scrollIntoView({ block: 'center' });
+  for (let i = 0; i < 100 && !gone?.textContent.includes('غير مثبّتة'); i++) await wait(50);
+  const opened = { asked, told: visible(gone?.querySelector('.dw-note strong')), title: page.querySelector('h1')?.textContent, shelves: [...page.querySelectorAll('.dw-shelf')].map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.dw-po:not(.dw-sk)').length, s.textContent.includes('غير مثبّتة')]), seen };
   home.destroy(); browse.destroy?.(); stage.remove();
   return { row, opened };
 }

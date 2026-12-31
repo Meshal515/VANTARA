@@ -1152,7 +1152,7 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (tile.name !== 'ليالي الرعب' || !tile.visible || !tile.image || tile.height < 100 || tile.script !== null || tile.opened?.genre !== 'Horror' || !tile.opened.art) throw new Error('بلاطة الكتالوج بعد إعادة التشغيل: ' + JSON.stringify(tile));
   const set = await page.evaluate(seeSet, { visibleSrc: VISIBLE_FN, ...SET_JOURNEY });
   if (set.row.title !== 'نجم' || set.row.names.join() !== 'anime,سهرة' || !set.row.side || !set.row.visible.every(Boolean) || !set.row.images.every(Boolean)) throw new Error('مجموعة الكتالوجات بعد إعادة التشغيل: ' + JSON.stringify(set));
-  if (set.opened.title !== 'anime' || !set.opened.seen || JSON.stringify(set.opened.shelves) !== JSON.stringify([['Action', 12, false], ['Gone', 0, true]])) throw new Error('صفحة المجلد: ' + JSON.stringify(set));
+  if (set.opened.title !== 'anime' || !set.opened.seen || !set.opened.told || JSON.stringify(set.opened.shelves) !== JSON.stringify([['Action', 12, false], ['Gone', 0, true]])) throw new Error('صفحة المجلد: ' + JSON.stringify(set));
   await page.evaluate(forgetArranged);
   if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
   return { look, after, read, set };
