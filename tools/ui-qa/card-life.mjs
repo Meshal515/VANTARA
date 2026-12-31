@@ -7,11 +7,13 @@
 //   interrupt  الخروج في منتصف الفتح، أو الرجوع في منتصف الخروج: قفزة، أو بقايا بعد السكون
 //   idle       إطار مطلوب أو طبقة باقية بعد السكون
 //   keys       الأسهم لا تمشي بين البطاقات، أو Esc لا يغلق
+//   pad        يد التحكم: الاتجاه يمشي ويتكرر مع الضغط، وA يفتح، وX يعاين، وB يغلق. اليد بديلة (لا يد في المتصفح الآلي)
+//   turns      «أسهم الصفوف» مشغّلة: السهم يقلب صفحة كاملة تبدأ ببطاقة كاملة، والعجلة العمودية تبقى للصفحة
 //   phone      شيء من هذا وصل الجوال
-// node tools/ui-qa/card-life.mjs [rows,window,keys,touch,phone]
+// node tools/ui-qa/card-life.mjs [rows,window,keys,pad,turns,touch,phone]
 import { launch, sleep } from './rig.mjs';
 
-const want = new Set((process.argv[2] ?? 'rows,window,keys,touch,phone').split(','));
+const want = new Set((process.argv[2] ?? 'rows,window,keys,pad,turns,touch,phone').split(','));
 const bad = [];
 const fail = (kind, text) => { bad.push(`${kind}: ${text}`); console.log(`✗ ${kind}: ${text}`); };
 const pass = (text) => console.log(`✓ ${text}`);
@@ -131,6 +133,56 @@ if (want.has('keys')) {
   await page.keyboard.press('Enter'); await sleep(900);
   if (!(await page.evaluate(() => Boolean(document.querySelector('#anime.active'))))) fail('keys', 'Enter لا يفتح العمل');
   pass('لوحة المفاتيح: يمين ويسار ونزول وصعود، وTab وEsc وEnter');
+  await h.close();
+}
+if (want.has('pad')) {
+  const h = await open({ viewport: { width: 1440, height: 900 }, mobile: false }), { page } = h;
+  await page.evaluate((sel) => {
+    window.__pad = { connected: true, index: 0, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    navigator.getGamepads = () => [window.__pad];
+    window.dispatchEvent(new Event('gamepadconnected'));
+    document.querySelector(sel).scrollIntoView({ block: 'center' });
+  }, CARD);
+  const push = async (k, ms = 90) => { await page.evaluate((k) => { window.__pad.buttons[k].pressed = true; }, k); await sleep(ms); await page.evaluate((k) => { window.__pad.buttons[k].pressed = false; }, k); await sleep(120); };
+  const at = () => page.evaluate(() => { const n = document.activeElement; return { card: n?.matches?.('.an-card') ?? false, i: n?.parentElement ? [...n.parentElement.children].indexOf(n) : -1 }; });
+  await sleep(400); await push(13); const a = await at();
+  if (!a.card) fail('pad', `أول ضغطة لا تختار بطاقة: ${JSON.stringify(a)}`);
+  await push(14); const b = await at();
+  if (b.i !== a.i + 1) fail('pad', `يسار: ${JSON.stringify([a, b])}`);
+  await push(14, 700); const c = await at();
+  if (c.i < b.i + 2) fail('pad', `الضغط المستمر لا يمشي: ${JSON.stringify([b, c])}`);
+  await push(2); await page.waitForSelector('.cl-air.is-open', { state: 'attached', timeout: 4000 }).catch(() => fail('pad', 'X لا يعاين')); await sleep(400);
+  if (!(await page.evaluate(() => Boolean(document.activeElement.closest('.cl-air'))))) fail('pad', 'التركيز لا يدخل النافذة');
+  await push(1); await sleep(600);
+  if (await page.locator('.cl-air').count()) fail('pad', 'B لا يغلق النافذة');
+  if (!(await at()).card) fail('pad', 'B لا يعيد التركيز إلى البطاقة');
+  await push(0); await sleep(900);
+  if (!(await page.evaluate(() => Boolean(document.querySelector('#anime.active'))))) fail('pad', 'A لا يفتح العمل');
+  await push(1); await sleep(900);
+  if (!(await page.evaluate(() => Boolean(document.querySelector('#home.active'))))) fail('pad', 'B لا يرجع من العمل');
+  const idle = await page.evaluate(() => new Promise((done) => { const real = window.requestAnimationFrame; let n = 0; window.requestAnimationFrame = (f) => { n += 1; return real.call(window, f); }; setTimeout(() => { window.requestAnimationFrame = real; done(n); }, 1200); }));
+  if (idle) fail('pad', `${idle} إطار واليد ساكنة`);
+  pass('يد التحكم (بديلة): اتجاه وتكرار، وX معاينة، وB إغلاق ورجوع، وA فتح');
+  await h.close();
+}
+if (want.has('turns')) {
+  const h = await open({ viewport: { width: 1440, height: 900 }, mobile: false }), { page } = h;
+  const state = () => page.evaluate((sel) => { const s = document.querySelector(sel).parentElement, r = s.getBoundingClientRect(), pad = parseFloat(getComputedStyle(s).paddingLeft), k = [...s.children].filter((c) => c.offsetWidth).map((c) => c.getBoundingClientRect()), seen = k.map((c, i) => [c, i]).filter(([c]) => c.right > r.left + pad + 1 && c.left < r.right - pad - 1); return { first: seen[0]?.[1], n: seen.length, cut: seen.filter(([c]) => c.left < r.left + pad - 2 || c.right > r.right - pad + 2).length, on: [...document.querySelectorAll('.cl-turn.is-on')].map((b) => b.className.includes('next') ? 'next' : 'prev'), all: s.children.length }; }, CARD);
+  await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: 'center' }), CARD);
+  const spot = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 60]; }, CARD);
+  await page.mouse.move(...spot); await sleep(300);
+  if ((await state()).on.length) fail('turns', 'الأسهم ظهرت وهي مطفأة');
+  await page.evaluate(async () => { const m = await import('/lib/prefs.js'); m.setPref('look.shelfTurns', true); });
+  await page.mouse.move(700, 4); await sleep(200); await page.mouse.move(...spot); await sleep(300);
+  const a = await state();
+  if (a.on.join() !== 'next' || a.cut) fail('turns', `البداية: ${JSON.stringify(a)}`);
+  await page.click('.cl-turn--next'); await sleep(1100);
+  const b = await state();
+  if (b.first !== a.first + a.n && b.first + b.n !== b.all) fail('turns', `لم يقلب صفحة كاملة: ${JSON.stringify([a, b])}`);
+  if (b.cut) fail('turns', `بطاقة مقصوصة بعد القلب: ${JSON.stringify(b)}`);
+  const y = await page.evaluate(() => scrollY); await page.mouse.move(...spot); await page.mouse.wheel(0, 240); await sleep(500);
+  if ((await page.evaluate(() => scrollY)) === y) fail('turns', 'العجلة العمودية فوق الصف لا تحرّك الصفحة');
+  pass(`الأسهم: ${a.n} بطاقات ثم ${b.n}، بلا قص، والعجلة للصفحة`);
   await h.close();
 }
 const press = async (page, sel, ms) => { const cdp = await page.context().newCDPSession(page); const r = await page.evaluate((sel) => { const c = document.querySelector(sel); c.scrollIntoView({ block: 'center' }); const r = (c.querySelector('.an-poster') ?? c).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel); await sleep(400); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [r] }); await sleep(ms); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
