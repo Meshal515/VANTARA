@@ -16,7 +16,9 @@ import { launch, sleep } from './rig.mjs';
 const want = new Set((process.argv[2] ?? 'rows,window,keys,pad,turns,touch,phone').split(','));
 const bad = [];
 const fail = (kind, text) => { bad.push(`${kind}: ${text}`); console.log(`✗ ${kind}: ${text}`); };
-const pass = (text) => console.log(`✓ ${text}`);
+let seen = 0;
+/** قسم فيه فشل لا يُكتب ناجحًا. */
+const pass = (text) => { if (bad.length === seen) console.log(`✓ ${text}`); seen = bad.length; };
 const open = async (o) => { const h = await launch({ section: 'anime', scale: 1, ...o }); await sleep(2200); return h; };
 const CARD = '[data-shelf] > .an-card';
 

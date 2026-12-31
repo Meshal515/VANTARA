@@ -53,6 +53,9 @@ const pictureOf = (art) => {
 };
 
 // الشعار يُجهَّز قبل الفتح: نسبته وهل حبره أغمق من أن يُقرأ على أسود. مرة لكل شعار
+const linear = (v) => (v / 255) ** 2.2;
+/** فوق مشهد مظلَّل: ثلث الحبر على الأقل بتباين 3 إلى 1 مع الأسود الغامق، وإلا كُتب الشعار أبيض. الأحمر الغامق يفشل والأحمر الصريح يكفي. */
+export const OVER_SCENE = Object.freeze({ share: 0.34, bright: (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) > 0.13 });
 const logos = new Map();
 export function logoReady(src) {
   if (!src) return Promise.resolve(null);
@@ -61,7 +64,7 @@ export function logoReady(src) {
   i.crossOrigin = 'anonymous';
   i.referrerPolicy = 'no-referrer';
   const job = new Promise((ok) => {
-    i.onload = () => ok(i.naturalWidth > 20 ? { src, a: i.naturalWidth / i.naturalHeight, dark: darkInk(i) } : null);
+    i.onload = () => ok(i.naturalWidth > 20 ? { src, a: i.naturalWidth / i.naturalHeight, dark: darkInk(i, OVER_SCENE) } : null);
     i.onerror = () => { logos.delete(src); ok(null); };
   });
   i.src = src;
