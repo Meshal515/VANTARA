@@ -75,16 +75,16 @@
     background: var(--few-bg, none);
     scroll-snap-align: start;
   }
-  @container (max-width: 899px) { .v35 [data-shelf='cover'] { --cols: 4; } .v35 [data-shelf='cover']:not(:has(> :nth-child(3))) { --few: ; } }
-  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='cover'] { --cols: 5; } .v35 [data-shelf='cover']:not(:has(> :nth-child(4))) { --few: ; } }
-  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='cover'] { --cols: 6; } .v35 [data-shelf='cover']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (max-width: 899px) { .v35 [data-shelf='cover'] { --cols: 4; } .v35 [data-shelf='cover']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='cover'] { --cols: 5; } .v35 [data-shelf='cover']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='cover'] { --cols: 6; } .v35 [data-shelf='cover']:not(:has(> :nth-child(6))) { --few: ; } }
   @container (min-width: 1440px) and (max-width: 1699px) { .v35 [data-shelf='cover'] { --cols: 7; } .v35 [data-shelf='cover']:not(:has(> :nth-child(6))) { --few: ; } }
-  @container (min-width: 1700px) and (max-width: 1979px) { .v35 [data-shelf='cover'] { --cols: 8; } .v35 [data-shelf='cover']:not(:has(> :nth-child(6))) { --few: ; } }
-  @container (min-width: 1980px) and (max-width: 2259px) { .v35 [data-shelf='cover'] { --cols: 9; } .v35 [data-shelf='cover']:not(:has(> :nth-child(7))) { --few: ; } }
-  @container (min-width: 2260px) and (max-width: 2539px) { .v35 [data-shelf='cover'] { --cols: 10; } .v35 [data-shelf='cover']:not(:has(> :nth-child(8))) { --few: ; } }
-  @container (min-width: 2540px) and (max-width: 2819px) { .v35 [data-shelf='cover'] { --cols: 11; } .v35 [data-shelf='cover']:not(:has(> :nth-child(9))) { --few: ; } }
-  @container (min-width: 2820px) and (max-width: 3099px) { .v35 [data-shelf='cover'] { --cols: 12; } .v35 [data-shelf='cover']:not(:has(> :nth-child(9))) { --few: ; } }
-  @container (min-width: 3100px) { .v35 [data-shelf='cover'] { --cols: 13; } .v35 [data-shelf='cover']:not(:has(> :nth-child(10))) { --few: ; } }
+  @container (min-width: 1700px) and (max-width: 1979px) { .v35 [data-shelf='cover'] { --cols: 8; } .v35 [data-shelf='cover']:not(:has(> :nth-child(7))) { --few: ; } }
+  @container (min-width: 1980px) and (max-width: 2259px) { .v35 [data-shelf='cover'] { --cols: 9; } .v35 [data-shelf='cover']:not(:has(> :nth-child(8))) { --few: ; } }
+  @container (min-width: 2260px) and (max-width: 2539px) { .v35 [data-shelf='cover'] { --cols: 10; } .v35 [data-shelf='cover']:not(:has(> :nth-child(9))) { --few: ; } }
+  @container (min-width: 2540px) and (max-width: 2819px) { .v35 [data-shelf='cover'] { --cols: 11; } .v35 [data-shelf='cover']:not(:has(> :nth-child(10))) { --few: ; } }
+  @container (min-width: 2820px) and (max-width: 3099px) { .v35 [data-shelf='cover'] { --cols: 12; } .v35 [data-shelf='cover']:not(:has(> :nth-child(11))) { --few: ; } }
+  @container (min-width: 3100px) { .v35 [data-shelf='cover'] { --cols: 13; } .v35 [data-shelf='cover']:not(:has(> :nth-child(12))) { --few: ; } }
   @container (max-width: 899px) { .v35 [data-shelf='wide'] { --cols: 3; } .v35 [data-shelf='wide']:not(:has(> :nth-child(2))) { --few: ; } }
   @container (min-width: 900px) and (max-width: 1439px) { .v35 [data-shelf='wide'] { --cols: 3; } .v35 [data-shelf='wide']:not(:has(> :nth-child(2))) { --few: ; } }
   @container (min-width: 1440px) and (max-width: 1879px) { .v35 [data-shelf='wide'] { --cols: 4; } .v35 [data-shelf='wide']:not(:has(> :nth-child(3))) { --few: ; } }
@@ -92,12 +92,12 @@
   @container (min-width: 2260px) and (max-width: 2699px) { .v35 [data-shelf='wide'] { --cols: 6; } .v35 [data-shelf='wide']:not(:has(> :nth-child(4))) { --few: ; } }
   @container (min-width: 2700px) and (max-width: 3099px) { .v35 [data-shelf='wide'] { --cols: 7; } .v35 [data-shelf='wide']:not(:has(> :nth-child(5))) { --few: ; } }
   @container (min-width: 3100px) { .v35 [data-shelf='wide'] { --cols: 8; } .v35 [data-shelf='wide']:not(:has(> :nth-child(6))) { --few: ; } }
-  @container (max-width: 899px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(3))) { --few: ; } }
-  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(3))) { --few: ; } }
-  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='rank'] { --cols: 5; } .v35 [data-shelf='rank']:not(:has(> :nth-child(4))) { --few: ; } }
-  @container (min-width: 1440px) and (max-width: 1699px) { .v35 [data-shelf='rank'] { --cols: 6; } .v35 [data-shelf='rank']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (max-width: 899px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='rank'] { --cols: 5; } .v35 [data-shelf='rank']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (min-width: 1440px) and (max-width: 1699px) { .v35 [data-shelf='rank'] { --cols: 6; } .v35 [data-shelf='rank']:not(:has(> :nth-child(6))) { --few: ; } }
   @container (min-width: 1700px) and (max-width: 2259px) { .v35 [data-shelf='rank'] { --cols: 7; } .v35 [data-shelf='rank']:not(:has(> :nth-child(6))) { --few: ; } }
-  @container (min-width: 2260px) { .v35 [data-shelf='rank'] { --cols: 9; } .v35 [data-shelf='rank']:not(:has(> :nth-child(7))) { --few: ; } }
+  @container (min-width: 2260px) { .v35 [data-shelf='rank'] { --cols: 9; } .v35 [data-shelf='rank']:not(:has(> :nth-child(8))) { --few: ; } }
 
   /* ───── بالفأرة: لا تمرير أفقي (قاعدة المالك) ─────
    * الصف مكتمل، والبقية في «الكل». ومن شغّل «أسهم الصفوف» في المظهر (data-shelf-turn) قلبه بسهميه صفحة كاملة، والعجلة
@@ -187,6 +187,12 @@
     :is(.v35, #cl #cl) .hs-resume > [data-shelf] > * > :is(.ah-cw-img, .cn-wide-art) { flex: 1 1 0; min-height: 96px; aspect-ratio: auto; align-self: stretch; }
     :is(.v35, #cl #cl):not(#cl) .hs-resume > [data-shelf] > :nth-child(n) { display: flex; }
     :is(.v35, #cl #cl):not(#cl) .hs-resume > [data-shelf] > :nth-child(n + 5) { display: none; }
+    /* المشهد بنسبته على كل عرض، ومن بجانبه يأخذ ارتفاعه: كان ثابتًا 430 فتصير صورهم شرائح على 2560 */
+    .v35.v35 .hs-resume > .hs-lead-box { aspect-ratio: 16 / 9.6; min-height: 380px; max-height: 660px; width: 100%; }
+    .v35.v35.v35 .hs-lead :is(.ah-cw-img, .cn-wide-art) { min-height: 0; }
+    /* الغلاف الصغير يكرر العمل بجانب صورته ويقص اسمه: الاسم يأخذ السطر */
+    .v35.v35 .hs-resume > [data-shelf] .ah-cw-poster { display: none; }
+    .v35.v35 .hs-resume > [data-shelf] :is(.ah-cw-name > b, .cn-wide-title) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; white-space: normal; }
     /* أقل من أربعة بجانب المشهد: عمود واحد بارتفاعه، كل بطاقة تكبر حتى تملأ نصيبها. ولا أحد بجانبه: السطر كله له */
     :is(.v35, #cl #cl) .hs-resume > [data-shelf]:not(:has(> :nth-child(4))) { --side: 1; }
     .v35.v35 .hs-resume:has(> [data-shelf][hidden]) > .hs-lead-box { grid-column: 1 / -1; }
@@ -253,6 +259,19 @@
 
   /* القوائم المرتّبة على الشاشات العريضة جدًا: ستة أعمدة بسطرين بدل أربعة متباعدة */
   @container (min-width: 2260px) { :is(.v35, #cl #cl) :is(.cn-chart-grid, .card-strip--chart) { --cols: 6; grid-template-rows: repeat(2, auto); } }
+
+  /* شاشة صغيرة والشريط الجانبي مفتوح: المشهد بعرضه، ومن معه صف تحته لا مربعات بحجم الإصبع */
+  @media (min-width: 1024px) and (max-width: 1191px) and (hover: hover) and (pointer: fine) {
+    .v35.v35:not(.rail-collapsed) .hs-resume { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+    .v35.v35:not(.rail-collapsed) .hs-resume > .hs-lead-box { aspect-ratio: 16 / 7.5; min-height: 0; }
+    :is(.v35, #cl #cl):not(#cl):not(.rail-collapsed) .hs-resume > [data-shelf] { --side: 3; grid-auto-rows: auto; }
+    :is(.v35, #cl #cl):not(#cl):not(.rail-collapsed) .hs-resume > [data-shelf] > * > :is(.ah-cw-img, .cn-wide-art) { flex: none; aspect-ratio: 16 / 9; }
+    :is(.v35, #cl #cl):not(#cl):not(.rail-collapsed) .hs-resume > [data-shelf] > :nth-child(n + 4) { display: none; }
+  }
+
+  /* التصنيفات: ثمانية في سطر حيث تسع أسماءها، وإلا أربعة في سطرين */
+  @container (max-width: 999px) { :is(.v35, #cl #cl) :is(#animeHome .an-genres .ag-strip, #cinemaHome .cn-genres) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 176px; overflow: visible; } }
+  .v35.v35 .cn-chart-copy b, .v35.v35.v35 #mangaHome .card-strip--chart .work-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 
   /* الصفحات التي تملؤها البطاقات تأخذ الشاشة كلها: كانت تقف عند 1880 وحولها سواد نصف الشاشة في 3440 */
   .v35 :is(#home, #library, #search, #discover, #discoverList, #discoverNews, #collection, #animeCollection) { --wide-max: 3200px; }
