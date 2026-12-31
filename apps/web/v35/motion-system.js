@@ -310,6 +310,8 @@ export function repaint(host, says, change, options) {
   weave(host, change, options);
   return true;
 }
+/** ما يُبقى أو يُبدّل كله ولا يُنزل إلى داخله: صف أو زر أو خانة، ومعالجها يخصها كلها. */
+const WHOLE = 'button, a, label, input, select, textarea, svg, img, [role="button"], [role="switch"]';
 /**
  * أعد رسم قائمة (`host` ← كتل ← صفوف) وأبقِ كل عقدة رُسمت كما كانت: الرجوع إلى شاشة لا يبني إلا ما تغيّر فيها، فلا
  * يضيع تركيز ولا تُطلب صورة. لمن لا يحمل صفه بيانات قديمة: معالجات العقدة الباقية هي معالجاتها الأولى.
@@ -318,15 +320,18 @@ export function redraw(host, draw) {
   // حال الخانة والمفتاح لا يُكتب في HTML: مفتاح تغيّر من جهاز آخر لا يبقى على حاله القديم
   const full = (n) => { let html = n.outerHTML; for (const x of [n, ...n.querySelectorAll('[title]')]) { const text = uncut(x); if (text) html = html.replace(` title="${text}"`, '').replace(x.textContent, () => text); } return html; };
   const look = (n) => full(n) + [...(n.matches('input, select, textarea') ? [n] : n.querySelectorAll('input, select, textarea'))].map((i) => `|${Boolean(i.checked)}|${i.value ?? ''}|${Boolean(i.disabled)}`).join('');
-  const blocks = [...host.children], html = new Map(blocks.flatMap((b) => [b, ...b.children]).map((n) => [n, look(n)])), kept = new Set();
+  // المستويان الأولان يُقرآن قبل الرسم (قد يأخذ الرسم عقدة قديمة إلى مكان جديد)، وما تحتهما لا يُقرأ إلا حين يُنزل إليه: فصول عمل طويل
+  // تُقارن صفًا صفًا ولا يُقرأ داخلها. وعقدة أُخذت من مكانها تختلف عما كانت فلا تُطابَق
+  const note = (n, deep = 0) => { let told = deep < 2 ? look(n) : null, kids = null; const at = { n, get look() { return (told ??= look(n)); }, get kids() { return (kids ??= n.matches(WHOLE) ? [] : [...n.children].map((c) => note(c, deep + 1))); } }; if (deep < 1) void at.kids; return at; };
+  const before = [...host.children].map((n) => note(n));
   draw();
-  const keep = (fresh, olds) => {
-    const pool = new Map();
-    for (const n of olds) pool.set(html.get(n), [...(pool.get(html.get(n)) ?? []), n]);
-    return fresh.filter((n) => { const old = pool.get(look(n))?.shift(); if (!old || old === n) return !old; n.replaceWith(old); kept.add(old); return false; });
+  // الوعاء الذي تغيّر شيء فيه يُنزل إليه حتى الصف: كان النزول مستويين والصفوف في الرابع، فتبدّل صورة الحساب يعيد بناء كل صفوف الإعدادات
+  const keep = (box, olds) => {
+    const free = [...olds], take = (test) => { const k = free.findIndex(test); return k < 0 ? null : free.splice(k, 1)[0]; }, changed = [];
+    for (const n of [...box.children]) { const mine = look(n), same = take((o) => o.look === mine); if (!same) changed.push(n); else if (same.n !== n) n.replaceWith(same.n); }
+    for (const n of changed) { const like = n.matches(WHOLE) ? null : take((o) => o.n.tagName === n.tagName && o.n.className === n.className); if (like?.kids.length) keep(n, like.kids); }
   };
-  const changed = keep([...host.children], blocks);
-  keep(changed.flatMap((n) => [...n.children]), blocks.filter((b) => !kept.has(b)).flatMap((b) => [...b.children]));
+  keep(host, before);
 }
 /** صورة في ذاكرة المتصفح جاهزة لحظة بنائها: بلا ظهور أول، فلا تخفت كلما بُنيت بطاقتها من جديد. تُنادى بعد `src`. */
 export const settled = (img) => { if (img.complete && img.naturalWidth) img.classList.add('loaded'); return img; };

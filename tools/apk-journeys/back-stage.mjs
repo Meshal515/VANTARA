@@ -12,7 +12,7 @@ export function seedHistory(count) {
   if (!key) throw new Error('لا حساب محلي له سجل مشاهدة');
   const art = (i) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${i * 23} 50% 40%)"/></svg>`)}`;
   const all = {};
-  for (let i = 1; i <= count; i += 1) all[900000 + i] = { id: 900000 + i, title: `عمل الرحلة ${i}`, format: 'TV', poster: art(i), banner: null, episode: 3, at: Date.now() - i * 3_600_000, episodes: { 3: { position: 600, duration: 1440 } } };
+  for (let i = 1; i <= count; i += 1) all[900000 + i] = { id: 900000 + i, title: `عمل الرحلة ${i}`, format: 'TV', poster: art(i), banner: null, episode: 3, at: Date.now() - (i === 1 ? 60_000 : i * 3_600_000), episodes: { 3: { position: 600, duration: 1440 } } };
   localStorage.setItem(key, JSON.stringify(all));
 }
 
@@ -106,6 +106,13 @@ export async function backJourney({ page, pressBack }) {
   const openWork = async () => { await page.evaluate(() => [...document.querySelectorAll('#animeLibrary .an-hc')].find((n) => n.getBoundingClientRect().top > 60).click()); await wait(2500); };
   // ثلاث مرات: الأولى قد تصادف ما يصل بعد الإقلاع، والرجوع واحد في كل مرة
   for (const time of ['', ' ثانية', ' ثالثة']) done.push(await back(`عمل من آخر المشاهدات${time}`, openWork));
+  // وبعد خمس دقائق بساعة الجهاز: «منذ دقيقة» صارت «منذ 6 دقائق» في مكانها، والبطاقات هي نفسها. كان تغيّر الدقيقة يعيد بناء المكتبة كلها
+  const when = () => page.evaluate(() => document.querySelector('#animeLibrary [data-ref="anime:900001"] .an-hc-when')?.textContent);
+  const before = await when();
+  done.push(await back('عمل من آخر المشاهدات بعد خمس دقائق', async () => { await openWork(); await page.evaluate(() => { const real = Date.now.bind(Date); window.__clock = real; Date.now = () => real() + 300_000; }); }));
+  const after = await when();
+  await page.evaluate(() => { Date.now = window.__clock; });
+  if (!before || after === before) throw new Error(`نص الوقت لم يتقدّم مع الرجوع: ${before} ← ${after}`);
 
   await openWork();
   done.push(await back('قائمة المزيد في صفحة العمل', async () => { await click(page, '.page.active .aw-tools [aria-haspopup]'); await wait(700); }));

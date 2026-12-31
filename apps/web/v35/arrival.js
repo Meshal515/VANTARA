@@ -46,14 +46,20 @@ export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) :
 /** صورة وصلت: تظهر الآن، أو مع بقية ما ينتظر وصول صفحتها. ظهورها وفكّها في منتصف الحركة يقطعانها. */
 export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);
 
-const said = new WeakMap();
+const said = new WeakMap(), spoken = new WeakMap();
+/**
+ * نص يتغيّر مع الساعة وحدها («منذ دقيقة»): يُكتب الآن، ويُحدَّث في مكانه كلما مرّت شاشته على paintSays. لا يدخل في `says` أبدًا: كان فيها،
+ * فمن شاهد قبل أقل من ساعة ورجع إلى مكتبته بعد دقيقة أُعيد بناء كل بطاقاتها وأغلفتها أمامه (رحلة المحاكي، 31 ديسمبر 2026).
+ */
+export function clockText(node, say) { node.dataset.clock = ''; spoken.set(node, say); node.textContent = say(); return node; }
+const tellTime = (host) => { for (const n of host.querySelectorAll?.('[data-clock]') ?? []) { const text = spoken.get(n)?.(); if (text != null && n.textContent !== text) n.textContent = text; } };
 /**
  * ارسم `host` إن تغيّر ما يقوله (`says`) وحده، كـrepaint في نظام الحركة. والفرق أن صفحة لا تُرى بعد (تُبنى مخفية، أو في طريقها) تُرسم بلا
  * وصل: الوصل يقيس كل ما على الشاشة قبل الرسم وبعده ليحركه، ولا شيء عليها، وكان ثلثي وقت أول فتح لـ«مكتبتي». يعيد هل رُسم.
  */
 export function paintSays(host, says, change) {
   const now = JSON.stringify(says);
-  if (said.get(host) === now && host.childElementCount) return false;
+  if (said.get(host) === now && host.childElementCount) { tellTime(host); return false; }
   said.set(host, now);
   weaveSeen(host, change);
   return true;

@@ -27,6 +27,9 @@ export function createLibrary(ctx) {
     return new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }).replace('، ', ' - ');
   }
 
+  /** ما يُكتب على الصف، وهو نفسه ما يقرر إعادة رسمه: كان الشرط يحسب الدقائق والمعروض «اليوم». */
+  const dayOf = (at) => { const start = new Date().setHours(0, 0, 0, 0); return at >= start ? 'اليوم' : at >= start - 86_400_000 ? 'أمس' : viewedLabel(at); };
+
   /**
    * @param {HTMLElement} target
    * @param {{ userId?: string, own?: boolean, limit?: number, profile?: boolean }} [opts]
@@ -42,8 +45,6 @@ export function createLibrary(ctx) {
       });
       return;
     }
-    const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const dayOf = (at) => (at >= startOfDay ? 'اليوم' : at >= startOfDay - 86_400_000 ? 'أمس' : viewedLabel(at));
     const list = el('div', 'rv-list');
     for (const v of rows.slice(0, limit)) {
       const at = v.viewed_at ?? Date.now();
@@ -232,7 +233,7 @@ export function createLibrary(ctx) {
     }
     const grid = ctx.q('libraryGrid');
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
-    const says = [ctx.me(), tabs, filter, sort, items.map((x) => (history ? [x.series_ref, x.series_title, x.cover_url, x.chapter_label, x.chapter_number, viewedLabel(x.viewed_at ?? 0)] : [x.id, titleOf(x), x.coverImage?.large, x._viewLabel, x._latestChapter?.chapterNumber, x._updateAt]))];
+    const says = [ctx.me(), tabs, filter, sort, items.map((x) => (history ? [x.series_ref, x.series_title, x.cover_url, x.chapter_label, x.chapter_number, dayOf(x.viewed_at ?? Date.now())] : [x.id, titleOf(x), x.coverImage?.large, x._viewLabel, x._latestChapter?.chapterNumber, x._updateAt]))];
     const drawn = paintSays(grid.parentElement, says, () => {
       ctx.q('libraryTabs').replaceChildren(...tabs.map(([k, l, n]) => {
         const b = el('button', `library-tab${k === filter ? ' active' : ''}`, l);

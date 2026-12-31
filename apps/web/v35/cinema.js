@@ -25,7 +25,7 @@ import { isChecking, isUnavailable, isValid, validity } from '../lib/route-valid
 import { isTorrentRoute } from '../lib/route-family.js';
 import { artMark, glyph } from './icons.js';
 import { revealIn } from './motion.js';
-import { paintSays } from './arrival.js';
+import { clockText, paintSays } from './arrival.js';
 import { weave } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
@@ -416,7 +416,7 @@ export function createCinema(deps) {
     play.setAttribute('aria-hidden', 'true');
     c.append(poster, play);
     // الوقت كله سطر واحد تحت الحلقة: كم باقي ومتى. «باقي» كان ذيل سطر الموسم فيُقصّ على الجوال
-    if (record) c.append(el('span', 'cn-wide-when', [left, w.at && relativeAr(w.at)].filter(Boolean).join(' · ')));
+    if (record) c.append(clockText(el('span', 'cn-wide-when'), () => [left, w.at && relativeAr(w.at)].filter(Boolean).join(' · ')));
     return opener(c, w, { autoplay: false });
   }
 
@@ -1490,7 +1490,7 @@ export function createCinema(deps) {
     const kinds = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).filter(([k]) => signed || k === 'continue').map(([k, label]) => [k, label, itemsOf(k).length]);
     const items = itemsOf(tab);
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
-    const says = [tab, kinds, items.map((m) => [m.id, displayTitle(m), m.poster, m.background, m.imdbRating, m.year, ...(history ? [m.type, m.season, m.episode, m.episodes?.[`${m.season ?? 0}:${m.episode}`], m.at && relativeAr(m.at)] : [])])];
+    const says = [tab, kinds, items.map((m) => [m.id, displayTitle(m), m.poster, m.background, m.imdbRating, m.year, ...(history ? [m.type, m.season, m.episode, m.episodes?.[`${m.season ?? 0}:${m.episode}`], m.at] : [])])];
     paintSays(host, says, () => {
       // نفس شرائح «مكتبتي» في المانجا والأنمي: الاسم وعدده (قانون التوحيد)
       const tabs = el('div', 'segmented library-tabs');

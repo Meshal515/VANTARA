@@ -28,6 +28,11 @@ it('series continue-watching cards get ⋮ beside the title: favorite, list, rem
   // «باقي» كان ذيل سطر الموسم فيُقصّ على الجوال: صار مع «منذ» في سطر الوقت
   expect(card.querySelector('.cn-wide-sub').textContent).toBe('الموسم 2 · الحلقة 3');
   expect(card.querySelector('.cn-wide-when').textContent).toMatch(/^باقي 20 د · منذ /);
+  // الرجوع بعد دقائق: البطاقة نفسها، ونص الوقت وحده يتقدّم
+  vi.spyOn(Date, 'now').mockReturnValue(5 + 3 * 60_000);
+  cinema.renderLibrary();
+  vi.mocked(Date.now).mockRestore();
+  expect([root.querySelector('.cn-wide') === card, card.querySelector('.cn-wide-when').textContent]).toEqual([true, 'باقي 20 د · منذ 3 دقائق']);
   const more = card.querySelector('.cw-name .cw-more');
   more.dispatchEvent(new window.Event('click', { bubbles: true }));
   expect(deps.showPage).not.toHaveBeenCalled();

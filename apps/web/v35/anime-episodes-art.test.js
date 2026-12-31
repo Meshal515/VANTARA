@@ -49,6 +49,22 @@ it('episode rows look like series: a still per episode, the cover where none, ne
   anime.leaveDetail();
 });
 
+// رحلة المحاكي (31 ديسمبر 2026): سقطت مرة من أربع، حين تصادف الدقيقة بين فتح العمل والرجوع
+it('الرجوع إلى «آخر المشاهدات» بعد دقائق يجد البطاقات نفسها، ونص الوقت وحده يتقدّم؛ وعمل شوهد من جديد يُرسم', () => {
+  const { root, anime, store } = setup(), key = 'vantara.anime.watch.v2.guest', at = Date.now() - 60_000;
+  const watch = (extra = {}) => store.set(key, JSON.stringify({ 5: { id: 5, title: 'Frieren', poster: 'p.jpg', episode: 3, at, episodes: { 3: { position: 60_000, duration: 1_440_000 } }, ...extra } }));
+  watch(); anime.renderLibrary();
+  const card = root.querySelector('.an-hc'), when = () => root.querySelector('.an-hc-when').textContent;
+  expect(when()).toBe('منذ دقيقة');
+  vi.spyOn(Date, 'now').mockReturnValue(at + 6 * 60_000);
+  try {
+    anime.renderLibrary();
+    expect([root.querySelector('.an-hc') === card, when()]).toEqual([true, 'منذ 6 دقائق']);
+    watch({ at: at + 5 * 60_000 }); anime.renderLibrary();
+    expect([root.querySelector('.an-hc') === card, when()]).toEqual([false, 'منذ دقيقة']);
+  } finally { vi.mocked(Date.now).mockRestore(); }
+});
+
 it('continue-watching rows get a ⋮ beside the title: list and remove work, favorite only with an account', async () => {
   const { root, anime, sheet, deps, store } = setup();
   const key = 'vantara.anime.watch.v2.guest';

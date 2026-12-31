@@ -42,7 +42,7 @@ import { buildMarkSheet } from './episode-marks.js';
 import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-menu.js';
 import { EMPTY_COPY, LIBRARY_TABS } from './library-model.js';
 import { beginDiscovery } from '../lib/discovery-diagnostics.js';
-import { paintSays, whenSeen } from './arrival.js';
+import { clockText, paintSays, whenSeen } from './arrival.js';
 import { createAnimeBits } from './anime/bits.js';
 import { createAnimeCards } from './anime/cards.js';
 import { createAnimeHome } from './anime/home.js';
@@ -1835,7 +1835,7 @@ export function createAnime(deps) {
     meta.append(chip, el('i', 'an-hc-dot'), el('span', e.done ? 'an-hc-left done' : 'an-hc-left', e.done ? 'شوهدت كاملة' : minutesLeft(e) ?? unitLabel(w, w.episode)));
     // وتحته الوقت كله سطرًا واحدًا بمحاذاة الاسم: متى، ثم كم شاهد. المجموع يصل من الخادم بعدها، فمكانه آخر السطر ولا يزيح شيئًا
     const time = el('span', 'an-hc-time');
-    time.append(el('span', 'an-hc-when', relativeAr(w.at)), el('span', 'an-hc-watched'));
+    time.append(clockText(el('span', 'an-hc-when'), () => relativeAr(w.at)), el('span', 'an-hc-watched'));
     info.append(name, meta, time);
     // البوستر في زاوية النهاية: بداية شريط التقدّم (جهة البداية) تبقى ظاهرة
     foot.append(info, poster, play);
@@ -1887,7 +1887,7 @@ export function createAnime(deps) {
     const kinds = LIBRARY_TABS.map((t) => [KEY[t.id], t]).filter(([k]) => signedIn() || ['all', 'list', 'history'].includes(k));
     const counts = new Map(kinds.map(([k]) => [k, itemsOf(k).length])), shown = itemsOf(state.libraryTab);
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
-    const says = [signedIn(), state.libraryTab, [...counts], shown.map((w) => [w.id, w.title, w.poster, w.banner, w.score, ...(state.libraryTab === 'history' ? [w.episode, w.episodes?.[w.episode], relativeAr(w.at)] : [])])];
+    const says = [signedIn(), state.libraryTab, [...counts], shown.map((w) => [w.id, w.title, w.poster, w.banner, w.score, ...(state.libraryTab === 'history' ? [w.episode, w.episodes?.[w.episode], w.at] : [])])];
     paintSays(host, says, () => {
       const tabs = el('div', 'segmented library-tabs');
       tabs.setAttribute('role', 'tablist');
