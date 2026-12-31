@@ -51,8 +51,9 @@ async function saveChapters([sel, nth, count]) {
 /** `limit`: أقصى ما بين رفع الإصبع وأول حركة على هذا الجهاز (المحاكي أبطأ من الجوال). */
 export async function openFast({ page, pressBack, sel = '.page.active .work-card', nth = 0, limit = 700 }) {
   await page.evaluate(watchOpen);
-  // الرئيسية حيث تركتها رحلة قبلها: على شاشة قصيرة قد لا تكون فيها بطاقة. ينزل إليها كما ينزل من يريدها
-  await page.evaluate((s) => [...document.querySelectorAll(s)].find((x) => x.checkVisibility() && x.getBoundingClientRect().width > 60)?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }), sel); await wait(700);
+  // حساب جديد على شاشة قصيرة: لا بطاقة في الشاشة، وما تحتها أقسام نائمة لا تُرسم حتى يُنزل إليها. ينزل كما تنزل الإصبع
+  const inView = (s) => [...document.querySelectorAll(s)].some((x) => { const r = x.getBoundingClientRect(); return x.checkVisibility() && r.width > 60 && r.bottom > 80 && r.top < innerHeight - 140; });
+  for (let i = 0; i < 16 && !(await page.evaluate(inView, sel)); i += 1) { await page.evaluate((k) => (k ? scrollBy({ top: innerHeight * 0.45, behavior: 'instant' }) : scrollTo({ top: 0, behavior: 'instant' })), i); await wait(500); }
   const title = await page.evaluate(saveChapters, [sel, nth, 391]), bad = [], seen = [];
   for (const name of ['الفتحة الأولى', 'الفتحة الثانية']) {
     const r = await page.evaluate(([s, n]) => globalThis.__openWatch(s, n, 'detail'), [sel, nth]);
