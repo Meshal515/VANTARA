@@ -11,6 +11,7 @@ import { joinStill } from '../join.js';
 import { workStyleOf } from '../appearance.js';
 import { buildMarkSheet } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
+import { holdMenu, releaseMenu } from '../watch-menu.js';
 import { createSeasonFirst, episodesAr, seasonNext } from './season-first.js';
 
 export function createCinemaHeaderTools(ctx) {
@@ -186,20 +187,7 @@ export function createCinemaHeaderTools(ctx) {
     v.menu.classList.toggle('open', open);
     v.bar.classList.toggle('menu-open', open);
     v.tools.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', String(open));
-    v.off?.();
-    v.off = null;
-    if (!open) return;
-    const away = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Escape') return;
-      if (e.type === 'pointerdown' && (v.menu.contains(e.target) || v.tools.contains(e.target))) return;
-      toggleCinemaMenu(false);
-    };
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', away, true);
-    v.off = () => {
-      document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', away, true);
-    };
+    if (open) holdMenu([v.menu, v.tools], () => toggleCinemaMenu(false)); else releaseMenu();
   }
 
   /** بعد تعليم حلقات: الحلقات والعدّاد وزر المشاهدة يتحدّثون في مكانهم (لا إعادة رسم للصفحة). */
@@ -311,7 +299,7 @@ export function createCinemaHeaderTools(ctx) {
     const menu = el('div', 'aw-menu cn-menu');
     menu.setAttribute('role', 'menu');
     bar.append(barTitle, tools, menu);
-    toolsView?.off?.();
+    if (toolsView?.menu.classList.contains('open')) releaseMenu();
     toolsView = { m, bar, tools, menu };
     paintCinemaTools(m);
 
