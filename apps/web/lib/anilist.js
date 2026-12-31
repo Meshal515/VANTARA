@@ -17,6 +17,7 @@
  * `anilistFetch(url, init, opts)` بديل `fetch` بالتوقيع نفسه: غير AniList يمر كما هو.
  */
 import { createShelf } from './anilist-shelf.js';
+import { withDeadline } from './deadline.js';
 
 const HOST = 'graphql.anilist.co';
 const WINDOW_MS = 60_000;
@@ -38,7 +39,7 @@ export class AnilistBusyError extends Error {
 }
 
 export function createAnilistGate({
-  fetchImpl = (...a) => globalThis.fetch(...a),
+  fetchImpl = (url, init = {}) => withDeadline((signal) => globalThis.fetch(url, { ...init, signal }), 15_000, init.signal ?? null),
   now = () => Date.now(),
   timer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => { try { clearTimeout(id); } catch {} },

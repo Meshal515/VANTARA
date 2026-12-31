@@ -72,3 +72,17 @@ export async function runChooser() {
   for (const [i, k] of [KEY, ONCE].entries()) { if (kept[i] === null) localStorage.removeItem(k); else localStorage.setItem(k, kept[i]); }
   return out;
 }
+
+/** شاشة الترحيب لمن جاءها وحسابه مفتوح: زر الرجوع إليه، ومن يستقبل اللمسة في وسطه (كان جسم الشاشة يغطيه). */
+export async function mountReturn() {
+  const { screenWelcome } = await import('/screens/welcome.js');
+  const stage = document.createElement('div');
+  stage.id = 'returnStage';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000';
+  window.__returned = 0;
+  stage.append(screenWelcome({ onServer() {}, onLocal() {}, onRestore() {}, activeSession: { displayName: 'مجرّب', avatarKey: null }, onResumeActive: () => { window.__returned += 1; } }));
+  document.body.append(stage);
+  await new Promise((r) => setTimeout(r, 1500));
+  const b = stage.querySelector('.gate__resume'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+  return { x, y, dpr: devicePixelRatio, height: Math.round(r.height), mine: b.contains(hit), hit: String(hit?.className ?? '') };
+}

@@ -246,3 +246,25 @@ it('an independently subscribed parent lookup survives cancellation of the detai
   parentReply({ ok: true, json: async () => ({ mappings: { imdb_id: 'tt98765105' }, episodes: {} }) });
   expect((await room)?.imdb).toBe('tt98765105');
 });
+
+// التخزين الصغير امتلأ على جوال المالك (31 ديسمبر 2026): فن 24 عملًا بحلقاته كان ربعه
+describe('فن العمل في التخزين الكبير', () => {
+  it('يُحفظ في IndexedDB لا في localStorage، ويُقرأ في الفتحة التالية بلا طلب، والقديم من الصغير يُزال', async () => {
+    const { IDBFactory } = await import('fake-indexeddb');
+    vi.resetModules();
+    const small = new Map([['vantara.tgart.az4-1', JSON.stringify({ at: Date.now(), data: { imdb: 'tt1', episodes: {} } })]]);
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('localStorage', { getItem: (k) => small.get(k) ?? null, setItem: (k, v) => small.set(k, String(v)), removeItem: (k) => small.delete(k), key: (i) => [...small.keys()][i], get length() { return small.size; } });
+    const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({ titles: {}, episodes: { 1: { title: { en: 'One' } } }, images: [], mappings: { imdb_id: 'tt99' } }) }));
+    try {
+      const first = await import('./art.js');
+      expect((await first.aniZipArt(77001, { fetchImpl })).imdb).toBe('tt99');
+      await vi.waitFor(() => expect([...small.keys()].filter((k) => k.startsWith('vantara.tgart.'))).toEqual([]));
+      vi.resetModules();
+      const again = await import('./art.js');
+      const got = await again.aniZipArt(77001, { fetchImpl });
+      expect(got.episodes[1].title).toBe('One');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); vi.resetModules(); }
+  });
+});

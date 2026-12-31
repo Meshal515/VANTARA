@@ -52,6 +52,15 @@ describe('محتوى يتبدّل في مكانه', () => {
     expect([out.opts.duration, out.opts.easing]).toEqual([DUR.enter, EASE.enter]);
     expect([into.opts.duration, into.opts.easing]).toEqual([DUR.enter, EASE.enter]);
   });
+  // بند «الترجمة التلقائية: شغّالة» من قائمة «⋮» المغلقة كان يطفو فوق عدد الفصول حتى 3 ثوانٍ (مقطع المالك، 31 ديسمبر 2026)
+  it('ما هو مخفي بأسلوبه لا تُظهره حركة الوصل', () => {
+    host().append(...html(card('a')));
+    const item = html('<button class="aw-menu-item" data-h="40"><span>الترجمة التلقائية</span></button>')[0], shown = html(card('b'))[0];
+    item._opacity = 0;
+    weave(host(), () => host().append(item, shown));
+    expect(of(item)).toHaveLength(0);
+    expect(of(shown)[0].keys.map((k) => k.opacity)).toEqual([0, 1]);
+  });
   it('بعد الحركة لا أثر: القديم يخرج ويرجع أسلوبه كما كان', () => {
     host().append(...html(card('a')));
     const old = host().firstElementChild;

@@ -288,8 +288,6 @@
   .v35.v35 .an-grid .an-card, .v35.v35 .cn-grid .cn-poster { width: auto; }
   .v35.v35 .cn-chart-copy b, .v35.v35.v35 #mangaHome .card-strip--chart .work-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 
-  .v35 .dw { --gutter: var(--dw-g); }
-
   /* الصفحات التي تملؤها البطاقات تأخذ الشاشة كلها: كانت تقف عند 1880 وحولها سواد نصف الشاشة في 3440 */
   .v35 :is(#home, #library, #search, #discover, #discoverList, #discoverNews, #collection, #animeCollection) { --wide-max: 3200px; }
 

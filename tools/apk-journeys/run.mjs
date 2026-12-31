@@ -21,14 +21,14 @@ import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { foldStories, readLook, setBlack } from './look-stage.mjs';
-import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
-import { readWelcomeWall, runChooser } from './entry-stage.mjs';
+import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, placeTile, readArranged, seeTile } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
@@ -85,6 +85,8 @@ async function journey(name, run) {
   if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
   await attempt(name, run);
+  // مسرح رحلة سقطت في منتصفها يبقى غطاءً فوق الشاشة، فتسقط بعده رحلات سليمة (31 ديسمبر 2026: واحدة أسقطت ثلاثًا)
+  await (async () => { const page = await appPage(device, PKG, 5_000); await page.evaluate(() => { for (const n of document.querySelectorAll('body > [id$="Stage"]')) n.remove(); }); })().catch(() => {});
 }
 /** أطول رحلة سليمة دقيقتان. ما تجاوز أربعًا عالق: يسقط بدليله ولا يحبس ما بعده (رحلة علقت 12 دقيقة بلا سطر واحد، 31 ديسمبر 2026). */
 const JOURNEY_LIMIT = 240_000;
@@ -507,23 +509,21 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, indicator: { frames: ind.frames, worstPx: +ind.worst.toFixed(1), jumpPx: +ind.jump.toFixed(1) }, pixels: { ...pixelNotes } };
 });
 
-await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وحده', async () => {
+await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض ولا حركة بلا نهاية والشاشة ساكنة، وبانر المانجا لا يلفّ وحده', async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  // كل حركة تعمل الآن على هيكل تحميل، أو بلا نهاية على أي شيء (عدا ما يقوده التمرير): لا شيء منها والشاشة ساكنة. كانت الموقوفة أيضًا
+  // طبقة رسوم تجبر ما فوقها على طبقة: 80 من 118 في الرئيسية (31 ديسمبر 2026)
   const pulses = async () => page.evaluate(() => {
-    const out = { onscreen: 0, offscreenRunning: 0, offscreenPaused: 0 };
+    const out = { onSkeleton: 0, endless: [], skeletons: document.querySelectorAll('.skeleton').length };
     for (const a of document.getAnimations()) {
-      if (a.animationName !== 'v35-pulse' || !a.effect?.target?.matches?.('.skeleton')) continue;
-      const r = a.effect.target.getBoundingClientRect();
-      const inView = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-      if (inView) out.onscreen += 1;
-      else if (a.playState === 'running') out.offscreenRunning += 1;
-      else out.offscreenPaused += 1;
+      if (/Scroll|View/.test(a.timeline?.constructor?.name ?? '')) continue;
+      const n = a.effect?.target, times = a.effect?.getComputedTiming?.().iterations;
+      if (n?.matches?.('.skeleton, .skeleton-line, .an-skel, .cn-skel')) out.onSkeleton += 1;
+      if (times === Infinity && n?.checkVisibility?.()) out.endless.push(`${a.animationName ?? 'js'}@${String(n.className?.baseVal ?? n.className).slice(0, 40)}`);
     }
-    out.skeletons = document.querySelectorAll('.skeleton').length;
-    out.unwatched = document.querySelectorAll('.skeleton:not([data-pulse])').length;
     return out;
   });
   const bySection = {};
@@ -534,8 +534,7 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
     await new Promise((r) => setTimeout(r, 1200));
     const p = await pulses();
     bySection[section] = p;
-    // كان كل هيكل ينبض بلا نهاية وهو خارج الشاشة: إعادة ترتيب طبقات الرسم في كل إطار (3.6 ث من 5.5 ث في القياس)
-    if (p.offscreenRunning) throw new Error(`${section}: ${p.offscreenRunning} هيكل غلاف ينبض خارج الشاشة`);
+    if (p.onSkeleton || p.endless.length) throw new Error(`${section}: حركة والشاشة ساكنة: ${JSON.stringify(p)}`);
   }
   // بانر المانجا لا يلفّ وحده، خارج الشاشة ولا أمامها (قرار المالك، 30 ديسمبر: «اللف بس عبر الضغط»). كان يلفّ كل 5.2 ث
   const heroCopy = () => page.evaluate(() => document.querySelector('#heroCopy .hero-name')?.textContent ?? '');
@@ -643,14 +642,14 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   return { swipes, opened };
 });
 
-await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع حقيقي، وإن رجع إلى بدايته لا يومض العمل التالي، والسحبة الكاملة تطوي المشهد كتابًا', async () => {
+await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع حقيقي، وإن رجع إلى بدايته لا يومض العمل التالي، والسحبة الكاملة تقلب إلى الكتاب، ولا يبقى إلا طبقة واحدة', async () => {
   const page = await appPage(device, PKG, 60_000);
   const at = await page.evaluate(mountDiscover);
   const px = (v) => Math.round(v * at.dpr), y = px(at.y);
   const seen = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
   seen.start = await page.evaluate(readDiscover);
-  if (seen.start.on !== 'cinema:1' || seen.start.windows !== 1) fail('بنر اكتشف لم يُرسم');
+  if (seen.start.on !== 'cinema:1' || seen.start.shots !== 1 || !seen.start.drawn) fail('بنر اكتشف لم يُرسم');
   // يمشي بإصبعه ثم يعود إلى نقطته تمامًا ويفلت
   await page.evaluate(armDiscover);
   const path = [0, 12, 26, 42, 60, 42, 26, 12, 0].map((d) => px(at.x + d));
@@ -658,15 +657,17 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   await new Promise((r) => setTimeout(r, 1200));
   seen.back = await page.evaluate(readDiscover);
   if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
-  // سحبة كاملة: المشهد ينطوي كتابًا، ولا تبقى نافذة ولا صورة زائدة
+  // سحبة كاملة: يقلب إلى كتاب المانجا، ولا تبقى طبقة ولا كلام زائد. ثلاث طبقات على الأكثر في الذاكرة: العمل وجاراه (المالك: قطع
+  // سوداء من نفاد ذاكرة الرسوم، 31 ديسمبر 2026)
   await page.evaluate(armDiscover);
   await device.shell(`input swipe ${px(at.x - 60)} ${y} ${px(at.x + 110)} ${y} 500`);
   await new Promise((r) => setTimeout(r, 1600));
   seen.next = await page.evaluate(readDiscover);
   await page.screenshot({ path: join(OUT, 'discover-book.png') }).catch(() => {});
-  if (seen.next.on !== 'manga:2' || !seen.next.book || seen.next.width > 80) fail('السحبة لم تطوِ المشهد كتابًا');
+  if (seen.next.on !== 'manga:2' || !seen.next.book || !seen.next.drawn || seen.next.width > 80) fail('السحبة لم تقلب إلى الكتاب');
   if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
-  if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
+  if (seen.next.shots !== 1 || seen.next.texts !== 1 || !seen.next.rest || seen.next.opened) fail('بقي أثر بعد الحركة');
+  if (seen.next.layers > 3) fail('طبقات أكثر من العمل وجاريه');
   await page.evaluate(closeDiscover);
   return seen;
 });
@@ -703,6 +704,29 @@ await journey('آخر القصة (31 ديسمبر): أسطر كاملة بلا �
   return { stories };
 });
 
+await journey('البحث (31 ديسمبر): يفتح على القسم الذي أنت فيه، وفيه عشرة أعمال وأبواب قبل أن تكتب، ولو كان التخزين ممتلئًا والمصدر لا يرد', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = {};
+  for (const section of ['manga', 'anime']) {
+    await boot(page, { section });
+    out[section] = await page.evaluate(searchOnSection);
+    await page.screenshot({ path: join(OUT, `search-${section}.png`) }).catch(() => {});
+    const s = out[section];
+    if (s.on !== { manga: 'مانجا', anime: 'أنمي' }[section] || s.ten < 8 || s.kinds.join() !== section || s.doors < 6 || !s.field) throw new Error('البحث: ' + JSON.stringify(out));
+  }
+  return out;
+});
+await journey('العودة إلى حسابك (31 ديسمبر): زر «ارجع إلى» فوق الترحيب تصل إليه اللمسة الحقيقية', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountReturn);
+  await page.screenshot({ path: join(OUT, 'welcome-return.png') }).catch(() => {});
+  if (!at.mine || at.height < 44) throw new Error('زر الرجوع إلى الحساب مغطى: ' + JSON.stringify(at));
+  await device.shell(`input tap ${Math.round(at.x * at.dpr)} ${Math.round(at.y * at.dpr)}`);
+  await new Promise((r) => setTimeout(r, 900));
+  const pressed = await page.evaluate(() => { const n = window.__returned; document.querySelector('#returnStage')?.remove(); delete window.__returned; return n; });
+  if (pressed !== 1) throw new Error(`اللمسة لم تصل الزر: ${pressed}`);
+  return at;
+});
 await journey('البحث بلا إنترنت (30 ديسمبر): يقول «تعذّر البحث» والكلمة باقية وزر الإعادة يُلمس، لا «لا نتائج»', async () => {
   const page = await appPage(device, PKG, 60_000);
   await boot(page, { section: 'manga' });

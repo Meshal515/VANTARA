@@ -49,7 +49,7 @@ export async function foldStories() {
     const range = document.createRange(); range.selectNodeContents(p);
     const wide = [...range.getClientRects()].filter((r) => r.right > box.right + 1 || r.left < box.left - 1).length;
     const row = { page: p.className.split(' ')[0], kind, lines: +lines.toFixed(2), wide, faded: (s.maskImage ?? s.webkitMaskImage ?? 'none') !== 'none', clamp: s.webkitLineClamp, more: more.getClientRects().length > 0, end: s.direction };
-    if (kind !== 'short') { toggleStory(p, more); row.open = p.scrollHeight <= p.clientHeight + 2 && p.clientHeight > box.height && getComputedStyle(p).maskImage === 'none' && more.textContent === 'أقل' && more.getClientRects().length > 0; toggleStory(p, more); }
+    if (kind !== 'short') { toggleStory(p, more); row.open = p.scrollHeight <= p.clientHeight + 2 && p.clientHeight > box.height && (getComputedStyle(p).maskImage ?? getComputedStyle(p).webkitMaskImage) === 'none' && more.textContent === 'أقل' && more.getClientRects().length > 0; toggleStory(p, more); }
     out.push(row);
   }
   stage.remove();
