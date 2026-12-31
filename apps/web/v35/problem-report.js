@@ -126,7 +126,7 @@ export function openReport({ sync, openSheet, closeSheet, el, toast, screen }) {
       paint();
       void Promise.resolve(sync.pull()).catch(() => {}).then(() => {
         blocked = judge();
-        if (!sync.supports(FEATURE) && sync.health().lastError) blocked = 'ما قدرنا نصل خادمك الآن. نصك محفوظ، حاول بعد شوي.';
+        if (!sync.supports(FEATURE) && sync.health().lastError) blocked = 'تعذّر الوصول إلى خادمك الآن. نصك محفوظ، حاول بعد قليل.';
         paint();
       });
     }

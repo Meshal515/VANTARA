@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   requestFirstParty: call('request-first-party'),
   setFirstPartyOrigin: call('first-party-origin'),
   requestCloudflareApi: call('request-cloudflare-api'),
+  // أسرار هذا الجهاز (رمز Cloudflare للمالك) مشفّرة بحساب ويندوز: أربع عمليات تُفحص في العملية الرئيسية
+  secretStore: call('secret-store'),
   verifySource: call('verify-source'),
   // محرك إضافات المانجا (Suwayomi محليًا): دالة واحدة بأسماء معروفة فقط تُفحص في العملية الرئيسية
   mangaEngine: call('manga-engine'),
@@ -31,6 +33,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   previewFrame: call('preview-frame'),
   // حضور Discord: نشاط بحقول معروفة تُفحص في العملية الرئيسية (discord-rpc.cjs)
   discordPresence: call('discord-presence'),
+  momentStill: call('moment-still'),
   openExternal: call('open-external'),
   saveTextFile: call('save-text-file'),
   openUpdatePage: call('open-update-page'),

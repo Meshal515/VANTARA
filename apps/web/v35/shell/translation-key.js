@@ -84,7 +84,7 @@ export function createTranslationKey(ctx) {
       function removal(place) {
         let sure = false;
         const b = button('btn btn-secondary', 'احذفه', async () => {
-          if (!sure) { sure = true; b.className = 'btn btn-danger'; b.textContent = 'اضغط مرة ثانية للحذف'; return; }
+          if (!sure) { sure = true; b.className = 'btn btn-danger'; b.textContent = 'اضغط مرة أخرى للحذف'; return; }
           b.disabled = true;
           const out = place === 'device' ? await removeDeviceKey() : await settle(removeServerKey(sync));
           if (closed) return;

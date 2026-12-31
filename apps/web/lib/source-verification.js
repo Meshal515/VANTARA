@@ -5,14 +5,14 @@ const validHost = value => typeof value === 'string' && value.length <= 253 && /
 // enter the UI. Never echo a source URL, bridge exception or cookie value.
 export function verificationMessage(result={}) {
   // «إلغاء» من المستخدم وحده يقال إلغاءً؛ إغلاق الصفحة لسبب آخر يقول سببه
-  if(result.state==='cancelled'&&(!result.reason||result.reason==='user_cancelled'))return 'أُلغي التحقق. تقدر تحاول مرة ثانية.';
+  if(result.state==='cancelled'&&(!result.reason||result.reason==='user_cancelled'))return 'أُلغي التحقق. يمكنك المحاولة من جديد.';
   const messages={
     unsupported_webview:'إصدار Android لا يدعم صفحة التحقق المعزولة. استخدم مصدرًا آخر.',
     unsupported_profile:'حدّث Android System WebView لدعم جلسة تحقق منفصلة لهذا المصدر. بقيت جلساتك محفوظة.',
     isolation_unavailable:'تعذّر عزل صفحة التحقق بأمان. بقيت جلساتك محفوظة.',
-    renderer_gone:'توقفت صفحة التحقق. بقي المصدر مثبتًا وتقدر تعيد المحاولة يدويًا.',
+    renderer_gone:'توقفت صفحة التحقق. بقي المصدر مثبتًا ويمكنك إعادة المحاولة بنفسك.',
     webview_unavailable:'تعذّر فتح صفحة التحقق. تحقق من تحديث Android System WebView.',
-    timeout:'انتهت مهلة التحقق. تقدر تعيد المحاولة يدويًا.',
+    timeout:'انتهت مهلة التحقق. يمكنك إعادة المحاولة بنفسك.',
     network_blocked:'الموقع محجوب على شبكتك. جرّب شبكة أخرى أو VPN ثم أعد المحاولة.',
     network_error:'تعذّر تحميل صفحة التحقق من المصدر. حاول لاحقًا.',
     tls_error:'تعذّر تأمين الاتصال بالمصدر بسبب شهادة الموقع.',
@@ -21,17 +21,17 @@ export function verificationMessage(result={}) {
     invalid_endpoint:'عنوان صفحة التحقق غير صالح.',
     cookie_rejected:'اكتمل عرض التحقق، لكن تعذّر حفظ جلسته.',
     cookie_store_unavailable:'تعذّر حفظ جلسة التحقق. لم تُحذف جلساتك الحالية.',
-    launch_failed:'تعذّر فتح صفحة التحقق. تقدر تعيد المحاولة يدويًا.',
+    launch_failed:'تعذّر فتح صفحة التحقق. يمكنك إعادة المحاولة بنفسك.',
     interrupted:'توقفت جلسة التحقق قبل اكتمالها.',
     proxy_unavailable:'تعذّر فتح مسار شبكة المصدر لصفحة التحقق. حدّث Android System WebView.',
-    still_challenged:'الموقع لم يقبل التحقق بعد. افتحه مرة ثانية وأكمل التحدي حتى تظهر صفحة الموقع.',
+    still_challenged:'الموقع لم يقبل التحقق بعد. افتحه من جديد وأكمل التحدي حتى تظهر صفحة الموقع.',
     // الحكم الأخير من الموقع نفسه (طلب المحرك بعد نقل الجلسة)، لا من إغلاق الصفحة
     unconfirmed:'اكتمل التحقق في الصفحة، لكن تعذّر الوصول إلى الموقع للتأكد من قبوله. أعد المحاولة بعد قليل.',
     no_clearance:'فتح الموقع في صفحة التحقق دون أن يصدر جلسة تحقق، فلا شيء يُنقل للمحرك. قد يرفض الموقع المحرك ببصمة الاتصال لا بالكوكي.',
     no_session_cookie:'لم تُصدر صفحة التحقق أي جلسة يمكن نقلها للمحرك.',
     cookie_scope_mismatch:'انتهت صفحة التحقق على موقع آخر؛ لم تُنقل جلستها حماية لحسابك.',
   };
-  return Object.hasOwn(messages,result.reason)?messages[result.reason]:'لم يكتمل التحقق. تقدر تحاول مرة ثانية.';
+  return Object.hasOwn(messages,result.reason)?messages[result.reason]:'لم يكتمل التحقق. يمكنك المحاولة من جديد.';
 }
 export function nativeVerificationPlugin() {
   // ويندوز: الإضافة نفسها بشكلها من جسر سطح المكتب (desktop/boot.js) وصفحة تحقق ظاهرة من العملية الرئيسية

@@ -888,7 +888,7 @@ export function createAnimeWorkPage($ctx) {
     if (!dl) return;
     const movie = isMovie(m);
     const total = m.aired || m.episodes || 0;
-    if (!movie && !total) return toast('الحلقات ما وصلت بعد، لحظة');
+    if (!movie && !total) return toast('لم تصل الحلقات بعد، لحظة');
     const units = movie ? [{ key: 'movie', number: 1 }] : Array.from({ length: total }, (_, i) => ({ key: `e${i + 1}`, number: i + 1 }));
     let current = 1;
     if (!movie) while (current < total && epRecord(m, current).done) current++;

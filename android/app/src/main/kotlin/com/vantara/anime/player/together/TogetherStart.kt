@@ -28,23 +28,23 @@ object TogetherStart {
         roster.filter { !it.host && it.userId != me && !(it.state in READY && (roomKey == null || it.mediaKey == null || it.mediaKey == roomKey)) }
 
     fun waitingText(names: List<String>): String =
-        if (names.isEmpty()) "ما نقدر نبدأ: بانتظار الكل يجهز"
-        else "ما نقدر نبدأ: بانتظار ${names.take(3).joinToString(" و")} ${if (names.size > 1) "يجهزون" else "يجهز"}"
+        if (names.isEmpty()) "لا يمكن البدء: بانتظار أن يجهز الجميع"
+        else "لا يمكن البدء: بانتظار ${names.take(3).joinToString(" و")} ${if (names.size > 1) "يجهزون" else "يجهز"}"
 
     fun message(gate: Gate): String? = when (gate) {
         Gate.PICK_SERVER -> "اختر سيرفرك أول"
         Gate.OFFLINE -> "الاتصال بالغرفة انقطع — نعيد الاتصال…"
         Gate.PREPARING -> "نجهّز فيديوك… «البدء» يتفعّل لحظة جاهزيته"
-        Gate.GUESTS -> "ما نقدر نبدأ: بانتظار الكل يجهز"
+        Gate.GUESTS -> "لا يمكن البدء: بانتظار أن يجهز الجميع"
         Gate.SEND -> null
     }
 
     /** الأمر لم يُرسل (المقبس مغلق) رغم أن الحالة قالت متصل: سباق انقطاع. */
-    const val SEND_FAILED = "ما وصل أمر البدء — الاتصال انقطع، جرّب بعد لحظة"
+    const val SEND_FAILED = "لم يصل أمر البدء: انقطع الاتصال، جرّب بعد لحظة"
     /** الخادم رفض: لست المضيف عنده (انتقلت الاستضافة) أو لا تملك التحكم. */
     const val DENIED = "الغرفة رفضت الأمر: التحكم بالتشغيل للمضيف"
     /** أُرسل ولم تصل حالة البدء خلال المهلة. */
-    const val NO_REPLY = "الغرفة ما ردّت على «البدء» — جرّب مرة ثانية"
+    const val NO_REPLY = "الغرفة ما ردّت على «البدء» — جرّب من جديد"
     const val REPLY_TIMEOUT_MS = 5_000L
     /** العدّ التنازلي المشترك المرسل مع أول «البدء». */
     const val COUNTDOWN_MS = 3_000L

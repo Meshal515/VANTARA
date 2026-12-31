@@ -21,15 +21,24 @@ on:
         description: 'نمط أسماء الرحلات (تشخيص). فارغ = كلها'
         type: string
         default: ''
+      api:
+        description: 'مستوى أندرويد. أقدم من 33 يشغّل رحلة الجهاز القديم وحدها'
+        type: string
+        default: '34'
 permissions:
   contents: read
 concurrency:
-  group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}-${{ inputs.only }}
+  group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}-${{ inputs.only }}-${{ inputs.api }}
   cancel-in-progress: true
 jobs:
+  # ثلاثة محاكيات معًا، كل واحد بجزئه: كل الرحلات في ثلث الوقت. التشخيص (only) والجهاز القديم على محاكٍ واحد
   journeys:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((inputs.probe || inputs.only || (inputs.api && inputs.api < 33)) && '["1/1"]' || '["1/3","2/3","3/3"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -62,24 +71,40 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install Playwright (Android driver)
         run: npm install --prefix "$RUNNER_TEMP/journeys" --no-save playwright@1.56.1
+      # انهيار المحاكي يترك سببه هنا: ذاكرة الجهاز وعملية المحاكي كل ثانيتين، ورسائل النواة
+      - name: Watch the emulator process
+        run: |
+          nohup bash -c 'while true; do echo "$(date -u +%H:%M:%S) free=$(free -m | awk "/Mem/{print \$7}")MB $(ps -eo rss,comm --sort=-rss | awk "/qemu|emulator/{printf \"%s=%dMB \", \$2, \$1/1024}")"; sleep 2; done' > "$RUNNER_TEMP/emulator-watch.txt" 2>&1 &
       - name: Run journeys on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
           APK_JOURNEYS_OUT: apk-journeys-evidence
           JOURNEYS: ${{ inputs.only }}
-          JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || 'run.mjs' }}
+          JOURNEY_PART: ${{ matrix.part }}
+          JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || (inputs.api && inputs.api < 33) && 'old-phone.mjs' || 'run.mjs' }}
+        # swangle (ANGLE فوق Vulkan): عارض swiftshader_indirect القديم يُسقط عملية المحاكي نفسها أثناء تبديل الأقسام
         with:
-          api-level: 34
-          arch: x86_64
+          api-level: ${{ inputs.api || '34' }}
+          # api 30 صورة x86: جهاز 32 بت فعلًا (يترجم armeabi-v7a وحدها)، فتثبت الرحلة القديمة أن النسخة تُثبَّت وتعمل عليه
+          arch: ${{ inputs.api == '30' && 'x86' || 'x86_64' }}
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ endsWith(inputs.only, '@swiftshader') && 'swiftshader_indirect' || 'swangle_indirect' }} -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1) node tools/apk-journeys/$JOURNEY_SCRIPT; status=$?; adb pull /sdcard/motion-switch.mp4 apk-journeys-evidence/motion-switch.mp4 || true; exit $status
+      - name: Emulator end state
+        if: failure()
+        run: |
+          tail -45 "$RUNNER_TEMP/emulator-watch.txt"
+          sudo dmesg | grep -iE "segfault|out of memory|killed process|trap|qemu" | tail -10 || true
+          mkdir -p apk-journeys-evidence/emulator
+          cp "$RUNNER_TEMP/emulator-watch.txt" apk-journeys-evidence/emulator/ || true
+          find /tmp/android-* -name '*.dmp' -size -60M -exec cp {} apk-journeys-evidence/emulator/ \; 2>/dev/null || true
+          ls -la apk-journeys-evidence/emulator
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
         with:
-          name: apk-journeys-evidence
+          name: apk-journeys-evidence-${{ strategy.job-index }}
           retention-days: 7
           path: apk-journeys-evidence/

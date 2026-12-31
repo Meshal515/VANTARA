@@ -1,0 +1,170 @@
+import { parseHTML } from 'linkedom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createNewsPage, sharpCover } from './news.js';
+import { createSearchPage } from './search.js';
+import { createDiscoverWorld } from './world.js';
+import { reelFrames, reelPose } from './pick.js';
+
+vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null }));
+vi.mock('../depth.js', () => ({ mountDepth: () => () => {} }));
+const net = vi.hoisted(() => ({ search: null, related: async () => null, browse: async () => ({ items: [], hasNext: false }) }));
+vi.mock('../../lib/discover-feed.js', async (orig) => ({ ...await orig(), loadFeed: async () => JSON.parse(localStorage.getItem('vantara.discover.feed.v1')), searchAll: (...a) => net.search(...a), related: (...a) => net.related(...a), browse: (...a) => net.browse(...a) }));
+
+const mem = new Map();
+const { document, Event } = parseHTML('<!doctype html><html><body></body></html>');
+Object.assign(globalThis, {
+  document, Event, localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), clear: () => mem.clear() },
+  getComputedStyle: () => ({ opacity: '1', transform: 'none', objectPosition: '50% 50%', fontSize: '16px', borderTopLeftRadius: '0px' }),
+  Image: class { set src(v) { this._s = v; this.naturalWidth = 200; this.naturalHeight = 300; queueMicrotask(() => this.onload?.()); } get src() { return this._s; } },
+  scrollTo: () => {}, scrollBy: () => {}, scrollY: 0, innerHeight: 800, innerWidth: 1280, requestAnimationFrame: (f) => setTimeout(f, 0),
+});
+// linkedom بلا تخطيط: المستطيلات صفر، فالوصل يختصر نفسه ويبقى السلوك
+if (!Object.getPrototypeOf(document.createElement('div')).getBoundingClientRect) Object.getPrototypeOf(Object.getPrototypeOf(document.createElement('div'))).getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+
+const item = (kind, n, o = {}) => ({ kind, ref: kind === 'manga' ? `ext:m${n}` : `${kind}:${n}`, n, title: `${kind} ${n}`, names: {}, synonyms: [], cover: 'data:,', small: 'data:,', wide: 'data:,', logo: null, genres: ['Action'], score: 8, year: 2020, form: 'مسلسل', count: null, status: null, popularity: 10, text: '', ...o });
+const many = (kind, from, n) => Array.from({ length: n }, (_, i) => item(kind, from + i));
+const el = (tag, cls, t) => { const n = document.createElement(tag); if (cls) n.className = cls; if (t !== undefined) n.textContent = t; return n; };
+
+function setup() {
+  document.body.innerHTML = '<div id="discover"><div id="worldDiscover"></div></div><div id="search"><div id="worldSearch"></div></div><section id="discoverList"></section><section id="discoverPick"></section><section id="discoverNews"></section>';
+  let page = 'discover';
+  const recent = [];
+  const ctx = {
+    el, root: document.body, glyph: () => '<svg></svg>', q: (id) => document.getElementById(id), sync: {}, genreAr: (g) => g, showPage: (id) => { page = id; }, currentPage: () => page, goBack: vi.fn(),
+    openSheet: vi.fn(), closeSheet: vi.fn(), haptic: () => {}, openItem: vi.fn(), inList: () => false, toggleList: vi.fn(), openUpdates: vi.fn(), account: () => 'u', addonRuntime: async () => { throw new Error('none'); },
+    recent: { list: () => recent, remember: (t) => recent.push(t), clear: () => { recent.length = 0; } }, owned: () => new Set(['anime:1']), seeds: () => [], updates: () => [], random: () => 0.3,
+  };
+  return { ctx, world: createDiscoverWorld(ctx), page: () => page, root: document.getElementById('worldDiscover') };
+}
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify({ v: 1, at: Date.now(), aTrend: many('anime', 1, 8), aTop: many('anime', 20, 8), aired: many('anime', 40, 4).map((x) => ({ ...x, unit: 3, at: Date.now() })), mTrend: many('manga', 1, 8), mTop: many('manga', 20, 8), movies: many('cinema', 1, 6), series: [], topMovies: many('cinema', 20, 6), topSeries: [], faces: {} }));
+});
+
+describe('«اكتشف» الواحد', () => {
+  it('المحفوظ يرسم الصفحة فورًا، وتبديل العالم يبدّل المشهد والمقاطع في الصفحة نفسها', async () => {
+    const { world, root, page } = setup();
+    world.show();
+    expect(root.querySelectorAll('.dw-door').length).toBe(10);
+    root.querySelector('.dw-worlds [data-v=manga]').click();
+    expect(page()).toBe('discover');
+    expect(root.dataset.world).toBe('manga');
+    await vi.waitFor(() => expect(root.querySelector('.dw-scene').dataset.kind).toBe('manga'));
+    expect(localStorage.getItem('vantara.discover.world.v1')).toBe('manga');
+  });
+  it('زيارة ثانية بلا بيانات جديدة لا تعيد بناء الصفحة', () => {
+    const { world, root } = setup();
+    world.show();
+    const first = root.querySelector('.dw-genres');
+    world.show();
+    expect(root.querySelector('.dw-genres')).toBe(first);
+  });
+  it('البحث صفحة وحده للعوالم كلها، و«اكتشف» بلا حقل بحث وبابه أيقونة تفتحها', () => {
+    const { ctx, world, root, page } = setup();
+    const search = createSearchPage(ctx);
+    ctx.openSearch = () => search.open({ focus: false });
+    world.show();
+    expect(root.querySelector('input')).toBeNull();
+    root.querySelector('.dw-worlds [data-v=anime]').click();
+    root.querySelector('.dw-find-open').click();
+    expect(page()).toBe('search');
+    // عالم «اكتشف» لا يضيّق البحث: زر البحث للكل
+    expect(search.state().world).toBe('all');
+    expect(document.querySelectorAll('#worldSearch .dw-hot-b').length).toBeGreaterThan(3);
+  });
+  it('نتيجة استعلام قديم لا تكتب فوق الجديد، وأقرب نتيجة أول ما يُرى', async () => {
+    vi.useFakeTimers();
+    const { ctx } = setup();
+    const search = createSearchPage(ctx);
+    search.open({ focus: false });
+    const calls = [];
+    net.search = (q, o) => { calls.push([q, o]); return new Promise(() => {}); };
+    const root = document.getElementById('worldSearch');
+    const input = root.querySelector('.dw-input');
+    const type = async (t) => { input.value = t; input.dispatchEvent(new Event('input')); await vi.advanceTimersByTimeAsync(400); };
+    await type('one'); await type('two');
+    expect(calls.map(([q]) => q)).toEqual(['one', 'two']);
+    calls[0][1].onWorld('anime', [item('anime', 900, { title: 'STALE' })]);
+    for (const w of ['anime', 'manga', 'cinema']) calls[1][1].onWorld(w, w === 'anime' ? [item('anime', 901, { title: 'two', popularity: 90000 })] : []);
+    expect(root.querySelector('.dw-results').firstElementChild.textContent).toContain('two');
+    expect(root.textContent).not.toContain('STALE');
+    vi.useRealTimers();
+  });
+  it('عمل من مصدرك يطابق اسم البحث: يأتي بترتيبه، لا يختفي خلف «الكل» في آخر القائمة', async () => {
+    const { ctx } = setup();
+    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', names: undefined, synonyms: undefined, score: null, popularity: undefined })];
+    const search = createSearchPage(ctx);
+    search.open({ focus: false });
+    net.search = async (_q, o) => { o.onWorld('anime', []); o.onWorld('manga', many('manga', 900, 9)); o.onWorld('cinema', []); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input');
+    input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
+    search.destroy();
+  });
+  it('التصنيف يفتح صفحته، والعالم يتبدّل داخلها بلا مغادرة', async () => {
+    const asked = [];
+    net.browse = async (spec) => { asked.push(spec.world); return { items: many(spec.world === 'all' ? 'anime' : spec.world, 1, 5), hasNext: false }; };
+    const { world, root, page } = setup();
+    world.show();
+    root.querySelector('.dw-door').click();
+    expect(page()).toBe('discoverList');
+    document.querySelector('#discoverList .dw-names [data-v=cinema]').click();
+    await new Promise((r) => setTimeout(r));
+    expect(asked).toEqual(['all', 'cinema']);
+    expect([...document.querySelectorAll('#discoverList [data-ref]')].every((n) => n.dataset.kind === 'cinema')).toBe(true);
+    expect(page()).toBe('discoverList');
+  });
+  it('«اختر لي» يهبط على عمل ليس في مكتبتك، ولا يعيده في المرة التالية', async () => {
+    document.documentElement.dataset.motion = 'off';
+    const { world, page } = setup();
+    world.show();
+    world.pick('anime');
+    expect(page()).toBe('discoverPick');
+    const landed = async () => { await vi.waitFor(() => expect(document.getElementById('discoverPick').dataset.state).toBe('landed')); return document.querySelector('#discoverPick .dw-name').textContent; };
+    const a = await landed();
+    expect(a).not.toBe('anime 1');
+    document.querySelector('.dw-pick-copy .dw-side:last-child').click();
+    const b = await landed();
+    expect(b).not.toBe(a);
+    delete document.documentElement.dataset.motion;
+  });
+  it('لا نتائج: يقولها، ويعطي «ابحث في الكل» والرائج، لا صفحة فارغة. وبلا شبكة يقول غير ذلك', async () => {
+    const { ctx } = setup();
+    const search = createSearchPage(ctx);
+    search.open({ focus: false });
+    const root = document.getElementById('worldSearch');
+    const ask = async (reply) => { net.search = async (_q, o) => { for (const w of ['anime', 'manga', 'cinema']) o.onWorld(w, reply); }; const i = root.querySelector('.dw-input'); i.value = `q${Math.random()}`; i.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 340)); };
+    await ask([]);
+    expect(root.textContent).toContain('لم نجد');
+    root.querySelector('.dw-worlds [data-v=cinema]').click();
+    expect(root.querySelector('.dw-note').textContent).toContain('ابحث في الكل');
+    expect(root.querySelectorAll('.dw-hot-b').length).toBeGreaterThan(3);
+    await ask(null);
+    expect(root.textContent).toContain('تعذّر البحث');
+    expect(root.textContent).not.toContain('لم نجد');
+  });
+  it('«آخر التحديثات»: صفحة واحدة تبدّل القسم في مكانها، ولا يبقى خط القسم السابق يعمل', () => {
+    const { ctx, page } = setup();
+    const asked = [];
+    ctx.wakeLatest = () => {};
+    ctx.timelineOptions = (section, visible) => { asked.push([section, visible]); return { section, el, visible, empty: () => el('div'), open: () => {} }; };
+    const news = createNewsPage(ctx);
+    news.open('cinema');
+    expect(page()).toBe('discoverNews');
+    document.querySelector('#discoverNews [data-v=anime]').click();
+    expect(asked.map(([s]) => s)).toEqual(['cinema', 'anime']);
+    expect(asked[0][1]()).toBe(false);
+    expect(asked[1][1]()).toBe(true);
+    expect(document.querySelectorAll('.dw-newsline').length).toBe(1);
+    news.destroy();
+    expect(sharpCover('https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx1.png')).toContain('/cover/large/');
+    expect(sharpCover('https://x.test/a.jpg')).toBe('https://x.test/a.jpg');
+  });
+  it('العجلة: الأوسط مواجه وكامل، والبعيد مخفي، وكل غلاف ينتهي في مكانه', () => {
+    expect(reelPose(0)).toMatchObject({ opacity: 1 });
+    expect(reelPose(0).transform).toContain('rotateY(0.0deg)');
+    expect(reelPose(3).opacity).toBe(0);
+    expect(reelFrames(18, 18).at(-1)).toEqual(reelPose(0));
+    expect(reelFrames(0, 18)[0]).toEqual(reelPose(0));
+  });
+});

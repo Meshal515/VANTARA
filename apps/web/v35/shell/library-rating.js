@@ -71,7 +71,7 @@ export function createLibraryRating(ctx) {
       const slots = topSlots();
       const here = slots.findIndex((r) => r?.series_ref === d.seriesRef);
       body.append(el('h3', null, here >= 0 ? `في أفضل 5 — رقم ${here + 1}` : 'أضف إلى أفضل 5'));
-      const note = el('p', null, 'اختر رقمه. الخانة المشغولة يطلع عملها أو يبادل مكانه.');
+      const note = el('p', null, 'اختر رقمه. الخانة المشغولة يخرج عملها أو يتبادلان المكان.');
       note.style.marginBottom = '8px';
       body.append(note);
       const list = el('div', 'top-slots');
@@ -81,11 +81,11 @@ export function createLibraryRating(ctx) {
         b.append(el('span', `top-slot-no${i === 0 ? ' top-slot-no--gold' : ''}`, String(i + 1)));
         const t = el('bdi', 'top-slot-title', row ? topTitle(row) : 'فارغة');
         b.append(t);
-        if (row && i !== here) b.append(el('span', 'top-slot-hint', here >= 0 ? 'يبادل' : 'يطلع'));
+        if (row && i !== here) b.append(el('span', 'top-slot-hint', here >= 0 ? 'يبادل' : 'يخرج'));
         b.onclick = () => {
           ctx.closeSheet();
           placeInTop(d, i + 1);
-          toast(`صار رقم ${i + 1} في أفضل 5`);
+          toast(`أصبح رقم ${i + 1} في أفضل 5`);
           afterLibraryChange();
         };
         list.append(b);
@@ -130,12 +130,12 @@ export function createLibraryRating(ctx) {
           button.onclick = () => {
             ctx.closeSheet();
             placeInTop(descriptorOf(work), position);
-            toast(`صار رقم ${position} في أفضل 5`);
+            toast(`أصبح رقم ${position} في أفضل 5`);
             void ctx.profile.show(ctx.me());
           };
           list.append(button);
         }
-        if (!works.length) list.append(el('p', null, 'ما لقينا عملًا. افتح صفحة العمل وأضفه إلى أفضل 5.'));
+        if (!works.length) list.append(el('p', null, 'لم نجد عملًا. افتح صفحة العمل وأضفه إلى أفضل 5.'));
       };
       input.oninput = paint;
       body.append(input, list);

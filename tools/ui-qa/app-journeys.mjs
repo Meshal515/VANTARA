@@ -11,12 +11,14 @@ const text = (p, sel = 'body') => p.evaluate((sel) => document.querySelector(sel
 async function open(o = {}) {
   const h = await launchApp(o); const p = h.page;
   await p.goto(h.origin); await p.waitForSelector('.vwel__card--secondary'); await sleep(2600);
-  await p.click('.vwel__card--secondary'); await p.click('.gate-empty-plus'); await p.waitForSelector('.vacct__input'); await sleep(400);
-  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await homeShown(p); await sleep(2500);
+  await p.click('.vwel__card--secondary'); await p.waitForSelector('.vacct__input'); await sleep(400);
+  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.click('.vchoose.is-live .vchoose__skip', { timeout: 20000 }); await homeShown(p); await sleep(2500);
   return h;
 }
 const section = async (p, id) => { await p.click('#sectionSwitch'); await sleep(500); await p.click(`#secOpt-${id}`); await sleep(2000); };
-const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
+// صفحة البحث الواحدة (discover/search.js): عمل المصدر المثبت يلحق بنتائج المانجا
+const found = async (p, name) => { await p.click('#worldSearch .dw-worlds [data-v=manga]'); await p.waitForFunction((n) => [...document.querySelectorAll('.dw-results button')].some((b) => b.textContent.includes(n)), name, { timeout: 8000 }); await p.locator('.dw-results button', { hasText: name }).first().click(); };
+const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.sg-row, .settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
 async function journey(name, options, run) {
   if (only && !name.includes(only)) return;
   const h = await open(options);
@@ -26,8 +28,8 @@ async function journey(name, options, run) {
 const expect = (ok, why) => { if (!ok) throw new Error(why); };
 
 await journey('مانجا: بحث وفتح وقراءة، والمكتبة والتقدم باقيان بعد إعادة التشغيل', {}, async (p) => {
-  await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('#searchInput', 'Work 12'); await sleep(1800);
-  await p.locator('#searchGrid > *').first().click(); await sleep(2500); await p.click('#libraryBtn');
+  await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('.dw-input', 'Work 12'); await sleep(1800);
+  await found(p, 'Work 12'); await sleep(2500); await p.click('#libraryBtn');
   await p.click('#readCta'); await sleep(2500);
   for (let i = 0; i < 6; i += 1) { await p.evaluate(() => { document.querySelector('#rdScroll').scrollTop += 683; }); await sleep(700); }
   await sleep(5500); await back(p); await sleep(500);
@@ -74,8 +76,8 @@ await journey('حساب محلي بلا مصادر: صفحة العمل تقول
 
 await journey('مصدر يطلب تحققًا: لا يُفتح شيء بلا ضغطة، وبعد التحقق تنضم فصوله وحده', {}, async (p) => {
   await p.evaluate(() => { window.__native.challenge = { 'fx.beta': 'beta.example' }; });
-  await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('#searchInput', 'Work 15'); await sleep(1800);
-  await p.locator('#searchGrid > *').first().click(); await sleep(3500);
+  await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('.dw-input', 'Work 15'); await sleep(1800);
+  await found(p, 'Work 15'); await sleep(3500);
   expect(await p.evaluate(() => !window.__native.calls.some((c) => c.name === 'verify')), 'فُتح التحقق بلا ضغطة');
   await p.evaluate(() => document.querySelector('.source-chip--all').click()); await sleep(700);
   const n = await p.evaluate(() => { window.__native.calls.length = 0; const b = [...document.querySelectorAll('#sheetBody button')].find((x) => /تحقّق/.test(x.textContent)); b?.click(); return Boolean(b); });
@@ -102,8 +104,8 @@ await journey('زر الرجوع يغلق لوحة الرمز والصفحة ت�
 await journey('بلا إنترنت: الرئيسية والمكتبة تفتحان، والبحث يقول السبب ويعرض الإعادة', {}, async (p, h) => {
   await h.setOffline(true); await p.reload(); await homeShown(p); await h.setOffline(true); await sleep(3000);
   expect(await p.evaluate(() => [...document.querySelectorAll('#home img')].filter((i) => i.complete && i.naturalWidth && i.getBoundingClientRect().width > 60).length) > 0, 'الرئيسية بلا أغلفة');
-  await p.evaluate(() => document.querySelector('#bottomNav [data-arg="search"]').click()); await sleep(500); await p.fill('#searchInput', 'Work 12'); await sleep(3000);
-  expect(/أعد المحاولة/.test(await text(p, '#searchGrid')), `البحث: ${await text(p, '#searchGrid')}`);
+  await p.evaluate(() => document.querySelector('#bottomNav [data-arg="search"]').click()); await sleep(500); await p.fill('.dw-input', 'Work 12'); await sleep(3000);
+  expect(/أعد المحاولة/.test(await text(p, '.dw-results')), `البحث: ${await text(p, '.dw-results')}`);
 });
 console.log(failed ? `\n${failed} رحلة فشلت` : '\napp-journeys: كلها نجحت');
 process.exit(failed ? 1 : 0);

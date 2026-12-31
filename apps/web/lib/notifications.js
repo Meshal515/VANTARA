@@ -103,6 +103,16 @@ export function togetherInvite(row, actor) {
   return { code, title: `${actor} يدعوك ${reading ? 'تقرأ' : 'تشاهد'} معه` };
 }
 
+const countAr = (n) => (n === 2 ? 'إشعاران جديدان' : n <= 10 ? `${n} إشعارات جديدة` : `${n} إشعارًا جديدًا`);
+/**
+ * ما وصل وأنت غائب، في تنبيه واحد: العدد، ثم أحدث ما فيه بلا تكرار اسم. كانت كلها تنزل معًا فوق رأس الرئيسية.
+ * @param {Array<{ title: string }>} told صياغة كل إشعار، الأقدم أولًا
+ */
+export function digestNotifications(told) {
+  const lines = [...new Set([...told].reverse().map((t) => t.title).filter(Boolean))];
+  return { title: countAr(told.length), body: `${lines.slice(0, 3).join(' · ')}${lines.length > 3 ? ' وغيرها' : ''}` };
+}
+
 /**
  * بيانات الإشعار المنظمة (عمود meta: عدد الرسائل، مدى الفصول، العنوان، الغلاف). body يبقى جملة
  * مقروءة تعرضها النسخ القديمة كما هي. null حين لا بيانات (الأنواع القديمة).
@@ -128,7 +138,7 @@ export function unitLine(data) {
   const a = num(data?.a);
   const b = num(data?.b) ?? a;
   const s = num(data?.s);
-  if (data?.k === 'movie' || b === null) return 'صار متاحًا الآن';
+  if (data?.k === 'movie' || b === null) return 'متاح الآن';
   const many = a !== null && a !== b;
   const range = many ? `${fmt(Math.min(a, b))}–${fmt(Math.max(a, b))}` : fmt(b);
   const line = data?.k === 'episode'

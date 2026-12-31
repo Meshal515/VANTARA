@@ -81,7 +81,7 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  color: #fff;
+  color: var(--text-1);
 }
 /* دائرة داكنة خلف السهم فوق الصورة فقط، تختفي حين يمتلئ الشريط */
 .v35 .an-pick-back::before {
@@ -90,11 +90,11 @@
   inset: 4px;
   z-index: -1;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--shade-2);
   opacity: calc(1 - var(--ss-bar));
 }
 .v35 .an-pick-back:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--veil-1);
 }
 .v35 .ss-bar-mark {
   display: flex;
@@ -174,7 +174,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.5), transparent 26%),
+    linear-gradient(to bottom, rgb(var(--ink) / 0.5), transparent 26%),
     linear-gradient(to top, var(--bg) 2%, color-mix(in srgb, var(--bg) 55%, transparent) 34%, transparent 62%);
 }
 .v35 .ss-art--none::after {
@@ -210,7 +210,7 @@
   font-size: 26px;
   font-weight: 800;
   line-height: 1.2;
-  color: #fff;
+  color: var(--text-1);
   text-align: center;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -446,7 +446,7 @@
   padding: 6px;
   border-radius: 14px;
   background: var(--surface-2);
-  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--line);
+  box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
   animation: ss-menu-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .v35 .ss-addon-menu[hidden] {
@@ -773,7 +773,7 @@
   inset-block-start: 12px;
   inset-inline-start: 0;
   display: none;
-  color: #fff;
+  color: var(--text-1);
   pointer-events: none;
 }
 .v35 :is(.ss-row--warm, .ss-row--warming) .ss-bolt-slot { display: block; }
@@ -784,7 +784,7 @@
   fill: currentColor;
   fill-opacity: .15;
 }
-.v35 .ss-row--warm :is(.ss-bolt-slot, .ss-seeds, .an-srv-seeds) { color: var(--ss-warm, #b696ff); }
+.v35 .ss-row--warm :is(.ss-bolt-slot, .ss-seeds, .an-srv-seeds) { color: var(--ss-warm, var(--accent-text)); }
 .v35 .ss-row--warm .ss-bolt { fill: currentColor; }
 @keyframes ss-warming {
   0%, 100% { opacity: .48; }
@@ -911,7 +911,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.035) 50%, transparent 80%);
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.035) 50%, transparent 80%);
   transform: translateX(100%);
   animation: ss-shimmer 1.6s ease-in-out infinite;
 }
@@ -979,13 +979,13 @@
   border: 0;
   border-radius: var(--r-md);
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
   font-size: var(--fs-body-lg);
   font-weight: 700;
 }
 .v35 .an-pick-best:not(:disabled):active {
   background: var(--accent-press);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
 }
 .v35 .an-pick-best.waiting {
   background: var(--surface-2);
@@ -1042,7 +1042,7 @@
   }
   .v35 .an-pick-best:not(:disabled):hover {
     background: var(--accent-press);
-    color: var(--on-accent, #fff);
+    color: var(--on-accent);
 }
 }
 @media (max-width: 370px) {
@@ -1126,7 +1126,7 @@
   /* ذوبان أسفل اللوحة (للوصف) ونحو لوحة المصادر (يمينًا في الواجهة العربية) */
   .v35 .ss-art::after {
     background:
-      linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent 22%),
+      linear-gradient(to bottom, rgb(var(--ink) / 0.45), transparent 22%),
       linear-gradient(to top, var(--bg) 4%, color-mix(in srgb, var(--bg) 70%, transparent) 36%, transparent 68%),
       linear-gradient(to left, var(--bg) 0, color-mix(in srgb, var(--bg) 60%, transparent) 14%, transparent 42%);
   }
@@ -1210,9 +1210,6 @@
    (الرمادي الأغمق كان يكاد يختفي على الأسود، والوصف ومعلومات التورنت صغيرة) */
 @media (min-width: 900px) {
   .v35 .an-pick {
-    --text-2: #d9d6e2;
-    --text-3: #b3aec4;
-    --text-4: #8f8aa3;
     --fs-caption: 13px;
     --fs-meta: 14.5px;
     --fs-body: 16px;
@@ -1352,8 +1349,8 @@
     justify-content: center;
     border: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.42);
-    color: #fff;
+    background: var(--shade-2);
+    color: var(--text-1);
   }
   .v35 .ss-bar-extras .an-pick-together span {
     display: none;
@@ -1405,7 +1402,7 @@
     border-radius: 18px;
     overflow: hidden;
     background: var(--surface-1);
-    box-shadow: 0 24px 50px -18px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong);
     transform-origin: 50% 100%;
     transform: perspective(900px) translate3d(0, calc(var(--ss-y) * -0.1), 0) rotateX(calc(var(--ss-p) * 30deg)) scale(calc(1 - var(--ss-p) * 0.12));
     opacity: calc(1 - var(--ss-p) * 0.9);
@@ -1468,7 +1465,7 @@
     padding: 14px;
     border-radius: 50%;
     background: var(--accent);
-    color: var(--on-accent, #fff);
+    color: var(--on-accent);
   }
   .v35 .ss-art > .an-pick-best.waiting > .icon,
   .v35 .ss-art > .an-pick-best:disabled > .icon {
@@ -1478,7 +1475,7 @@
   .v35 .ss-art > .an-pick-best:not(:disabled):active > .icon {
     background: var(--accent-press);
     transform: scale(0.94);
-    color: var(--on-accent, #fff);
+    color: var(--on-accent);
 }
   .v35 .ss-art > .an-pick-best .ss-best-copy small {
     color: var(--text-3);
@@ -1553,7 +1550,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--text-1);
-  color: var(--bg, #000);
+  color: var(--bg);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -1589,8 +1586,8 @@
 
 /* غرفة «مشاهدة معًا» على الكمبيوتر (قرار المالك 15 نوفمبر): «اختر السيرفر» لا تنقلك من الغرفة. الورقة نفسها لوحة
    جانبية في جهة البداية فوق الغرفة (عمود المصادر ومرشّحاها وزرّها)، والغرفة ظاهرة بجانبها تحت تعتيم خفيف. */
-html.room-servers .v35 .sheet-backdrop.sheet-backdrop--full { z-index: 10020; background: rgba(0, 0, 0, 0.45); justify-items: start; }
-html.room-servers .v35 .sheet-backdrop.sheet-backdrop--full > .sheet { width: clamp(420px, 36vw, 560px); border-inline-end: 1px solid var(--line, rgba(255, 255, 255, 0.08)); }
+html.room-servers .v35 .sheet-backdrop.sheet-backdrop--full { z-index: 10020; background: var(--shade-2); justify-items: start; }
+html.room-servers .v35 .sheet-backdrop.sheet-backdrop--full > .sheet { width: clamp(420px, 36vw, 560px); border-inline-end: 1px solid var(--line); }
 html.room-servers .v35 .an-pick { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'src' 'foot'; }
 html.room-servers .v35 .ss-info { display: none; }
 
@@ -1606,25 +1603,25 @@ html.room-servers .v35 .ss-info { display: none; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-tools { display: flex; flex-direction: column; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-tools-head { order: 2; min-height: 0; padding: 8px 4px 0; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-tools-head:not(:has(.an-srv-status > span:not(:empty))) { display: none; }
-:is(html.room-servers, .desktop-room-layer--servers) .ss-room-head h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--text, #f3f6fc); }
-:is(html.room-servers, .desktop-room-layer--servers) .ss-room-head small { font-size: 14px; font-weight: 600; color: var(--text-3, #7d879d); }
+:is(html.room-servers, .desktop-room-layer--servers) .ss-room-head h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--text-1); }
+:is(html.room-servers, .desktop-room-layer--servers) .ss-room-head small { font-size: 14px; font-weight: 600; color: var(--text-3); }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-drops { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-drop { min-width: 0; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-addon-btn {
   position: relative; display: grid; justify-items: start; gap: 2px; width: 100%; max-width: none;
   padding: 9px 16px 10px; padding-inline-end: 36px; border-radius: 12px;
-  border: 1px solid var(--line, rgba(160, 190, 255, 0.12)); background: var(--surface-2, #131826);
-  color: var(--text, #f3f6fc); font-size: 15px; font-weight: 700; text-align: start;
+  border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--text-1); font-size: 15px; font-weight: 700; text-align: start;
 }
-:is(html.room-servers, .desktop-room-layer--servers) .ss-drop.open .ss-addon-btn { background: var(--surface-3, #1b2233); border-color: rgba(255, 255, 255, 0.28); }
-:is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-drop-cap { display: block; font-size: 12px; font-weight: 700; color: var(--text-3, #7d879d); }
+:is(html.room-servers, .desktop-room-layer--servers) .ss-drop.open .ss-addon-btn { background: var(--surface-3); border-color: var(--veil-4); }
+:is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-drop-cap { display: block; font-size: 12px; font-weight: 700; color: var(--text-3); }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-addon-chev { position: absolute; inset-inline-end: 14px; top: 50%; translate: 0 -50%; }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-addon-btn:disabled { opacity: 1; }
-:is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-addon-btn:disabled > span:not(.ss-drop-cap) { color: var(--text-2, #b4bdd0); }
+:is(html.room-servers, .desktop-room-layer--servers) .ss-drop .ss-addon-btn:disabled > span:not(.ss-drop-cap) { color: var(--text-2); }
 /* القائمة بعرض صف المرشّحين تحتهما مباشرة، مثل الجوال */
 :is(html.room-servers, .desktop-room-layer--servers) .ss-addon-menu {
   left: 28px !important; right: 28px; min-width: 0; padding: 6px; border-radius: 12px;
-  background: var(--surface-3, #1b2233); border: 1px solid var(--line, rgba(160, 190, 255, 0.12));
+  background: var(--surface-3); border: 1px solid var(--line);
 }
 :is(html.room-servers, .desktop-room-layer--servers) .ss-addon-opt { min-height: 46px; border-radius: 10px; font-size: 15px; font-weight: 700; }
 /* «تلقائي» كلمة لا رقم: أصغر قليلًا لتبقى داخل عمود الجودة (56px) على كل المقاسات */

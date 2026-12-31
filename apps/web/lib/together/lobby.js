@@ -1,4 +1,4 @@
-import { liveAccent, onAccent, unifiedLookOn } from '../../v35/appearance.js';
+import { BRAND_DEFAULT, liveAccent, onAccent, unifiedLookOn } from '../../v35/appearance.js';
 /**
  * شاشة الغرفة («مشاهدة معًا» قبل البدء) داخل المشغّل — للكمبيوتر والجوال.
  *
@@ -90,7 +90,7 @@ export function hostServerSuggestion({ roster = [], me = null, mine = null, avai
 export function deniedText(d) {
   if (d?.reason === 'not_ready') {
     const who = Array.isArray(d.waiting) ? d.waiting.filter((x) => typeof x === 'string') : [];
-    return who.length ? `ما نقدر نبدأ: بانتظار ${who.slice(0, 3).join(' و')} ${who.length > 1 ? 'يجهزون' : 'يجهز'}` : 'ما نقدر نبدأ: بانتظار الكل يجهز';
+    return who.length ? `لا يمكن البدء: بانتظار ${who.slice(0, 3).join(' و')} ${who.length > 1 ? 'يجهزون' : 'يجهز'}` : 'لا يمكن البدء: بانتظار أن يجهز الجميع';
   }
   return 'الغرفة رفضت الأمر: التحكم بالتشغيل للمضيف';
 }
@@ -106,10 +106,10 @@ export function lobbyHeadline({ selectingSource = false, host, me = null, prepar
   const waiting = pending.map((p) => p.displayName);
   const broken = others.filter((r) => r.state === 'failed').map((r) => r.name);
   const preparing = guestsNotReady(others, { me, roomKey }).filter((r) => r.state !== 'failed').map((r) => r.name);
-  if (waiting.length) return `${names(waiting)} ${waiting.length > 1 ? 'ما دخلوا' : 'ما دخل'} بعد`;
+  if (waiting.length) return `${names(waiting)} ${waiting.length > 1 ? 'لم يدخلوا' : 'لم يدخل'} بعد`;
   if (broken.length) return `سيرفر ${names(broken)} تعذّر`;
   if (preparing.length) return `${names(preparing)} ${preparing.length > 1 ? 'يجهّزون' : 'يجهّز'}…`;
-  if (!others.length) return host ? 'فيديوك جاهز · ابدأ متى ما تبي' : 'فيديوك جاهز · بانتظار المضيف';
+  if (!others.length) return host ? 'الفيديو جاهز · ابدأ متى شئت' : 'فيديوك جاهز · بانتظار المضيف';
   return host ? 'الكل جاهز' : 'الكل جاهز · بانتظار المضيف';
 }
 
@@ -282,7 +282,7 @@ export function renderLobby(host, m, a) {
   const people = [...m.roster].sort((x, y) => Number(y.host) - Number(x.host));
   const shown = [
     ...people.map((r) => ({ person: { userId: r.userId, displayName: r.name, avatarKey: r.avatarKey ?? null }, state: r.state, host: r.host, label: `${r.userId === m.me ? 'أنت' : r.name} · ${r.state === 'failed' ? 'تعذّر السيرفر' : r.state === 'preparing' ? 'يجهّز' : stateLabel(r.state)}` })),
-    ...m.pending.map((p) => ({ person: p, state: 'pending', host: false, label: `${p.displayName} · ما دخل بعد` })),
+    ...m.pending.map((p) => ({ person: p, state: 'pending', host: false, label: `${p.displayName} · لم يدخل بعد` })),
   ];
   for (const f of shown.slice(0, 5)) {
     const face = el('span', `pl-face is-${f.state}${f.host ? ' is-host' : ''}`);
@@ -355,7 +355,7 @@ export function renderLobby(host, m, a) {
     note.setAttribute('aria-label', 'سيرفر المضيف');
     const text = el('p', 'pl-suggest-text');
     const name = el('bdi', null, m.suggestion.label);
-    text.append('المضيف يشاهد على ', name, '، وهو متوفر عندك. تبي نفس السيرفر؟');
+    text.append('المضيف يشاهد على ', name, '، وهو متوفر عندك. أتريد السيرفر نفسه؟');
     const yes = btn('pl-go is-primary', '<span>نعم</span>', a.acceptSuggestion, 'نعم، استخدم سيرفر المضيف');
     const no = btn('pl-go', '<span>لا</span>', a.declineSuggestion, 'لا، أبقَ على سيرفري');
     const acts = el('div', 'pl-suggest-acts');
@@ -386,5 +386,5 @@ export function renderLobby(host, m, a) {
 /** لون الغرفة: لون القسم كما اختاره المستخدم في المظهر (لا ألوان ثابتة). */
 export function sectionAccent(kind) {
   const section = kind === 'cinema' ? 'cinema' : kind === 'manga' ? 'manga' : 'anime';
-  try { return liveAccent(section, { unified: unifiedLookOn() }); } catch { return '#8f5cff'; }
+  try { return liveAccent(section, { unified: unifiedLookOn() }); } catch { return BRAND_DEFAULT; }
 }

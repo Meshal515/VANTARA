@@ -117,7 +117,7 @@ export function createReaderFrame($ctx) {
       };
       const titleBox = el('div');
       titleBox.append(el('h3', null, target ? `إلى ${target.displayName}` : 'إلى الجميع'));
-      titleBox.append(el('p', null, 'يظهر في المجلس لأصدقائك. أخفِه عمّن تبي.'));
+      titleBox.append(el('p', null, 'يظهر في المجلس لأصدقائك. أخفِه عمّن تشاء.'));
       head.append(back, titleBox);
       body.append(head);
       const hidden = new Set();

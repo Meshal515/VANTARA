@@ -1,0 +1,113 @@
+/**
+ * وصل «اكتشف» الواحد بالقشرة: من أين يفتح العمل، وما تعرفه عن مكتبتك، وآخر التحديثات التي عند هذا الجهاز.
+ * الصفحات القديمة الثلاث باقية بكودها حتى يعتمد المالك: `vantara.discover.legacy = 1` يعيدها للمقارنة.
+ */
+import { getAddonRuntime } from '../../addons/runtime.js';
+import { fromAnilist, imdbScene, mangaWork, seasonNow } from '../../lib/discover-feed.js';
+import { recentStore } from '../../lib/recent-searches.js';
+import { createNewsPage } from '../discover/news.js';
+import { createSearchPage } from '../discover/search.js';
+import { createDiscoverWorld } from '../discover/world.js';
+import { glyph } from '../icons.js';
+import { haptic } from '../dock.js';
+import { available, browseLive, isAdult } from '../works.js';
+
+/** المرجع بلا موسم: «cinema:tt1:2» و«cinema:tt1» عمل واحد هنا. */
+export const baseRef = (ref) => { const [kind, id] = String(ref ?? '').split(':'); return kind === 'cinema' ? `cinema:${id}` : String(ref ?? ''); };
+export const kindOfRef = (ref) => (/^anime:\d+$/.test(ref) ? 'anime' : /^cinema:tt\d+/.test(ref) ? 'cinema' : /^ext:/.test(ref) ? 'manga' : null);
+
+export function createDiscoverShell(ctx) {
+  try { if (localStorage.getItem('vantara.discover.legacy') === '1') return null; } catch { /* */ }
+  const { el, q, root, sync, showPage, currentPage, openSheet, closeSheet } = ctx;
+  root.dataset.discover = 'world';
+  const rows = (table) => sync.rows(table, (r) => r.user_id === ctx.me() && !r.removed);
+
+  function openItem(x) {
+    if (x.kind === 'anime') return ctx.openAnimeRef(x.ref, { title: x.title, cover: x.small ?? x.cover });
+    if (x.kind === 'cinema') return ctx.openCinemaRef(x.ref, { title: x.title, cover: x.cover, type: x.type ?? null });
+    if (root.dataset.section !== 'manga') { ctx.writeSection('manga'); ctx.applySection('manga'); }
+    return void ctx.openWork(x.work ?? mangaWork(x));
+  }
+  const entry = (x) => rows('library').find((r) => { const ref = baseRef(r.series_ref); return ref === x.ref || (x.work && ref === String(x.work.id)); }) ?? null;
+  function toggleList(x) {
+    const had = entry(x);
+    if (had) sync.enqueue('library.remove', { seriesRef: had.series_ref });
+    else sync.enqueue('library.add', { seriesRef: x.ref, seriesTitle: x.title, coverUrl: x.small ?? x.cover, sourceId: null });
+    pending.set(x.ref, !had);
+    haptic();
+    ctx.toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
+  }
+  // الحالة تظهر من اللمسة نفسها، ثم صف الحساب هو المرجع حين يصل
+  const pending = new Map();
+  const inList = (x) => (pending.has(x.ref) ? pending.get(x.ref) : Boolean(entry(x)));
+
+  const deps = {
+    el, glyph, q, root, sync, showPage, currentPage, openSheet, closeSheet, haptic, openItem, inList, toggleList,
+    goBack: () => ctx.goBack(),
+    genreAr: (g) => ctx.genreLabel(g),
+    openUpdates: (w) => news.open(w),
+    timelineOptions: (section, visible) => ctx.timelineOptions(section, visible),
+    wakeLatest: (section) => void ctx.latestRunnerRef?.refreshSource?.(section === 'anime' ? 'anilist' : section === 'cinema' ? 'cinemeta' : null)?.catch?.(() => {}),
+    account: () => sync.user?.userId ?? null,
+    addonRuntime: getAddonRuntime,
+    recent: recentStore('vantara.unified.recent.v1'),
+    owned: () => new Set(['library', 'work_views', 'completions'].flatMap((t) => rows(t).map((r) => baseRef(r.series_ref)))),
+    /** بذور الترشيح: آخر ما فتحته ثم ما أضفته، من صفوف الجهاز. */
+    seeds: () => {
+      const seen = new Set();
+      return [...rows('work_views').map((r) => ({ r, at: r.viewed_at })), ...rows('library').map((r) => ({ r, at: r.added_at ?? r.updated_at }))]
+        .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+        .map(({ r }) => ({ ref: baseRef(r.series_ref), kind: kindOfRef(String(r.series_ref)), title: r.series_title ?? '' }))
+        .filter((x) => x.kind && !seen.has(x.ref) && seen.add(x.ref));
+    },
+    /** ما رصده محرك «آخر التحديثات» على هذا الجهاز: فصول مصادرك، وحلقات المسلسلات والأفلام. */
+    updates: (w) => {
+      const out = [];
+      if (w !== 'anime' && w !== 'cinema') for (const m of (ctx.state.home?.updates ?? []).slice(0, 10)) {
+        out.push({ kind: 'manga', ref: String(m.id), title: ctx.titleOf(m), cover: m.coverImage?.extraLarge ?? m.coverImage?.large, small: m.coverImage?.large, wide: m.wideBanner ?? null, genres: m.genres ?? [], unit: m._latestChapter?.chapterNumber, at: m._updateAt, work: m });
+      }
+      if (w !== 'anime' && w !== 'manga') for (const s of (ctx.unifiedData.series ?? []).slice(0, 10)) {
+        out.push({ kind: 'cinema', ref: `cinema:${s.x.id}`, type: 'series', title: s.x.title, cover: s.x.poster, small: s.x.poster, wide: imdbScene(s.x.id), genres: [], unit: s.episode, at: s.released });
+      }
+      return out.filter((x) => x.cover && x.at);
+    },
+    looseAnime: async (term) => {
+      const { searchAnime } = await import('../../lib/anime-meta.js');
+      return ((await searchAnime({ search: term }))?.items ?? []).map((m) => fromAnilist({
+        id: m.id, type: 'ANIME', title: { english: m.title, romaji: m.romaji }, coverImage: { extraLarge: m.poster, large: m.posterSmall, color: m.color }, bannerImage: m.banner,
+        genres: m.genres, averageScore: m.score ? m.score * 10 : null, seasonYear: m.year, format: m.format, episodes: m.episodes, status: m.status,
+      }, { search: true })).filter(Boolean);
+    },
+    sourceManga: (term, alive) => (available() ? browseLive({ query: term }, () => {}, { shouldContinue: alive }).then((r) => (r?.items ?? []).filter((w) => !isAdult(w._work)).map((w) => ({
+      kind: 'manga', ref: String(w.id), title: ctx.titleOf(w), cover: w.coverImage?.extraLarge ?? w.coverImage?.large ?? w._work?.thumbnailUrl, small: w.coverImage?.large ?? w._work?.thumbnailUrl,
+      wide: w.wideBanner ?? null, genres: w.genres ?? [], score: null, year: null, form: 'مانجا', work: w,
+    })).filter((x) => x.cover)) : Promise.resolve([])),
+    openSearch: () => search.open(),
+  };
+  let search = null;
+  const news = createNewsPage(deps);
+  const world = createDiscoverWorld(deps);
+  search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node) });
+
+  /**
+   * ما كان يفتح اكتشاف قسم من داخل القسم (تصنيف في صفحة عمل، «الكل» في صف): الآن صفحة التصنيف الواحدة. ما لا
+   * تعرفه يعود false فتفتحه صفحة القسم كما كانت.
+   */
+  function openFrom(kind, spec = {}) {
+    if (spec.genre) { world.browse({ world: kind, genre: spec.genre, type: undefined }); return true; }
+    if (spec.list) { const { id, type, genre, title } = spec.list; world.browse({ world: 'cinema', type, genre: genre || undefined, title, sort: id === 'imdbRating' ? 'score' : id === 'year' ? 'newest' : 'popular' }); return true; }
+    const lists = { trending: ['الرائج الآن', { sort: 'trending', fixedSort: true }], popular: ['الأشهر على الإطلاق', {}], top: ['الأعلى تقييمًا', { sort: 'score', fixedSort: true }], season: ['الأفضل هذا الموسم', { filters: seasonNow() }], airing: ['يُعرض الآن', { filters: { status: 'RELEASING' } }] };
+    if (kind === 'anime' && lists[spec.kind]) { world.browse({ world: kind, title: spec.title ?? lists[spec.kind][0], ...lists[spec.kind][1] }); return true; }
+    if (spec.kind) return false;
+    world.enter(kind);
+    return true;
+  }
+  return {
+    ...world, openFrom,
+    search: (o) => search.open(o),
+    /** صفحة «آخر التحديثات» لكل الأقسام، من أي مكان كان يفتحها. */
+    news: (section) => { news.open(section); return true; },
+    destroy() { world.destroy(); search.destroy(); news.destroy(); },
+    show() { world.show(); void Promise.resolve(ctx.refreshMovieUpdates()).then(() => world.refreshNews(), () => {}); },
+  };
+}

@@ -101,6 +101,9 @@ export function stripPeople(roster, max = 3) {
   return { shown: people.slice(0, max), more: Math.max(0, people.length - max) };
 }
 
+/** بعدها لا غرفة تبقى مفتوحة: يُعرض أنها انتهت بلا سؤال. القائمة (hub.js) تسأل خلالها وحدها. */
+export const ROOM_LIFE_MS = 12 * 3_600_000;
+
 /**
  * @param {{
  *   sync: any,
@@ -134,6 +137,13 @@ export function createTogether(deps) {
     return promise;
   };
   const token = () => deps.sync.authorizationHeader?.replace(/^Bearer\s+/i, '') ?? null;
+  const OVER_KEY = 'vantara.together.over.v1';
+  const over = new Set((() => { try { return JSON.parse(localStorage.getItem(OVER_KEY) ?? '[]'); } catch { return []; } })());
+  function rememberOver(code) {
+    over.add(code);
+    try { localStorage.setItem(OVER_KEY, JSON.stringify([...over].slice(-200))); } catch { /* بلا تخزين: يُسأل عنها مرة في كل فتحة */ }
+  }
+  const isOver = (row) => over.has(row.code) || (row.created_at > 0 && Date.now() - row.created_at > ROOM_LIFE_MS);
   const listeners = new Set();
   let session = null;
   // القارئ والمشغّل شاشات فوق الواجهة لها أوراقها وتنبيهاتها: ما يُفتح يظهر في الشاشة الظاهرة
@@ -192,7 +202,7 @@ export function createTogether(deps) {
       const who = m.userId ?? m.name;
       clearTimeout(pendingLeft.get(who));
       const person = personByName(s, m.name);
-      pendingLeft.set(who, setTimeout(() => { pendingLeft.delete(who); if (session === s) pop(person, `${m.name} طلع`); }, LEFT_GRACE_MS));
+      pendingLeft.set(who, setTimeout(() => { pendingLeft.delete(who); if (session === s) pop(person, `خرج ${m.name}`); }, LEFT_GRACE_MS));
     }));
     // «اشتغل الفيديو عند X» مرة لكل شخص في كل حلقة، لا مع كل استئناف أو تحميل (WT1)
     const announced = new Set();
@@ -438,18 +448,22 @@ export function createTogether(deps) {
     text.append(title, who);
     body.append(cover, text);
     wrap.append(top, body, enter);
+    const finish = () => {
+      alive = false;
+      wrap.classList.add('is-over');
+      live.textContent = 'انتهت';
+      status.textContent = mine ? 'غرفتك انتهت' : `غرفة ${personById(row.host_id)?.displayName ?? 'صديق'} انتهت`;
+      enter.disabled = true;
+      enter.querySelector('span').textContent = 'انتهت';
+    };
+    // الغرفة الفارغة تُغلق بعد نصف ساعة: دعوة قديمة أو رمز عُرف أنه انتهى لا يُسأل عنه الخادم. كانت كل دعوة في تاريخ المجموعة
+    // تسأله عند كل دخول، ثم تنقلب من بطاقة كبيرة إلى سطر أمام العين
+    if (isOver(row)) { finish(); return wrap; }
     // من لم يُدعَ للغرفة يرد الخادم عليه 403: البطاقة تبقى كما هي بلا خطأ صامت في الخلفية
     void cachedInfo({ baseUrl: deps.baseUrl(), token: token(), code: row.code }).catch(() => undefined).then((r) => {
       if (r === undefined) return;
       alive = r != null;
-      if (!r) {
-        wrap.classList.add('is-over');
-        live.textContent = 'انتهت';
-        status.textContent = 'انتهت الغرفة';
-        enter.disabled = true;
-        enter.querySelector('span').textContent = 'انتهت';
-        return;
-      }
+      if (!r) { rememberOver(row.code); finish(); return; }
       const started = Boolean(r.state?.started);
       wrap.classList.toggle('is-live', started && r.people.length > 0);
       live.textContent = !r.people.length ? 'فاضية' : started ? 'مباشر' : 'يتجهّزون';
@@ -462,8 +476,8 @@ export function createTogether(deps) {
       if (more) { const m = el('span', 'tg-card-face tg-more', `+${more}`); m.dir = 'ltr'; people.append(m); }
       const names = r.people.slice(0, 2).map((p) => p.name).join('، ');
       status.textContent = !r.people.length
-        ? 'ما فيه أحد داخل الحين'
-        : `${names}${r.people.length > 2 ? ` و${r.people.length - 2} غيرهم` : ''} ${started ? (reading ? 'يقرؤون الحين' : 'يشاهدون الحين') : 'يتجهّزون'}`;
+        ? 'لا أحد في الداخل الآن'
+        : `${names}${r.people.length > 2 ? ` و${r.people.length - 2} غيرهم` : ''} ${started ? (reading ? 'يقرؤون الآن' : 'يشاهدون الآن') : 'يتجهّزون'}`;
       // داخل الغرفة أصلًا؟ لا «دخول» ثانية: الزر يفتحها كما هي
       if (session?.code === row.code) { enter.querySelector('span').textContent = 'أنت في الغرفة · افتحها'; wrap.classList.add('is-mine'); }
       else if (mine && !session) enter.querySelector('span').textContent = 'ارجع للغرفة';
@@ -702,7 +716,7 @@ export function createTogether(deps) {
       // إشعار سبق المزامنة: نقرأ الحلقة من الغرفة نفسها.
       if (!media) {
         const r = await rawInfo({ baseUrl: deps.baseUrl(), token: token(), code }).catch(() => null);
-        if (!r) return ui().toast('انتهت الغرفة أو ما عاد لها وجود');
+        if (!r) return ui().toast('انتهت الغرفة أو لم يعد لها وجود');
         media = mediaFromRoom(r);
         mode = r.mode ?? r.room?.mode ?? 'sync';
       }

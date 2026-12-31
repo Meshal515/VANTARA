@@ -23,6 +23,8 @@
     <link rel="icon" href="/icons/pwa-favicon-32.png" sizes="32x32" />
     <link rel="icon" href="/icons/pwa-icon-512.png" sizes="512x512" />
 
+    <!-- رموز التصميم أولًا: كل ملف بعدها يقرأ منها ولا يعيد كتابتها -->
+    <link rel="stylesheet" href="/v35/tokens.css" />
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/update-panel.css" />
     <link rel="stylesheet" href="/v35/core.css" />
@@ -58,6 +60,7 @@
     <link rel="stylesheet" href="/v35/home-stage.css" />
     <link rel="stylesheet" href="/v35/season-world.css" />
     <link rel="stylesheet" href="/v35/work-polish.css" />
+    <link rel="stylesheet" href="/v35/discover-world.css" />
     <link rel="stylesheet" href="/v35/glass.css" />
     <!--
       الخطوط محلية: طلب خارجي في أول رسم يؤخّر أول نص مقروء. وكلاهما متغيّر
@@ -86,18 +89,12 @@
   </head>
   <body>
     <!--
-      الرسم الأول يطابق البوابة التي ستُبنى بعده: شعار واسم في المنتصف على
-      أسود. أي شيء مختلف هنا يُنتج وميضًا بين الرسم الأول ورسم التطبيق.
+      الرسم الأول هو أول إطار شاشة الترحيب نفسها: الشعار الأبيض في وسط أسود خالص (screens/welcome.js: BOOT_MARK).
+      أي شيء مختلف هنا يُنتج وميضًا بين الرسم الأول ورسم التطبيق.
     -->
     <div id="root">
-      <main class="gate">
-        <section class="gate__inner">
-          <header class="gate__brand">
-            <img class="gate__mark" src="/icons/icon-512.png" alt="" width="62" height="62" />
-            <h1 class="gate__word">VANTARA</h1>
-            <p class="gate__tag">عالم واحد .. لكل القصص</p>
-          </header>
-        </section>
+      <main class="gate gate--boot">
+        <img class="gate__mark" src="/icons/logo-mark.png" alt="VANTARA" width="132" height="132" />
       </main>
     </div>
     <script type="module" src="/app.js"></script>

@@ -760,7 +760,7 @@ async function applyFeedback(db: D1Database, userId: string, recId: string, kind
 // ───────────────────────── المسارات ─────────────────────────
 
 function suggestions(bundle: ProfileBundle | null): string[] {
-  const out = ['وش تنصحني اليوم؟', 'شيء قصير', 'فاجئني'];
+  const out = ['بماذا تنصحني اليوم؟', 'شيء قصير', 'فاجئني'];
   const strong = bundle?.works.find((w) => w.state === 'strong');
   if (strong) out.splice(1, 0, `شيء قريب من ${strong.title}`);
   if (bundle?.works.some((w) => w.state === 'current' || w.state === 'abandoned')) out.push('أكمل شيء تركته');
@@ -798,7 +798,7 @@ export async function handleRafiqState(url: URL, env: RafiqEnv, userId: string, 
   const messages = conv ? await recentMessages(env.DB, conv.id, 40) : [];
   const cached = await env.DB.prepare('SELECT data_json FROM rafiq_profile WHERE user_id = ?').bind(userId).first<{ data_json: string }>();
   const profile = cached ? parseJson<TasteProfile | null>(cached.data_json, null) : null;
-  const starter = ['وش تنصحني اليوم؟', 'شيء قصير', 'فاجئني', 'أكمل شيء تركته'];
+  const starter = ['بماذا تنصحني اليوم؟', 'شيء قصير', 'فاجئني', 'أكمل شيء تركته'];
   if (profile?.strongPositiveWorks[0]) starter.splice(1, 0, `شيء قريب من ${profile.strongPositiveWorks[0]}`);
   return reply({
     enabled: true,

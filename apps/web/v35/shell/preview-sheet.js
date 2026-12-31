@@ -48,7 +48,7 @@ export function createPreviewSheet(ctx) {
         desc.textContent = text || 'لا توجد نبذة.';
         desc.dir = 'auto';
       };
-      const fail = () => { if (alive) desc.textContent = 'ما قدرنا نجيب النبذة الحين.'; };
+      const fail = () => { if (alive) desc.textContent = 'تعذّر جلب النبذة الآن.'; };
       if (section === 'anime') {
         const aid = Number(id.split(':')[1]);
         if (Number.isFinite(aid)) void fetchAnimeDetail(aid).then((d) => done(['أنمي', (d?.genres ?? []).slice(0, 3).map(genreAr).join(' · '), d?.episodes ? `${d.episodes} حلقة` : ''], d?.description)).catch(fail);
@@ -129,7 +129,7 @@ export function createPreviewSheet(ctx) {
           if (full._work?.editions?.length && !work._work?.editions?.length) work = full;
         })
         .catch(() => {
-          if (alive) desc.textContent = 'ما قدرنا نجيب النبذة الحين.';
+          if (alive) desc.textContent = 'تعذّر جلب النبذة الآن.';
         });
       return () => (alive = false);
     }, { tone: 'manga' });

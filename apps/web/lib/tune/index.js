@@ -1,0 +1,50 @@
+/**
+ * صفحات الضبط: مجموعات قصيرة، وكل سطر اسم وقيمته الآن يفتح ضبطه وحده. القيم من prefs، وصفحة جديدة تُضاف هنا.
+ * `prefs`: ما يُضبط حين يُفتح السطر. سطر بمفتاح واحد يُقلب في مكانه. `view` معاينته (settings/previews.js).
+ */
+import './languages.js';
+import './watching.js';
+import './extras.js';
+import { pref, prefDefs } from '../prefs.js';
+import { EXTRAS } from '../../v35/extras/index.js';
+
+const one = (id, extra = {}) => ({ prefs: [id], ...extra });
+export const TUNE_PAGES = Object.freeze({
+  watch: {
+    title: 'المشاهدة',
+    groups: [
+      { title: 'اللغة', rows: [one('audio.anime', { view: 'voices', section: 'anime' }), one('audio.cinema', { view: 'voices', section: 'cinema' }), { title: 'الترجمة', prefs: ['subs.langs', 'subs.when'], view: 'voices' }, one('audio.ask')] },
+      { title: 'الصورة', rows: [{ title: 'الجودة', prefs: ['play.wifi', 'play.mobile'] }, { title: 'السيرفر', prefs: ['play.start', 'play.kind'], view: 'servers' }, { title: 'شكل الترجمة', prefs: ['subs.font', 'subs.size', 'subs.color', 'subs.edge', 'subs.box', 'subs.pos', 'subs.bold', 'subs.force'], view: 'subtitle', tools: true }, one('play.fill')] },
+      { title: 'أثناء المشاهدة', rows: [one('play.skip'), one('play.speed'), { title: 'اللمس', prefs: ['play.hold', 'play.doubletap', 'play.swipe'] }] },
+      { title: 'بعد الحلقة', rows: [one('play.next'), { title: 'المقدمة والنهاية', prefs: ['play.intro', 'play.outro'] }, one('play.sleep')] },
+    ],
+  },
+  // كل ميزة سطر يُقلب في مكانه، ومعه سطر يقول ما تفعل: أسماؤها جديدة على من يقرؤها أول مرة
+  extras: { title: 'المزايا الإضافية', groups: [{ title: null, explain: true, rows: EXTRAS.map((x) => one(`extra.${x.id}`)) }] },
+});
+export const isTune = (id) => Object.hasOwn(TUNE_PAGES, id ?? '');
+
+const defOf = (page, id) => prefDefs(page).find((d) => d.id === id) ?? null;
+/** أسطر الصفحة على هذا الجهاز: ما لا يعنيه (لمس على الكمبيوتر) لا يظهر، وسطر فرغ يختفي. */
+export const tuneGroups = (page) => TUNE_PAGES[page].groups.map((g) => ({ ...g, rows: g.rows.map((r) => {
+  const defs = r.prefs.map((id) => defOf(page, id)).filter(Boolean);
+  return defs.length ? { ...r, id: r.prefs[0], title: r.title ?? defs[0].title, defs } : null;
+}).filter(Boolean) })).filter((g) => g.rows.length);
+
+const nameOf = (def, id) => (typeof def.options === 'function' ? def.options() : def.options ?? []).find((o) => o.id === id)?.name ?? null;
+export const withUnit = (def, v) => `${v}${typeof def.unit === 'function' ? def.unit(v) : def.unit ?? ''}`;
+/** قيمة ضبط واحد بكلمة. */
+export function valueText(def) {
+  const v = pref(def.id);
+  if (def.type === 'choice') return nameOf(def, v);
+  if (def.type === 'order') return v.length ? nameOf(def, v[0]) : 'كما في الملف';
+  if (def.type === 'range') return withUnit(def, v);
+  return v ? 'مفعّل' : 'مطفأ';
+}
+export function rowValue(row) {
+  if (row.id === 'subs.langs' && pref('subs.when') === 'never') return 'لا تظهر وحدها';
+  if (row.id === 'play.wifi' && row.defs.length > 1 && pref('play.mobile') !== 'same') return `${valueText(row.defs[0])}، و${valueText(row.defs[1])} بالجوال`;
+  if (row.id === 'play.intro' && pref('play.outro') !== pref('play.intro')) return 'مختلفتان';
+  if (row.id === 'play.hold') return null;
+  return valueText(row.defs[0]);
+}

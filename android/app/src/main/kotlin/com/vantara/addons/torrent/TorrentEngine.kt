@@ -1343,7 +1343,7 @@ class TorrentEngine internal constructor(
         const val PERMANENT_STALL_MS = 3 * 60_000L
         const val SCHEME = "vantara-torrent"
         /** libtorrent مخصص بتعديلي VANTARA (0001 و0002) مربوط في هذا البناء؛ بدونه يبقى السلوك الأصلي حرفيًا. */
-        val PATCHED: Boolean = com.vantara.app.BuildConfig.VANTARA_PATCHED_TORRENT
+        val PATCHED: Boolean = com.vantara.app.BuildConfig.VANTARA_PATCHED_TORRENT && android.os.Process.is64Bit()
         internal const val CRITICAL_PIECES = 2
         internal const val STALL_CAP_MS = 1000
         internal const val HEDGE_MS = 750

@@ -13,6 +13,7 @@ import { resolveServerMediaUrl } from '../../lib/residency.js';
 import { collectExtensions } from '../../lib/extensions-transfer.js';
 import { serverFetch } from '../../lib/server-api.js';
 import { manageError, settle, timeLeft } from './server-manage.js';
+import { placeOf } from '../settings-center.js';
 
 export function createOwnerPanel(ctx) {
   const { deps, doubleConfirm, el, iAmOwner, openAddons, paintRail, renderSettings, showPage, sync, timeAgo, toast, unreadNotifications } = ctx;
@@ -20,7 +21,7 @@ export function createOwnerPanel(ctx) {
 
   // ───────────────────────── لوحة المالك ─────────────────────────
   // الحسابات وأجهزتها ومفاتيح استعادة الـPIN والإيقاف وإنهاء العضوية والحذف.
-  const ago = (ms) => (ms ? timeAgo(ms) : 'ما دخل بعد');
+  const ago = (ms) => (ms ? timeAgo(ms) : 'لم يدخل بعد');
 
   function adminFace(a, size = 44) {
     const face = el('span', 'vs-admin-face');
@@ -104,7 +105,7 @@ export function createOwnerPanel(ctx) {
           list.append(line);
         }
         wrap.replaceChildren(head, list);
-        if (accounts.every((a) => a.owner)) wrap.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون بعد. أنشئ رابط دعوة من «الدعوات والانضمام».'));
+        if (accounts.every((a) => a.owner)) wrap.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون بعد. أنشئ رابطًا من «روابط الدعوة».'));
       }
 
       function paintMember(a) {
@@ -183,7 +184,7 @@ export function createOwnerPanel(ctx) {
           if (a.lifecycle === 'ACTIVE') {
             item('hourglass', 'أرشفة', 'لحساب لم يُستعمل منذ 30 يومًا: يخرج من حد العشرة وتبقى بياناته', async () => {
               const ok = await act(() => sync.archiveAccount(a.userId), `أُرشف ${a.displayName} ✓`, (out) => (out.data?.error === 'recently_active'
-                ? `استُعمل مؤخرًا. تقدر تؤرشفه بعد ${timeLeft(out.data.archivableAt)}` : null));
+                ? `استُعمل مؤخرًا. يمكنك أرشفته بعد ${timeLeft(out.data.archivableAt)}` : null));
               if (ok) await load(a.userId);
             });
           }
@@ -195,9 +196,9 @@ export function createOwnerPanel(ctx) {
             finalText: `سيُفصل ${a.displayName} فورًا من كافة الأجهزة الموثوقة.`,
             finalLabel: 'إخراج الآن',
           }, admin('signout'), 'أُخرج من كل أجهزته', { stay: true }));
-          item('shield', 'إنهاء العضوية', 'تُفصل أجهزته فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها', confirmed({
+          item('shield', 'إنهاء العضوية', 'تُفصل أجهزته فورًا، ويُحذف حسابه بعد ساعة يمكنك التراجع فيها', confirmed({
             title: `إنهاء عضوية ${a.displayName}؟`,
-            text: 'تُفصل أجهزته من الخادم فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها من هذه القائمة.',
+            text: 'تُفصل أجهزته من الخادم فورًا، ويُحذف حسابه بعد ساعة يمكنك التراجع فيها من هذه القائمة.',
             step1Label: 'متابعة الإنهاء',
             finalTitle: 'تأكيد نهائي لإنهاء العضوية',
             finalText: `لن يدخل ${a.displayName} هذا الخادم مجددًا إلا بموافقة جديدة.`,
@@ -221,8 +222,11 @@ export function createOwnerPanel(ctx) {
   }
 
   /** فئة الإعدادات المفتوحة: صفحتها بنظام الصفحات نفسه (تلاشٍ ورجوع)، والرئيسية قائمة الفئات. */
-  function openSettingsPane(id) {
-    if (id === 'addons') return void openAddons();
+  function openSettingsPane(to) {
+    if (to === 'addons') return void openAddons();
+    // اسم قديم أو تبويب داخل صفحة: أين صار (settings-center.js)
+    const { pane: id, tab } = placeOf(to);
+    if (id === 'appearance') ctx.lookTab = tab ?? 'look';
     // الكمبيوتر: الفئة تُفتح في اللوحة اليسرى من صفحة الإعدادات نفسها
     if (ctx.wideSettingsPick?.(id)) return;
     if (ctx.currentPage() === 'settingsPane' && ctx.state.settingsPane && ctx.state.settingsPane !== id) {
@@ -447,8 +451,8 @@ export function createOwnerPanel(ctx) {
       const out = await settle(verify(proof.password));
       if (out.ok) return true;
       const error = out.data?.error;
-      hint = error === 'password_wrong' ? 'كلمة المرور غير صحيحة. حاول مرة ثانية.'
-        : error === 'password_locked' ? 'محاولات كثيرة. انتظر قليلًا ثم حاول.' : 'تعذّر التحقق الآن. تأكد من النت وحاول.';
+      hint = error === 'password_wrong' ? 'كلمة المرور غير صحيحة. حاول من جديد.'
+        : error === 'password_locked' ? 'محاولات كثيرة. انتظر قليلًا ثم حاول.' : 'تعذّر التحقق الآن. تأكد من الاتصال وحاول.';
     }
   });
 
@@ -501,7 +505,7 @@ export function createOwnerPanel(ctx) {
         if (!syncOk || !apiOk) {
           save.disabled = false;
           save.textContent = 'احفظ وأعد التشغيل';
-          status.textContent = !syncOk ? 'خادم المزامنة ما ردّ. ما حفظنا شي، والعنوان القديم باقي.' : 'خادم المحتوى ما ردّ. ما حفظنا شي.';
+          status.textContent = !syncOk ? 'لم يستجب خادم المزامنة. لم نحفظ شيئًا، والعنوان القديم باقٍ.' : 'لم يستجب خادم المحتوى. لم نحفظ شيئًا.';
           return;
         }
         if (!canManageDangerZone(sync)) return;

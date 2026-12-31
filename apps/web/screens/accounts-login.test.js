@@ -22,18 +22,18 @@ async function gate({ signIn = async () => ({ userId: 'fixture' }), onSignedIn =
 it('distinguishes a home startup failure from a failed login or transport', async () => {
   const message = await gate({ onSignedIn: async () => { throw new TypeError('Home view failed'); } });
   expect(message).toContain('تم تسجيل الدخول');
-  expect(message).not.toContain('ما فيه اتصال');
+  expect(message).not.toContain('لا اتصال');
 });
 
 it('identifies local storage errors without blaming the network', async () => {
   const message = await gate({ signIn: async () => { throw new DOMException('full', 'QuotaExceededError'); } });
   expect(message).toContain('التخزين');
-  expect(message).not.toContain('ما فيه اتصال');
+  expect(message).not.toContain('لا اتصال');
 });
 
 it('still identifies a failed session transport as a network failure', async () => {
   const message = await gate({ signIn: async () => { throw Object.assign(new TypeError('Failed to fetch'), { stage: 'session_transport' }); } });
-  expect(message).toContain('ما فيه اتصال');
+  expect(message).toContain('لا اتصال');
 });
 
 it('retries home without submitting another login while the same session remains valid', async () => {

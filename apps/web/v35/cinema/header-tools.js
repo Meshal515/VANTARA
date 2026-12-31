@@ -127,7 +127,7 @@ export function createCinemaHeaderTools(ctx) {
     const units = movie
       ? [{ key: 'movie', number: 1 }]
       : seasons.flatMap((s) => s.episodes.filter((e) => !(e.released && e.released > now)).map((e) => ({ key: `s${s.n}e${e.n}`, number: e.n, season: s.n, title: e.name ?? e.title ?? null })));
-    if (!units.length) return toast('الحلقات ما وصلت بعد، لحظة');
+    if (!units.length) return toast('لم تصل الحلقات بعد، لحظة');
     const point = movie ? null : resumePoint(m);
     const work = {
       ref: refOf(m.id), title: displayTitle(m), cover: m.poster ?? null, banner: m.background ?? null, logo: m.logo ?? null,

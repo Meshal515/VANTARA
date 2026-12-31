@@ -7,6 +7,8 @@
  *    تصميم إنشاء الحساب الجديد (الاسم والصورة ← إرشاد Cloudflare الواضح ← التقدم والاستئناف ← إنشاء حساب المالك).
  */
 
+import { DUR, EASE, run } from '../v35/motion-system.js';
+import { ICON, button, createGlow, el, faceNode, openWindow, revealToggle, windowHead } from './entry-ui.js';
 import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
 import { openAddAccount } from './add-account.js';
 import { serverFetch } from '../lib/server-api.js';
@@ -30,12 +32,6 @@ function randomHex(bytes = 24) {
   return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
-  return n;
-};
 
 export function loadWizardDraft() {
   try {
@@ -338,6 +334,18 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       const list = await cfFetch(token, `/accounts/${accountId}/d1/database?name=${encodeURIComponent(name)}`, { context: 'd1' });
       const found = Array.isArray(list) ? list.find((d) => d.name === name) : null;
       return found?.uuid ? { id: found.uuid } : null;
+    },
+    /** القاعدة المربوطة بخادم قائم (DB)، من إعداداته نفسها في Cloudflare. */
+    async workerDatabase(token, accountId, workerSlug) {
+      const list = await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/settings`, { context: 'workers' });
+      const db = (list?.bindings ?? []).find((b) => b.type === 'd1' && b.name === 'DB');
+      const id = db?.id ?? db?.database_id ?? null;
+      return id ? { id } : null;
+    },
+    /** نقطة رجوع لقاعدة الخادم الآن (D1 Time Travel). */
+    async d1Bookmark(token, accountId, d1Id) {
+      const out = await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/time_travel/bookmark`, { context: 'd1' });
+      return typeof out?.bookmark === 'string' && out.bookmark.length > 10 ? { bookmark: out.bookmark, at: Date.now() } : null;
     },
     /** جملة واحدة على قاعدة الخادم؛ يرجع صفوفها. */
     async d1Query(token, accountId, d1Id, sql) {
@@ -667,52 +675,64 @@ export async function returnAsOwner({ secret, server, deviceProof, fetchImpl = g
   throw Object.assign(new Error(text), { code });
 }
 
-/** نافذة «استرجاع ملكية الخادم»: رمز الحساب أولًا، وإلا رمز Cloudflare ثم الاسترجاع، ثم `onRecovered({ userId })` ليدخل التطبيق الحساب. */
-export function openOwnerRecovery({ mount = document.body, server, deviceProof, cfClient = createLiveCloudflareClient(), fetchImpl = globalThis.fetch, onRecovered, onClose } = {}) {
-  const root = el('div', 'vacct vacct--in');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  const panel = el('div', 'vacct__panel');
-  const head = el('div', 'vacct__head');
-  const close = el('button', 'vacct__close', '✕');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'إغلاق');
-  head.append(el('h2', 'vacct__title', `استرجاع ملكية «${server.name}»`), close);
+/**
+ * «ارجع لخادمك»: رمز الحساب أولًا (كلمة المرور أو PIN)، ثم Cloudflare لمن نسيهما وليس عنده جهاز آخر. ثم
+ * `onRecovered({ userId })` ليدخل التطبيق الحساب.
+ */
+export function openOwnerRecovery({ mount = document.body, server, deviceProof, cfClient = createLiveCloudflareClient(), fetchImpl = globalThis.fetch, onRecovered, onClose, onAskInstead = null } = {}) {
+  let working = false;
+  const w = openWindow({ label: `الرجوع إلى ${server.name}`, mount, canClose: () => !working, onClose });
+  const { panel } = w;
+  const dismiss = () => w.dismiss(true);
+  const head = windowHead(`ارجع إلى «${server.name}»`, null, w.close, faceNode(server, { place: true, className: 'vacct__user-av' }));
   // رمز الحساب أولًا (قرار المالك، 30 ديسمبر 2026)، وCloudflare لمن نسيه وليس عنده جهاز آخر
-  const hint = el('p', 'vacct__hint', 'اكتب كلمة مرور حسابك أو رمز PIN، وترجع لخادمك من هذا الجهاز.');
+  const hint = el('p', 'vacct__subtitle vacct__lead');
   const secretField = el('label', 'vacct__field');
+  const secretWrap = el('div', 'vacct__pw-field');
   const secretInput = el('input', 'vacct__input');
   secretInput.type = 'password';
+  secretInput.dir = 'ltr';
   secretInput.autocomplete = 'current-password';
-  secretField.append(el('span', 'vacct__label', 'كلمة المرور أو PIN'), secretInput);
+  secretWrap.append(secretInput, revealToggle(secretInput, 'الرمز'));
+  secretField.append(el('span', 'vacct__label', 'كلمة المرور أو PIN'), secretWrap);
   const secretError = el('p', 'vacct__error');
   secretError.setAttribute('role', 'alert');
-  const enter = el('button', 'vacct__create', 'ارجع لخادمي');
-  enter.type = 'button';
+  const enter = button('vacct__create', 'ارجع لخادمي');
   enter.disabled = true;
   secretInput.oninput = () => { enter.disabled = secretInput.value.length < 4; };
-  const forgot = el('button', 'gate__subbtn', 'نسيتهما');
-  forgot.type = 'button';
+  const forgot = button('vacct__text', 'نسيتهما');
   const byCloudflare = (show) => {
     for (const node of [secretField, secretError, enter, forgot]) node.hidden = show;
     for (const node of [guide, field, effect, errorEl, submit]) node.hidden = !show;
     hint.textContent = show
-      ? 'عندك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذاك الجهاز.'
+      ? 'هل لك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذلك الجهاز.'
       : 'اكتب كلمة مرور حسابك أو رمز PIN، وترجع لخادمك من هذا الجهاز.';
   };
   forgot.onclick = () => byCloudflare(true);
+  /** خادم لا يعرف مالكًا: لا رمز هنا ولا في Cloudflare يفتحه. الطريق الوحيد يُفتح بضغطة بدل خطأ يوقف صاحبه. */
+  const askInstead = (into, action) => {
+    hint.hidden = true;
+    into.textContent = 'هذا الخادم لم يُسجَّل له مالك، فلا يُسترجع من هنا. اطلب الانضمام، واقبله من جهازك الداخل.';
+    action.disabled = false;
+    action.textContent = 'اطلب الانضمام';
+    action.onclick = () => { dismiss(); (onAskInstead ?? onClose)?.(); };
+  };
   enter.onclick = async () => {
+    working = true;
     enter.disabled = true;
     enter.textContent = 'لحظة…';
     secretError.textContent = '';
     try {
       const out = await returnAsOwner({ secret: secretInput.value, server, deviceProof, fetchImpl });
+      working = false;
       secretInput.value = '';
       dismiss();
       await onRecovered?.(out);
     } catch (err) {
+      working = false;
       enter.textContent = 'ارجع لخادمي';
       enter.disabled = false;
+      if (err?.code === 'not_bootstrapped') { forgot.hidden = true; secretField.hidden = true; return askInstead(secretError, enter); }
       secretError.textContent = err?.message || 'تعذّر الرجوع.';
       // لا طريق بالرمز هنا: يُفتح الطريق الآخر والسبب ظاهر
       if (['no_owner_secret', 'return_closed', 'server_outdated'].includes(err?.code)) { byCloudflare(true); errorEl.textContent = err.message; }
@@ -722,7 +742,7 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   const guide = el('div', 'vacct__sec-item');
   const copy = el('div', 'vacct__sec-copy');
   copy.append(
-    el('strong', null, 'ما عندك جهاز آخر؟ أثبت ملكيتك من Cloudflare'),
+    el('strong', null, 'لا جهاز آخر لك؟ أثبت ملكيتك من Cloudflare'),
     el('small', null, 'الرمز القديم لا تحتاجه: أنشئ رمزًا جديدًا من حساب Cloudflare الذي أنشأت به الخادم.'),
   );
   const perms = el('div', 'vacct__perm-box');
@@ -731,9 +751,7 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   const steps = el('div', 'vacct__perm-note');
   steps.append(el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Create Custom Token'), '، ثم هاتان الصلاحيتان، ثم ', el('bdi', null, 'Copy'), '.');
   perms.append(steps, code);
-  const openToken = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
-  openToken.type = 'button';
-  openToken.onclick = () => { try { window.open(CF_TOKEN_URL, '_blank', 'noopener,noreferrer'); } catch { /* */ } };
+  const openToken = button('vacct__upload-pill', 'افتح صفحة الرموز', () => { try { window.open(CF_TOKEN_URL, '_blank', 'noopener,noreferrer'); } catch { /* */ } });
   guide.append(copy, perms, openToken);
   const effect = el('p', 'vacct__hint', 'لا يُحذف شيء من بياناتك ولا يُحفظ الرمز. تُمسح كلمة مرور حسابك ورمز PIN، فضع غيرهما بعد الدخول.');
   const field = el('label', 'vacct__field');
@@ -741,34 +759,33 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   input.type = 'password';
   input.dir = 'ltr';
   input.autocomplete = 'off';
-  input.placeholder = 'Cloudflare API Token';
-  field.append(el('span', 'vacct__label', 'رمز Cloudflare API Token'), input);
+  field.append(el('span', 'vacct__label', 'الصق رمز Cloudflare'), input);
   const errorEl = el('p', 'vacct__error');
-  const submit = el('button', 'vacct__create', 'استرجاع الملكية');
-  submit.type = 'button';
+  errorEl.setAttribute('role', 'alert');
+  const submit = button('vacct__create', 'استرجع خادمي');
   submit.disabled = true;
   input.oninput = () => { submit.disabled = input.value.trim().length < 16; };
-  const dismiss = () => root.remove();
-  close.onclick = () => { dismiss(); onClose?.(); };
   submit.onclick = async () => {
+    working = true;
     submit.disabled = true;
     submit.textContent = 'نسترجع…';
     errorEl.textContent = '';
     try {
       const out = await recoverServerOwnership({ apiToken: input.value.trim(), server, deviceProof, cfClient, fetchImpl });
+      working = false;
       input.value = '';
       dismiss();
       await onRecovered?.(out);
     } catch (err) {
+      working = false;
+      if (err?.code === 'not_bootstrapped') { for (const node of [guide, field, effect]) node.hidden = true; return askInstead(errorEl, submit); }
       submit.disabled = false;
-      submit.textContent = 'إعادة المحاولة';
+      submit.textContent = 'حاول من جديد';
       errorEl.textContent = err?.message || 'تعذّر الاسترجاع.';
     }
   };
-  panel.append(head, hint, secretField, secretError, enter, forgot, guide, field, effect, errorEl, submit);
+  panel.append(head, hint, secretField, guide, field, effect, secretError, errorEl, enter, forgot, submit);
   byCloudflare(false);
-  root.append(panel);
-  mount.append(root);
   secretInput.focus?.();
   return { close: dismiss };
 }
@@ -799,6 +816,8 @@ export function openCreateServerWizard({
 } = {}) {
   const existingDraft = loadWizardDraft();
   let step = existingDraft ? 2 : 1;
+  /** الخطوات الثلاث في Cloudflare، واحدة مفتوحة في كل مرة. من يستأنف عنده الحساب: يبدأ من الرمز. */
+  let part = existingDraft ? 2 : 0;
   let serverName = existingDraft?.serverName || '';
   let serverAvatar = existingDraft?.serverAvatar || null;
   let ownerSpec = existingDraft?.username
@@ -808,226 +827,192 @@ export function openCreateServerWizard({
   let running = false;
   let progressInfo = null;
   let lastError = '';
+  let avatarFile = null;
+  let avatarUrl = null;
 
-  const root = el('div', 'vacct');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'إنشاء خادم شخصي');
+  const w = openWindow({ kind: 'page', label: 'إنشاء خادم شخصي', mount, canClose: () => !running, onClose });
+  const { panel } = w;
+  const glow = createGlow();
 
-  const panel = el('div', 'vacct__panel');
-  root.append(panel);
-  mount.append(root);
-  requestAnimationFrame(() => root.classList.add('vacct--in'));
+  const openExternal = (url) => { try { window.open(url, '_blank', 'noopener,noreferrer'); } catch { /* نافذة محجوبة: الرابط يُفتح من المتصفح */ } };
 
-  function dismiss() {
-    root.classList.remove('vacct--in');
-    setTimeout(() => root.remove(), 200);
-  }
-
-  function openExternal(url) {
-    try {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {}
-  }
-
-  function render() {
-    panel.replaceChildren();
-
-    const head = el('div', 'vacct__head');
-    const headText = el('div', 'vacct__head-text');
-    const stepBadge = step === 1 ? 'الخطوة 1 من 3 · هوية الخادم' : step === 2 ? 'الخطوة 2 من 3 · ربط Cloudflare المجاني' : 'الخطوة 3 من 3 · الإعداد الآلي';
-    headText.append(
-      el('h2', 'vacct__title', existingDraft && step === 2 ? 'استئناف إعداد خادمك' : 'إنشاء خادمك الشخصي'),
-      el('p', 'vacct__subtitle', stepBadge),
-    );
-    const close = el('button', 'vacct__close', '✕');
-    close.type = 'button';
-    close.disabled = running;
-    close.onclick = () => {
-      if (running) return;
-      dismiss();
-      onClose?.();
-    };
-    head.append(headText, close);
-    const progressBar = el('div', 'vacct__progress');
-    progressBar.setAttribute('aria-hidden', 'true');
-    for (let s = 1; s <= 3; s += 1) {
-      progressBar.append(el('span', s <= step ? 'on' : ''));
-    }
-    panel.append(progressBar, head);
-
-    // ── الخطوة 1: اسم الخادم وصورته ──
-    if (step === 1) {
-      const hero = el('div', 'vacct__hero');
-      const faceWrap = el('div', 'vacct__face-wrap');
-      const face = el('button', 'vacct__face');
-      face.type = 'button';
-      const initial = el('span', 'vacct__initial', [...(serverName.trim() || 'خ')][0]);
-      if (serverAvatar) {
-        face.style.background = `center / cover no-repeat url("${serverAvatar}")`;
-      } else {
-        face.style.background = 'linear-gradient(150deg, #2b2248, #120e20)';
-        face.append(initial);
-      }
-      const cam = el('button', 'vacct__cam');
-      cam.type = 'button';
-      cam.setAttribute('aria-label', 'اختيار صورة للخادم');
-      cam.innerHTML =
-        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" ' +
-        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>' +
-        '<circle cx="12" cy="13" r="3.2"/></svg>';
-      faceWrap.append(face, cam);
-
+  /** الخادم يُرى وهو يُبنى: صورته أو حرفه، ثابت في كل الخطوات. */
+  function placeHero(editable) {
+    const hero = el('div', `vacct__hero vacct__hero--place${editable ? '' : ' vacct__hero--row vacct__hero--step'}`);
+    const wrap = el('div', 'vacct__face-wrap');
+    let face = faceNode({ avatarKey: serverAvatar, name: serverName.trim() || 'خ' }, { place: true });
+    if (editable) {
       const file = el('input');
       file.type = 'file';
       file.accept = 'image/*';
       file.hidden = true;
-      const uploadPill = el('button', 'vacct__upload-pill', 'اختر صورة للخادم · اختياري');
-      uploadPill.type = 'button';
-      face.onclick = () => file.click();
-      cam.onclick = () => file.click();
-      uploadPill.onclick = () => file.click();
-      let serverAvatarFile = null;
-      let serverAvatarPreviewUrl = null;
+      const pick = button('vacct__face vacct__face--place', undefined, () => file.click());
+      pick.setAttribute('aria-label', 'اختر صورة للخادم، اختياري');
+      pick.append(face);
+      const cam = el('span', 'vacct__cam');
+      cam.setAttribute('aria-hidden', 'true');
+      cam.innerHTML = ICON.camera;
       file.onchange = () => {
         const f = file.files?.[0];
         if (!f) return;
-        serverAvatarFile = f;
-        if (serverAvatarPreviewUrl) URL.revokeObjectURL(serverAvatarPreviewUrl);
-        serverAvatarPreviewUrl = URL.createObjectURL(f);
-        serverAvatar = serverAvatarPreviewUrl;
-        // نحتفظ بالملف في الذاكرة للرفع عبر /v1/media بعد إنشاء الخادم بدل تضخيم localStorage
-        root._serverAvatarFile = f;
+        // الملف يبقى في الذاكرة ويُرفع بعد إنشاء الخادم: localStorage لا يتسع لصورة
+        avatarFile = f;
+        if (avatarUrl) URL.revokeObjectURL(avatarUrl);
+        serverAvatar = avatarUrl = URL.createObjectURL(f);
         render();
       };
-      hero.append(faceWrap, file, uploadPill);
+      wrap.append(glow.node, pick, cam, file);
+    } else wrap.append(glow.node, face);
+    const name = el('strong', 'vacct__hero-name', editable ? '' : serverName);
+    name.dir = 'auto';
+    hero.append(wrap, name);
+    if (running) hero.classList.add('vacct__hero--building');
+    glow.set(serverAvatar);
+    return { hero, rename(next) { if (serverAvatar) return; const fresh = faceNode({ name: next.trim() || 'خ' }, { place: true }); face.replaceWith(fresh); face = fresh; } };
+  }
 
+  function render() {
+    const badge = step === 1 ? 'الخطوة 1 من 3 · الاسم والصورة' : step === 2 ? 'الخطوة 2 من 3 · اربط Cloudflare' : 'الخطوة 3 من 3 · نبني خادمك';
+    const head = windowHead(existingDraft && step === 2 ? 'أكمل إعداد خادمك' : 'أنشئ خادمك', badge, w.close);
+    w.close.disabled = running;
+    const bar = el('div', 'vacct__progress');
+    bar.setAttribute('aria-hidden', 'true');
+    for (let s = 1; s <= 3; s += 1) bar.append(el('span', s <= step ? 'on' : ''));
+    const { hero, rename } = placeHero(step === 1);
+    const main = el('div', 'vacct__main');
+    const foot = el('div', 'vacct__foot');
+    const errEl = el('p', 'vacct__error', lastError);
+    errEl.setAttribute('role', 'alert');
+    panel.replaceChildren(head, bar, hero, main);
+
+    // ── 1: اسم الخادم وصورته ──
+    if (step === 1) {
       const nameField = el('label', 'vacct__field');
-      nameField.append(el('span', 'vacct__label', 'اسم الخادم'));
       const nameInput = el('input', 'vacct__input');
       nameInput.dir = 'auto';
       nameInput.maxLength = 48;
       nameInput.placeholder = 'مثال: مجلس الأصدقاء';
       nameInput.value = serverName;
-      nameField.append(nameInput);
-
-      const note = el('p', 'vacct__hint', 'خادمك الشخصي يعمل مجانًا تحت حسابك على Cloudflare ويتسع حتى 10 أعضاء. يمكنك تعديل اسمه وصورته أو ترحيله لخادم جديد لاحقًا.');
-
-      const nextBtn = el('button', 'vacct__create', 'المتابعة لإعداد حساب المالك');
-      nextBtn.type = 'button';
-      nextBtn.disabled = !serverName.trim();
-      nameInput.oninput = () => {
-        serverName = nameInput.value;
-        if (!serverAvatar) initial.textContent = [...(serverName.trim() || 'خ')][0];
-        nextBtn.disabled = !serverName.trim();
-      };
-      nextBtn.onclick = () => {
+      nameField.append(el('span', 'vacct__label', 'اسم الخادم'), nameInput);
+      const nextBtn = button('vacct__create', 'التالي', () => {
         openAddAccount({
           mode: 'bootstrap-owner',
-          title: 'بيانات حسابك كمالك للخادم',
-          submitLabel: 'حفظ والمتابعة لربط الخادم',
           onCreated: (spec) => {
             ownerSpec = spec;
             step = 2;
             render();
           },
         });
+      });
+      nextBtn.disabled = !serverName.trim();
+      nameInput.oninput = () => {
+        serverName = nameInput.value;
+        rename(serverName);
+        nextBtn.disabled = !serverName.trim();
       };
-
-      panel.append(hero, nameField, note, nextBtn);
+      foot.append(nextBtn);
+      main.append(nameField, el('p', 'vacct__hint', 'مجاني، ويعمل على حسابك أنت في Cloudflare. يتسع لعشرة، وتقدر تغيّر اسمه وصورته متى شئت.'), foot);
       return;
     }
 
-    // ── الخطوة 2: إرشاد Cloudflare الواضح خطوة بخطوة بأسماء الأزرار الحرفية ──
+    // ── 2: ثلاث خطوات في موقع Cloudflare، بأسماء أزراره الحرفية ──
     if (step === 2) {
       if (existingDraft) {
-        const resumeBox = el('div', 'vacct__sec-item');
+        const resume = el('div', 'vacct__sec-item');
         const copy = el('div', 'vacct__sec-copy');
-        copy.append(
-          el('strong', null, `استكمال إعداد خادم «${existingDraft.serverName}»`),
-          el('small', null, 'لا يُحفظ رمز Cloudflare على القرص؛ الصق الرمز المؤقت أدناه لاستكمال نفس الخادم دون تكرار قاعدة البيانات.'),
-        );
-        const discardBtn = el('button', 'vacct__quiet', 'إلغاء المسودة والبدء من جديد');
-        discardBtn.type = 'button';
-        discardBtn.onclick = () => {
+        copy.append(el('strong', null, 'نكمل من حيث توقفت'), el('small', null, 'ما أنجزناه محفوظ. الرمز وحده لا يُحفظ، فالصقه من جديد.'));
+        resume.append(copy, button('vacct__quiet', 'ألغِ هذا الخادم وابدأ من جديد', () => {
           clearWizardDraft();
           step = 1;
+          part = 0;
           render();
-        };
-        resumeBox.append(copy, discardBtn);
-        panel.append(resumeBox);
+        }));
+        main.append(resume);
       }
 
-      const guideList = el('div', 'vacct__fields');
-
-      const s1 = el('div', 'vacct__sec-item');
-      const s1Copy = el('div', 'vacct__sec-copy');
-      s1Copy.append(
-        el('strong', null, '1. حساب Cloudflare المجاني'),
-        el('small', null, 'إن لم يكن لديك حساب، سجّل مجانًا بالبريد فقط ثم افتح «Workers & Pages» واضغط «Get Started» لتفعيل نطاقك.'),
-      );
-      const s1Btn = el('button', 'vacct__upload-pill', 'فتح التسجيل في Cloudflare');
-      s1Btn.type = 'button';
-      s1Btn.onclick = () => openExternal(CF_SIGNUP_URL);
-      s1.append(s1Copy, s1Btn);
-
-      const s2 = el('div', 'vacct__sec-item');
-      const s2Copy = el('div', 'vacct__sec-copy');
-      s2Copy.append(
-        el('strong', null, '2. إنشاء Custom API Token مؤقت'),
-        el('small', null, 'افتح صفحة الرموز ← «Create Token» ← من الأسفل «Create Custom Token» (لا تستخدم Global API Key).'),
-      );
-      const permBox = el('div', 'vacct__perm-box');
-      const permTitle = el('strong', null, 'الصلاحيات الثلاث المطلوبة تحت Permissions:');
-      const permCode = el('div', 'vacct__perm-code');
-      permCode.innerHTML =
-        '1) Account → <b>Account Settings</b> → <b>Read</b><br>' +
-        '2) Account → <b>D1</b> → <b>Edit</b><br>' +
-        '3) Account → <b>Workers Scripts</b> → <b>Edit</b>';
-      // كل اسم إنجليزي معزول: بلا عزل ينقلب ترتيب الأزرار الثلاثة داخل السطر العربي
-      const permNote = el('div', 'vacct__perm-note');
-      permNote.append('ثم اضغط ', el('bdi', null, 'Continue to summary'), ' ← ', el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Copy'), '.');
-      permBox.append(permTitle, permCode, permNote);
-      const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
-      s2Btn.type = 'button';
-      s2Btn.onclick = () => openExternal(CF_TOKEN_URL);
-      s2.append(s2Copy, permBox, s2Btn);
-
-      guideList.append(s1, s2);
+      const parts = [
+        {
+          title: 'افتح حسابًا في Cloudflare',
+          body: () => {
+            const text = el('p', 'vacct__guide-text');
+            text.append('سجّل ببريدك، مجانًا. ثم افتح ', el('bdi', null, 'Workers & Pages'), ' واضغط ', el('bdi', null, 'Get started'), '.');
+            return [text, button('vacct__upload-pill', 'افتح التسجيل', () => openExternal(CF_SIGNUP_URL))];
+          },
+          next: 'عندي حساب، التالي',
+        },
+        {
+          title: 'أنشئ رمزًا بثلاث صلاحيات',
+          body: () => {
+            const text = el('p', 'vacct__guide-text');
+            text.append('من صفحة الرموز: ', el('bdi', null, 'Create Token'), ' ثم ', el('bdi', null, 'Create Custom Token'), '. أضف هذه الثلاث تحت ', el('bdi', null, 'Permissions'), ' كما تراها:');
+            // صورة ما ستراه في الصفحة: ثلاثة صفوف بثلاث قوائم، بأسمائها
+            const table = el('div', 'vacct__perm-table');
+            table.dir = 'ltr';
+            for (const [what, level] of [['Account Settings', 'Read'], ['D1', 'Edit'], ['Workers Scripts', 'Edit']]) {
+              const row = el('div', 'vacct__perm-row');
+              row.append(el('span', null, 'Account'), el('span', null, what), el('span', null, level));
+              table.append(row);
+            }
+            // كل اسم إنجليزي معزول: بلا عزل ينقلب ترتيب الأزرار الثلاثة داخل السطر العربي
+            const note = el('div', 'vacct__perm-note');
+            note.append('ثم اضغط ', el('bdi', null, 'Continue to summary'), ' ← ', el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Copy'), '.');
+            return [text, table, note, button('vacct__upload-pill', 'افتح صفحة الرموز', () => openExternal(CF_TOKEN_URL))];
+          },
+          next: 'نسخت الرمز، التالي',
+        },
+        { title: 'الصق الرمز هنا', body: () => [tokField] },
+      ];
 
       const tokField = el('label', 'vacct__field');
-      tokField.append(
-        el('span', 'vacct__label', '3. رمز Cloudflare API Token (يُمسح من الذاكرة فورًا بعد البناء)'),
-      );
       const tokWrap = el('div', 'vacct__pw-field');
       const tokInput = el('input', 'vacct__input');
       tokInput.type = 'password';
       tokInput.dir = 'ltr';
       tokInput.autocomplete = 'off';
       tokInput.spellcheck = false;
-      tokInput.placeholder = '\u200Fالصق الرمز المنسوخ…\u200F';
+      tokInput.setAttribute('aria-label', 'رمز Cloudflare');
       tokInput.value = apiToken;
-      const eyeSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
-      const eyeOffSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/></svg>';
-      const tokEye = el('button', 'vacct__pw-toggle');
-      tokEye.type = 'button';
-      tokEye.setAttribute('aria-label', 'إظهار أو إخفاء الرمز');
-      tokEye.innerHTML = eyeSvg;
-      tokEye.onclick = () => {
-        const show = tokInput.type === 'password';
-        tokInput.type = show ? 'text' : 'password';
-        tokEye.innerHTML = show ? eyeOffSvg : eyeSvg;
-      };
-      tokWrap.append(tokInput, tokEye);
-      tokField.append(tokWrap);
+      tokWrap.append(tokInput, revealToggle(tokInput, 'الرمز'));
+      tokField.append(tokWrap, el('small', 'vacct__hint', 'يُستعمل لبناء الخادم الآن، ويُمسح من الذاكرة بعده. لا يُحفظ على جهازك.'));
 
-      const errEl = el('p', 'vacct__error', lastError);
-      const actions = el('div', 'vacct__foot');
-      const startBtn = el('button', 'vacct__create', existingDraft ? 'استئناف الإعداد الآن' : 'إنشاء الخادم تلقائيًا');
-      startBtn.type = 'button';
+      const list = el('ol', 'vacct__guide');
+      const cards = parts.map((p, i) => {
+        const li = el('li', 'vacct__guide-step');
+        const title = button('vacct__guide-head', undefined, () => { part = i; open(); });
+        title.append(el('span', 'vacct__guide-no', String(i + 1)), el('strong', null, p.title));
+        const body = el('div', 'vacct__guide-body');
+        body.append(...p.body());
+        li.append(title, body);
+        list.append(li);
+        return { li, title, body };
+      });
+
+      const startBtn = button('vacct__create', existingDraft ? 'أكمل الإعداد' : 'أنشئ خادمي');
+      const nextBtn = button('vacct__create', 'التالي', () => { part += 1; lastError = ''; errEl.textContent = ''; open(true); });
+      const backBtn = button('vacct__text', 'رجوع', () => {
+        if (part > 0) { part -= 1; open(true); return; }
+        step = 1;
+        render();
+      });
+
+      function open(focus = false) {
+        cards.forEach(({ li, title, body }, i) => {
+          li.classList.toggle('is-open', i === part);
+          li.classList.toggle('is-done', i < part);
+          title.setAttribute('aria-expanded', String(i === part));
+          title.firstElementChild.innerHTML = i < part ? ICON.check : String(i + 1);
+          body.hidden = i !== part;
+          if (i === part && focus) run(body, [{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+        });
+        const last = part === parts.length - 1;
+        nextBtn.hidden = last;
+        startBtn.hidden = !last;
+        nextBtn.textContent = parts[part].next ?? 'التالي';
+        backBtn.hidden = Boolean(existingDraft) && part === 0;
+        if (last && focus) tokInput.focus?.();
+      }
+
       startBtn.disabled = tokInput.value.trim().length < 16;
-
       tokInput.oninput = () => {
         apiToken = tokInput.value.trim();
         startBtn.disabled = apiToken.length < 16;
@@ -1037,6 +1022,7 @@ export function openCreateServerWizard({
         step = 3;
         running = true;
         lastError = '';
+        progressInfo = null;
         render();
         try {
           const result = await runCloudflareWizard({
@@ -1055,54 +1041,43 @@ export function openCreateServerWizard({
           });
           apiToken = '';
           running = false;
-          dismiss();
+          w.dismiss();
           try {
-            await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
+            await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: avatarFile });
           } catch (postErr) {
             console.error('completeServerCreation failed', postErr);
           }
         } catch (err) {
           running = false;
           step = 2;
+          part = 2;
           lastError = wizardErrorText(err);
           render();
         }
       };
 
-      const backBtn = el('button', 'vacct__btn-ghost', 'رجوع');
-      backBtn.type = 'button';
-      backBtn.onclick = () => {
-        step = 1;
-        render();
-      };
-
-      actions.append(startBtn, backBtn);
-      panel.append(guideList, tokField, errEl, actions);
+      foot.append(errEl, startBtn, nextBtn, backBtn);
+      main.append(list, foot);
+      open();
       return;
     }
 
-    // ── الخطوة 3: شاشة التقدم الواضحة لحظة بلحظة ──
-    const progWrap = el('div', 'vacct__fields');
-    const currentStep = progressInfo?.step ?? 1;
-    const labels = [
-      'التحقق من حساب Cloudflare وتفعيل النطاق المجاني',
-      'تجهيز قاعدة البيانات الخاصة بخادمك (D1)',
-      'تهيئة جداول المزامنة والخصوصية',
-      'رفع الخادم وتشفير مفاتيح الأمان',
-      'تسجيل ملكية الخادم وإنشاء حسابك الأول',
-    ];
-    labels.forEach((lbl, idx) => {
+    // ── 3: خط زمني واحد: ما تم، وما يجري الآن، وما بقي ──
+    const now = progressInfo?.step ?? 1;
+    const line = el('ol', 'vacct__timeline');
+    ['نتحقق من حسابك في Cloudflare', 'نجهّز قاعدة البيانات', 'نهيّئ جداول المزامنة', 'نرفع الخادم ونشفّر مفاتيحه', 'نسجّله باسمك وننشئ حسابك'].forEach((label, idx) => {
       const n = idx + 1;
-      const item = el('div', 'vacct__sec-item');
-      const stateIcon = n < currentStep ? 'تم' : n === currentStep ? 'جارٍ…' : 'انتظار';
-      const row = el('div', 'vacct__step-row');
-      row.append(el('strong', null, lbl), el('span', n <= currentStep ? 'vacct__status vacct__status--ok' : 'vacct__status', stateIcon));
-      item.append(row);
-      progWrap.append(item);
+      const li = el('li', n < now ? 'is-done' : n === now ? 'is-now' : '');
+      const dot = el('span', 'vacct__timeline-dot');
+      if (n < now) dot.innerHTML = ICON.check;
+      li.append(dot, el('strong', null, label));
+      if (n === now) li.setAttribute('aria-current', 'step');
+      line.append(li);
     });
-    panel.append(progWrap, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا حتى تكتمل الخطوات الخمس؛ إن انقطع الاتصال يمكنك الاستئناف من نفس النقطة.'));
+    line.setAttribute('aria-live', 'polite');
+    main.append(line, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا. وإن انقطع الاتصال نكمل من النقطة نفسها.'));
   }
 
   render();
-  return { close: dismiss };
+  return { close: w.dismiss };
 }

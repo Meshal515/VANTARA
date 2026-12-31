@@ -5,7 +5,7 @@ import { loadAddonRows, readAddonRows } from '../../lib/addon-rows.js';
 
 const FRESH_MS = 30 * 60_000;
 const NOTES = {
-  empty: 'الإضافة ما أرسلت أعمالًا لهذا الكتالوج.',
+  empty: 'لم ترسل الإضافة أعمالًا لهذا الكتالوج.',
   unsupported: 'أعمال هذا الكتالوج بلا رقم نعرفه، فما تنفتح صفحاتها هنا.',
   failed: 'تعذّر الوصول إلى الإضافة.',
 };

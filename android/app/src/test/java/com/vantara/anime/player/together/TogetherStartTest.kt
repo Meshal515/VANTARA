@@ -34,6 +34,6 @@ class TogetherStartTest {
         assertEquals(listOf("b", "d"), TogetherStart.notReady(roster, "host", "anime:1#2").map { it.userId })
         assertEquals(TogetherStart.Gate.GUESTS, TogetherStart.gate(ready = true, connected = true, awaitingPick = false, guestsWaiting = 2))
         assertEquals(TogetherStart.Gate.SEND, TogetherStart.gate(ready = true, connected = true, awaitingPick = false, guestsWaiting = 0))
-        assertEquals("ما نقدر نبدأ: بانتظار b يجهز", TogetherStart.waitingText(listOf("b")))
+        assertEquals("لا يمكن البدء: بانتظار b يجهز", TogetherStart.waitingText(listOf("b")))
     }
 }

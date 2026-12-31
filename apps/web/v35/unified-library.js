@@ -188,9 +188,9 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
       more.innerHTML = `<span>عرض الكل</span>${glyph('chevron', { size: 16 })}`;
       more.onclick = () => { st.tab = 'recent'; save(); render(host); };
       head.append(more);
-      // معاينة من أربعة أغلفة بعرض ربع السطر: أصغر من شبكة الأعمال تحتها فلا تطغى عليها (كانت شريطًا بعرض 136px)
+      // صف يُسحب: ثلاثة أغلفة وطرف الرابع على الجوال، ويملأ السطر على الكمبيوتر
       const peek = el('div', 'ul-peek');
-      peek.append(...data.recent.slice(0, 4).map(recentCard));
+      peek.append(...data.recent.slice(0, 12).map(recentCard));
       sec.append(head, peek);
       page.append(sec);
     }

@@ -33,7 +33,6 @@ const KNOWN_LAYOUT = new Set([
   'v35/manga.css|.v35 .hero-dot|width',
   'v35/manga.css|.v35 #detail .mw-line i|width',
   "v35/manga.css|.v35 #detail[data-look='page'] .progress-bar > i|width",
-  'v35/unified-view.css|.v35 .uv-hidx i|width',
   'v35/wide.css|.v35 .app|margin',
   'v35/wide.css|.v35 .drawer-backdrop|width',
   'v35/wide.css|.v35 .aw-bar|right',
@@ -128,7 +127,7 @@ describe('Motion System guard: what was fixed does not come back', () => {
     const { DUR, EASE } = await import('./motion-system.js');
     const root = css['v35/core.css'].match(/:root\s*\{([^}]*--ease-enter[^}]*)\}/)?.[1] ?? '';
     const tok = (name) => root.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`))?.[1].trim();
-    const pairs = { 'motion-tap': `${DUR.tap}ms`, 'motion-small': `${DUR.small}ms`, 'motion-exit': `${DUR.exit}ms`, 'motion-enter': `${DUR.enter}ms`, 'motion-page': `${DUR.page}ms`, 'motion-big': `${DUR.big}ms`,
+    const pairs = { 'motion-tap': `${DUR.tap}ms`, 'motion-small': `${DUR.small}ms`, 'motion-exit': `${DUR.exit}ms`, 'motion-enter': `${DUR.enter}ms`, 'motion-page': `${DUR.page}ms`, 'motion-big': `${DUR.big}ms`, 'motion-join': `${DUR.join}ms`,
       'ease-enter': EASE.enter, 'ease-exit': EASE.exit, 'ease-move': EASE.move, 'ease-spring': EASE.spring };
     for (const [name, value] of Object.entries(pairs)) expect(tok(name)?.replace(/\s/g, ''), name).toBe(value.replace(/\s/g, ''));
     // منحنى الصفحات (قرار المالك) هو منحنى الانتقال نفسه

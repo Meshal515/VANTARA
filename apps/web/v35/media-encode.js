@@ -153,7 +153,7 @@ async function encodeGif({ decoder, count }, rect, out, step, onProgress, progre
       else image.close();
     }
     // خلفية التطبيق تحت الشفاف: GIF بلا شفافية جزئية، والحواف لا تُسنّن
-    g.fillStyle = '#121019';
+    g.fillStyle = '#121212';
     g.fillRect(0, 0, out.w, out.h);
     g.drawImage(frame, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, out.w, out.h);
     frame.close();
@@ -231,6 +231,19 @@ async function rasterizeSvg(file, side = 512) {
 
 export function isSvgFile(file, head = '') {
   return file?.type === 'image/svg+xml' || /\.svg$/i.test(file?.name ?? '') || /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(head);
+}
+
+/** صورة لمحادثة: ضلعها الأطول 1600، وحجمها يصل بسرعة. المتحركة الصغيرة كما هي. يرجع الملف وأبعاده. */
+export async function prepareChatImage(file) {
+  const animated = String.fromCharCode(...new Uint8Array(await file.slice(0, 6).arrayBuffer())).startsWith('GIF8') ? 'image/gif' : await sniffAnimated(file);
+  const bitmap = await createImageBitmap(file);
+  const { width, height } = bitmap;
+  if (animated && file.size <= MAX_UPLOAD) { bitmap.close?.(); return { blob: file, width, height, gif: true }; }
+  if (animated) { bitmap.close?.(); throw new MediaError('too_large'); }
+  const k = Math.min(1, 1600 / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
+  const canvas = drawCrop(bitmap, { sx: 0, sy: 0, sw: width, sh: height }, { w, h });
+  bitmap.close?.();
+  return { blob: await encodeStatic(canvas, 420_000), width: w, height: h, gif: false };
 }
 
 export async function prepareRoomAvatar(file) {

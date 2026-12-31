@@ -21,6 +21,7 @@ export function createUpdates(ctx) {
   const UPDATE_TITLES = { manga: 'آخر التحديثات', anime: 'حلقات جديدة', cinema: 'آخر التحديثات' };
 
   function openUpdates(section) {
+    if (ctx.discoverShell?.()?.news(section)) return;
     ctx.state.collection = { kind: 'updates', page: 0, hasNext: false, items: [], genre: null };
     ctx.q('collectionTitle').textContent = UPDATE_TITLES[section] ?? 'آخر التحديثات';
     ctx.q('collectionMore').hidden = true;
@@ -200,8 +201,8 @@ export function createUpdates(ctx) {
       if (!ctx.state.collection.items.length) {
         emptyState(ctx.q('collectionGrid'), {
           icon: 'search',
-          title: 'ما فيه نتائج',
-          text: ctx.state.collection.genre ? `ما لقينا مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'المصادر ما رجّعت أعمالًا هنا.',
+          title: 'لا نتائج',
+          text: ctx.state.collection.genre ? `لم نجد مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'لم تعد المصادر بأعمال هنا.',
         });
       } else {
         renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
@@ -378,7 +379,7 @@ export function createUpdates(ctx) {
           icon: 'offline',
           error: true,
           title: 'تعذّر البحث الآن',
-          text: 'تعذّر الوصول إلى المصادر حاليًا، حاول مرة ثانية.',
+          text: 'تعذّر الوصول إلى المصادر حاليًا، حاول من جديد.',
           action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
         });
       } else if (!snapshot.items?.length) {
@@ -455,7 +456,6 @@ export function createUpdates(ctx) {
     for (const g of GENRES.slice(0, 10)) {
       const b = el('button', 'search-genre', g.ar);
       b.type = 'button';
-      b.style.setProperty('--hue', String(g.hue));
       b.onclick = () => void openGenre(g);
       genres.append(b);
     }

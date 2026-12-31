@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -230,11 +230,13 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     platform: process.platform,
     videoHost,
     inputConf:path.join(__dirname,'native-host/input.conf'),
+    // خطوط «شكل الترجمة»: تنسخها build-windows.mjs، وفي مجلد المشروع من مكانها
+    subtitleFonts:[path.join(__dirname,'fonts'),path.join(__dirname,'../../android/app/src/main/assets/fonts/translation-v2')].find(dir=>require('node:fs').existsSync(dir))??null,
     onEvent: publish,
     browserFetch: sourceBrowser?.fetch ?? null,
     sourceUserAgent: sourceBrowser?.userAgent,
   });
-  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame']]) register(name, args => services[method](args));
+  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame'], ['moment-still', 'momentStill']]) register(name, args => services[method](args));
   // صفحة التحقق الظاهرة (طلب صريح من المستخدم بزر «تحقق»): مضيف عام فقط، ونجاحها يمرر طلباته بجلسة المتصفح
   register('verify-source', async ({ host } = {}) => {
     const name = String(host ?? '').toLowerCase();
@@ -348,6 +350,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     return true;
   });
   register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[...allowedServerOrigins]));
+  register('secret-store', require('./secret-store.cjs').createSecretStore({ dir: path.join(app.getPath('userData'), 'secrets'), safeStorage }));
   register('request-cloudflare-api', args => cloudflareApiRequest(args,(url,options)=>net.fetch(url,options)));
   register('show-app',()=>{videoHost?.hide();window.show();window.focus();return true;});
   register('show-player',()=>{videoHost?.show();window.show();window.focus();return true;});

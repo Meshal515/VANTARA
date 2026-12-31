@@ -167,7 +167,7 @@ export function buildMarkSheet(body, o) {
     const list = nums();
     const n = list.length ? o.apply(list, on) : 0;
     paintCount();
-    result.textContent = n ? `${on ? 'عُلّمت' : 'أُلغي تعليم'} ${n} حلقة` : 'ما تغيّر شيء';
+    result.textContent = n ? `${on ? 'عُلّمت' : 'أُلغي تعليم'} ${n} حلقة` : 'لم يتغيّر شيء';
   };
   const act = el('div', 'an-mark-actions');
   act.append(button('btn btn-primary', 'علّمها شوهدت', () => run(true)), button('btn', 'ألغِ تعليمها', () => run(false)));

@@ -169,6 +169,23 @@ export async function undoSecurityEvent(request: Request, env: Env, now: number)
   return jsonOut({ ok: true, undone: true });
 }
 
+/**
+ * «هذا أنا» (بلاغ المالك، 30 ديسمبر 2026: يؤكد ثلاث مرات ويُسأل كل دخول). التأكيد كان على الجهاز الذي ضُغط عليه وحده، فيُسأل
+ * بقية أجهزته، ويُسأل هو نفسه إن لم يُحفظ. الآن يُغلق الحدث في الخادم فيُجاب عنه مرة للحساب كله. ما أجّل إخراج جهاز أو حفظ
+ * سرًا سابقًا يبقى مفتوحًا حتى مهلته: تأكيد الدخول لا يستعجل إخراج أحد.
+ */
+export async function confirmSecurityEvent(request: Request, env: Env, now: number): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const device = await provenDevice(env, body);
+  if (!device) return jsonOut({ error: 'device_untrusted' }, 401);
+  const eventId = typeof body?.['eventId'] === 'string' ? body['eventId'] : '';
+  const done = await env.DB.prepare(
+    `UPDATE security_events SET status = 'DONE' WHERE id = ? AND user_id = ? AND status = 'OPEN' AND undo_until > ? AND kind = 'device_added'
+       AND prior IS NULL AND COALESCE(pending_revocations, '[]') = '[]' AND actor_added_at > ? AND actor_device_id != ?`,
+  ).bind(eventId, device.userId, now, device.addedAt, device.deviceId).run();
+  return done.meta?.changes ? jsonOut({ ok: true }) : jsonOut({ error: 'not_open' }, 409);
+}
+
 function parseList(raw: string | null): string[] {
   try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
 }

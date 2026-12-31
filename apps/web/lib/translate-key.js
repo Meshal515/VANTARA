@@ -17,9 +17,9 @@ export const KEY_ERRORS = {
   key_format: 'هذا ليس مفتاح OpenAI كاملًا. يبدأ بـ sk-، فانسخه كله والصقه من جديد.',
   key_rejected: 'OpenAI رفض هذا المفتاح. تأكد أنه غير محذوف في حسابك، ثم الصقه من جديد.',
   key_no_credit: 'المفتاح صحيح، لكن رصيد حسابك في OpenAI منتهٍ. اشحنه ثم أعد المحاولة.',
-  key_unreadable: 'الخادم ما عاد يقدر يقرأ المفتاح المحفوظ. الصقه من جديد.',
-  key_store_failed: 'ما قدرنا نحفظ المفتاح في هذا الجوال. أعد المحاولة.',
-  key_check_failed: 'ما قدرنا نتأكد من المفتاح الآن، فلم نحفظه. تأكد من النت وأعد المحاولة.',
+  key_unreadable: 'لم يعد الخادم يستطيع قراءة المفتاح المحفوظ. الصقه من جديد.',
+  key_store_failed: 'تعذّر حفظ المفتاح في هذا الجوال. أعد المحاولة.',
+  key_check_failed: 'تعذّر التأكد من المفتاح الآن، فلم نحفظه. تأكد من الاتصال وأعد المحاولة.',
 };
 const codeOf = (error) => Object.keys(KEY_ERRORS).find((k) => String(error?.message ?? error ?? '').includes(k)) ?? 'key_check_failed';
 

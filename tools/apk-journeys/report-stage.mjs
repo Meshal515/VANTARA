@@ -9,7 +9,7 @@ export async function reportFromSettings() {
   const open = async () => { [...document.querySelectorAll('.setting')].find((b) => b.querySelector('strong')?.textContent === 'أبلغ عن مشكلة').click(); await wait(500); return document.querySelector('#sheetBody textarea'); };
   document.querySelector('#bottomNav [data-arg="settings"]').click();
   await wait(700);
-  find('.settings-cats .setting', 'المساعدة').click();
+  find('.sg-row, .settings-cats .setting', 'المساعدة').click();
   await wait(900);
   const seen = (n) => { const r = n.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.height > 0 && (top === n || n.contains(top)); };
   let note = await open();

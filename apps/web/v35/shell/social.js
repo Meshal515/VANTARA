@@ -1,12 +1,13 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
-import { glyph } from '../icons.js';
 import { readTranslateSettings, setTranslationLocked, translationLocked, writeTranslateSettings } from '../../lib/translate-settings.js';
 import { downloadModels, formatBytes, modelsStatus, nativeTranslationAvailable, removeModels } from '../../lib/translation-native.js';
 import { readPerf, summarize } from '../../lib/translate-perf.js';
 import { deviceKey, deviceKeySet } from '../../lib/translate-key.js';
 import { createTranslationKey } from './translation-key.js';
+import { supports } from '../../lib/capabilities.js';
+import { canManageDangerZone } from '../../lib/identity.js';
 
 export function createSocial(ctx) {
   const { el, emptyState, openJobsSheet, openPerfSheet, renderNotifications, renderSettings, sync, toast, unreadNotifications } = ctx;
@@ -98,160 +99,60 @@ export function createSocial(ctx) {
     if (ctx.onSettings()) renderSettings();
   } });
   let keyAsked = false;
+  /** المالك يجده في «إدارة الخادم»، وغيره في «القراءة»: مكان واحد لكل شخص. */
   function keyRow(row) {
     if (!translationKey.available()) return null;
     if (!keyAsked) { keyAsked = true; void deviceKey().then((k) => { if (k?.set && ctx.onSettings()) renderSettings(); }); }
     const where = deviceKeySet() ? 'هذا الجهاز' : translateUsage?.mine ? 'خادمك' : null;
-    return row('lock', 'مفتاح الترجمة', where ? 'مكانه، ومن يستخدمه، وكم صُرف' : 'الصق مفتاح OpenAI لتعمل الترجمة', { value: where, tone: where ? 'ok' : undefined, run: translationKey.open });
+    return row('مفتاح الترجمة', { value: where ?? 'بلا', tone: where ? null : 'warn', run: () => translationKey.open(), about: 'OpenAI السقف والصرف ومن يستخدمه' });
   }
 
   // ‹4› stateful statements in between stay in shell.js
-  function renderTranslationSettings(group, row, toggle) {
-    const s = readTranslateSettings();
-    if (translationLocked()) {
-      const locked = el('div', 'setting');
-      locked.innerHTML = glyph('lock');
-      const t = el('div');
-      t.append(el('strong', null, 'الترجمة العربية'));
-      t.append(el('small', null, 'مالك الخادم ما فتحها لك. تقدر تطلبها منه'));
-      locked.append(t);
-      return group('الترجمة', [locked, keyRow(row)].filter(Boolean), { scope: 'device' });
+  const MODES = [{ id: 'auto', name: 'تلقائيًا', note: 'حين تفتح فصلًا ليس بالعربية.' }, { id: 'manual', name: 'حين أطلبها', note: 'من زر «ترجم» في القارئ، وتستمر حتى تخرج من العمل.' }];
+  const KINDS = [{ id: 'smart', name: 'ذكية', note: 'الأدق، وتأخذ ثواني أكثر لكل صفحة.' }, { id: 'fast', name: 'سريعة', note: 'أسرع، وقد تخطئ في من يتكلم.' }];
+  /** ترجمة الفصول في «القراءة»: تشغيلها، ومتى، ونوعها، وما يعمل منها الآن، وملفاتها على الجوال. */
+  function renderTranslationSettings(body, { group, row, toggle, choice }) {
+    if (!supports('translation')) return;
+    const s = readTranslateSettings(), owner = !sync.localMode && canManageDangerZone(sync);
+    const key = owner ? null : keyRow(row);
+    const save = (change) => { writeTranslateSettings(change); renderSettings(); };
+    if (translationLocked()) return void group('ترجمة الفصول', [row('الترجمة العربية', { value: 'مقفلة', about: 'مالك الخادم لم يفتحها لك' }), key], { scope: 'device' });
+    // الصرف الفعلي (من توكنات كل ردّ) وحصتك هذا الأسبوع: للمراقبة
+    if (s.enabled && !ctx.usageAsked) {
+      ctx.usageAsked = true;
+      void sync.translation('/v1/translate/usage').then((res) => { if (res.status !== 200) return; translateUsage = res.body; if (ctx.onSettings()) renderSettings(); }).catch(() => {});
     }
-    const rows = [
-      toggle('translateAr', 'الترجمة العربية', 'تترجم الفصول اللي مو عربية، من أي لغة، إلى العربية', s.enabled, (enabled) => {
-        writeTranslateSettings({ enabled });
-        renderSettings();
-      }),
-    ];
-    if (s.enabled) {
-      const modeRow = el('div', 'setting');
-      modeRow.innerHTML = glyph('sliders');
-      const t = el('div');
-      t.append(el('strong', null, 'متى تُترجم'));
-      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا مو عربي' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
-      const seg = el('div', 'segmented');
-      for (const [value, label] of [['auto', 'تلقائي'], ['manual', 'عند الطلب']]) {
-        const b = el('button', null, label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(s.mode === value));
-        b.onclick = () => {
-          writeTranslateSettings({ mode: value });
-          renderSettings();
-        };
-        seg.append(b);
-      }
-      modeRow.append(t, seg);
-      rows.push(modeRow);
-
-      const speedRow = el('div', 'setting');
-      speedRow.innerHTML = glyph('spark');
-      const st = el('div');
-      st.append(el('strong', null, 'نوع الترجمة'));
-      st.append(el('small', null, s.speed === 'fast' ? 'سريعة: أسرع، وأحيانًا تغلط أو تخلط مين يتكلم' : 'ذكية: الأدق، تاخذ ثواني أكثر لكل صفحة'));
-      const speedSeg = el('div', 'segmented');
-      for (const [value, label] of [['smart', 'ذكية'], ['fast', 'سريعة']]) {
-        const b = el('button', null, label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(s.speed === value));
-        b.onclick = () => {
-          writeTranslateSettings({ speed: value });
-          renderSettings();
-        };
-        speedSeg.append(b);
-      }
-      speedRow.append(st, speedSeg);
-      rows.push(speedRow);
-      rows.push(toggle('translateReview', 'يراجع ما فاته', 'حين يفرغ الجوال يترجم الكلام اللي فاته في صفحتك، وقد يزيد الكلفة قليلًا', s.review, (review) => {
-        writeTranslateSettings({ review });
-        renderSettings();
-      }));
-    }
-    // ما ليس اختيارًا على هذا الجهاز: الصرف للخادم كله، والمفتاح قد يكون هنا أو على الخادم (ورقته تقول أين)
-    const extra = [];
-    if (s.enabled) {
-      // الصرف الفعلي (من توكنات كل ردّ) وحصتك هذا الأسبوع: للمراقبة
-      if (!ctx.usageAsked) {
-        ctx.usageAsked = true;
-        void sync
-          .translation('/v1/translate/usage')
-          .then((res) => {
-            if (res.status !== 200) return;
-            translateUsage = res.body;
-            if (ctx.onSettings()) renderSettings();
-          })
-          .catch(() => {});
-      }
-      if (translateUsage?.budgetUsd) {
-        const sar = (usd) => (usd * 3.75).toFixed(usd * 3.75 < 10 ? 1 : 0);
-        extra.push(
-          row('activity', 'صرف الترجمة هالشهر', `للتطبيق كله من السقف ${sar(translateUsage.budgetUsd)} ريال. حصتك هالأسبوع: ${translateUsage.used} صفحة و${translateUsage.chapters ?? 0} فصل`, {
-            value: `${sar(translateUsage.spentUsd ?? 0)} ريال`,
-            tone: (translateUsage.spentUsd ?? 0) >= translateUsage.budgetUsd * 0.8 ? 'warn' : undefined,
-          }),
-        );
-      }
-      const perf = summarize(readPerf());
-      if (diagnosticsUi.visible()) extra.push(
-        row('activity', 'أداء الترجمة', 'زمن كل مرحلة على جوالك، لكل صفحة وفصل، ونسخ التقرير', {
-          value: perf.text.median ? `${(perf.text.median / 1000).toFixed(1)} ث/صفحة` : null,
-          run: openPerfSheet,
-        }),
-      );
-      const all = ctx.translationJobs.jobs();
-      const runningCount = all.filter((j) => j.status === 'running').length;
-      extra.push(
-        row('download', 'قائمة الترجمة', 'الفصول اللي تُترجم مقدمًا: إيقاف، استئناف، إلغاء', {
-          value: runningCount ? `${runningCount} شغّالة` : all.length ? String(all.length) : null,
-          tone: runningCount ? 'ok' : undefined,
-          run: openJobsSheet,
-        }),
-      );
-    }
-    if (s.enabled) { const key = keyRow(row); if (key) extra.push(key); }
-    const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة ما يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
-    group('الترجمة', rows, { note, scope: 'device' });
-    group('المفتاح والصرف', extra);
-
+    const jobs = s.enabled ? ctx.translationJobs.jobs() : [], running = jobs.filter((j) => j.status === 'running').length;
+    const sar = (usd) => (usd * 3.75).toFixed(usd * 3.75 < 10 ? 1 : 0), u = translateUsage;
+    group('ترجمة الفصول', [
+      toggle('ترجم إلى العربية', s.enabled, (enabled) => save({ enabled }), { about: 'الترجمة العربية: الفصول التي ليست بالعربية، من أي لغة' }),
+      s.enabled ? choice('متى', { options: MODES, value: s.mode, pick: (mode) => save({ mode }), about: 'تلقائي عند الطلب' }) : null,
+      s.enabled ? choice('النوع', { options: KINDS, value: s.speed, pick: (speed) => save({ speed }), about: 'ذكية سريعة' }) : null,
+      s.enabled ? toggle('راجع ما فاته', s.review, (review) => save({ review }), { about: 'يترجم الكلام الذي فاته حين يفرغ الجوال، وقد يزيد الصرف قليلًا' }) : null,
+      key,
+    ], { scope: 'device' });
     if (!s.enabled) return;
-    if (!nativeTranslationAvailable()) {
-      group('', [row('info', 'ملفات الترجمة', 'الترجمة على الجهاز متاحة في تطبيق أندرويد', {})]);
-      return;
-    }
-    if (!modelsInfo) {
-      void modelsStatus().then((info) => {
-        modelsInfo = info;
-        if (ctx.onSettings()) renderSettings();
-      });
-      group('', [row('download', 'ملفات الترجمة', 'جارٍ فحص الملفات…', {})]);
-      return;
-    }
-    const m = modelsInfo;
-    const list = [];
-    if (modelsBusy) {
-      list.push(row('download', 'جارٍ تحميل ملفات الترجمة', `${formatBytes(modelsBusy.received)} من ${formatBytes(modelsBusy.total)}`, {}));
-    } else if (!m.installed) {
-      list.push(
-        row('download', 'تحميل ملفات الترجمة', `مرة واحدة، ${formatBytes(m.expectedBytes)}. بعدها الترجمة تشتغل على الجهاز بلا خادم.`, {
-          run: () => void runModelsDownload(),
-        }),
-      );
-    } else {
-      list.push(row('check', 'ملفات الترجمة منزّلة', `الإصدار ${m.version ?? '—'}`, { value: formatBytes(m.bytes) }));
-      if (m.latestVersion && m.latestVersion !== m.version) {
-        list.push(row('refresh', 'تحديث ملفات الترجمة', `نزل إصدار أحدث (${m.latestVersion})`, { run: () => void runModelsDownload() }));
-      }
-      list.push(
-        row('trash', 'حذف ملفات الترجمة', `يحرّر ${formatBytes(m.bytes)}؛ الصفحات المترجمة المحفوظة تبقى`, {
-          danger: true,
-          run: async () => {
-            await removeModels().catch(() => {});
-            modelsInfo = null;
-            renderSettings();
-          },
-        }),
-      );
-    }
-    group('ملفات الترجمة على الجوال', list);
+    const perf = diagnosticsUi.visible() ? summarize(readPerf()) : null;
+    group(null, [
+      row('الفصول التي تُترجم', { value: running ? `${running} الآن` : jobs.length ? String(jobs.length) : 'لا شيء', run: openJobsSheet, about: 'قائمة الترجمة إيقاف استئناف إلغاء' }),
+      u?.budgetUsd ? row('صرف هذا الشهر', { value: `${sar(u.spentUsd ?? 0)} من ${sar(u.budgetUsd)} ريال`, tone: (u.spentUsd ?? 0) >= u.budgetUsd * 0.8 ? 'warn' : null }) : null,
+      filesRow(row),
+      perf ? row('أداء الترجمة', { value: perf.text.median ? `${(perf.text.median / 1000).toFixed(1)} ث للصفحة` : null, run: openPerfSheet }) : null,
+    ], { scope: 'device' });
+  }
+  /** ملفات الترجمة على الجوال: حالها بكلمة، وتحميلها أو تحديثها أو حذفها من ورقتها. */
+  function filesRow(row) {
+    if (!nativeTranslationAvailable()) return null;
+    if (!modelsInfo && !modelsBusy) { void modelsStatus().then((info) => { modelsInfo = info; if (ctx.onSettings()) renderSettings(); }); return row('ملفات الترجمة', { value: 'نفحصها…' }); }
+    if (modelsBusy) return row('ملفات الترجمة', { value: `${formatBytes(modelsBusy.received)} من ${formatBytes(modelsBusy.total)}` });
+    const m = modelsInfo, newer = m.installed && m.latestVersion && m.latestVersion !== m.version;
+    return row('ملفات الترجمة', { value: !m.installed ? 'غير محمّلة' : newer ? 'نزل إصدار أحدث' : formatBytes(m.bytes), tone: m.installed && !newer ? null : 'warn', about: 'تحميل تحديث حذف نماذج الجوال', run: () => ctx.openSheet((sheet) => {
+      const box = el('div', 'st-sheet'), act = (label, cls, run) => { const b = el('button', `btn ${cls} btn-block`, label); b.type = 'button'; b.onclick = () => { ctx.closeSheet(); void run(); }; return b; };
+      box.append(el('h2', null, 'ملفات الترجمة'), el('p', 'st-note', m.installed ? `${formatBytes(m.bytes)} على جوالك. حذفها لا يمس الصفحات المترجمة المحفوظة.` : `تُحمَّل مرة واحدة، ${formatBytes(m.expectedBytes)}، ثم يعمل فحص الصفحات على جوالك.`));
+      if (!m.installed || newer) box.append(act(m.installed ? 'حدّثها' : 'حمّلها', 'btn-primary', runModelsDownload));
+      if (m.installed) box.append(act('احذفها', 'btn-secondary', async () => { await removeModels().catch(() => {}); modelsInfo = null; renderSettings(); }));
+      sheet.append(box);
+    }) });
   }
 
   async function runModelsDownload() {
@@ -261,12 +162,11 @@ export function createSocial(ctx) {
     try {
       await downloadModels(({ received, total }) => {
         modelsBusy = { received, total };
-        const sub = ctx.q(ctx.currentPage() === 'settingsPane' ? 'settingsPaneBody' : 'settingsBody')?.querySelector('.setting small');
-        if (sub && ctx.onSettings()) renderSettings();
+        if (ctx.onSettings()) renderSettings();
       });
       toast('ملفات الترجمة جاهزة');
     } catch {
-      toast('ما اكتمل التحميل — جرّب مرة ثانية');
+      toast('لم يكتمل التحميل. جرّب من جديد');
     } finally {
       modelsBusy = null;
       modelsInfo = null;
@@ -351,5 +251,5 @@ export function createSocial(ctx) {
     });
   }
 
-  return { doubleConfirm, mySettings, renderSocial, renderTranslationSettings, setMySettings };
+  return { doubleConfirm, keyRow, mySettings, renderSocial, renderTranslationSettings, setMySettings };
 }

@@ -23,14 +23,14 @@ html.desktop-overlay .pp-status {
   max-width: min(80%, 640px);
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--shade-3);
   color: var(--text-2);
   font-size: 13px;
   text-align: center;
   pointer-events: none;
 }
 html.desktop-overlay .pp-status[data-error='true'] {
-  color: #ffd2d2;
+  color: var(--danger);
 }
 html.desktop-overlay .pp-status:empty {
   display: none;
@@ -41,8 +41,8 @@ html.desktop-overlay .pwa-player .pp-sheet {
   width: min(280px, calc(100vw - 24px)); min-width: 0;
   max-height: calc(100vh - 110px); height: auto; box-sizing: border-box;
   padding: 14px; border-radius: 18px; border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  box-shadow: 0 12px 40px rgba(0,0,0,.5); overflow: hidden;
+  background: color-mix(in srgb, var(--surface-1) 96%, transparent);
+  box-shadow: var(--shadow-3); overflow: hidden;
   display: flex; flex-direction: column; transform: none;
 }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="subtitles"] { width: min(360px, calc(100vw - 24px)); }
@@ -127,7 +127,7 @@ html.desktop-overlay .pp-net {
   color: var(--text-2);
 }
 html.desktop-overlay .pp-net b {
-  color: var(--text);
+  color: var(--text-1);
   font-weight: 600;
 }
 html.desktop-overlay .pp-step {
@@ -173,7 +173,7 @@ html.desktop-overlay .pp-chip:hover {
 }
 html.desktop-overlay .pp-chip.is-on {
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
 }
 html.desktop-overlay .pp-big {
   text-align: center;
@@ -207,8 +207,8 @@ html.desktop-overlay .pp-people {
   min-height: 40px;
   padding: 4px 8px;
   margin-inline: 4px;
-  background: rgba(10, 12, 17, .62);
-  border: 1px solid rgba(255,255,255,.16);
+  background: color-mix(in srgb, var(--surface-1) 62%, transparent);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -222,18 +222,18 @@ html.desktop-overlay .pp-person {
   width: 30px;
   height: 30px;
   margin-inline-start: -6px;
-  border: 2px solid #29c57e;
+  border: 2px solid var(--success);
   border-radius: 50%;
-  background: #282334;
+  background: var(--veil-3);
   overflow: hidden;
 }
 html.desktop-overlay .pp-person:first-child { margin-inline-start: 0; }
-html.desktop-overlay .pp-person.is-busy { border-color: #e9bb46; }
-html.desktop-overlay .pp-person.is-failed { border-color: #e5676f; }
+html.desktop-overlay .pp-person.is-busy { border-color: var(--gold); }
+html.desktop-overlay .pp-person.is-failed { border-color: var(--danger); }
 html.desktop-overlay .pp-person__letter {
   font-size: 12px;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-1);
   line-height: 1;
 }
 html.desktop-overlay .pp-person__img {
@@ -248,11 +248,11 @@ html.desktop-overlay .pp-person__img {
 html.desktop-overlay .pp-person-more {
   font-size: 12px;
   font-weight: 750;
-  color: #fff;
+  color: var(--text-1);
   direction: ltr;
   margin-inline: 6px 2px;
 }
-html.desktop-overlay .pp-people:hover { border-color: rgba(255,255,255,.38); }
+html.desktop-overlay .pp-people:hover { border-color: var(--veil-4); }
 html.desktop-overlay .pp-people:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Large monitors receive a readable but compact toolbar. Small/laptop
    viewports progressively hide duplicate actions, never the primary controls. */
@@ -266,9 +266,9 @@ html.desktop-overlay .pp-people:focus-visible { outline: 2px solid var(--accent)
 }
 
 /* Until the first decoded frame, cover the previous application surface. */
-html.desktop-overlay .pwa-player.pp--loading{background:#000}
+html.desktop-overlay .pwa-player.pp--loading{background:var(--bg)}
 
-html.desktop-overlay .pp-retry{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:10;border-radius:24px;padding:12px 22px;background:var(--accent);color: var(--on-accent, #fff);font:inherit;cursor:pointer}html.desktop-overlay .pp-retry[hidden]{display:none}
+html.desktop-overlay .pp-retry{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:10;border-radius:24px;padding:12px 22px;background:var(--accent);color: var(--on-accent);font:inherit;cursor:pointer}html.desktop-overlay .pp-retry[hidden]{display:none}
 
 /* ── شاشة التحميل (LoadingStage.kt في الـAPK) ──
  * البداية: أسود، وبنر العمل بعرض الشاشة معتّمًا (0x99 = 60%)، والشعار في الوسط بعرض 32% (حد 30% من الارتفاع)
@@ -281,7 +281,7 @@ html.desktop-overlay .pp-stage {
   background: transparent; opacity: 1; transition: opacity 240ms ease .06s;
 }
 html.desktop-overlay .pp-stage[hidden] { display: none; }
-html.desktop-overlay .pp-stage--startup { background: #000; }
+html.desktop-overlay .pp-stage--startup { background: var(--bg); }
 html.desktop-overlay .pp-stage--out { opacity: 0; }
 html.desktop-overlay .pp-stage__bg {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top;
@@ -289,8 +289,8 @@ html.desktop-overlay .pp-stage__bg {
 }
 html.desktop-overlay .pp-stage--startup.pp-stage--bg .pp-stage__bg { opacity: 1; }
 html.desktop-overlay .pp-stage--stalled .pp-stage__bg { display: none; }
-html.desktop-overlay .pp-stage__scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
-html.desktop-overlay .pp-stage--stalled .pp-stage__scrim { background: rgba(0,0,0,.55); }
+html.desktop-overlay .pp-stage__scrim { position: absolute; inset: 0; background: var(--shade-3); }
+html.desktop-overlay .pp-stage--stalled .pp-stage__scrim { background: var(--shade-3); }
 html.desktop-overlay .pp-stage__mark {
   position: relative; display: grid; width: min(32vw, 64vh); max-width: 520px;
 }
@@ -303,7 +303,7 @@ html.desktop-overlay .pp-stage__logo {
 html.desktop-overlay .pp-stage__logo:not(.pp-stage__fill) { opacity: .35; }
 html.desktop-overlay .pp-stage__fill { transition: clip-path 240ms linear; }
 html.desktop-overlay .pp-stage__name {
-  position: relative; max-width: min(45vw, 720px); text-align: center; color: #fff;
+  position: relative; max-width: min(45vw, 720px); text-align: center; color: var(--text-1);
   font-size: clamp(24px, 2.6vw, 40px); font-weight: 800; line-height: 1.25;
   text-shadow: 0 2px 16px #000; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
@@ -315,9 +315,9 @@ html.desktop-overlay .pp-stage--stalled :is(.pp-stage__mark, .pp-stage__name) { 
 }
 
 /* الفأرة: صفوف القوائم الصغيرة وأزرار الأيقونات تستجيب بوضوح قبل النقر */
-html.desktop-overlay .pwa-player .pp-row-item:is(button):hover { background: rgba(255,255,255,.08); }
-html.desktop-overlay .pwa-player .pp-icon:hover { background: rgba(255,255,255,.12); border-radius: 50%; }
-html.desktop-overlay .pwa-player .pp-quality:hover { background: rgba(255,255,255,.14); }
+html.desktop-overlay .pwa-player .pp-row-item:is(button):hover { background: var(--veil-1); }
+html.desktop-overlay .pwa-player .pp-icon:hover { background: var(--veil-2); border-radius: 50%; }
+html.desktop-overlay .pwa-player .pp-quality:hover { background: var(--veil-3); }
 
 /* أسماء المصادر اللاتينية (Torrentio) لها dir=auto فتلتصق يسارًا وتفاصيلها يمينًا في صف عربي: كلاهما من البداية */
 .desktop-overlay .pp-route__text > :is(strong, small) { text-align: right; }
@@ -325,12 +325,12 @@ html.desktop-overlay .pwa-player .pp-quality:hover { background: rgba(255,255,25
 /* ── اللوحات المنبثقة (Popover) بتصميم أوراق الـAPK ومقاس الكمبيوتر ──
  * المرجع: Ui.kt (VSheet وsheetRow وsectionLabel) وPlayerActivity.kt (metricRow وnetChip وglyphView).
  * الجوال 56dp للصف و15sp للعنوان؛ الكمبيوتر بالفأرة 48px و14px بنفس الألوان والترتيب والزوايا المتناسبة. */
-html.desktop-overlay .pwa-player .pp-sheet { padding: 16px 16px 14px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 95%, transparent); }
+html.desktop-overlay .pwa-player .pp-sheet { padding: 16px 16px 14px; border-radius: 18px; background: color-mix(in srgb, var(--surface-1) 95%, transparent); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="more"] { width: min(320px, calc(100vw - 24px)); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="skips"] { width: min(340px, calc(100vw - 24px)); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="network"] { width: min(380px, calc(100vw - 24px)); }
 html.desktop-overlay .pwa-player .pp-sheet__head { display: grid; gap: 4px; margin-bottom: 12px; }
-html.desktop-overlay .pwa-player .pp-sheet__head strong { font-size: 17px; font-weight: 800; color: var(--text); }
+html.desktop-overlay .pwa-player .pp-sheet__head strong { font-size: 17px; font-weight: 800; color: var(--text-1); }
 html.desktop-overlay .pwa-player .pp-sheet__head small { font-size: 12.5px; color: var(--text-3); }
 html.desktop-overlay .pwa-player .pp-row-item { min-height: 48px; padding: 10px 12px; border-radius: 12px; gap: 12px; margin-bottom: 6px; }
 html.desktop-overlay .pwa-player button.pp-row-item:hover:not(.is-on) { background: var(--surface-3) !important; }
@@ -348,7 +348,7 @@ html.desktop-overlay .pwa-player .pp-metric { display: flex; align-items: center
 html.desktop-overlay .pwa-player .pp-metric--wide { flex-direction: column; align-items: stretch; gap: 4px; }
 html.desktop-overlay .pwa-player .pp-metric--wide b { white-space: normal; line-height: 1.5; text-align: start; }
 html.desktop-overlay .pp-metric span { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text-2); }
-html.desktop-overlay .pp-metric b { font-size: 14.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+html.desktop-overlay .pp-metric b { font-size: 14.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-1); }
 html.desktop-overlay .pp-metric--ok b { color: var(--ok); }
 html.desktop-overlay .pp-metric--warn b { color: var(--warn); }
 html.desktop-overlay .pp-metric--bad b { color: var(--bad); }
@@ -356,34 +356,34 @@ html.desktop-overlay .pp-metric--soft b { color: var(--text-2); font-size: 13.5p
 html.desktop-overlay .pp-metric--mute b { color: var(--text-3); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="network"] .pp-row-item { margin-top: 10px; }
 /* شريحة القياس فوق الفيديو: تحت الشريط العلوي حين يظهر، وفي الزاوية حين يختفي */
-html.desktop-overlay .pp-netchip { position: absolute; z-index: 12; top: 68px; left: 20px; padding: 5px 10px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; transition: top 200ms ease; }
+html.desktop-overlay .pp-netchip { position: absolute; z-index: 12; top: 68px; left: 20px; padding: 5px 10px; border-radius: 12px; background: color-mix(in srgb, var(--surface-1) 75%, transparent); color: var(--text-1); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; transition: top 200ms ease; }
 html.desktop-overlay .pwa-player:not(.pp--shown) .pp-netchip { top: 18px; }
 html.desktop-overlay .pp-netchip[hidden] { display: none; }
 /* الجودة نص أبيض كالـAPK (qualityLabel: 12.5sp عريض بلا خلفية، تموّج دائري عند الضغط) لا كبسولة بيضاء */
-html.desktop-overlay .pwa-player .pp-quality { background: transparent !important; color: #fff !important; min-width: 44px; height: 36px; margin: 0 2px; padding: 0 8px; border-radius: 18px; font-size: 13px !important; font-weight: 800 !important; }
-html.desktop-overlay .pwa-player .pp-quality:hover { background: rgba(255,255,255,.12) !important; }
+html.desktop-overlay .pwa-player .pp-quality { background: transparent !important; color: var(--text-1) !important; min-width: 44px; height: 36px; margin: 0 2px; padding: 0 8px; border-radius: 18px; font-size: 13px !important; font-weight: 800 !important; }
+html.desktop-overlay .pwa-player .pp-quality:hover { background: var(--veil-2) !important; }
 /* ترجمات إضافية برابط */
 html.desktop-overlay .pp-url { display: flex; gap: 8px; margin: 2px 0 6px; }
-html.desktop-overlay .pp-url input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
+html.desktop-overlay .pp-url input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; }
 html.desktop-overlay .pp-url input:focus { outline: none; border-color: var(--accent-line); }
-html.desktop-overlay .pp-url__go { flex: none; height: 38px; padding: 0 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; font-size: 13px; }
+html.desktop-overlay .pp-url__go { flex: none; height: 38px; padding: 0 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 13px; }
 html.desktop-overlay .pp-url__go:hover { filter: brightness(1.1); }
 /* قرار المالك (14 نوفمبر): صور الأصحاب وحالاتهم تظهر مع الأدوات وتختفي معها؛ أثناء المشاهدة فراغ كامل */
 html.desktop-overlay .pp-people { transition: opacity 200ms ease; }
 html.desktop-overlay .pwa-player:not(.pp--shown) .pp-people { opacity: 0; pointer-events: none; }
 /* بطاقة «الحلقة التالية» (onEnded في الـAPK: 240dp، سطح E6 بحدّ، أسفل البداية فوق الأدوات) */
-html.desktop-overlay .pp-next { position: absolute; z-index: 14; left: 28px; bottom: 150px; width: 260px; box-sizing: border-box; display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+html.desktop-overlay .pp-next { position: absolute; z-index: 14; left: 28px; bottom: 150px; width: 260px; box-sizing: border-box; display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface-1) 90%, transparent); box-shadow: var(--shadow-3); }
 html.desktop-overlay .pp-next[hidden] { display: none; }
 html.desktop-overlay .pp-next small { font-size: 12px; font-weight: 700; color: var(--text-3); }
-html.desktop-overlay .pp-next strong { font-size: 17px; font-weight: 800; color: var(--text); }
+html.desktop-overlay .pp-next strong { font-size: 17px; font-weight: 800; color: var(--text-1); }
 html.desktop-overlay .pp-next span { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 html.desktop-overlay .pp-next__row { display: flex; gap: 8px; margin-top: 10px; }
-html.desktop-overlay .pp-next__btn { flex: 1; min-height: 40px; border-radius: 20px; background: var(--surface-3); color: #fff; font-weight: 700; font-size: 13.5px; }
-html.desktop-overlay .pp-next__btn--primary { background: var(--accent); color: var(--on-accent, #fff); }
+html.desktop-overlay .pp-next__btn { flex: 1; min-height: 40px; border-radius: 20px; background: var(--surface-3); color: var(--text-1); font-weight: 700; font-size: 13.5px; }
+html.desktop-overlay .pp-next__btn--primary { background: var(--accent); color: var(--on-accent); }
 html.desktop-overlay .pp-next__btn:hover { filter: brightness(1.12); }
 /* اختيار صديق: حرف أول في دائرة كـavatar() في الـAPK (36dp بلون SURFACE_3) */
-html.desktop-overlay .pwa-player .pp-row-item__face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-3); color: var(--text); font-weight: 800; font-size: 13px; }
-html.desktop-overlay .pp-toast { position: absolute; z-index: 16; left: 50%; bottom: 140px; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 700; pointer-events: none; }
+html.desktop-overlay .pwa-player .pp-row-item__face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-3); color: var(--text-1); font-weight: 800; font-size: 13px; }
+html.desktop-overlay .pp-toast { position: absolute; z-index: 16; left: 50%; bottom: 140px; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: color-mix(in srgb, var(--surface-1) 92%, transparent); border: 1px solid var(--line); color: var(--text-1); font-size: 13px; font-weight: 700; pointer-events: none; }
 html.desktop-overlay .pp-toast[hidden] { display: none; }
 
 /* خط التمرير في اللوحات: نحيف بلون السطح بلا أسهم ويندوز (بلاغ المالك: الشريط الافتراضي يخرّب الشكل).
@@ -391,27 +391,27 @@ html.desktop-overlay .pp-toast[hidden] { display: none; }
 html.desktop-overlay .pwa-player ::-webkit-scrollbar { width: 6px; height: 6px; }
 html.desktop-overlay .pwa-player ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 html.desktop-overlay .pwa-player ::-webkit-scrollbar-track { background: transparent; }
-html.desktop-overlay .pwa-player ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 999px; }
-html.desktop-overlay .pwa-player ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.28); }
+html.desktop-overlay .pwa-player ::-webkit-scrollbar-thumb { background: var(--veil-3); border-radius: 999px; }
+html.desktop-overlay .pwa-player ::-webkit-scrollbar-thumb:hover { background: var(--veil-4); }
 html.desktop-overlay .pwa-player ::-webkit-scrollbar-corner { background: transparent; }
 html.desktop-overlay .pwa-player .pp-sheet__body { padding-inline-end: 4px; margin-inline-end: -4px; }
 
 /* ── تحسين المشغل (قرار المالك: الأيقونات باهتة ونحيفة، شريط التقدم رفيع، العنوان بلا هرمية) ──
  * أيقونات بيضاء أوضح بخط أثقل، شريط يتسع تحت الفأرة بمقبض وهالة، وعنوان أكبر من سطر الحلقة بوضوح. */
-html.desktop-overlay .pwa-player .pp-icon { color: rgba(255,255,255,.92); }
+html.desktop-overlay .pwa-player .pp-icon { color: var(--text-1); }
 html.desktop-overlay .pwa-player .pp-icon svg { width: 22px; height: 22px; }
 html.desktop-overlay .pwa-player .pp-icon svg [stroke], html.desktop-overlay .pwa-player .pp-icon svg[stroke="currentColor"] { stroke-width: 2.1; }
-html.desktop-overlay .pwa-player .pp-icon:hover { color: #fff; }
+html.desktop-overlay .pwa-player .pp-icon:hover { color: var(--text-1); }
 html.desktop-overlay .pwa-player .pp-play { width: 54px; height: 54px; }
 html.desktop-overlay .pwa-player .pp-titles strong { font-size: 18px; font-weight: 800; letter-spacing: -.1px; }
-html.desktop-overlay .pwa-player .pp-titles small { font-size: 13px; color: rgba(255,255,255,.68); }
+html.desktop-overlay .pwa-player .pp-titles small { font-size: 13px; color: var(--text-2); }
 html.desktop-overlay .pwa-player .pp-times { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 html.desktop-overlay .pwa-player .pp-track { height: 4px; border-radius: 4px; transition: height 120ms ease; }
 html.desktop-overlay .pwa-player .pp-bar:hover .pp-track { height: 6px; }
 html.desktop-overlay .pwa-player .pp-bar--drag .pp-track { height: 7px; }
 html.desktop-overlay .pwa-player .pp-thumb { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
 html.desktop-overlay .pwa-player .pp-bar:hover .pp-thumb { width: 16px; height: 16px; margin: -8px 0 0 -8px; box-shadow: 0 0 0 5px var(--accent-soft); }
-html.desktop-overlay .pwa-player .pp-hover { font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: rgba(13,17,27,.92); }
+html.desktop-overlay .pwa-player .pp-hover { font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--surface-2) 92%, transparent); }
 /* الشاشات الكبيرة: كل شيء أكبر قليلًا بنفس النسب */
 @media (min-width: 1600px) {
   html.desktop-overlay .pwa-player .pp-icon { width: 42px; height: 42px; }
@@ -425,44 +425,44 @@ html.desktop-overlay .pwa-player .pp-hover { font-size: 12.5px; font-weight: 700
 /* الصورة المصغرة فوق شريط التقدم: تظهر بتلاشٍ وتكبير من 92% (ناعم لا فجأة)، 16:9 بعرض 220px، والوقت تحتها */
 html.desktop-overlay .pp-preview { position: absolute; bottom: calc(100% + 8px); left: 0; width: 220px; transform: translateX(-50%) translateY(6px) scale(.92); transform-origin: 50% 100%; opacity: 0; pointer-events: none; transition: opacity 200ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1); display: grid; justify-items: center; gap: 6px; z-index: 3; }
 html.desktop-overlay .pp-preview.is-on { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-html.desktop-overlay .pp-preview__img { width: 220px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid rgba(255,255,255,.9); background: #0d111b; box-shadow: 0 10px 28px rgba(0,0,0,.55); display: none; }
+html.desktop-overlay .pp-preview__img { width: 220px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid var(--paint); background: var(--surface-2); box-shadow: var(--shadow-2); display: none; }
 html.desktop-overlay .pp-preview.has-img .pp-preview__img { display: block; }
-html.desktop-overlay .pp-preview__time { padding: 4px 10px; border-radius: 8px; background: rgba(13,17,27,.92); color: #fff; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+html.desktop-overlay .pp-preview__time { padding: 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--surface-2) 92%, transparent); color: var(--text-1); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { html.desktop-overlay .pp-preview { transition: none; } }
 /* المقبض يكبر أثناء السحب كـCloudStream */
 html.desktop-overlay .pwa-player .pp-bar--drag .pp-thumb { width: 20px; height: 20px; margin: -10px 0 0 -10px; box-shadow: 0 0 0 7px var(--accent-soft); }
 /* لوحة الغرفة كـTogetherPlayer.openPanel في الـAPK: صف لكل عضو بحدود ناعمة، نقطة حالة على الصورة، والوقت والوسوم في الطرف */
 html.desktop-overlay .pp-sheet--room { width: min(440px, calc(100vw - 32px)); }
-html.desktop-overlay .pp-room__live { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; color: var(--text-3, #9aa3b2); }
-html.desktop-overlay .pp-room__live[data-on="true"] { color: #34d399; }
-html.desktop-overlay .pp-room__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; margin-bottom: 6px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); }
+html.desktop-overlay .pp-room__live { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; color: var(--text-3); }
+html.desktop-overlay .pp-room__live[data-on="true"] { color: var(--success); }
+html.desktop-overlay .pp-room__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; margin-bottom: 6px; border-radius: 14px; background: var(--veil-1); border: 1px solid var(--line-strong); }
 html.desktop-overlay .pp-room__row.is-pending { background: transparent; border-color: transparent; }
 html.desktop-overlay .pp-room__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-html.desktop-overlay .pp-room__face { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: visible; background: #1d2433; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; }
+html.desktop-overlay .pp-room__face { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: visible; background: var(--veil-3); display: grid; place-items: center; color: var(--text-1); font-weight: 800; font-size: 14px; }
 html.desktop-overlay .pp-room__face.is-pending { opacity: .55; }
 html.desktop-overlay .pp-room__img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-html.desktop-overlay .pp-room__dot { position: absolute; inset-block-end: -1px; inset-inline-start: -1px; width: 11px; height: 11px; border-radius: 50%; background: #34d399; border: 2px solid #0f0d16; z-index: 1; }
-html.desktop-overlay .pp-room__face.is-preparing .pp-room__dot, html.desktop-overlay .pp-room__face.is-buffering .pp-room__dot { background: #f5b942; }
-html.desktop-overlay .pp-room__face.is-failed .pp-room__dot { background: #f05252; }
-html.desktop-overlay .pp-room__face.is-paused .pp-room__dot { background: #9aa3b2; }
+html.desktop-overlay .pp-room__dot { position: absolute; inset-block-end: -1px; inset-inline-start: -1px; width: 11px; height: 11px; border-radius: 50%; background: var(--success); border: 2px solid var(--bg); z-index: 1; }
+html.desktop-overlay .pp-room__face.is-preparing .pp-room__dot, html.desktop-overlay .pp-room__face.is-buffering .pp-room__dot { background: var(--warning); }
+html.desktop-overlay .pp-room__face.is-failed .pp-room__dot { background: var(--danger); }
+html.desktop-overlay .pp-room__face.is-paused .pp-room__dot { background: var(--text-3); }
 html.desktop-overlay .pp-room__names { display: grid; gap: 2px; min-width: 0; }
-html.desktop-overlay .pp-room__names strong { font-size: 14px; color: #fff; }
-html.desktop-overlay .pp-room__names small { font-size: 12px; color: #34d399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.desktop-overlay .pp-room__state.is-preparing, html.desktop-overlay .pp-room__state.is-buffering { color: #f5b942; }
-html.desktop-overlay .pp-room__state.is-failed { color: #f05252; }
-html.desktop-overlay .pp-room__state.is-paused { color: #9aa3b2; }
+html.desktop-overlay .pp-room__names strong { font-size: 14px; color: var(--text-1); }
+html.desktop-overlay .pp-room__names small { font-size: 12px; color: var(--success); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.desktop-overlay .pp-room__state.is-preparing, html.desktop-overlay .pp-room__state.is-buffering { color: var(--warning); }
+html.desktop-overlay .pp-room__state.is-failed { color: var(--danger); }
+html.desktop-overlay .pp-room__state.is-paused { color: var(--text-3); }
 html.desktop-overlay .pp-room__where { display: grid; justify-items: end; gap: 3px; flex: none; }
-html.desktop-overlay .pp-room__where b { font-size: 14px; color: #fff; font-variant-numeric: tabular-nums; }
+html.desktop-overlay .pp-room__where b { font-size: 14px; color: var(--text-1); font-variant-numeric: tabular-nums; }
 html.desktop-overlay .pp-room__tags { display: flex; gap: 4px; }
-html.desktop-overlay .pp-room__tags em { font-style: normal; font-size: 11px; color: #9aa3b2; }
-html.desktop-overlay .pp-room__tags em.is-host { color: #93c5fd; }
-html.desktop-overlay .pp-room__tags em.is-warn { color: #f5b942; }
-html.desktop-overlay .pp-room__wait { font-size: 13px; color: #9aa3b2; }
+html.desktop-overlay .pp-room__tags em { font-style: normal; font-size: 11px; color: var(--text-3); }
+html.desktop-overlay .pp-room__tags em.is-host { color: var(--accent-text); }
+html.desktop-overlay .pp-room__tags em.is-warn { color: var(--warning); }
+html.desktop-overlay .pp-room__wait { font-size: 13px; color: var(--text-3); }
 html.desktop-overlay .pp-room__offset { margin-top: 8px; }
 html.desktop-overlay .pp-room__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
-html.desktop-overlay .pp-room__btn { min-height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background 120ms ease; }
-html.desktop-overlay .pp-room__btn:hover { background: rgba(255,255,255,.11); }
-html.desktop-overlay .pp-room__btn.is-leave { color: #fca5a5; border-color: rgba(240,82,82,.35); }
+html.desktop-overlay .pp-room__btn { min-height: 44px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--veil-1); color: var(--text-1); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background 120ms ease; }
+html.desktop-overlay .pp-room__btn:hover { background: var(--veil-2); }
+html.desktop-overlay .pp-room__btn.is-leave { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 
 /* تحوّل زر التشغيل والإيقاف: الشكل ينتقل بخاصية d (Electron/Chromium)، 280ms بمنحنى ناعم */
 html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: d 240ms cubic-bezier(0.4, 0, 0.2, 1); }
@@ -472,6 +472,89 @@ html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: d 240ms c
 
 /* مشغّل ويندوز أبيض وأسود (قرار المالك، 4 ديسمبر 2026): شريط الوقت والتحديد والأزرار الأساسية بالأبيض بدل لون القسم */
 html.desktop-overlay .pwa-player, html.desktop-overlay .pwa-player[data-tone] {
-  --accent: #f2f2f2; --on-accent: #0a0a0a; --accent-text: #ffffff;
-  --accent-soft: rgba(242, 242, 242, .16); --accent-line: rgba(242, 242, 242, .42);
+  --accent: var(--paint); --on-accent: var(--on-paint); --accent-text: var(--text-1);
+  --accent-soft: var(--veil-3); --accent-line: var(--veil-5);
 }
+
+/* ───────── «اللحظة» داخل المشغّل (overlay-moment.js) ─────────
+   أسود صافٍ والمشهد هو البطل. السطح الوحيد: التبويب وحقل الكتابة. الأبيض: المختار والإرسال. */
+html.desktop-overlay .pp--moment :is(.pp-controls, .pp-people, .pp-skip, .pp-gestures, .pp-status, .pp-chip) { visibility: hidden; pointer-events: none; }
+html.desktop-overlay .pm { position: absolute; inset: 0; z-index: 30; overflow: hidden; color: var(--text-1); font-family: 'Vantara Sans', system-ui, sans-serif; --pm-r: 18px; }
+html.desktop-overlay .pm--cinema { --pm-r: 6px; }
+/* كل ما حول الإطار أسود، والإطار نفسه مثقوب بزوايا ناعمة: قطعة واحدة تتحرك بـtransform */
+html.desktop-overlay .pm-cut { position: absolute; left: var(--pm-x); top: var(--pm-y); width: var(--pm-w); height: var(--pm-h); border-radius: var(--pm-r); box-shadow: 0 0 0 100vmax #000; transform-origin: 0 0; pointer-events: none; }
+html.desktop-overlay .pm-head { position: absolute; inset-inline: var(--pm-pad); top: 0; display: flex; align-items: center; gap: 14px; height: var(--pm-head); }
+html.desktop-overlay .pm-close { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin-inline-start: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-1); cursor: pointer; }
+html.desktop-overlay .pm-close:hover { background: var(--surface-2); }
+html.desktop-overlay .pm-names { display: grid; min-width: 0; }
+html.desktop-overlay .pm-names > b { font-size: 24px; font-weight: 800; line-height: 32px; }
+html.desktop-overlay .pm-title { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-panel { position: absolute; inset-inline-start: var(--pm-pad); top: var(--pm-head); display: flex; flex-direction: column; gap: 14px; width: var(--pm-panel); height: calc(var(--pm-strip-top) - var(--pm-head) - 20px); }
+html.desktop-overlay .pm-tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding: 0; border-radius: 24px; background: var(--surface-2); }
+html.desktop-overlay .pm--cinema .pm-tabs { border-radius: 6px; }
+html.desktop-overlay .pm-tab { min-height: 48px; padding: 0 12px; border: 0; border-radius: inherit; background: none; color: var(--text-2); font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm-tab.is-on { background: var(--paint); color: var(--on-paint); font-weight: 800; }
+html.desktop-overlay .pm .mo-rate { display: flex; flex: none; gap: 2px; margin-inline: -9px; }
+html.desktop-overlay .pm .mo-rate-star { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 0; background: none; color: var(--veil-4); cursor: pointer; transition: color 120ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm .mo-rate-star.on { color: var(--text-1); }
+html.desktop-overlay .pm .mo-rate-star:hover:not(.on) { color: var(--veil-4); }
+html.desktop-overlay .pm-note { flex: none; height: 52px; padding: 0 20px; border: 0; border-radius: 26px; outline: 0; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 15.5px; font-weight: 600; }
+html.desktop-overlay .pm--cinema .pm-note { border-radius: 6px; }
+html.desktop-overlay .pm-note::placeholder { color: var(--text-3); opacity: 1; }
+html.desktop-overlay .pm-note:focus-visible { box-shadow: inset 0 0 0 1px var(--text-4); }
+html.desktop-overlay .pm-people { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); align-content: start; gap: 14px 6px; min-height: 0; margin-inline: -6px; padding: 4px 6px 12px; overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+html.desktop-overlay .pm-people::-webkit-scrollbar { display: none; }
+html.desktop-overlay .pm-person { display: grid; justify-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+html.desktop-overlay .pm-person.is-on { color: var(--text-1); }
+html.desktop-overlay .pm-face { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--surface-3); color: var(--text-1); font-size: 22px; font-weight: 800; }
+html.desktop-overlay .pm-face > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+html.desktop-overlay .pm-face--group, html.desktop-overlay .pm-face--group > img { border-radius: 30%; }
+html.desktop-overlay .pm-face svg { width: 26px; height: 26px; }
+html.desktop-overlay .pm-check { position: absolute; inset-inline-end: -3px; bottom: -3px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--paint); color: var(--on-paint); box-shadow: 0 0 0 3px var(--bg); transform: scale(0); transition: transform 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+html.desktop-overlay .pm-check svg { width: 14px; height: 14px; }
+html.desktop-overlay .pm-person.is-on .pm-check { transform: none; }
+html.desktop-overlay .pm-person:hover .pm-face { background: var(--veil-3); }
+html.desktop-overlay .pm-name { max-width: 100%; overflow: hidden; font-size: 13px; font-weight: 700; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-none { grid-column: 1 / -1; margin: 6px 0; font-size: 14px; font-weight: 600; line-height: 1.7; color: var(--text-2); }
+html.desktop-overlay .pm-send { flex: none; min-height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: var(--paint); color: var(--on-paint); font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm--cinema .pm-send { border-radius: 6px; }
+html.desktop-overlay .pm-send:disabled { background: var(--surface-3); color: var(--text-2); cursor: default; }
+html.desktop-overlay .pm-send > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-time { position: absolute; inset-inline: var(--pm-pad); top: calc(var(--pm-strip-top) - 32px); display: flex; align-items: center; gap: 12px; height: 24px; direction: ltr; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+html.desktop-overlay .pm-len { color: var(--text-1); font-weight: 800; }
+html.desktop-overlay .pm-strip { position: absolute; left: var(--pm-pad); right: var(--pm-pad); top: var(--pm-strip-top); height: var(--pm-strip); border-radius: 12px; cursor: grab; touch-action: none; user-select: none; }
+html.desktop-overlay .pm-strip.is-dragging { cursor: grabbing; }
+html.desktop-overlay .pm-film { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: 12px; background: var(--surface-2); }
+html.desktop-overlay .pm-thumb { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--surface-2); }
+html.desktop-overlay .pm-thumb:nth-child(even) { background: var(--surface-2); }
+html.desktop-overlay .pm-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html.desktop-overlay .pm-dim { position: absolute; top: 0; bottom: 0; background: var(--shade-4); pointer-events: none; }
+html.desktop-overlay .pm-dim:first-of-type { left: 0; border-radius: 12px 0 0 12px; }
+html.desktop-overlay .pm-dim:last-of-type { right: 0; border-radius: 0 12px 12px 0; }
+html.desktop-overlay .pm-sel { position: absolute; top: -3px; bottom: -3px; border-block: 3px solid var(--paint); }
+html.desktop-overlay .pm-grip { position: absolute; top: -3px; bottom: -3px; width: 18px; background: var(--paint); cursor: ew-resize; }
+html.desktop-overlay .pm-grip::before { content: ''; position: absolute; inset: -8px; }
+html.desktop-overlay .pm-grip::after { content: ''; position: absolute; left: 50%; top: 32%; bottom: 32%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--bg-raised); }
+html.desktop-overlay .pm-grip--start { right: 100%; border-radius: 12px 0 0 12px; }
+html.desktop-overlay .pm-grip--end { left: 100%; border-radius: 0 12px 12px 0; }
+html.desktop-overlay .pm-head-line { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--paint); box-shadow: 0 0 0 1px var(--shade-4); pointer-events: none; }
+html.desktop-overlay .pm-strip.is-dragging .pm-head-line { opacity: 0; }
+/* فريم: نافذة واحدة على الشريط، بلا طرفين */
+html.desktop-overlay .pm[data-kind='frame'] :is(.pm-grip, .pm-head-line) { display: none; }
+html.desktop-overlay .pm[data-kind='frame'] .pm-sel { width: 4px; margin-left: -2px; right: auto !important; border: 0; border-radius: 3px; background: var(--paint); box-shadow: 0 0 0 2px var(--bg); }
+html.desktop-overlay .pm[data-kind='frame'] .pm-dim { background: var(--shade-2); }
+/* الحلقة كلها: لا زمن يُختار */
+html.desktop-overlay .pm-strip { transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm[data-kind='whole'] .pm-strip { opacity: .28; cursor: default; }
+html.desktop-overlay .pm[data-kind='whole'] :is(.pm-sel, .pm-dim) { display: none; }
+html.desktop-overlay .pm-fly { position: absolute; border-radius: var(--pm-r); object-fit: cover; transform-origin: 0 0; pointer-events: none; }
+html.desktop-overlay .pm :is(button, .pm-grip):focus-visible { outline: 2px solid var(--paint); outline-offset: 3px; }
+
+/* انتهى المقطع الذي أرسله صديقك */
+html.desktop-overlay .pp-clipend { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; gap: 14px; background: var(--shade-3); }
+html.desktop-overlay .pp-clipend[hidden] { display: none; }
+html.desktop-overlay .pp-clipend > button { min-width: 176px; min-height: 56px; padding: 0 28px; border: 0; border-radius: 28px; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+html.desktop-overlay .pwa-player[data-tone='cinema'] .pp-clipend > button { border-radius: 6px; }
+html.desktop-overlay .pp-clipend__main { background: var(--paint); color: var(--on-paint); }
+html.desktop-overlay .pp-clipend__again { background: color-mix(in srgb, var(--surface-3) 92%, transparent); color: var(--text-1); }
+html.desktop-overlay .pp-clipend > button:focus-visible { outline: 2px solid var(--paint); outline-offset: 3px; }

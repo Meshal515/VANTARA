@@ -6,7 +6,6 @@ import { ACCENTS, BRAND_DEFAULT, HOME_STYLES, glassAvailable, homeStyleOf, onAcc
 import { readStructure, setUnifyContent, writeStructure } from '../experience.js';
 import { SECTION_LABEL, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 import { styleSketch } from './sketch.js';
-import { ART_CREDIT } from '../live-preview/demo-works.js';
 import { reveal } from '../motion-system.js';
 import { scopeTag } from './scope.js';
 
@@ -33,9 +32,6 @@ export function renderAppearanceStudio(body, ctx) {
   const view = stage({ el, state: state(), label: 'معاينة حية للمظهر بعمل تجريبي', whole: true });
   const panel = el('div', 'ls-panel');
   const caption = el('p', 'ls-caption');
-  // شرط رخصة رسوم المعاينة: أصحابها ورخصتها حيث تُعرض
-  const credit = el('p', 'ls-credit', ART_CREDIT.text);
-  for (const [name, href] of ART_CREDIT.links) { const a = el('a', null, name); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dir = 'ltr'; credit.append(' ', a); }
 
   const said = () => { if (!preferenceSaved()) ctx.toast('تعذّر حفظ الإعداد على الجهاز؛ سيبقى خلال هذه الجلسة فقط.'); };
   const saveLook = (change) => { ctx.patchAppearance(change); ctx.apply('look'); after(); };
@@ -193,9 +189,9 @@ export function renderAppearanceStudio(body, ctx) {
   if (wide) {
     const side = el('div', 'ls-side');
     side.append(bar, panel);
-    view.node.append(caption, credit);
+    view.node.append(caption);
     root.append(side, view.node);
-  } else root.append(bar, view.node, panel, credit, tools);
+  } else root.append(bar, view.node, panel, tools);
   body.append(root);
   view.start();
   return root;

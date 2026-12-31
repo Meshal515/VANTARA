@@ -144,13 +144,22 @@ class AnimeEnginePlugin : Plugin() {
                 presenceDeviceCredential = call.getString("presenceDeviceCredential"),
                 clipStartMs = (call.getDouble("clipStart") ?: -1.0).toLong(),
                 clipEndMs = (call.getDouble("clipEnd") ?: -1.0).toLong(),
+                fromMoment = call.getString("fromMoment"),
                 together = call.getObject("together")?.toString(),
+                tune = call.getObject("tune")?.toString(),
                 tappedAt = realtime("tapAt"),
                 pickedAt = realtime("pickedAt"),
                 uiOpenAt = realtime("uiOpenAt"),
             ),
         )
         val act = activity ?: return call.reject("التطبيق في الخلفية")
+        val moment = call.getString("fromMoment")
+        if (moment != null) return act.runOnUiThread {
+            // البطاقة نفسها تكبر، ثم يُفتح المشغّل على إطارها بلا حركة نظام بينهما
+            val open = { act.startActivity(intent); @Suppress("DEPRECATION") act.overridePendingTransition(0, 0) }
+            if (momentPlayer?.grow(moment, open) != true) open()
+            call.resolve()
+        }
         act.startActivity(intent)
         call.resolve()
     }
@@ -191,8 +200,48 @@ class AnimeEnginePlugin : Plugin() {
     @PluginMethod
     fun capabilities(call: PluginCall) {
         call.resolve(JSObject().put("addonStreams", true)
-            .put("torrentSupported", com.vantara.addons.torrent.TorrentEngine.nativeAvailable()))
+            .put("torrentSupported", com.vantara.addons.torrent.TorrentEngine.nativeAvailable())
+            // «تسخين كامل على باقة الجوال» في المشغّل: «اللحظة» تتبع الاختيار نفسه
+            .put("warmOnMetered", context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false))
+            .put("oldPlayer", oldPlayer()))
     }
+
+    /** ضبط المشغّل قبل صفحته في الإعدادات (إصدارات أقدم): تنقله الواجهة مرة. الملف نفسه يبقى، فالرجوع لإصدار أقدم لا يخسر شيئًا. */
+    private fun oldPlayer(): JSObject {
+        val saved = context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).all
+        return JSObject().apply { for (key in listOf("fill", "netChip", "subBox", "subSize", "subPos", "autoNext")) saved[key]?.let { put(key, it) } }
+    }
+
+    // ───────────── «اللحظة»: فيديو يعمل في مكان بطاقته (MomentPlayer) ─────────────
+
+    private var momentPlayer: com.vantara.anime.player.MomentPlayer? = null
+    private fun onMoment(call: PluginCall, block: (com.vantara.anime.player.MomentPlayer) -> Unit) {
+        val act = activity ?: return call.reject("التطبيق في الخلفية")
+        act.runOnUiThread {
+            try {
+                val m = momentPlayer ?: com.vantara.anime.player.MomentPlayer(act, { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client }) { e -> notifyListeners("moment", JSObject(e.toString())) }.also { momentPlayer = it }
+                block(m); call.resolve()
+            } catch (t: Throwable) { call.reject(t.message ?: t.javaClass.simpleName) }
+        }
+    }
+
+    @PluginMethod
+    fun momentLoad(call: PluginCall) {
+        val id = call.getString("id") ?: return call.reject("id مطلوب")
+        val candidate = engine.session(call.getString("session") ?: "")?.take(call.getString("candidate") ?: "") ?: return call.reject("السيرفر لم يعد متاحًا")
+        onMoment(call) { it.load(id, candidate, (call.getDouble("start") ?: 0.0).toLong(), (call.getDouble("end") ?: 0.0).toLong(), com.vantara.anime.player.PlayerTune.parse(call.getObject("tune")?.toString())) }
+    }
+    @PluginMethod
+    fun momentPlace(call: PluginCall) = onMoment(call) {
+        it.place(call.getString("id").orEmpty(), call.getDouble("x") ?: 0.0, call.getDouble("y") ?: 0.0, call.getDouble("width") ?: 0.0, call.getDouble("height") ?: 0.0,
+            call.getDouble("radius") ?: 0.0, call.getDouble("clipTop") ?: 0.0, call.getDouble("clipBottom") ?: 0.0, call.getBoolean("hidden", false) == true)
+    }
+    @PluginMethod
+    fun momentPlay(call: PluginCall) = onMoment(call) { it.play(call.getString("id").orEmpty(), call.getDouble("from")?.toLong()) }
+    @PluginMethod
+    fun momentPause(call: PluginCall) = onMoment(call) { it.pause(call.getString("id").orEmpty()) }
+    @PluginMethod
+    fun momentStop(call: PluginCall) = onMoment(call) { it.stop(call.getString("id").orEmpty()) }
 
     @PluginMethod
     fun extendAddonSources(call: PluginCall) {
@@ -328,7 +377,10 @@ class AnimeEnginePlugin : Plugin() {
         call.resolve(JSObject().put("candidate", chosen?.id).put("reason", if (chosen == null) prep.pickFailure(route) else null))
     }
 
+    override fun handleOnResume() { momentPlayer?.resumed() }
+
     override fun handleOnPause() {
+        momentPlayer?.background()
         engine.health.flush()
     }
 
@@ -341,6 +393,8 @@ class AnimeEnginePlugin : Plugin() {
         }
         playbackListener = null
         playbackEvents = null
+        momentPlayer?.destroy()
+        momentPlayer = null
         WebViewActivityHolder.clear(activity)
         scope.cancel()
         engine.health.flush()

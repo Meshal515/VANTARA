@@ -219,7 +219,7 @@ describe('صفحة «إدارة الخادم»', () => {
   const refresh = /function refreshSettings\(\) \{([\s\S]*?)\n  \}/.exec(shell)?.[1] ?? '';
   const run = (state, page, wide = false) => {
     const renderSettings = vi.fn();
-    new Function('onSettings', 'wideSettings', 'state', 'currentPage', 'renderSettings', refresh)(() => ['settings', 'settingsPane'].includes(page), () => wide, state, () => page, renderSettings);
+    new Function('tune', 'onSettings', 'wideSettings', 'state', 'currentPage', 'renderSettings', refresh)({ isTune: (id) => id === 'languages' }, () => ['settings', 'settingsPane'].includes(page), () => wide, state, () => page, renderSettings);
     return renderSettings.mock.calls.length;
   };
 
@@ -233,6 +233,8 @@ describe('صفحة «إدارة الخادم»', () => {
     expect(run({ settingsPane: 'serverManage' }, 'settingsPane')).toBe(0);
     expect(run({ settingsWide: 'serverManage' }, 'settings', true)).toBe(0);
     expect(run({ settingsPane: 'translation' }, 'settingsPane')).toBe(1);
+    // صفحات الضبط تحدّث نفسها
+    expect(run({ settingsPane: 'languages' }, 'settingsPane')).toBe(0);
     expect(run({ settingsPane: 'serverManage' }, 'settings')).toBe(1);
     expect(run({ settingsPane: 'translation' }, 'home')).toBe(0);
     const translation = shell.slice(shell.indexOf('translationJobs.subscribe('), shell.indexOf('translationJobs.subscribe(') + 900);

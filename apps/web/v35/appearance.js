@@ -2,9 +2,9 @@
  * المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط.
  * بنية التجربة (توحيد الشاشات والمحتوى) في experience.js: مفتاح مستقل لا يمسّ هذا.
  *
- * اللون يغيّر متغيّرات القسم نفسها (--accent وأخواته، وصبغة الخلفية) على جذر التطبيق و<html>
- * معًا، فما يُعلَّق على body (التنبيهات والأوراق) يرث اللون نفسه ولا يرجع لبنفسجي المانجا.
- * بلا اختيار: البنفسجي هو اللون الأساسي لكل الأقسام.
+ * اللون يغيّر عائلة --accent وحدها على جذر التطبيق و<html> معًا، فما يُعلَّق على body (التنبيهات والأوراق) يرث اللون
+ * نفسه. والأسطح والنصوص من tokens.css وحده: `data-black` على <html> يختار إحدى المجموعتين، فالشاشة سطح واحد.
+ * بلا اختيار: الأبيض هو اللون الأساسي لكل الأقسام.
  */
 
 import { trimArtCache } from '../lib/together/art.js';
@@ -123,7 +123,7 @@ export const CINEMA_WORK_STYLES = Object.freeze([
 /** شكل بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«المتوسّع» خيار (معرّفه المحفوظ calm). */
 export const HOME_STYLES = Object.freeze([
   { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
-  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض ينفتح، وبقية الأعمال بجانبه' },
+  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض يتسع، وبقية الأعمال بجانبه' },
 ]);
 export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
 
@@ -258,7 +258,7 @@ export function workStyleOf(section, a = readAppearance()) {
   return list.some((s) => s.id === id) ? id : list[0].id;
 }
 
-/** لون علامة VANTARA المختار (hex) أو null = البنفسجي الافتراضي. */
+/** لون علامة VANTARA المختار (hex) أو null = الأبيض الافتراضي. */
 export function brandOf(a = readAppearance()) {
   const id = a.accent?.brand;
   return ACCENTS.find((c) => c.id === id)?.hex ?? null;
@@ -267,8 +267,8 @@ export function brandOf(a = readAppearance()) {
 /** لون القسم المختار (hex) أو null = لون القسم المصمّم. */
 /**
  * اللون الذي تلبسه الواجهة الآن لقسم، وهو نفسه لكل ما يُفتح منها (المشغّل الأصلي، القارئ، الأوراق): لون القسم
- * المختار أو البنفسجي الأساسي، ومع توحيد المحتوى لون «الموحد». كان المشغّل يأخذ لون القسم المختار فقط، فإن لم
- * يُختر رجع لأزرقه أو أحمره المصمّم بينما الواجهة بنفسجية (ملاحظة المالك، 9 نوفمبر).
+ * المختار أو الأبيض الأساسي، ومع توحيد المحتوى لون «الموحد». كان المشغّل يأخذ لون القسم المختار فقط، فإن لم
+ * يُختر رجع لأزرقه أو أحمره المصمّم بينما الواجهة بلون آخر (ملاحظة المالك، 9 نوفمبر).
  */
 export function liveAccent(section, { unified = false } = {}, a = readAppearance()) {
   return accentOf(unified ? 'unified' : section, a) ?? BRAND_DEFAULT;
@@ -290,22 +290,31 @@ export function shellOLED(storage = globalThis.localStorage) {
   catch { return true; }
 }
 
+/** لون الخلفية في الحالين كما في tokens.css (الحارس يقارنهما): لما يحتاج قيمة لا متغيّرًا، كلون شريط النظام. */
+export const PAGE_BG = Object.freeze({ on: '#000000', off: '#101010' });
+
+/**
+ * قشرة التطبيق محايدة لا يصبغها لون قسم، و«أسود صافٍ» سمة واحدة تختار مجموعة الأسطح كلها من tokens.css.
+ * كانت الأسطح تُكتب هنا على الجذر وحده (#101010) بينما paletteVars يكتب الأسود على كل صفحة قسم وكل ورقة، فظهرت
+ * الرئيسية بقعًا سوداء ورمادية عند الإطفاء (بلاغ المالك بصورته، 31 ديسمبر 2026).
+ */
 export function applyShellAppearance(nodes, pureBlack = shellOLED()) {
+  const mode = pureBlack ? 'on' : 'off';
   const vars = {
-    '--brand': '#ffffff', '--accent': '#ffffff', '--on-accent': '#0a0a0a',
-    '--accent-press': '#d4d4d4', '--accent-text': '#f2f2f2',
-    '--accent-soft': 'rgba(255,255,255,.10)', '--accent-line': 'rgba(255,255,255,.30)',
-    'accent-color': '#ffffff', 'caret-color': '#ffffff',
-    '--bg': pureBlack ? '#000000' : '#101010', '--bg-raised': pureBlack ? '#0a0a0a' : '#161616',
-    '--surface-1': '#181818', '--surface-2': '#222222', '--surface-3': '#2b2b2b',
-    '--line': 'rgba(255,255,255,.065)', '--line-strong': 'rgba(255,255,255,.12)',
-    '--text-1': '#f3f3f3', '--text-2': '#cfcfcf', '--text-3': '#a8a8a8', '--text-4': '#919191',
+    '--brand': BRAND_DEFAULT, '--accent': BRAND_DEFAULT, '--on-accent': '#0a0a0a',
+    '--accent-press': '#cfcfcf', '--accent-text': BRAND_DEFAULT,
+    '--accent-soft': 'rgb(255 255 255 / .12)', '--accent-line': 'rgb(255 255 255 / .4)',
+    'accent-color': BRAND_DEFAULT, 'caret-color': BRAND_DEFAULT,
   };
-  for (const node of nodes) if (node?.style) for (const [k,v] of Object.entries(vars)) node.style.setProperty(k,v);
-  return vars['--bg'];
+  for (const node of nodes) {
+    if (!node?.style) continue;
+    if (node.dataset && node.dataset.black !== mode) node.dataset.black = mode;
+    for (const [k, v] of Object.entries(vars)) if (node.style.getPropertyValue?.(k) !== v) node.style.setProperty(k, v);
+  }
+  return PAGE_BG[mode];
 }
 
-const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong', '--text-2', '--text-3', '--text-4'];
+const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color'];
 
 /** نسبة تباين WCAG بين لونين hex. */
 function luminance(hex) {
@@ -327,51 +336,36 @@ const contrast = (a, b) => {
  */
 export function onAccent(hex) {
   if (contrast(hex, '#ffffff') >= 4.5) return '#ffffff';
-  return contrast(hex, '#0b0b0f') >= 4.5 ? '#0b0b0f' : '#000000';
+  return contrast(hex, '#0a0a0a') >= 4.5 ? '#0a0a0a' : '#000000';
 }
 
 /**
- * متغيّرات لون مختار: درجات الزر والنص والخط، وخلفية سوداء فيها لمسة من اللون نفسه كما في
- * الأقسام المصمّمة؛ و«أسود صافي» يجعل الخلفية والأسطح الأولى سوداء تمامًا (شاشات OLED).
+ * متغيّرات لون مختار: درجات الزر والنص والخط، ولا شيء غيرها. الأسطح والنصوص محايدة لا يصبغها لون القسم (قرار
+ * المالك)، وهي في tokens.css وحده: لا نسخة ثانية منها هنا تخالفها حين يُطفأ «أسود صافٍ».
  * @returns {Record<string, string>}
  */
-/** أسطح ونصوص VANTARA المحايدة: أسود صافٍ ورماديات بلا صبغة. */
-export const NEUTRAL = Object.freeze({
-  '--bg': '#000', '--bg-raised': '#0a0a0a', '--surface-1': '#0f0f0f', '--surface-2': '#161616', '--surface-3': '#1f1f1f',
-  '--line': 'transparent', '--line-strong': '#1c1c1c', '--text-2': '#cfcfcf', '--text-3': '#a8a8a8', '--text-4': '#919191',
-});
-
-export function paletteVars(hex, { pureBlack = false } = {}) {
-  const out = {};
-  if (hex) {
-    out['--accent'] = hex;
-    out['--on-accent'] = onAccent(hex);
-    out['--accent-press'] = `color-mix(in srgb, ${hex} 82%, #000)`;
-    out['--accent-text'] = `color-mix(in srgb, ${hex} 62%, #fff)`;
-    out['--accent-soft'] = `color-mix(in srgb, ${hex} 16%, transparent)`;
-    out['--accent-line'] = `color-mix(in srgb, ${hex} 42%, transparent)`;
-    out['accent-color'] = hex;
-    out['caret-color'] = `color-mix(in srgb, ${hex} 62%, #fff)`;
-    // الأسطح والنصوص محايدة سوداء لا يصبغها لون القسم، والخطوط الفاصلة مشالة (قرار المالك)
-    Object.assign(out, NEUTRAL);
-  }
-  if (pureBlack) {
-    out['--bg'] = '#000';
-    out['--bg-raised'] = '#000';
-    out['--surface-1'] = '#0a0a0b';
-  }
-  return out;
+export function paletteVars(hex) {
+  if (!hex) return {};
+  return {
+    '--accent': hex,
+    '--on-accent': onAccent(hex),
+    '--accent-press': `color-mix(in srgb, ${hex} 82%, #000)`,
+    '--accent-text': `color-mix(in srgb, ${hex} 62%, #fff)`,
+    '--accent-soft': `color-mix(in srgb, ${hex} 16%, transparent)`,
+    '--accent-line': `color-mix(in srgb, ${hex} 42%, transparent)`,
+    'accent-color': hex,
+    'caret-color': `color-mix(in srgb, ${hex} 62%, #fff)`,
+  };
 }
 
 /**
  * يلبس العقدتين (جذر التطبيق و<html>) لون القسم المختار، أو يمسح ما كُتب فيرجع اللون
- * المصمّم. يُستدعى عند كل تبديل قسم وعند تغيير الاختيار.
- * @returns {string|null} لون شريط النظام إن تغيّر (أسود صافي) أو null
+ * الأساسي. يُستدعى عند كل تبديل قسم وعند تغيير الاختيار.
  */
 export function applyAppearance(section, nodes, a = readAppearance()) {
-  // «الموحد» لون رابع مستقل؛ البنفسجي هو الأساسي للجميع.
+  // «الموحد» لون رابع مستقل؛ الأبيض هو الأساسي للجميع.
   const hex = accentOf(section, a) ?? BRAND_DEFAULT;
-  const vars = SECTIONS.includes(section) || section === 'unified' ? paletteVars(hex, { pureBlack: a.pureBlack }) : {};
+  const vars = SECTIONS.includes(section) || section === 'unified' ? paletteVars(hex) : {};
   // علامة VANTARA تبقى على اللون الأساسي.
   vars['--brand'] = BRAND_DEFAULT;
   const sig = JSON.stringify(vars);
@@ -386,7 +380,6 @@ export function applyAppearance(section, nodes, a = readAppearance()) {
     for (const [k, v] of Object.entries(vars)) if (read(k) !== v) node.style.setProperty(k, v);
     applied.set(node, sig);
   }
-  return a.pureBlack ? '#000000' : null;
 }
 /** آخر ألوان كُتبت على كل عقدة (applyAppearance). */
 const applied = new WeakMap();
@@ -394,12 +387,12 @@ const applied = new WeakMap();
 /**
  * الأوراق والنوافذ تُفتح بنغمة قسم ثابتة (`data-tone="anime"` في ورقة السيرفرات مثلًا) وقاعدتها في CSS
  * تعيد لون القسم المصمّم فوق ما اختاره المستخدم. هذه القواعد تُحقن بعد CSS الأقسام فتلبس كل نغمة
- * اللون المختار لقسمها أو البنفسجي الأساسي والأسود الصافي.
+ * اللون المختار لقسمها أو الأبيض الأساسي.
  */
 export function toneCss(a = readAppearance(), { unified = false } = {}) {
   return SECTIONS.map((id) => {
     // مع التوحيد كل نغمة بلون الموحد: ورقة سيرفرات الأنمي لا تلبس لونًا غير لون الواجهة
-    const vars = paletteVars(liveAccent(id, { unified }, a), { pureBlack: a.pureBlack });
+    const vars = paletteVars(liveAccent(id, { unified }, a));
     const body = Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';');
     return body ? `.v35 [data-tone='${id}']{${body}}` : '';
   }).filter(Boolean).join('\n');

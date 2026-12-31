@@ -13,6 +13,7 @@ import { DUR, EASE, press, run } from '../motion-system.js';
 import { el } from '../social-kit.js';
 import { ACTION_ICON, button, li, shortTitle, toPeople } from './bits.js';
 import { sectionOf, summary } from './store.js';
+import { starPicker } from '../moment/stars.js';
 
 const readingOf = (ref) => sectionOf(ref) === 'manga';
 /** «نواف»، «نواف وريم»، «3 أشخاص». */
@@ -135,6 +136,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
       const rule = el('p', 'ms-rule');
       const box = el('div', 'ms-people');
       const f = footer('أضف كلمة');
+      const rate = starPicker({ label: 'تقييمك' });
       let kind = 'person';
       const people = new Set();
       let to = null;
@@ -152,7 +154,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
           ? kit.friendIds().sort((a, b) => kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar')).map((u) => selectable(person(u), () => people.has(u), () => { if (!people.delete(u)) people.add(u); paintGo(); }))
           : groups().map((c) => selectable(group(c), () => to === c.id, () => { to = to === c.id ? null : c.id; paintGo(); }, true));
         box.replaceChildren(...list);
-        if (!list.length) box.append(el('p', 'ms-none', 'أصدقاؤك يظهرون هنا أول ما يدخلون خادمك.'));
+        if (!list.length) box.append(el('p', 'ms-none', 'يظهر أصدقاؤك هنا حين يدخلون خادمك.'));
         paintGo();
       };
       for (const [k, label, icon] of [['person', 'لشخص', ACTION_ICON.person], ['group', 'لمجموعة', ACTION_ICON.group]]) {
@@ -166,11 +168,11 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
         const what = withPlace.on ? work : { ...work, at: null };
         const note = f.input.value.trim();
         const label = kind === 'person' ? names([...people].map(kit.nameOf)) : bits.convName(groups().find((c) => c.id === to));
-        store.recommend(kind === 'person' ? { userIds: [...people] } : { conv: to }, { work: what, body: note });
+        store.recommend(kind === 'person' ? { userIds: [...people] } : { conv: to }, { work: what, body: note, stars: rate.value() });
         surface.closeSheet();
         surface.toast(kind === 'person' ? `رشّحته ${li(label)}. تجده في ${people.size > 1 ? 'محادثاتكم' : 'محادثتكما'}` : `رشّحته في ${label}`);
       };
-      body.append(carry, tabs, rule, box, f.foot);
+      body.append(carry, rate.node, tabs, rule, box, f.foot);
       paint();
       enter(box);
     }, surface === ctx ? {} : undefined);
@@ -191,10 +193,14 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
       const f = footer('أضف كلمة');
       f.input.value = note;
       f.input.hidden = room;
+      const rate = starPicker({ label: 'تقييمك' });
+      rate.node.hidden = true;
+      f.foot.querySelector('.ms-send-row').before(rate.node);
       const all = ctx.library();
       let chosen = null;
       const paintGo = () => {
         f.go.disabled = !chosen;
+        rate.node.hidden = room || !chosen;
         if (room) primary(f.go, ACTION_ICON.room, chosen ? 'التالي' : 'اختر عملًا');
         else primary(f.go, direct ? ACTION_ICON.person : ACTION_ICON.group, chosen ? `رشّح ${shortTitle(chosen.title)}` : 'اختر عملًا');
       };
@@ -218,7 +224,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
       };
       f.go.onclick = () => {
         if (room) return openRoom(chosen, c);
-        store.recommend(user ? { userIds: [user] } : { conv: convId }, { work: chosen, body: f.input.value.trim() });
+        store.recommend(user ? { userIds: [user] } : { conv: convId }, { work: chosen, body: f.input.value.trim(), stars: rate.value() });
         done?.();
         ctx.closeSheet();
         if (user) ctx.toast(`رشّحته ${li(kit.nameOf(user))}`);
@@ -267,7 +273,7 @@ export function createSend({ ctx, store, kit, bits, openConversation }) {
       const ids = kit.friendIds().sort((a, b) => kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar'));
       const paint = (q = '') => {
         box.replaceChildren(...ids.filter((u) => !q || kit.nameOf(u).toLowerCase().includes(q)).map((u) => { const row = person(u); row.onclick = () => { ctx.closeSheet(); openConversation(store.direct(u)); }; return row; }));
-        if (!box.childElementCount) box.append(el('p', 'ms-none', ids.length ? 'لا يوجد صديق بهذا الاسم.' : 'أصدقاؤك يظهرون هنا أول ما يدخلون خادمك.'));
+        if (!box.childElementCount) box.append(el('p', 'ms-none', ids.length ? 'لا يوجد صديق بهذا الاسم.' : 'يظهر أصدقاؤك هنا حين يدخلون خادمك.'));
       };
       body.append(el('h4', 'ms-sub', 'محادثة خاصة'));
       if (ids.length > 6) body.append(searchField('ابحث عن صديق', paint));

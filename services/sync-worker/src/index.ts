@@ -293,6 +293,17 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
 // ───────────────────────────── السحب ─────────────────────────────
 
 /**
+ * هل يصل نشاط هذا الشخص إلى غيره؟ الفعل يتبع القسم الذي وقع فيه: إضافة إلى المكتبة تتبع قسم المكتبة، والمفضلة قسمها،
+ * والإنهاء خياره. بحث واحد بالمفتاح الأساسي لكل صف.
+ */
+const activityShared = (row: string) =>
+  `COALESCE((SELECT CASE WHEN p.private_all <> 0 OR p.share_activity = 0 THEN 0 ELSE CASE ${row}.verb` +
+  ` WHEN 'LIBRARY_ADD' THEN p.share_library` +
+  ` WHEN 'FAVORITED' THEN MIN(p.share_favorites, p.share_collections)` +
+  ` WHEN 'CHAPTER_DONE' THEN p.share_completions WHEN 'EPISODE_DONE' THEN p.share_completions ELSE 1 END END` +
+  ` FROM privacy_state p WHERE p.user_id = ${row}.actor_id), 1) <> 0`;
+
+/**
  * من يرى هدفًا في المجلس. شرطٌ واحد يُستعمل في مكانين: نطاق السحب (فلا يصل
  * التفاعل لمن لا يرى هدفه) وكتابة التفاعل (فلا يتفاعل أحد مع ما لا يراه).
  * القيم بالترتيب: المشاهد، المشاهد، رمز إخفائه — لكل نوع.
@@ -300,7 +311,7 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
 const MAJLIS_VISIBLE: Record<'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
   frame: { table: 'frames', cond: "v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)" },
   rec: { table: 'recommendations', cond: "v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)" },
-  activity: { table: 'activity', cond: 'v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)' },
+  activity: { table: 'activity', cond: `v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL AND ${activityShared('v')})` },
 };
 /**
  * الهدف `idExpr` مرئي للمشاهد: بحث بالمفتاح الأساسي لهدف واحد. صيغة `id IN (SELECT id FROM frames WHERE …)`
@@ -324,7 +335,7 @@ const majlisViewerValues = (kind: 'frame' | 'rec' | 'activity', userId: string) 
  * ما يدعمه هذا الخادم من عمليات أُضيفت بعد عملاء قائمين. العميل لا يرسل عملية جديدة حتى يراها هنا: خادم أقدم
  * كان سيعزلها («not_settled») فتضيع، والعميل يبقى على سلوكه المحلي حتى يُحدَّث الخادم.
  */
-const SYNC_FEATURES = ['position.set', 'report.send'] as const;
+const SYNC_FEATURES = ['position.set', 'report.send', 'private-sections', 'majlis-image'] as const;
 
 /** جداول سجل الفروقات وأعمدتها. الحضور غائب بقصد: لا يلمس rev. */
 const DELTA_TABLES = [
@@ -641,8 +652,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           sql:
             // `+` يُبقي فهرس rev قائدًا: بلا ذلك يقرأ السحب سجل النشاط كله (MULTI-INDEX OR) في كل مرة
             " AND (+actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND +social_at IS NULL" +
-            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
-            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
+            ` AND ${activityShared('activity')}))`,
           values: [userId, userId],
         };
 
@@ -2100,6 +2110,30 @@ export function statementsFor(
             )
             .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, mediaKey, userId, userId),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: null, voice: true, now, rev }),
+        ];
+      }
+      // صورة أو GIF: ملف رفعه صاحبه نفسه، ومعها كلام إن كتبه. نسخة قديمة من التطبيق ترى الكلام وحده
+      if (kind === 'image') {
+        const mediaKey = asString(p['mediaKey'], 64);
+        const meta = (p['meta'] ?? {}) as Record<string, unknown>;
+        if (!mediaKey || !isMediaHash(mediaKey)) return null;
+        const side = (v: unknown) => Math.min(20_000, Math.max(1, Math.round(Number(v) || 1)));
+        const shape = { width: side(meta['width']), height: side(meta['height']), ...(meta['gif'] === true ? { gif: true } : {}) };
+        const body = typeof p['body'] === 'string' ? p['body'].trim().slice(0, 4000) : '';
+        return [
+          db
+            .prepare(
+              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, media_key, meta_json, created_at, rev)
+               SELECT ?, ?, 'image', ?, ?, ?, ?, ?, ?
+                WHERE EXISTS (
+                  SELECT 1 FROM media m
+                   WHERE m.hash = ? AND m.mime LIKE 'image/%'
+                     AND (m.owner_id = ? OR EXISTS (SELECT 1 FROM media_owners mo WHERE mo.hash = m.hash AND mo.user_id = ?))
+                )
+               ON CONFLICT (id) DO NOTHING`,
+            )
+            .bind(op.opId, userId, body || null, replyTo, mediaKey, JSON.stringify(shape), now, rev, mediaKey, userId, userId),
+          ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: body || (shape.gif ? 'صورة متحركة' : 'صورة'), voice: false, now, rev }),
         ];
       }
       return null;

@@ -1,6 +1,7 @@
 // Extracted from downloads.js (createDownloadsUI) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
 import { artDataUrl, durableUrl } from '../../lib/downloads/art.js';
+import { playerTune } from '../../lib/tune/player.js';
 import { glyph } from '../icons.js';
 
 export function createDownloadsWorkLink($ctx) {
@@ -36,6 +37,7 @@ export function createDownloadsWorkLink($ctx) {
         animeId: String(item.work.ref).split(':').slice(1).join(':'),
         episode: item.unit.number ?? 1,
         position: position ?? 0,
+        tune: playerTune({ section: item.section, animeId: String(item.work.ref).split(':')[1], country: item.work.country ?? null }),
         format: item.kind === 'movie' ? 'MOVIE' : 'SERIES',
         // التأثير الزجاجي كما يطبّقه الويب: المشغّل الأصلي يلبسه لأزراره
         ...(globalThis.document?.documentElement?.dataset?.material === 'glass' ? { material: 'glass' } : {}),

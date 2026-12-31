@@ -166,10 +166,12 @@ export async function boot(page, { unified = false, section = 'manga', rows = {}
     const tables = { work_views: [], library: [], progress: [], collections: [], completions: [], ratings: [], notifications: [], chapter_marks: [], settings: [], accounts: [{ user_id: 'qa', display_name: 'QA', created_at: 1 }], ...rows };
     const listeners = new Set();
     const ops = [];
-    const emit = (t) => { for (const fn of listeners) { try { fn(t); } catch (e) { console.error('onChange', e); } } };
+    let stamp = {};
+    const emit = (t) => { stamp = {}; for (const fn of listeners) { try { fn(t); } catch (e) { console.error('onChange', e); } } };
     const sync = {
       user: { userId: 'qa', displayName: 'QA' }, ready: Promise.resolve(),
       rows: (t, p) => (tables[t] ?? []).filter(p || (() => true)),
+      snapshot: () => stamp,
       row: (t, id) => (tables[t] ?? []).find((r) => r.id === id || r.user_id === id) ?? null,
       onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       enqueue: (kind, payload) => {

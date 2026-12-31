@@ -37,7 +37,7 @@ const HOME_QUERY = `query ($season: MediaSeason, $year: Int, $from: Int, $to: In
 
 const DETAIL_QUERY = `query ($id: Int) {
   Media(id: $id, type: ANIME) {
-    ${CARD} description(asHtml: false) source startDate { year month day } synonyms favourites rankings { rank type allTime context }
+    ${CARD} countryOfOrigin description(asHtml: false) source startDate { year month day } synonyms favourites rankings { rank type allTime context }
     streamingEpisodes { title thumbnail }
     relations { edges { relationType node { ${CARD} type } } }
     recommendations(perPage: 12, sort: RATING_DESC) { nodes { mediaRecommendation { ${CARD} } } }
@@ -94,6 +94,7 @@ export function normalize(m) {
     banner: officialArt(m.bannerImage),
     color: m.coverImage?.color || null,
     genres: m.genres ?? [],
+    country: m.countryOfOrigin ?? null,
     score: m.averageScore ? m.averageScore / 10 : null,
     popularity: m.popularity ?? 0,
     episodes: m.episodes ?? null,
@@ -535,6 +536,10 @@ export async function fetchMalScore(idMal, opts) {
   return d ? { score: d.score ?? null, scoredBy: d.scored_by ?? 0, rank: d.rank ?? null } : null;
 }
 
+const MAL_FLAGS = new Map();
+/** ما يقوله MAL عن حلقات عمل: `{ 26: 'filler', 50: 'recap' }`، أو undefined قبل وصول أسمائها. */
+export const malFlags = (idMal) => MAL_FLAGS.get(Number(idMal));
+
 /** عناوين الحلقات من MAL: {رقم: عنوان}، صفحة بمئة حلقة. */
 export async function fetchMalEpisodes(idMal, page = 1, opts = {}) {
   if (!idMal) return { titles: {}, hasNext: false };
@@ -546,6 +551,9 @@ export async function fetchMalEpisodes(idMal, page = 1, opts = {}) {
   const body = await jikan(`/anime/${idMal}/episodes?page=${page}`, opts);
   const titles = {};
   for (const e of body?.data ?? []) if (e.mal_id && (e.title || e.title_romanji)) titles[e.mal_id] = e.title || e.title_romanji;
+  const flags = Object.fromEntries((body?.data ?? []).filter((e) => e.mal_id && (e.filler || e.recap)).map((e) => [e.mal_id, e.filler ? 'filler' : 'recap']));
+  MAL_FLAGS.set(Number(idMal), { ...MAL_FLAGS.get(Number(idMal)), ...flags });
+  if (MAL_FLAGS.size > 60) MAL_FLAGS.delete(MAL_FLAGS.keys().next().value);
   const result = { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
   if (Object.keys(titles).length) {
     cache.set(key, { at: now, result });

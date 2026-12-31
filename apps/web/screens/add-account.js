@@ -1,35 +1,28 @@
 /**
- * VANTARA — إنشاء حساب جديد (إعادة بناء تصميمية كاملة بهوية Obsidian & «من يتابع؟»).
+ * VANTARA — حساب جديد: وجهك أولًا، ثم اسمك. صفحة واحدة لثلاث حالات: (1) حساب في خادم، (2) حساب على هذا الجهاز،
+ * (3) حساب المالك حين ينشئ خادمه.
  *
- * مبادئ التصميم:
- * - شاشة واحدة متماسكة وسريعة بهوية زجاجية داكنة متناغمة مع «من يتابع؟».
- * - معاينة حية فورية للصورة الشخصية (صورة من الجهاز، أو بورتريه VANTARA، أو حرف على تدرّج Obsidian هادئ).
- * - تحقق حي وفوري من توفر اسم المستخدم الإنجليزي الفريد داخل الخادم (`^[a-z0-9_.]{3,20}$`).
- * - إفصاح تدريجي (Progressive Disclosure) لوسائل الحماية الاختيارية:
- *   لا تظهر حقول كلمة المرور أو الـPIN إلا عند تفعيلها، مع شرح مختصر جدًا لكل وسيلة.
- * - تتكيف بسلاسة مع: (1) حساب خادم، (2) حساب محلي مستقل، (3) حساب المالك الأول عند إنشاء خادم.
+ * - الوجه كبير ويتغير مع كل اختيار: صورة من الجهاز، أو وجه جاهز، أو حرفك على لون.
+ * - اسم المستخدم يُقترح من الاسم، ويُفحص وأنت تكتب.
+ * - الحماية اختيارية: الحقل لا يظهر إلا بعد تفعيلها.
  */
 
 import { encodeStatic, prepareRoomAvatar, TARGETS } from '../v35/media-encode.js';
 import { createLocalAccount } from '../lib/residency.js';
 import { applySecrets } from '../lib/owner-setup.js';
 import { putLocalMedia } from '../lib/local-media.js';
+import { ICON, el, createGlow, openWindow, playEntrance, revealToggle, windowHead } from './entry-ui.js';
+import { DUR, EASE, run } from '../v35/motion-system.js';
 
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
-  return n;
-};
-
-/** تدرّجات Obsidian الهادئة المتناغمة مع VANTARA (بعيدًا عن الألوان الفاقعة). */
+/** ألوان الحرف: خمسة تُميَّز من نظرة، وأولها الرمادي المحايد. */
 const PRESETS = [
-  ['#2b2248', '#120e20'],
-  ['#1d2f47', '#0c1522'],
-  ['#3b1d26', '#180b10'],
-  ['#193632', '#0b1917'],
-  ['#352d20', '#17130d'],
+  ['#4d4d4d', '#1c1c1c'],
+  ['#b5492f', '#4f1c10'],
+  ['#c39334', '#543b0d'],
+  ['#2f8571', '#0f332a'],
+  ['#3a6cb4', '#122a50'],
 ];
+const PRESET_NAMES = ['رمادي', 'طوبي', 'ذهبي', 'أخضر', 'أزرق'];
 
 /** بورتريهات VANTARA المدمجة الجاهزة للاختيار بلمسة واحدة وبلا شبكة. */
 const PORTRAITS = [
@@ -40,11 +33,16 @@ const PORTRAITS = [
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 
-const USER_SILHOUETTE_SVG =
-  '<svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5.5 19.5c1.6-3.1 4-4.6 6.5-4.6s4.9 1.5 6.5 4.6"/></svg>';
-
-const CAMERA_SVG =
-  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+/** اقتراح اسم المستخدم من الاسم الظاهر: «سارة» ← sara. اقتراح يُعدَّل، لا قاعدة لفظ. */
+const LATIN = { ا: 'a', أ: 'a', إ: 'i', آ: 'a', ب: 'b', ت: 't', ث: 'th', ج: 'j', ح: 'h', خ: 'kh', د: 'd', ذ: 'th', ر: 'r', ز: 'z', س: 's', ش: 'sh', ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: 'a', غ: 'gh', ف: 'f', ق: 'q', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', ة: 'a', و: 'w', ؤ: 'o', ي: 'y', ى: 'a', ئ: 'e', ء: '' };
+export function suggestUsername(name, taken = new Set()) {
+  const base = [...String(name ?? '').trim().toLowerCase()].map((c) => LATIN[c] ?? c).join('').replace(/\s+/g, '_').replace(/[^a-z0-9_.]/g, '').replace(/a{2,}/g, 'a').slice(0, 16);
+  if (base.length < 2) return '';
+  const seed = base.length < 3 ? `${base}_1` : base;
+  if (!taken.has(seed)) return seed;
+  for (let i = 2; i < 100; i += 1) if (!taken.has(`${seed}${i}`)) return `${seed}${i}`;
+  return '';
+}
 
 /** صورة جاهزة: الحرف الأول على تدرّج Obsidian، 512px webp. */
 async function presetBlob(colors, name) {
@@ -159,8 +157,8 @@ export function openAddAccount({
   sync = null,
   mode = sync?.localMode ? 'local' : 'server',
   existingAccounts = null,
-  title = mode === 'local' ? 'حساب محلي جديد' : mode === 'bootstrap-owner' ? 'حساب مالك الخادم' : 'حساب جديد',
-  submitLabel = mode === 'bootstrap-owner' ? 'إنشاء حساب المالك والمتابعة' : 'إنشاء الحساب',
+  title = mode === 'local' ? 'حساب على هذا الجهاز' : mode === 'bootstrap-owner' ? 'حسابك في خادمك' : 'حساب جديد',
+  submitLabel = mode === 'bootstrap-owner' ? 'التالي' : 'أنشئ حسابي',
   mount = document.body,
   onCreated,
   onClose,
@@ -195,40 +193,33 @@ export function openAddAccount({
       .catch(() => {});
   }
 
-  const root = el('div', 'vacct');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', title);
-
-  const panel = el('form', 'vacct__panel');
+  const w = openWindow({
+    kind: 'page',
+    label: title,
+    mount,
+    tag: 'form',
+    canClose: () => !busy,
+    onClose: () => { closed = true; if (photoUrl) URL.revokeObjectURL(photoUrl); onClose?.(); },
+  });
+  const { panel } = w;
   panel.noValidate = true;
 
-  // ── الترويسة ──
-  const head = el('div', 'vacct__head');
-  const headText = el('div', 'vacct__head-text');
-  headText.append(
-    el('h2', 'vacct__title', title),
-    el('p', 'vacct__subtitle', isLocal ? 'مستقل تمامًا على هذا الجهاز دون خادم' : 'اختر صورتك واسمك، وأضف الحماية إن رغبت'),
-  );
-  const close = el('button', 'vacct__close', '✕');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'إغلاق');
-  head.append(headText, close);
+  const head = windowHead(title, isLocal ? 'لا يحتاج خادمًا ولا بريدًا. يبقى على هذا الجهاز.' : 'هكذا يراك أصحابك. يمكنك تغييره لاحقًا.', w.close);
 
-  // ── المسرح البصري للأفاتار والمعاينة الحية ──
+  // ── وجهك: كبير، ويتغير مع كل اختيار ──
   const hero = el('div', 'vacct__hero');
+  const glow = createGlow();
   const faceWrap = el('div', 'vacct__face-wrap');
   const face = el('button', 'vacct__face');
   face.type = 'button';
-  face.setAttribute('aria-label', 'اختر صورة شخصية');
+  face.setAttribute('aria-label', 'اختر صورة من جهازك');
   const faceContent = el('span', 'vacct__initial');
   face.append(faceContent);
 
-  const camBadge = el('button', 'vacct__cam');
-  camBadge.type = 'button';
-  camBadge.setAttribute('aria-label', 'رفع صورة من جهازك');
-  camBadge.innerHTML = CAMERA_SVG;
-  faceWrap.append(face, camBadge);
+  const camBadge = el('span', 'vacct__cam');
+  camBadge.setAttribute('aria-hidden', 'true');
+  camBadge.innerHTML = ICON.camera;
+  faceWrap.append(glow.node, face, camBadge);
 
   const file = el('input');
   file.type = 'file';
@@ -237,13 +228,13 @@ export function openAddAccount({
 
   const pickerRow = el('div', 'vacct__swatches');
   pickerRow.setAttribute('role', 'radiogroup');
-  pickerRow.setAttribute('aria-label', 'مظهر الصورة الشخصية');
+  pickerRow.setAttribute('aria-label', 'وجهك');
 
   const portraitButtons = PORTRAITS.map((src, idx) => {
     const b = el('button', 'vacct__swatch vacct__swatch--portrait');
     b.type = 'button';
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', `أفاتار جاهز ${idx + 1}`);
+    b.setAttribute('aria-label', `وجه جاهز ${idx + 1}`);
     const img = el('img');
     img.src = src;
     img.alt = '';
@@ -262,7 +253,7 @@ export function openAddAccount({
     b.type = 'button';
     b.style.background = `linear-gradient(150deg, ${colors[0]}, ${colors[1]})`;
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', `تدرج ${idx + 1}`);
+    b.setAttribute('aria-label', `حرفك على ${PRESET_NAMES[idx]}`);
     b.onclick = () => {
       avatarKind = 'preset';
       preset = idx;
@@ -272,29 +263,32 @@ export function openAddAccount({
     return b;
   });
 
-  const uploadPill = el('button', 'vacct__upload-pill', 'صورة من جهازي');
+  const uploadPill = el('button', 'vacct__swatch vacct__swatch--upload');
   uploadPill.type = 'button';
+  uploadPill.setAttribute('aria-label', 'صورة من جهازي');
+  uploadPill.innerHTML = ICON.camera;
 
-  pickerRow.append(...portraitButtons, ...swatchButtons);
-  hero.append(faceWrap, file, pickerRow, uploadPill);
+  // سطر للصور وسطر لألوان الحرف: اختياران مختلفان
+  pickerRow.append(uploadPill, ...portraitButtons, el('span', 'vacct__swatch-break'), ...swatchButtons);
+  hero.append(faceWrap, file, pickerRow);
 
   // ── حقول الهوية الأساسية ──
   const fieldsBox = el('div', 'vacct__fields');
 
   const nameField = el('label', 'vacct__field');
   const nameHead = el('div', 'vacct__field-head');
-  nameHead.append(el('span', 'vacct__label', 'الاسم الظاهر'));
+  nameHead.append(el('span', 'vacct__label', 'اسمك'));
   const name = el('input', 'vacct__input');
   name.maxLength = 32;
   name.autocomplete = 'off';
-  name.placeholder = 'مثال: مشعل';
+  name.placeholder = 'الاسم الذي يعرفك به أصحابك';
   name.dir = 'auto';
   nameField.append(nameHead, name);
   fieldsBox.append(nameField);
 
   const userField = el('label', 'vacct__field');
   const userHead = el('div', 'vacct__field-head');
-  const userStatus = el('span', 'vacct__status', '3–20 حرفًا إنجليزيًا');
+  const userStatus = el('span', 'vacct__status', 'بالإنجليزي');
   userHead.append(el('span', 'vacct__label', 'اسم المستخدم'), userStatus);
   const userWrap = el('div', 'vacct__user');
   const username = el('input', 'vacct__input vacct__input--user');
@@ -303,14 +297,14 @@ export function openAddAccount({
   username.autocapitalize = 'none';
   username.spellcheck = false;
   username.dir = 'ltr';
-  username.placeholder = 'username';
+  username.placeholder = 'name';
   userWrap.append(el('span', 'vacct__at', '@'), username);
   userField.append(userHead, userWrap);
   if (!isLocal) fieldsBox.append(userField);
 
   // ── الحماية الاختيارية بالإفصاح التدريجي (Progressive Disclosure) ──
   const secGroup = el('div', 'vacct__security');
-  const secLabel = el('div', 'vacct__sec-title', 'حماية الحساب · اختياري');
+  const secLabel = el('div', 'vacct__sec-title', 'الحماية · اختيارية');
   secGroup.append(secLabel);
 
   // 1) كلمة المرور (لحسابات الخادم فقط)
@@ -319,7 +313,7 @@ export function openAddAccount({
   const pwCopy = el('div', 'vacct__sec-copy');
   pwCopy.append(
     el('strong', null, 'كلمة المرور'),
-    el('small', null, 'تحمي ملكية الحساب والدخول من الأجهزة الجديدة'),
+    el('small', null, 'تُطلب مرة على كل جهاز جديد'),
   );
   const pwCheck = el('input', 'switch-input');
   pwCheck.type = 'checkbox';
@@ -335,14 +329,7 @@ export function openAddAccount({
   pwInput.maxLength = 128;
   pwInput.autocomplete = 'new-password';
   pwInput.placeholder = '6 أحرف على الأقل';
-  const pwReveal = el('button', 'vacct__pw-eye', 'إظهار');
-  pwReveal.type = 'button';
-  pwReveal.onclick = () => {
-    const show = pwInput.type === 'password';
-    pwInput.type = show ? 'text' : 'password';
-    pwReveal.textContent = show ? 'إخفاء' : 'إظهار';
-  };
-  pwInputWrap.append(pwInput, pwReveal);
+  pwInputWrap.append(pwInput, revealToggle(pwInput));
   pwDrawer.append(pwInputWrap);
   pwCard.append(pwToggleRow, pwDrawer);
   if (!isLocal) secGroup.append(pwCard);
@@ -352,8 +339,8 @@ export function openAddAccount({
   const pinToggleRow = el('label', 'vacct__sec-row');
   const pinCopy = el('div', 'vacct__sec-copy');
   pinCopy.append(
-    el('strong', null, 'رمز PIN سريع'),
-    el('small', null, 'قفل يومي خفيف بالأرقام عند فتح الحساب'),
+    el('strong', null, 'رمز PIN'),
+    el('small', null, 'أرقام تُطلب عند فتح التطبيق'),
   );
   const pinCheck = el('input', 'switch-input');
   pinCheck.type = 'checkbox';
@@ -415,13 +402,20 @@ export function openAddAccount({
   const create = el('button', 'vacct__create', submitLabel);
   create.type = 'submit';
 
-  panel.append(head, hero, fieldsBox, secGroup, error, create);
-  root.append(panel);
-  mount.append(root);
-  requestAnimationFrame(() => root.classList.add('vacct--in'));
-  setTimeout(() => name.focus?.(), 220);
+  const foot = el('div', 'vacct__foot');
+  foot.append(error, create);
+  const form = el('div', 'vacct__main');
+  form.append(fieldsBox, secGroup, foot);
+  panel.append(head, hero, form);
+  // لوحة المفاتيح على الجوال تغطي الوجوه قبل أن تُرى: التركيز وحده على الكمبيوتر
+  if (globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches) setTimeout(() => name.focus?.(), DUR.exit);
 
+  let painted = null;
   function paintFace() {
+    const look = `${avatarKind}:${avatarKind === 'photo' ? photoUrl : avatarKind === 'portrait' ? portraitIdx : preset}`;
+    if (painted !== null && painted !== look) run(face, [{ transform: 'scale(0.9)' }, { transform: 'none' }], { duration: DUR.enter, easing: EASE.spring });
+    painted = look;
+    glow.set(avatarKind === 'photo' ? photoUrl : avatarKind === 'portrait' ? PORTRAITS[portraitIdx] : null);
     const trimmed = name.value.trim();
     const firstChar = [...trimmed][0]?.toUpperCase() || '';
     if (avatarKind === 'photo' && photoUrl && photo) {
@@ -439,7 +433,7 @@ export function openAddAccount({
       if (firstChar) {
         faceContent.textContent = firstChar;
       } else {
-        faceContent.innerHTML = USER_SILHOUETTE_SVG;
+        faceContent.innerHTML = ICON.person;
       }
     }
     portraitButtons.forEach((b, i) => b.setAttribute('aria-checked', String(avatarKind === 'portrait' && i === portraitIdx)));
@@ -453,15 +447,15 @@ export function openAddAccount({
       const u = username.value.trim().toLowerCase();
       if (!u) {
         okUser = false;
-        userStatus.textContent = '3–20 حرفًا إنجليزيًا';
+        userStatus.textContent = 'بالإنجليزي';
         userStatus.className = 'vacct__status';
       } else if (!USERNAME_RE.test(u)) {
         okUser = false;
-        userStatus.textContent = u.length < 3 ? 'قصير (3 أحرف على الأقل)' : 'حروف إنجليزية وأرقام و _ . فقط';
+        userStatus.textContent = u.length < 3 ? '3 أحرف على الأقل' : 'حروف إنجليزية وأرقام و _ . فقط';
         userStatus.className = 'vacct__status vacct__status--bad';
       } else if (takenSet.has(u)) {
         okUser = false;
-        userStatus.textContent = 'مستخدم بالفعل في الخادم';
+        userStatus.textContent = 'مأخوذ في هذا الخادم';
         userStatus.className = 'vacct__status vacct__status--bad';
       } else {
         okUser = true;
@@ -478,7 +472,6 @@ export function openAddAccount({
 
   const pick = () => file.click();
   face.onclick = pick;
-  camBadge.onclick = pick;
   uploadPill.onclick = pick;
   file.onchange = () => {
     const f = file.files?.[0];
@@ -489,13 +482,16 @@ export function openAddAccount({
     avatarKind = 'photo';
     paintFace();
   };
+  let ownUsername = false;
   name.oninput = () => {
     paintFace();
+    if (!isLocal && !ownUsername) username.value = suggestUsername(name.value, takenSet);
     validate();
   };
   username.oninput = () => {
     const clean = username.value.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_.]/g, '');
     if (clean !== username.value) username.value = clean;
+    ownUsername = clean.length > 0;
     error.textContent = '';
     validate();
   };
@@ -503,19 +499,9 @@ export function openAddAccount({
   function dismiss() {
     closed = true;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
-    root.classList.remove('vacct--in');
-    setTimeout(() => root.remove(), 200);
+    glow.set(null);
+    w.dismiss();
   }
-  close.onclick = () => {
-    dismiss();
-    onClose?.();
-  };
-  root.addEventListener('click', (e) => {
-    if (e.target === root && !busy) {
-      dismiss();
-      onClose?.();
-    }
-  });
 
   async function resolveAvatarForLocalOrBootstrap() {
     if (avatarKind === 'portrait') return PORTRAITS[portraitIdx];
@@ -533,10 +519,18 @@ export function openAddAccount({
   }
 
   let goIn = null;
+  /** الوجه الذي صنعه الآن هو من يدخل: يطير من هذه الصفحة إلى الرئيسية. */
+  function goInside() {
+    const look = avatarKind === 'portrait' ? { avatarKey: PORTRAITS[portraitIdx] } : avatarKind === 'photo' && photo ? { avatarKey: URL.createObjectURL(photo) } : { background: face.style.background };
+    const moment = playEntrance(face, { ...look, name: name.value });
+    if (look.avatarKey?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(look.avatarKey), 20_000);
+    dismiss();
+    return moment;
+  }
 
   async function submitCreate() {
     create.disabled = true;
-    create.textContent = 'نجهّز حسابك…';
+    create.textContent = 'لحظة…';
     error.textContent = '';
 
     // 1) وضع إنشاء الحساب المحلي المستقل (صفر شبكة)
@@ -555,12 +549,12 @@ export function openAddAccount({
         create.textContent = submitLabel;
         validate();
         error.textContent = res.error === 'local_account_limit_reached'
-          ? 'وصلت للحد الأقصى: 10 حسابات محلية.'
+          ? 'على هذا الجهاز 10 حسابات، وهو الحد.'
           : 'تحقق من الاسم وحاول مجددًا.';
         return;
       }
-      dismiss();
-      await onCreated(res.account);
+      const moment = goInside();
+      try { await onCreated(res.account); } catch (error) { moment.cancel(); throw error; }
       return;
     }
 
@@ -597,13 +591,13 @@ export function openAddAccount({
       validate();
       error.textContent =
         code === 'username_taken' ? 'اسم المستخدم مأخوذ في هذا الخادم. اختر اسمًا آخر.'
-          : code === 'limit_reached' ? 'وصل الخادم للحد الأقصى: 10 حسابات. اطلب من المالك أرشفة حساب غير مستخدم.'
-            : code === 'account_allowance_used' ? 'أنشأت حسابك من هذا القبول من قبل. اختره من الشاشة للدخول.'
+          : code === 'limit_reached' ? 'الخادم ممتلئ: 10 حسابات. اطلب من المالك أن يؤرشف حسابًا لا يُستعمل.'
+            : code === 'account_allowance_used' ? 'أنشأت حسابك من قبل. ارجع واختر وجهك.'
             : code === 'owner_only' || code === 'unauthorized' || code === 'not_member'
               ? 'إنشاء الحسابات في هذا الخادم لمالكه فقط. للانضمام أرسل طلبًا من «الخوادم»، وبعد قبوله تنشئ حسابك بنفسك.'
             : code === 'bad_username' ? 'اسم المستخدم غير صالح.'
-              : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول مرة ثانية.'
-                : 'تعذّر إنشاء الحساب. حاول مرة ثانية.';
+              : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول من جديد.'
+                : 'تعذّر إنشاء الحساب. حاول من جديد.';
       return;
     }
     try {
@@ -639,14 +633,14 @@ export function openAddAccount({
         return;
       }
 
-      dismiss();
-      await onCreated(user);
+      const moment = goInside();
+      try { await onCreated(user); } catch (error) { moment.cancel(); throw error; }
     } catch {
       if (closed) return;
       busy = false;
       create.textContent = submitLabel;
       validate();
-      error.textContent = 'أُنشئ الحساب بنجاح، اختره الآن من الشاشة للدخول.';
+      error.textContent = 'أُنشئ حسابك. ارجع واختر وجهك لتدخل.';
     }
   }
 

@@ -10,6 +10,7 @@
  * والـPWA لها جسر حقيقي بنفس الواجهة: محركات ويب عبر جالب الويب.
  */
 
+import { clock, momentLabel, momentRange, momentStart } from './moment-time.js';
 import { imdbBackdrop } from './official-art.js';
 import { verifySourceDomains, nativeVerificationPlugin } from './source-verification.js';
 import { addonCopies } from '../addons/video.js';
@@ -18,6 +19,9 @@ import { isNativeRuntimeCopy } from '../addons/cloudstream-runtime.js';
 import { nativeAddonPreparation } from '../addons/native-preparation.js';
 import { isNative, webPlugin, desktopPlugin } from '../pwa/platform.js';
 import { withImdbEpisode } from './anime-imdb.js';
+import { pref } from './prefs.js';
+import { playerTune } from './tune/player.js';
+import { wantedQuality } from './tune/watching.js';
 import { animeTitle } from './anime-title.js';
 import { beginDiscovery, isDiscoveryDebug, setDiscoveryDebug } from './discovery-diagnostics.js';
 
@@ -529,7 +533,7 @@ export async function episodes(anime) {
  */
 /** أقصى انتظار لاكتشاف الإضافات قبل بدء المصادر الأصلية (#323 U-09). */
 const ADDON_QUICK_MS = 1200;
-export async function prepare({ copies, episode, quality = 1080, variant = 'SUB', preferredSourceId = null, preferredServer = null, probe = false, session = undefined, identity = null, signal = undefined, pinned = false }) {
+export async function prepare({ copies, episode, quality = wantedQuality() ?? (pref('play.start') === 'clear' ? 2160 : 1080), variant = 'SUB', preferredSourceId = null, preferredServer = null, probe = false, session = undefined, identity = null, signal = undefined, pinned = false }) {
   signal?.throwIfAborted();
   const plugin = bridge();
   const native = isNative() && plugin?.appendAddonStreams;
@@ -811,8 +815,9 @@ export async function open(args) {
   const plugin = bridge();
   if (!plugin) return null;
   // علامات الضغطة (تقرير الذهب): ساعة الواجهة، يحوّلها المشغّل لساعته
-  const { marks, ...rest } = args;
-  args = rest;
+  const { marks, country = null, ...rest } = args;
+  // ما ضبطه الشخص (اللغات وغيرها)، ومعه ما اختاره لهذا العمل وحده
+  args = { ...rest, tune: playerTune({ section: rest.section, animeId: rest.animeId, country }) };
   const identity = addonDiscoverySessions.get(args.session)?.identity;
   if (identity && identity.canonicalId === args.subtitleIdentity?.canonicalId && identity.kind === args.subtitleIdentity?.kind) args = { ...args, subtitleIdentity: { ...args.subtitleIdentity, externalIds: { ...args.subtitleIdentity.externalIds, ...identity.externalIds } } };
   // معًا لا واحدًا بعد الآخر: ربط IMDb (شبكة حتى 4 ث في أول مرة)، وتهيئة الإضافات، ووحدتا اللون كانت تنتظر بالتتابع قبل
@@ -837,6 +842,27 @@ export async function open(args) {
   await plugin.play(args);
   return true;
 }
+
+/**
+ * مشغّل «اللحظة» الصغير: يعمل في مكان البطاقة داخل التطبيق، ثم يكبر هو نفسه إلى المشغّل (`open` مع `fromMoment`).
+ * أندرويد: MomentPlayer.kt فوق الواجهة. ويندوز: نافذة mpv نفسها على مستطيل البطاقة. إصدار أقدم بلا هذه الطرق:
+ * `momentReady` ترجع false، والبطاقة تفتح المشغّل كما كانت.
+ *
+ *   momentLoad({ id, session, candidate, start, end, auto })  يجهّز المدى وحده موقوفًا عند أوله
+ *   momentPlace({ id, x, y, width, height, radius, hidden })  مستطيل المشهد بوحدة CSS
+ *   momentPlay · momentPause · momentStop({ id })
+ *   حدث `moment`: { id, state: loading|ready|playing|paused|ended|failed, position, buffered, still }
+ */
+/** ما يقدر عليه الجسر، ومعه `warmOnMetered`: هل سمح المستخدم بالتسخين على باقة الجوال. */
+export const playbackCapabilities = () => Promise.resolve().then(() => bridge()?.capabilities?.() ?? null).catch(() => null);
+
+export function momentReady() {
+  const plugin = bridge();
+  return typeof plugin?.momentLoad === 'function' && plugin.momentSupported !== false;
+}
+/** «اللحظة» بلغة الشخص أيضًا: `work` مرجع العمل، ولا يصل الجسر. */
+export const moment = (name, { work = null, ...args } = {}) => bridgeMoment(name, name === 'Load' ? { ...args, tune: playerTune({ section: String(work ?? '').split(':')[0], animeId: String(work ?? '').split(':')[1] }) } : args);
+const bridgeMoment = (name, args) => Promise.resolve().then(() => bridge()?.[`moment${name}`]?.(args) ?? null).catch((error) => { if (name === 'Load') throw error; return null; });
 
 export const closeSession = (session) => { cancelNativeAddons(session); return call('closeSession', { session }); };
 
@@ -877,33 +903,8 @@ export function upsertRoute(list, route) {
   return next;
 }
 
-/** «12:10» من الملّي ثانية. */
-export function clock(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
-}
-
-/** عنوان اللحظة في المجلس، ومنه تُقرأ بدايتها عند صديقك. */
-export const momentLabel = (episode, startMs, endMs) => `الحلقة ${episode} · ${clock(startMs)}–${clock(endMs)}`;
-
-/** مدى اللحظة كاملًا من عنوانها («· 12:10–12:30») لـ«شاهد اللقطة»، أو null. */
-export function momentRange(label) {
-  const m = /·\s*(\d+(?::\d{2}){1,2})\s*[–-]\s*(\d+(?::\d{2}){1,2})/.exec(String(label ?? ''));
-  if (!m) return null;
-  const ms = (t) => t.split(':').reduce((acc, part) => acc * 60 + Number(part), 0) * 1000;
-  const startMs = ms(m[1]);
-  const endMs = ms(m[2]);
-  return endMs > startMs ? { startMs, endMs } : null;
-}
-
-export function momentStart(label) {
-  const m = /·\s*(\d+(?::\d{2}){1,2})\s*[–-]/.exec(String(label ?? ''));
-  if (!m) return null;
-  return m[1].split(':').reduce((acc, part) => acc * 60 + Number(part), 0) * 1000;
-}
+/** وقت اللحظة ومداها: دوال نقية في moment-time.js (طبقة مشغّل ويندوز تحتاجها بلا هذا الملف وما يحمّله). */
+export { clock, momentLabel, momentRange, momentStart };
 
 export async function sources() {
   return (await call('sources'))?.sources ?? null;

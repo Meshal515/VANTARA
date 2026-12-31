@@ -1,24 +1,19 @@
 /**
- * VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`).
+ * VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين.
  *
- * تجربة مختصرة جدًا وواضحة:
- * - لصق رابط الدعوة أو الخادم.
- * - مسح رمز QR (كاميرا مباشرة أو صورة QR من الجهاز عبر BarcodeDetector).
- * - معاينة فورية لاسم الخادم وصورته وحالة المقاعد دون كشف أي بيانات أعضاء غير مصرح بها.
- * - الدخول المباشر (إن كانت الدعوة فورية) أو إرسال طلب انضمام وحفظ الخادم بحالة «بانتظار الموافقة»
- *   دون إخراج المستخدم من جلسته الحالية.
+ * 1) الرابط: لصق بضغطة، أو صورة رمز QR. يُفحص وحده.
+ * 2) الخادم أمامك بصورته، وسؤال واحد: لك حساب هنا أم أنت جديد؟ الجواب يقول الخطوة القادمة قبل الضغط، ويُحفظ مع الطلب
+ *    فلا يُسأل بعد القبول مرة ثانية.
+ * الدعوة الفورية تُدخل مباشرة، وغيرها طلب يُحفظ خادمه «بانتظار الموافقة» دون إخراجك من جلستك.
  */
 
-import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
+import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl, updateServerSnapshot } from '../lib/residency.js';
 import { deviceCredentialKeyFor, deviceIdFor, deviceIdKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
 import { serverFetch } from '../lib/server-api.js';
 
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
-  return n;
-};
+import { countLabel } from '../v35/plural.js';
+import { DUR, EASE, run } from '../v35/motion-system.js';
+import { ICON, button, createGlow, el, faceNode, openWindow, windowHead } from './entry-ui.js';
 
 export function parseServerInviteInput(raw) {
   const text = String(raw ?? '').trim();
@@ -35,7 +30,7 @@ export function parseServerInviteInput(raw) {
 }
 
 const JOIN_ERRORS = {
-  limit_reached: 'الخادم ممتلئ (10 حسابات).',
+  limit_reached: 'الخادم ممتلئ: 10 حسابات.',
   join_closed: 'صاحب هذا الخادم قافل الانضمام الآن. كلّمه يفتحه أو يرسل لك رابط دعوة.',
   too_many_pending_requests: 'طلبات الانضمام المعلّقة كثيرة الآن. حاول لاحقًا.',
 };
@@ -65,102 +60,175 @@ export function openJoinServer({
   // خادم محفوظ يُعاد طلبه (رُفض الطلب أو انتهت العضوية) لا يأخذ مكانًا جديدًا
   const again = parseServerInviteInput(initialUrl)?.baseUrl;
   if (listSavedServers().length >= MAX_SAVED_SERVERS && !listSavedServers().some((s) => s.url === again)) {
-    const full = el('div', 'vacct vacct--in');
-    const p = el('div', 'vacct__panel');
-    p.append(
-      el('h2', 'vacct__title', 'اكتملت الخوادم المحفوظة'),
-      el('p', 'vacct__hint', `لديك ${MAX_SAVED_SERVERS} خوادم محفوظة بالفعل. أزل خادمًا قديمًا من واجهة الخوادم لإضافة خادم جديد.`),
+    const full = openWindow({ label: 'اكتملت الخوادم المحفوظة', mount, onClose });
+    full.panel.append(
+      windowHead('اكتملت الخوادم المحفوظة', `على هذا الجهاز ${MAX_SAVED_SERVERS} خوادم، وهو الحد. أزل واحدًا من شاشة الخوادم ثم ارجع هنا.`, full.close),
+      button('vacct__create', 'فهمت', full.cancel),
     );
-    const ok = el('button', 'vacct__create', 'حسنًا');
-    ok.type = 'button';
-    ok.onclick = () => full.remove();
-    p.append(ok);
-    full.append(p);
-    mount.append(full);
-    return { close: () => full.remove() };
+    return { close: full.dismiss };
   }
 
   let preview = null;
   let parsed = null;
   let busy = false;
 
-  const root = el('div', 'vacct');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'الانضمام إلى خادم');
-  const panel = el('div', 'vacct__panel');
+  const w = openWindow({ kind: 'page', label: 'الانضمام إلى خادم', mount, onClose });
+  const { panel } = w;
+  const dismiss = w.dismiss;
+  const head = windowHead('ادخل خادمًا', 'الصق رابط الخادم أو الدعوة.', w.close);
+  const title = head.querySelector('.vacct__title');
+  const subtitle = head.querySelector('.vacct__subtitle');
 
-  const head = el('div', 'vacct__head');
-  const headText = el('div', 'vacct__head-text');
-  headText.append(
-    el('h2', 'vacct__title', 'الانضمام إلى خادم'),
-    el('p', 'vacct__subtitle', 'الصق رابط الدعوة أو امسح رمز QR لمعاينة الخادم'),
-  );
-  const close = el('button', 'vacct__close', '✕');
-  close.type = 'button';
-  head.append(headText, close);
+  // ── جهة الصورة: مكان فارغ ينتظر، ثم صورة الخادم نفسه ──
+  const hero = el('div', 'vacct__hero vacct__hero--place vacct__hero--row is-empty');
+  const glow = createGlow();
+  const faceWrap = el('div', 'vacct__face-wrap');
+  const placeholder = el('span', 'eface eface--place eface--ghost');
+  placeholder.innerHTML = ICON.link;
+  faceWrap.append(glow.node, placeholder);
+  const heroName = el('strong', 'vacct__hero-name', '');
+  heroName.dir = 'auto';
+  const heroNote = el('p', 'vacct__hero-note', '');
+  const otherLink = button('vacct__text', 'رابط آخر', () => { preview = null; urlInput.value = ''; showLinkStep(); actionBtn.textContent = 'التالي'; actionBtn.disabled = true; errorEl.textContent = ''; urlInput.focus?.(); });
+  otherLink.hidden = true;
+  const heroLine = el('div', 'vacct__hero-line');
+  heroLine.append(heroNote, otherLink);
+  hero.append(faceWrap, heroName, heroLine);
 
-  const linkField = el('label', 'vacct__field');
-  const linkHead = el('div', 'vacct__field-head');
+  // ── الخطوة 1: الرابط ──
+  const linkField = el('div', 'vacct__fields');
   const qrInput = el('input');
   qrInput.type = 'file';
   qrInput.accept = 'image/*';
   qrInput.capture = 'environment';
   qrInput.hidden = true;
-  const qrBtn = el('button', 'vacct__upload-pill', 'مسح QR');
-  qrBtn.type = 'button';
-  linkHead.append(el('span', 'vacct__label', 'رابط الدعوة أو الخادم'), qrBtn);
+  // يُعرض حين يستطيع هذا الجهاز قراءة الرمز فعلًا، لا زر يفشل بعد التصوير
+  const qrBtn = button('vacct__text vacct__text--start', 'عندي رمز QR، صوّره');
+  qrBtn.hidden = typeof globalThis.BarcodeDetector !== 'function';
 
+  const urlField = el('label', 'vacct__field');
   const urlInput = el('input', 'vacct__input');
   urlInput.dir = 'ltr';
-  urlInput.placeholder = 'https://my-server.workers.dev';
+  urlInput.type = 'url';
+  urlInput.inputMode = 'url';
+  urlInput.autocomplete = 'off';
+  urlInput.autocapitalize = 'none';
+  urlInput.spellcheck = false;
+  urlInput.placeholder = 'https://';
   if (initialUrl) urlInput.value = initialUrl;
-  linkField.append(linkHead, qrInput, urlInput);
+  const urlWrap = el('span', 'vacct__paste-field');
+  urlWrap.append(urlInput);
+  // اللصق بضغطة. المتصفح قد يرفض القراءة: حينها تُفتح الخانة للصق المعتاد
+  if (typeof globalThis.navigator?.clipboard?.readText === 'function') {
+    const paste = button('vacct__paste', 'الصق', async () => {
+      const copied = await navigator.clipboard.readText().catch(() => '');
+      urlInput.focus?.();
+      if (!copied.trim()) return;
+      urlInput.value = copied.trim();
+      urlInput.oninput();
+      if (!parsed) errorEl.textContent = 'المنسوخ ليس رابط خادم. انسخ الرابط من جديد.';
+    });
+    urlWrap.append(paste);
+  }
+  urlField.append(el('span', 'vacct__label', 'الرابط'), urlWrap);
+  const where = el('p', 'vacct__hint');
+  where.append('أين أجده؟ من جهاز داخل الخادم: ', el('b', null, 'الإعدادات'), ' ثم ', el('b', null, 'إدارة الخادم'), ' ثم ', el('b', null, 'روابط الدعوة'), '، أو اطلبه من مالكه.');
+  linkField.append(urlField, where, qrBtn, qrInput);
 
-  const previewBox = el('div', 'vacct__sec-item');
-  previewBox.hidden = true;
+  // ── الخطوة 2: من أنت في هذا الخادم؟ ──
+  const askField = el('div', 'vacct__fields');
+  askField.hidden = true;
+  let intent = null;
+  const intents = el('div', 'vacct__intents');
+  intents.setAttribute('role', 'radiogroup');
+  intents.setAttribute('aria-label', 'لك حساب في هذا الخادم؟');
+  const option = (key, icon, name, sub) => {
+    const b = button('vacct__intent', undefined, () => setIntent(key));
+    b.setAttribute('role', 'radio');
+    b.dataset.intent = key;
+    const ic = el('span', 'vacct__intent-ic');
+    ic.innerHTML = icon;
+    b.append(ic, el('strong', null, name), el('small', null, sub));
+    intents.append(b);
+    return b;
+  };
+  const options = [
+    option('returning', ICON.device, 'لي حساب هنا', 'مفتوح على جهاز ثانٍ، أو كان لي'),
+    option('new', ICON.plus, 'أنا جديد', 'أنشئ حسابي بعد القبول'),
+  ];
+  const next = el('ol', 'vacct__next');
 
-  // الطلب يحمل ما يعرّف صاحبه للمالك: الاسم والنبذة ورسالة اختيارية (والصورة إن وُجدت).
+  // الطلب يحمل ما يعرّف صاحبه للمالك: الاسم، ومن أراد فنبذة ورسالة.
   const reqNameField = el('div', 'vacct__fields');
-  reqNameField.hidden = true;
-  const field = (label, placeholder, maxLength, value = '') => {
+  const more = el('div', 'vacct__fields');
+  more.hidden = true;
+  const field = (host, label, placeholder, maxLength, value = '') => {
     const wrap = el('label', 'vacct__field');
     const input = el('input', 'vacct__input');
     input.maxLength = maxLength;
     input.value = value;
     input.placeholder = placeholder;
+    input.dir = 'auto';
     wrap.append(el('span', 'vacct__label', label), input);
-    reqNameField.append(wrap);
+    host.append(wrap);
     return input;
   };
-  const reqNameInput = field('اسمك الظاهر في طلب الانضمام', 'اسمك ليظهر لمالك الخادم', 32, defaultDisplayName);
-  const reqBioInput = field('نبذة قصيرة (اختياري)', 'جملة تعرّف بك', 160);
-  const reqMessageInput = field('رسالة للمالك (اختياري)', 'مثال: أنا صديق خالد', 280);
+  const reqNameInput = field(reqNameField, 'اسمك', 'كما يعرفك مالك الخادم', 32, defaultDisplayName);
+  const reqMessageHost = el('div', 'vacct__fields');
+  const reqBioInput = field(more, 'نبذة', 'جملة تعرّف بك', 160);
+  const reqMessageInput = field(reqMessageHost, 'رسالة للمالك', 'من أنت، ومن دعاك', 280);
+  more.append(...reqMessageHost.childNodes);
+  const moreBtn = button('vacct__text vacct__text--start', 'أضف رسالة للمالك', () => {
+    more.hidden = false;
+    moreBtn.hidden = true;
+    reqMessageInput.focus?.();
+  });
+  reqNameField.append(moreBtn, more);
+  askField.append(intents, next, reqNameField);
 
   const errorEl = el('p', 'vacct__error');
-  const actionBtn = el('button', 'vacct__create', 'فحص الرابط');
-  actionBtn.type = 'button';
+  errorEl.setAttribute('role', 'alert');
+  const actionBtn = button('vacct__create', 'التالي');
   actionBtn.disabled = true;
 
-  // مالك الخادم الذي مُسحت بيانات تطبيقه: «عضو بالفعل» ولا أحد يوافق على رجوعه غيره. يسترجعه بمفتاح Cloudflare.
-  // مالك أعاد التثبيت أو ضاعت كل أجهزته: لا أحد يقبل طلبه غيره، فالمخرج ظاهر مع كل خادم مؤسَّس
-  const ownerRecoveryBtn = el('button', 'gate__subbtn', 'هذا خادمي');
-  ownerRecoveryBtn.type = 'button';
+  // مالك أعاد التثبيت أو ضاعت كل أجهزته: لا أحد يقبل طلبه غيره. مخرج أخير بسطر صغير، والطريق المعتاد فوقه أوضح:
+  // من عنده جهاز داخل يرسل الطلب ويقبله منه (كان «هذا خادمي» زرًا فوق الأساسي فضغطه المالك وطُلب منه Cloudflare)
+  const ownerRecoveryBtn = button('vacct__text', 'هذا خادمي، ولا جهاز لي داخله');
   ownerRecoveryBtn.hidden = true;
-  panel.append(head, linkField, previewBox, reqNameField, errorEl, ownerRecoveryBtn, actionBtn);
-  root.append(panel);
-  mount.append(root);
-  requestAnimationFrame(() => root.classList.add('vacct--in'));
-  setTimeout(() => urlInput.focus?.(), 160);
+  const foot = el('div', 'vacct__foot');
+  foot.append(errorEl, actionBtn, ownerRecoveryBtn);
+  const main = el('div', 'vacct__main');
+  main.append(linkField, askField, foot);
+  panel.append(head, hero, main);
+  if (globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches && !initialUrl) setTimeout(() => urlInput.focus?.(), DUR.exit);
 
-  function dismiss() {
-    root.classList.remove('vacct--in');
-    setTimeout(() => root.remove(), 200);
+  /** ما سيحدث بعد الضغط، بترتيبه. */
+  function setIntent(key) {
+    intent = key;
+    for (const b of options) b.setAttribute('aria-checked', String(b.dataset.intent === key));
+    if (!preview) return;
+    const instant = preview.joinPolicy === 'invite_auto' && preview.inviteValid;
+    const steps = instant
+      ? [key === 'new' ? 'تدخل الآن وتنشئ حسابك' : 'تدخل الآن وتختار حسابك']
+      : key === 'new'
+        ? ['يصل طلبك إلى مالك الخادم', 'بعد قبوله تنشئ حسابك']
+        : ['الخادم لك؟ اقبل الطلب من جهازك الداخل. لغيرك؟ يقبله مالكه', 'ثم تختار وجهك هنا'];
+    next.replaceChildren(...steps.map((t) => el('li', null, t)));
   }
-  close.onclick = () => {
-    dismiss();
-    onClose?.();
-  };
+
+  function showLinkStep() {
+    linkField.hidden = false;
+    otherLink.hidden = true;
+    hero.classList.add('is-empty');
+    askField.hidden = true;
+    ownerRecoveryBtn.hidden = true;
+    title.textContent = 'ادخل خادمًا';
+    subtitle.textContent = 'الصق رابط الخادم أو الدعوة.';
+    heroName.textContent = '';
+    heroNote.textContent = '';
+    glow.set(null);
+    faceWrap.lastElementChild.replaceWith(placeholder);
+  }
 
   qrBtn.onclick = () => qrInput.click();
   qrInput.onchange = async () => {
@@ -179,7 +247,7 @@ export function openJoinServer({
         }
       } catch {}
     }
-    errorEl.textContent = 'تعذّرت قراءة رمز QR من الصورة؛ الصق الرابط نصيًا.';
+    errorEl.textContent = 'ما قرأنا الرمز من الصورة. صوّره أقرب، أو الصق الرابط.';
   };
 
   function offerOwnerRecovery() {
@@ -195,6 +263,7 @@ export function openJoinServer({
         server,
         fetchImpl,
         deviceProof: (target) => deviceProofForServer(target.serverId, target.url),
+        onAskInstead: () => { setIntent('returning'); actionBtn.focus?.(); },
         onRecovered: async () => {
           dismiss();
           await onJoinedActive?.(listSavedServers().find((s) => s.id === server.id) ?? server);
@@ -207,17 +276,15 @@ export function openJoinServer({
     parsed = parseServerInviteInput(urlInput.value);
     preview = null;
     ownerRecoveryBtn.hidden = true;
-    previewBox.hidden = true;
-    reqNameField.hidden = true;
     errorEl.textContent = '';
     if (!parsed) {
-      actionBtn.textContent = 'فحص الرابط';
+      actionBtn.textContent = 'التالي';
       actionBtn.disabled = true;
       return;
     }
     busy = true;
     actionBtn.disabled = true;
-    actionBtn.textContent = 'نفحص الخادم…';
+    actionBtn.textContent = 'نبحث عنه…';
     try {
       if (typeof globalThis.VantaraDesktop?.setFirstPartyOrigin === 'function') {
         try { await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(parsed.baseUrl).origin }); } catch {}
@@ -246,63 +313,43 @@ export function openJoinServer({
         if (!res.ok) throw new Error(`http_${res.status}`);
         preview = await res.json();
       }
-      previewBox.replaceChildren();
-      previewBox.hidden = false;
-      const row = el('div', 'vacct__sec-row');
-      const av = el('div', 'vacct__preview-av');
-      const previewAvatarUrl = resolveServerMediaUrl(preview.avatarKey, parsed.baseUrl);
-      if (previewAvatarUrl) {
-        const img = el('img');
-        img.src = previewAvatarUrl;
-        img.alt = '';
-        img.onerror = () => {
-          img.remove();
-          av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
-        };
-        av.append(img);
-      } else {
-        av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
-      }
-      const copy = el('div', 'vacct__choice-body');
-      const immediateJoin = preview.legacy || (preview.joinPolicy === 'invite_auto' && preview.inviteValid);
-      copy.append(
-        el('strong', null, preview.name || 'خادم VANTARA'),
-        el('small', null, preview.legacy
-          ? 'خادم VANTARA جاهز للدخول المباشر'
-          : preview.spotsLeft <= 0
-            ? 'الخادم ممتلئ (10/10): الدخول لمن له حساب فيه'
-            : immediateJoin
-              ? 'دعوة فورية صالحة — يمكنك الدخول مباشرة'
-              : 'يتطلب موافقة للدخول — سيُحفظ طلبك حتى يُقبل'),
-      );
-      row.append(av, copy);
-      previewBox.append(row);
-
-      if (!preview.legacy) offerOwnerRecovery();
-      if (!preview.legacy && preview.joinPolicy === 'closed') {
-        actionBtn.textContent = 'الانضمام مقفول';
-        actionBtn.disabled = true;
-        errorEl.textContent = JOIN_ERRORS.join_closed;
-      } else if (preview.legacy) {
-        reqNameField.hidden = true;
-        actionBtn.textContent = 'حفظ ودخول الخادم';
-        actionBtn.disabled = false;
-      } else if (immediateJoin) {
-        reqNameField.hidden = false;
-        actionBtn.textContent = 'انضمام ودخول الخادم';
-        actionBtn.disabled = false;
-      } else {
-        reqNameField.hidden = false;
-        actionBtn.textContent = 'إرسال طلب الانضمام';
-        actionBtn.disabled = false;
-      }
+      showServer();
     } catch {
-      errorEl.textContent = 'تعذّر الوصول إلى هذا الخادم. تأكد من صحة الرابط واتصالك بالإنترنت.';
-      actionBtn.textContent = 'إعادة الفحص';
+      errorEl.textContent = 'تعذّر الوصول إلى هذا الخادم. راجع الرابط واتصالك.';
+      actionBtn.textContent = 'حاول من جديد';
       actionBtn.disabled = false;
     } finally {
       busy = false;
     }
+  }
+
+  /** الرابط صحيح: يختفي، ويظهر الخادم نفسه وسؤال واحد. */
+  function showServer() {
+    const name = preview.name || 'خادم VANTARA';
+    const avatarKey = resolveServerMediaUrl(preview.avatarKey, parsed.baseUrl);
+    const instant = preview.legacy || (preview.joinPolicy === 'invite_auto' && preview.inviteValid);
+    const closed = !preview.legacy && preview.joinPolicy === 'closed';
+    const full = !preview.legacy && preview.spotsLeft <= 0;
+    const face = faceNode({ avatarKey, name }, { place: true });
+    faceWrap.lastElementChild.replaceWith(face);
+    glow.set(avatarKey);
+    run(face, [{ opacity: 0, transform: 'scale(0.86)' }, { opacity: 1, transform: 'none' }], { duration: DUR.big, easing: EASE.spring, fill: 'backwards' });
+    heroName.textContent = name;
+    heroNote.textContent = Number.isFinite(preview.accountsCount) && preview.accountsCount > 0 ? countLabel(preview.accountsCount, 'member') : '';
+    title.textContent = closed ? 'الانضمام مقفول' : preview.legacy ? 'جاهز للدخول' : 'لك حساب هنا؟';
+    subtitle.textContent = closed ? 'من له حساب هنا يدخله من جهازه المقبول.'
+      : full ? 'المقاعد ممتلئة: يدخل الآن من له حساب فقط.'
+        : preview.legacy ? 'تختار حسابك بعد الدخول.' : 'جوابك يحدد خطوتك القادمة.';
+    linkField.hidden = true;
+    otherLink.hidden = false;
+    hero.classList.remove('is-empty');
+    askField.hidden = Boolean(preview.legacy) || closed;
+    // الرابط وحده يعرفه من في الخادم؛ والدعوة تُرسل لمن هو جديد
+    setIntent(parsed.inviteToken && !full ? 'new' : 'returning');
+    if (!preview.legacy) offerOwnerRecovery();
+    actionBtn.disabled = closed;
+    actionBtn.textContent = closed ? 'الانضمام مقفول' : preview.legacy || instant ? 'ادخل الخادم' : 'أرسل الطلب';
+    if (closed) errorEl.textContent = JOIN_ERRORS.join_closed;
   }
 
   let debounceTimer = 0;
@@ -310,11 +357,8 @@ export function openJoinServer({
     clearTimeout(debounceTimer);
     parsed = parseServerInviteInput(urlInput.value);
     preview = null;
-    ownerRecoveryBtn.hidden = true;
-    previewBox.hidden = true;
-    reqNameField.hidden = true;
     errorEl.textContent = '';
-    actionBtn.textContent = 'معاينة الخادم';
+    actionBtn.textContent = 'التالي';
     actionBtn.disabled = !parsed;
     if (parsed) debounceTimer = setTimeout(() => void inspectUrl(), 420);
   };
@@ -334,7 +378,7 @@ export function openJoinServer({
         membershipStatus: 'ACTIVE',
       });
       if (!saved.ok) {
-        errorEl.textContent = 'وصلت للحد الأقصى (5 خوادم محفوظة).';
+        errorEl.textContent = 'على هذا الجهاز 5 خوادم، وهو الحد.';
         return;
       }
       dismiss();
@@ -351,7 +395,7 @@ export function openJoinServer({
     let deviceCredential = credentialFor(serverId, parsed.baseUrl);
     busy = true;
     actionBtn.disabled = true;
-    actionBtn.textContent = 'نرسل الطلب…';
+    actionBtn.textContent = 'نرسل…';
     errorEl.textContent = '';
     try {
       // معرّف الجهاز لهذا الخادم وحده: خادم جديد ← معرّف جديد، فلا «عضو بالفعل» بعد مسح البيانات ولا تصادم بين نسختين
@@ -401,7 +445,9 @@ export function openJoinServer({
         requestId: body.requestId ?? null,
         requestSecret: body.requestSecret ?? null,
       });
-      if (!saved.ok) throw new Error('وصلت للحد الأقصى (5 خوادم محفوظة).');
+      if (!saved.ok) throw new Error('على هذا الجهاز 5 خوادم، وهو الحد.');
+
+      updateServerSnapshot(saved.server.id, { joinIntent: intent, lastSnapshotAt: 0 });
 
       dismiss();
       if (body.status === 'APPROVED') {
@@ -412,10 +458,12 @@ export function openJoinServer({
     } catch (err) {
       busy = false;
       actionBtn.disabled = false;
-      actionBtn.textContent = 'إعادة المحاولة';
+      actionBtn.textContent = 'حاول من جديد';
       errorEl.textContent = /[\u0600-\u06FF]/.test(err?.message ?? '') ? err.message : 'لا يوجد اتصال بالخادم. طلبك لم يُرسل، حاول مجددًا.';
     }
   };
 
+  // خادم معروف (إعادة طلب، أو الانتقال لعنوانه الجديد): لا يُطلب منه أن يضغط ليرى ما يعرفه التطبيق
+  if (initialUrl) setTimeout(() => { if (!preview && !busy) void inspectUrl(); }, 30);
   return { close: dismiss };
 }

@@ -423,7 +423,7 @@ class TogetherPlayer(
     override fun onLeft(name: String, kicked: Boolean) {
         if (kicked) { hooks.message("المضيف أخرج $name"); return }
         pendingLeft.remove(name)?.let { main.removeCallbacks(it) }
-        val announce = Runnable { pendingLeft.remove(name); hooks.message("$name طلع") }
+        val announce = Runnable { pendingLeft.remove(name); hooks.message("خرج $name") }
         pendingLeft[name] = announce
         main.postDelayed(announce, leftGraceMs)
     }
@@ -594,10 +594,10 @@ class TogetherPlayer(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(context.dp(16), context.dp(14), context.dp(16), context.dp(14))
-            background = rounded(0xFF121218.toInt(), context.dp(14).toFloat(), context.dp(1), 0x40FFFFFF)
+            background = rounded(0xFF121212.toInt(), context.dp(14).toFloat(), context.dp(1), 0x40FFFFFF)
             elevation = context.dp(8).toFloat()
         }
-        card.addView(context.label("المضيف يشاهد على ${pick.third}، وهو متوفر عندك. تبي نفس السيرفر؟", 14f, Color.WHITE, bold = false))
+        card.addView(context.label("المضيف يشاهد على ${pick.third}، وهو متوفر عندك. أتريد السيرفر نفسه؟", 14f, Color.WHITE, bold = false))
         val acts = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val yes = context.label("نعم", 14f, com.vantara.anime.player.Tone.ON_ACCENT, bold = true).apply {
             gravity = Gravity.CENTER
@@ -607,7 +607,7 @@ class TogetherPlayer(
         }
         val no = context.label("لا", 14f, Color.WHITE, bold = true).apply {
             gravity = Gravity.CENTER
-            background = rounded(0x8C0A0C14.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF)
+            background = rounded(0x8C0A0A0A.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF)
             contentDescription = "لا، أبقَ على سيرفري"
             setOnClickListener { declinedServers.add(pick.first); lobbySig = ""; paintLobby() }
         }
@@ -632,22 +632,21 @@ class TogetherPlayer(
         "preparing", "buffering" -> 0xFFF5B942.toInt()
         "failed" -> 0xFFFF6B6E.toInt()
         "pending" -> 0x59FFFFFF
-        else -> 0xFF8A8694.toInt()
+        else -> 0xFF919191.toInt()
     }
 
     /**
      * وجه دائري: صورة الشخص الحقيقية (نفس أفاتار التطبيق)، وإلى أن تصل — أو إن لم توجد —
-     * حرف اسمه بلون ثابت. [ring] حلقة بلون الحالة (غرفة الانتظار).
+     * حرف اسمه على رمادي محايد. [ring] حلقة بلون الحالة (غرفة الانتظار).
      */
     private fun face(userId: String, name: String, avatarKey: String?, state: String, size: Int, ring: Boolean = false): TextView =
         context.label(name.take(1), (size / 2.6f), Color.WHITE, bold = true).apply {
             gravity = Gravity.CENTER
-            val hue = ((name.hashCode() and 0x7fffffff) % 360).toFloat()
             val stroke = context.dp(if (ring) 3 else 2)
-            val strokeColor = if (ring) stateColor(state) else if (state == "failed") 0xFFFF6B6E.toInt() else 0xFF15121C.toInt()
+            val strokeColor = if (ring) stateColor(state) else if (state == "failed") 0xFFFF6B6E.toInt() else 0xFF121212.toInt()
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.HSVToColor(floatArrayOf(hue, 0.5f, 0.85f)), Color.HSVToColor(floatArrayOf((hue + 25) % 360, 0.7f, 0.5f))),
+                intArrayOf(0xFF3A3A3A.toInt(), 0xFF222222.toInt()), // محايد كحرف الاسم في التطبيق
             ).apply { shape = GradientDrawable.OVAL; setStroke(stroke, strokeColor) }
             alpha = when (state) { "pending" -> 0.45f; "preparing", "buffering" -> if (ring) 0.85f else 0.6f; else -> 1f }
             tag = userId
@@ -678,7 +677,7 @@ class TogetherPlayer(
         if (people.size > 3) {
             s.addView(context.label("+${people.size - 3}", 10.5f, Color.WHITE, bold = true).apply {
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF2A2635.toInt()); setStroke(context.dp(2), 0xFF15121C.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF2A2A2A.toInt()); setStroke(context.dp(2), 0xFF121212.toInt()) }
             }, LinearLayout.LayoutParams(context.dp(26), context.dp(26)).apply { marginStart = -context.dp(8) })
         }
         s.visibility = if (people.isEmpty() || lobby != null) View.GONE else View.VISIBLE
@@ -710,7 +709,7 @@ class TogetherPlayer(
     private fun headline(): Pair<String, Boolean> {
         fun names(list: List<String>) = list.take(2).joinToString(" و") + if (list.size > 2) " و${list.size - 2} غيرهم" else ""
         if (!connected) return "جاري الاتصال بالغرفة…" to false
-        if (awaitingPick) return "اختر سيرفرك عشان نبدأ" to false
+        if (awaitingPick) return "اختر سيرفرك لنبدأ" to false
         if (failedSource != null) return "تعذّر سيرفرك · اختر سيرفرًا آخر" to true
         if (!ready) return "نجهّز فيديوك…" to false
         val others = client.roster.filter { it.userId != client.me }
@@ -722,7 +721,7 @@ class TogetherPlayer(
             waiting.isNotEmpty() -> "${names(waiting)} ${if (waiting.size > 1) "ما دخلوا" else "ما دخل"} بعد" to false
             broken.isNotEmpty() -> "سيرفر ${names(broken)} تعذّر" to false
             preparing.isNotEmpty() -> "${names(preparing)} ${if (preparing.size > 1) "يجهّزون" else "يجهّز"}…" to false
-            others.isEmpty() -> (if (client.isHost) "فيديوك جاهز · ابدأ متى ما تبي" else "فيديوك جاهز · بانتظار المضيف") to false
+            others.isEmpty() -> (if (client.isHost) "الفيديو جاهز · ابدأ متى شئت" else "فيديوك جاهز · بانتظار المضيف") to false
             client.isHost -> "الكل جاهز" to false
             else -> "الكل جاهز · بانتظار المضيف" to false
         }
@@ -745,7 +744,7 @@ class TogetherPlayer(
                 val faceBox = FrameLayout(context)
                 faceBox.addView(face(m, 34), FrameLayout.LayoutParams(context.dp(34), context.dp(34)))
                 faceBox.addView(View(context).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(stateColor(m.state)); setStroke(context.dp(2), 0xFF0F0D16.toInt()) }
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(stateColor(m.state)); setStroke(context.dp(2), 0xFF121212.toInt()) }
                 }, FrameLayout.LayoutParams(context.dp(11), context.dp(11), Gravity.BOTTOM or Gravity.START))
                 row.addView(faceBox, LinearLayout.LayoutParams(context.dp(36), context.dp(36)))
                 val names = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(context.dp(10), 0, context.dp(10), 0) }
@@ -939,7 +938,7 @@ class TogetherPlayer(
     private fun showLobby() {
         if (lobby == null) {
             val root = FrameLayout(context).apply {
-                setBackgroundColor(0xFF050507.toInt())
+                setBackgroundColor(0xFF050505.toInt())
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 swallowTouches()
             }
@@ -949,13 +948,13 @@ class TogetherPlayer(
             val banner = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
             bannerBox.addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             bannerBox.addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x00050507, 0x00050507, 0x00050507, 0x8C050507.toInt(), 0xFF050507.toInt()))
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x00050505, 0x00050505, 0x00050505, 0x8C050505.toInt(), 0xFF050505.toInt()))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             root.addView(bannerBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
             // تعتيم يساري تكيّفي (LobbyDim): بنر Cinemeta لأعمال مثل أركين أبيض ناصع في نصفه الأيسر فيضيع عليه زر الإغلاق
             // والبطاقة والشريط. يُقاس من إضاءة اليسار بعد وصول الصورة؛ البنر الغامق لا يُمسّ. الجهة اليمنى لها تدرجها المستقل.
             val dim = View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xDB050507.toInt(), 0xB8050507.toInt(), 0x66050507, 0x14050507, 0x00050507))
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xDB050505.toInt(), 0xB8050505.toInt(), 0x66050505, 0x14050505, 0x00050505))
                 alpha = 0f
             }
             images.load(launch.banner, context.resources.displayMetrics.widthPixels) { bmp ->
@@ -970,10 +969,10 @@ class TogetherPlayer(
             root.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             // تعتيم خفيف من الأسفل حيث الشريط فقط
             root.addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xEB050507.toInt(), 0x66050507, 0x00050507, 0x00050507, 0x00050507))
+                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xEB050505.toInt(), 0x66050505, 0x00050505, 0x00050505, 0x00050505))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             root.addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x73050507, 0x00050507))
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x73050505, 0x00050505))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(90), Gravity.TOP))
 
             // أعلى: «مشاهدة معًا» بنقطة الاتصال · خروج
@@ -1061,7 +1060,7 @@ class TogetherPlayer(
             val more = FrameLayout(context).apply {
                 visibility = View.GONE
                 setPadding(context.dp(6), context.dp(6), context.dp(6), context.dp(6))
-                background = rounded(0xFF121218.toInt(), context.dp(14).toFloat(), context.dp(1), 0x1AFFFFFF)
+                background = rounded(0xFF121212.toInt(), context.dp(14).toFloat(), context.dp(1), 0x1AFFFFFF)
                 if (com.vantara.anime.player.Glass.on) foreground = com.vantara.anime.player.GlassRim(context, FloatArray(8) { context.dp(14).toFloat() })
                 elevation = context.dp(8).toFloat()
             }
@@ -1168,7 +1167,7 @@ class TogetherPlayer(
             val box = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(0x8C050507.toInt())
+                setBackgroundColor(0x8C050505.toInt())
             }
             val num = context.label("", 120f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; includeFontPadding = false }
             box.addView(num)
@@ -1227,7 +1226,7 @@ class TogetherPlayer(
             val f = face(who.first, who.second, who.third, st.first, 40)
             box.addView(f, FrameLayout.LayoutParams(context.dp(40), context.dp(40), Gravity.CENTER))
             if (st.second) box.addView(View(context).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent); setStroke(context.dp(2), 0xFF050507.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent); setStroke(context.dp(2), 0xFF050505.toInt()) }
             }, FrameLayout.LayoutParams(context.dp(12), context.dp(12), Gravity.BOTTOM or Gravity.START))
             if (st.first == "pending" || st.first == "preparing") f.animate().alpha(0.35f).setDuration(900).withEndAction(object : Runnable {
                 override fun run() { if (f.isAttachedToWindow) f.animate().alpha(if (f.alpha < 0.5f) 0.75f else 0.35f).setDuration(900).withEndAction(this).start() }
@@ -1258,7 +1257,7 @@ class TogetherPlayer(
             setImageDrawable(com.vantara.anime.player.Glyph(com.vantara.anime.player.Glyph.Kind.MORE, Color.WHITE))
             rotation = 90f
             setPadding(context.dp(11), context.dp(11), context.dp(11), context.dp(11))
-            background = glassOr(12f, rounded(0x8C0A0C14.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
+            background = glassOr(12f, rounded(0x8C0A0A0A.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
             contentDescription = "المزيد"
             setOnClickListener {
                 val m = lobbyMore as? FrameLayout ?: return@setOnClickListener
@@ -1273,7 +1272,7 @@ class TogetherPlayer(
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(context.dp(16), 0, context.dp(16), 0)
-                background = glassOr(12f, rounded(0x8C0A0C14.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
+                background = glassOr(12f, rounded(0x8C0A0A0A.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
                 contentDescription = "الحلقات"
                 setOnClickListener { hooks.openEpisodes() }
             }
@@ -1286,7 +1285,7 @@ class TogetherPlayer(
             setPadding(context.dp(18), 0, context.dp(18), 0)
             // الخطوة الحالية بالأزرق وحدها: قبل الاختيار هذا هو الزر الأزرق الوحيد في الشاشة
             if (!picking) textDirection = View.TEXT_DIRECTION_LTR
-            background = if (picking) rounded(accent, context.dp(12).toFloat()) else glassOr(12f, rounded(0x8C0A0C14.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
+            background = if (picking) rounded(accent, context.dp(12).toFloat()) else glassOr(12f, rounded(0x8C0A0A0A.toInt(), context.dp(12).toFloat(), context.dp(1), 0x29FFFFFF))
             contentDescription = "اختر السيرفر"
             setOnClickListener { hooks.openServers() }
         }
@@ -1314,7 +1313,7 @@ class TogetherPlayer(
     private fun paintStartCard(card: FrameLayout, canStart: Boolean) {
         card.removeAllViews()
         val radius = context.dp(10).toFloat()
-        card.background = if (canStart) rounded(0xFF15171F.toInt(), radius) else card.glassOr(10f, rounded(0x8C0A0C14.toInt(), radius, context.dp(1), 0x29FFFFFF))
+        card.background = if (canStart) rounded(0xFF1A1A1A.toInt(), radius) else card.glassOr(10f, rounded(0x8C0A0A0A.toInt(), radius, context.dp(1), 0x29FFFFFF))
         card.clipToOutline = true
         card.contentDescription = "ابدأ للجميع"
         launch.episodeImage?.let { url ->

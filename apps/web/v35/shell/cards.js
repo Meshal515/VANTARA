@@ -568,9 +568,9 @@ export function createCards(ctx) {
     if (!iAmOwner()) return;
     const keys = [work._work?.key, ...(work._work?.keys ?? []), String(work.id)].filter(Boolean);
     const cover = work.coverUrl ?? work.cover ?? work._work?.thumbnailUrl ?? null;
-    if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return toast('ما قدرنا نحذف العمل، جرّب بعد لحظة');
+    if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return toast('تعذّر حذف العمل. جرّب بعد لحظة');
     for (const node of ctx.root.querySelectorAll('.work-card')) if (node._work && (String(node._work.id) === String(work.id) || keys.includes(node._work._work?.key))) node.remove();
-    toast('حُذف العمل من التطبيق — تلقاه في الإعدادات › أرشيف الأعمال المحذوفة');
+    toast('حُذف العمل من التطبيق. تجده في الإعدادات ← أرشيف الأعمال المحذوفة');
   }
 
   function openCardActions(work) {

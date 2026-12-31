@@ -3,6 +3,7 @@
  * القاعدة: لا نقول «لا يوجد» إلا إذا ردّ الخادم فعلًا، ولا «تم» إلا إذا نجح. الفشل يُذكر بسببه ومعه «حاول مجددًا».
  */
 import { countLabel } from '../plural.js';
+import { requestNumber } from '../../lib/request-number.js';
 
 /** نتيجة أي طلب إدارة بلا رمي: انقطاع الشبكة يصير { ok: false, status: 0 }. */
 export const settle = (promise) => Promise.resolve(promise).then((out) => out ?? { ok: false, status: 0 }, (error) => ({ ok: false, status: error?.status ?? 0, data: null }));
@@ -112,7 +113,7 @@ export function createServerManage(ctx) {
         newInvite.disabled = false;
         newInvite.textContent = 'إنشاء رابط دعوة';
         if (!out.ok || !out.data?.token) {
-          toast(out.status === 404 ? 'روابط الدعوة تحتاج تحديث الخادم. تقدر تنسخ رابط الخادم مباشرة' : manageError(out, 'تعذّر إنشاء الدعوة'));
+          toast(out.status === 404 ? 'روابط الدعوة تحتاج تحديث الخادم. يمكنك نسخ رابط الخادم مباشرة' : manageError(out, 'تعذّر إنشاء الدعوة'));
           return;
         }
         const link = `${srvUrl}/?invite=${out.data.token}`;
@@ -148,6 +149,9 @@ export function createServerManage(ctx) {
           const name = el('strong', null, r.display_name);
           name.dir = 'auto';
           copy.append(name, el('small', null, r.bio || 'بانتظار موافقة المالك'));
+          // الرقم نفسه على الجهاز الذي أرسل الطلب: المالك يقبل الجهاز الذي أمامه لا غيره
+          const number = requestNumber(r.request_id);
+          if (number) copy.append(el('small', null, `رقم الطلب ${number}`));
           if (r.message) copy.append(el('small', null, `«${r.message}»`));
           const btns = el('div', 'vs-row-actions');
           const decide = async (decision, done, fallback) => {

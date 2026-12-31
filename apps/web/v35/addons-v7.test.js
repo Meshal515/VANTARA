@@ -509,7 +509,7 @@ it('maps installed native package status through actual package identity rather 
 });
 
 it('shows the recorded verification failure only inside source management',async()=>{
- const d=setup();const message='توقفت صفحة التحقق. تقدر تعيد المحاولة يدويًا.';
+ const d=setup();const message='توقفت صفحة التحقق. يمكنك إعادة المحاولة بنفسك.';
  const verification={list:()=>[{host:'mesh.example',message}],subscribe:()=>()=>{},begin:vi.fn()};
  const view=renderV7Addons({registry:registry(),verification});d.body.append(view);await tick();
  expect(view.querySelector('.v7-verification-item')).toBeNull();

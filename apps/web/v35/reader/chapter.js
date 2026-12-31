@@ -225,7 +225,7 @@ export function createReaderChapter($ctx) {
         $ctx.tl.start(readerTogetherSection().segs, readerTogetherSection().state.seg, value);
         syncTranslateButtons();
       };
-      body.append(sheetItem('spark', 'ذكية', pick('smart'), { pressed: on ? speed === 'smart' : undefined, trail: 'الأدق، تاخذ ثواني أكثر' }));
+      body.append(sheetItem('spark', 'ذكية', pick('smart'), { pressed: on ? speed === 'smart' : undefined, trail: 'الأدق، وتأخذ ثواني أكثر' }));
       body.append(sheetItem('flame', 'سريعة', pick('fast'), { pressed: on ? speed === 'fast' : undefined, trail: 'أسرع، وأحيانًا تغلط' }));
       // خطوط العمل: ما اخترته له، وإلا ما يناسب طابعه. التغيير يعيد رسم المترجَم ولا يعيد ترجمته
       if (on) {
@@ -319,7 +319,7 @@ export function createReaderChapter($ctx) {
   function chapterError(row, error) {
     const d = el('div', 'rd-error');
     d.innerHTML = `<div class="empty-art">${glyph('offline')}</div>`;
-    d.append(el('h3', null, 'ما قدرنا نفتح الفصل'));
+    d.append(el('h3', null, 'تعذّر فتح الفصل'));
     d.append(el('p', null, readableError(error)));
     const actions = el('div', 'rd-error-actions');
     const retry = el('button', 'btn btn-primary');
@@ -343,7 +343,7 @@ export function createReaderChapter($ctx) {
     const http = text.match(/HTTP (\d{3})/);
     if (http) return `المصدر ردّ بخطأ (HTTP ${http[1]}).`;
     if (/timeout|timed out/i.test(text)) return 'المصدر تأخّر في الرد.';
-    if (/Unable to resolve|UnknownHost|network/i.test(text)) return 'ما فيه اتصال بالإنترنت، أو المصدر ما يوصل.';
+    if (/Unable to resolve|UnknownHost|network/i.test(text)) return 'لا اتصال بالإنترنت، أو المصدر لا يستجيب.';
     return text.slice(0, 140) || 'خطأ من المصدر.';
   }
 
@@ -452,7 +452,7 @@ export function createReaderChapter($ctx) {
       .filter((r) => !bad.has(r.sourceId))
       .sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId))[0];
     if (!next) return false;
-    toast(`الصفحة ما تحمّلت من المصدر — كمّلنا من ${labelOf(next) ?? 'مصدر ثاني'}`);
+    toast(`لم تُحمّل الصفحة من المصدر، فأكملنا من ${labelOf(next) ?? 'مصدر آخر'}`);
     void openChapter(next, { startAt: index });
     return true;
   }
@@ -541,7 +541,7 @@ export function createReaderChapter($ctx) {
   function pageError(seg, index, error) {
     const box = el('div', 'rd-page-error');
     box.innerHTML = glyph('image');
-    box.append(el('span', null, `صفحة ${index + 1} ما تحمّلت`));
+    box.append(el('span', null, `لم تُحمّل الصفحة ${index + 1}`));
     box.append(el('small', null, readableError(error)));
     const retry = el('button', 'btn btn-secondary');
     retry.type = 'button';
@@ -598,7 +598,7 @@ export function createReaderChapter($ctx) {
     const name = next.chapter?.name?.trim();
     if (name && name !== chapterLabel(next) && !/^\s*(ال)?فصل\s*[\d.]+\s*$/.test(name)) go.append(el('bdi', 'rd-end-name', name));
     if (seg.nextError) {
-      go.append(el('span', 'rd-end-state rd-end-state--error', 'ما تجهّز. المس لإعادة المحاولة'));
+      go.append(el('span', 'rd-end-state rd-end-state--error', 'لم يجهز. المس لإعادة المحاولة'));
     } else if (!seg.next && !skipped) {
       const wait = el('span', 'rd-end-state');
       wait.append(el('i', 'rd-spinner rd-spinner--sm'), document.createTextNode('يتجهّز…'));

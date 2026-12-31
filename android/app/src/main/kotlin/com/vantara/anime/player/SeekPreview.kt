@@ -191,7 +191,20 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         }.onFailure { copying = false; bmp.recycle() }
     }
 
+    // ───── شريط «اللحظة» (MomentStudio): الإطارات نفسها والمشغّل نفسه، لا مشغّل ثالث ─────
+    var onStored: (() -> Unit)? = null
+    fun nearest(ms: Long, within: Long): Bitmap? = listOfNotNull(frames.floorEntry(ms), frames.ceilingEntry(ms))
+        .minByOrNull { abs(it.key - ms) }?.takeIf { abs(it.key - ms) <= within }?.value
+    /** يطلب إطارًا واحدًا بعد ما هو جارٍ. ما فشل ثلاثًا لا يُعاد. */
+    fun want(ms: Long): Boolean {
+        if (seekingTo >= 0 || localBusy || (attempts[ms] ?: 0) >= 3) return false
+        wantedMs = ms
+        pump()
+        return true
+    }
+
     private fun store(at: Long, bmp: Bitmap) {
+        onStored?.let { main.post(it) }
         frames.put(at, bmp)?.let { old -> if (old !== bmp) { if (isShowing(old)) still.setImageBitmap(bmp); old.recycle() } }
         if (frames.size > 120) {
             val oldest = frames.entries.firstOrNull { it.key != at && !isShowing(it.value) }

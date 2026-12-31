@@ -13,8 +13,8 @@ const goHome = async (p) => { for (let i = 0; i < 6 && !(await p.evaluate(() => 
 async function open() {
   const h = await launchApp({ leaks: true }); const p = h.page;
   await p.goto(h.origin); await p.waitForSelector('.vwel__card--secondary'); await sleep(2600);
-  await p.click('.vwel__card--secondary'); await p.click('.gate-empty-plus'); await p.waitForSelector('.vacct__input'); await sleep(400);
-  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15000 }); await sleep(6000);
+  await p.click('.vwel__card--secondary'); await p.waitForSelector('.vacct__input'); await sleep(400);
+  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.click('.vchoose.is-live .vchoose__skip', { timeout: 20000 }); await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15000 }); await sleep(6000);
   return h;
 }
 const click = (p, s) => p.evaluate((s) => document.querySelector(s)?.click(), s);
@@ -28,8 +28,8 @@ const cycles = {
     await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 10000 }); await sleep(1500);
   },
   work: async (p, i) => {
-    await click(p, '#bottomNav [data-arg="search"]'); await sleep(300); await p.fill('#searchInput', `Work ${11 + (i % 2)}`); await sleep(1100);
-    await click(p, '#searchGrid > *'); await sleep(1200); await click(p, '#readCta'); await sleep(900); await goHome(p);
+    await click(p, '#bottomNav [data-arg="search"]'); await sleep(300); await click(p, '#worldSearch .dw-worlds [data-v=manga]'); await p.fill('.dw-input', `Work ${11 + (i % 2)}`); await sleep(1100);
+    await p.evaluate(() => [...document.querySelectorAll('.dw-results button')].find((b) => /Work \d/.test(b.textContent))?.click()); await sleep(1200); await click(p, '#readCta'); await sleep(900); await goHome(p);
   },
   pages: async (p) => {
     for (const arg of ['library', 'settings', 'notifications', 'search']) { await click(p, `[data-act="navTo"][data-arg="${arg}"]`); await sleep(450); }

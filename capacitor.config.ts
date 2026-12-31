@@ -21,9 +21,13 @@ const config: CapacitorConfig = {
     // لا محتوى مختلط: خادم المحتوى يُوصل عبر Cloudflare Tunnel وهو https.
     // الاستثناء الوحيد للشبكة المحلية مضبوط في network_security_config.xml.
     allowMixedContent: false,
+    // الواجهة تستعمل color-mix (111) في ألوانها كلها. على أقدم منها كانت تُفتح بألوان مكسورة بلا سبب ظاهر لصاحبها.
+    minWebViewVersion: 111,
   },
   server: {
     androidScheme: 'https',
+    // عارض أقدم من المطلوب: صفحة تقول ما ينقص وتفتح المتجر، وتسمح بالدخول على أي حال
+    errorPath: 'old-webview.html',
   },
   // أسود من أول إطار: الأبيض الافتراضي يُنتج وميضًا قبل تحميل الصفحة
   backgroundColor: '#000000',

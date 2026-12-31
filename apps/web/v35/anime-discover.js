@@ -63,16 +63,15 @@ export function cycleGenre(f, g) {
  */
 export function anilistFailureText(error, action = 'التحميل') {
   const busy = error?.code === 'anilist_busy' || /anilist_429|too many|\b429\b/i.test(String(error?.message ?? ''));
-  if (busy) return 'AniList مزدحم الحين — حاول بعد لحظات.';
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'ما فيه اتصال بالإنترنت — تحقّق منه ثم أعد المحاولة.';
-  return `تعذّر ${action} — حاول مرة ثانية بعد لحظات.`;
+  if (busy) return 'AniList مزدحم الآن. حاول بعد لحظات.';
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'لا اتصال بالإنترنت. تحقّق منه ثم أعد المحاولة.';
+  return `تعذّر ${action} — حاول من جديد بعد لحظات.`;
 }
 
 export function createAnimeDiscover(deps) {
   const { q, el, button, genreAr } = deps;
   const recent = recentStore(RECENT_KEY);
   const GENRE_NAMES = deps.genres.map(([g]) => g);
-  const hueOf = (g) => deps.genres.find(([x]) => x === g)?.[1] ?? 215;
   const state = {
     query: '',
     filters: emptyFilters(),
@@ -102,7 +101,6 @@ export function createAnimeDiscover(deps) {
   function genreCard(g, onPick) {
     const c = button('ag-card', '', onPick, genreAr(g));
     c.dataset.genre = g;
-    c.style.setProperty('--hue', String(hueOf(g)));
     const face = el('span', 'ag-face');
     face.setAttribute('aria-hidden', 'true');
     c.append(face, el('span', 'ag-name', genreAr(g)));
@@ -525,6 +523,7 @@ export function createAnimeDiscover(deps) {
     while (shelf.size > SHELF_MAX) shelf.delete(shelf.keys().next().value);
   }
   function openCollection(input) {
+    if (deps.openWorld?.('anime', input)) return;
     state.collection?.controller?.abort();
     keepShelf(state.collection);
     const spec = collectionSpec(input, genreAr);

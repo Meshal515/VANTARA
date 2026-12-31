@@ -12,7 +12,7 @@ export function createAccountSecurity(ctx) {
   const padResult = (out) => {
     if (out.ok) return { ok: true };
     const error = out.data?.error ?? 'other';
-    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : error === 'owner_password_required' ? 'اكتب كلمة مرورك أولًا ثم حاول' : 'تعذّر الحفظ. حاول مرة ثانية';
+    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : error === 'owner_password_required' ? 'اكتب كلمة مرورك أولًا ثم حاول' : 'تعذّر الحفظ. حاول من جديد';
     return { error, retryAt: out.data?.retryAt ?? null, message };
   };
 
@@ -38,7 +38,7 @@ export function createAccountSecurity(ctx) {
           return { ok: true };
         } catch (error) {
           if (error?.code === 'pin_wrong' || error?.code === 'pin_locked') return { error: error.code, retryAt: error.retryAt };
-          return { error: error?.status ? 'other' : 'network', message: 'تعذّر التحقق. حاول مرة ثانية' };
+          return { error: error?.status ? 'other' : 'network', message: 'تعذّر التحقق. حاول من جديد' };
         }
       },
     });
@@ -59,7 +59,7 @@ export function createAccountSecurity(ctx) {
     const ring = el('div', 'vdel__ring');
     const count = el('div', 'vdel__count', String(SECONDS));
     const title = el('h2', 'vdel__title', 'جارٍ حذف الحساب من السيرفر');
-    const text = el('p', 'vdel__text', 'تقدر تتراجع قبل ما يخلص العدّ.');
+    const text = el('p', 'vdel__text', 'يمكنك التراجع قبل أن ينتهي العدّ.');
     const undo = el('button', 'vdel__undo', 'تراجع');
     undo.type = 'button';
     box.append(ring, count, title, text, undo);
@@ -99,7 +99,7 @@ export function createAccountSecurity(ctx) {
         toast('رجع حسابك كما كان');
         return;
       }
-      text.textContent = 'ما قدرنا نتراجع: فات الوقت أو انقطع النت.';
+      text.textContent = 'تعذّر التراجع: انتهى الوقت أو انقطع الاتصال.';
       void finish();
     };
   }

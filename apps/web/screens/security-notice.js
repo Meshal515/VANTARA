@@ -1,13 +1,15 @@
 /**
- * «انفتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم،
+ * «فُتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم،
  * وصاحبه يعرف. الخادم يحفظ كل تغيير أمني من جهاز أحدث (security-events.ts)؛ هنا تراه أجهزة صاحب الحساب الأقدم
- * عند دخول الرئيسية، فيختار «هذا أنا» (لا يُعرض ثانية على هذا الجهاز) أو «لست أنا» (يُخرج ذلك الجهاز ويُرجع
+ * عند دخول الرئيسية، فيختار «هذا أنا» (يُغلق للحساب كله، ولا يُسأل عنه ثانية) أو «لست أنا» (يُخرج ذلك الجهاز ويُرجع
  * كلمة المرور والرمز كما كانا).
  */
-import { el } from './gate-carousel.js';
+import { createStore } from '../lib/idb-store.js';
+import { DUR, EASE, run } from '../v35/motion-system.js';
+import { button, el } from './entry-ui.js';
 
 const KIND_TEXT = {
-  device_added: 'انفتح حسابك من جهاز جديد',
+  device_added: 'فُتح حسابك من جهاز جديد',
   owner_recovered: 'استُرجعت ملكية الخادم إلى جهاز جديد',
   pin_set: 'تغيّر رمز حسابك من جهاز جديد',
   pin_removed: 'أُزيل رمز حسابك من جهاز جديد',
@@ -18,56 +20,74 @@ const KIND_TEXT = {
 
 const seenKey = (serverId, userId) => `vantara.security.seen.v1:${serverId}:${userId}`;
 
-function readSeen(key) {
-  try {
-    const list = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
-function markSeen(key, ids) {
-  // المهلة 72 ساعة: ما بعدها لا يعود الحدث من الخادم، فالقائمة تبقى قصيرة
-  try { localStorage.setItem(key, JSON.stringify([...new Set([...readSeen(key), ...ids])].slice(-50))); } catch { /* يُعرض ثانية فقط */ }
+/**
+ * ما أُجيب عنه. localStorage وحده لا يكفي: جهاز امتلأت مساحته يرفض الكتابة بصمت، فكان «هذا أنا» يضيع والسؤال نفسه يرجع كل
+ * دخول (بلاغ المالك، 30 ديسمبر 2026: أكّد ثلاث مرات). فيُحفظ في قاعدة الجهاز أيضًا، وفي الذاكرة لهذه الجلسة.
+ * المهلة 72 ساعة: ما بعدها لا يعود الحدث من الخادم، فالقائمة قصيرة.
+ */
+const DAY = 24 * 60 * 60 * 1000;
+function createSeen(store = createStore({ name: 'vantara-notices', spaces: { seen: { ttlMs: 30 * DAY, maxBytes: 64 * 1024 } } })) {
+  const session = new Map();
+  const local = (key) => { try { const list = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
+  const read = async (key) => {
+    const kept = await Promise.resolve(store.get('seen', key)).then((e) => e?.value ?? e, () => null);
+    return new Set([...local(key), ...(Array.isArray(kept) ? kept : []), ...(session.get(key) ?? [])]);
+  };
+  return {
+    read,
+    async add(key, ids) {
+      session.set(key, [...(session.get(key) ?? []), ...ids]);
+      const all = [...await read(key)].slice(-50);
+      try { localStorage.setItem(key, JSON.stringify(all)); } catch { /* ممتلئة: قاعدة الجهاز تحفظه */ }
+      await Promise.resolve(store.set('seen', key, all)).catch(() => {});
+    },
+  };
 }
 
 /**
  * `getSync()` يرجع المزامنة الحالية (تتبدل عند تبديل الخادم). `check()` آمن للنداء عند كل دخول للرئيسية:
  * نداء واحد للخادم، ولا نافذتين معًا.
  */
-export function createSecurityNotice({ getSync, mount = (node) => document.body.append(node), notify = () => {} }) {
+export function createSecurityNotice({ getSync, mount = (node) => document.body.append(node), notify = () => {}, seenStore }) {
   let open = null;
+  const seen = createSeen(seenStore);
 
   async function check() {
     const sync = getSync();
     if (open || !sync?.signedIn || !sync.user?.userId || typeof sync.securityEvents !== 'function') return;
     const key = seenKey(sync.serverId ?? 'default', sync.user.userId);
-    const seen = new Set(readSeen(key));
-    const events = (await sync.securityEvents().catch(() => [])).filter((e) => e?.id && !seen.has(e.id));
+    const [known, all] = await Promise.all([seen.read(key), sync.securityEvents().catch(() => [])]);
+    const events = all.filter((e) => e?.id && !known.has(e.id));
     if (!events.length || open || getSync() !== sync) return;
     open = show(sync, key, events);
   }
 
   function show(sync, key, events) {
-    const root = el('div', 'vacct vacct--in security-notice');
+    const root = el('div', 'vacct vacct--in vacct--sheet security-notice');
     root.setAttribute('role', 'alertdialog');
     root.setAttribute('aria-modal', 'true');
     const panel = el('div', 'vacct__panel');
     const title = el('h2', 'vacct__title', KIND_TEXT[events[0].kind] ?? 'تغيير أمني على حسابك من جهاز جديد');
-    const list = el('ul', 'vacct__hint');
+    const subtitle = el('p', 'vacct__subtitle', 'إن لم تكن أنت: «لست أنا» يُخرج ذلك الجهاز، ويعيد كلمة المرور والرمز كما كانا.');
+    const headText = el('div', 'vacct__head-text');
+    headText.append(title, subtitle);
+    const head = el('div', 'vacct__head');
+    head.append(headText);
+    const when = new Intl.DateTimeFormat('ar', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' });
+    const list = el('ul', 'vacct__events');
     for (const e of events) {
-      list.append(el('li', null, `${KIND_TEXT[e.kind] ?? 'تغيير أمني'} · ${new Date(e.at).toLocaleString('ar')}`));
+      const li = el('li');
+      li.append(el('strong', null, KIND_TEXT[e.kind] ?? 'تغيير أمني'), el('small', null, when.format(new Date(e.at))));
+      list.append(li);
     }
-    const hint = el('p', 'vacct__hint', 'إذا ما كان أنت، «لست أنا» يُخرج ذلك الجهاز من حسابك ويرجّع كلمة المرور والرمز كما كانت.');
     const actions = el('div', 'vacct__actions-row');
-    const mine = el('button', 'vacct__btn-ghost', 'هذا أنا');
-    mine.type = 'button';
-    const notMe = el('button', 'vacct__btn-danger', 'لست أنا');
-    notMe.type = 'button';
-    const close = () => { root.remove(); open = null; };
+    const mine = button('vacct__create', 'هذا أنا');
+    const notMe = button('vacct__btn-danger', 'لست أنا');
+    // يخرج بتلاشٍ، لا يختفي فجأة فوق الرئيسية
+    const close = () => { open = null; root.inert = true; run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, onDone: () => root.remove() }); };
     mine.onclick = () => {
-      markSeen(key, events.map((e) => e.id));
+      void seen.add(key, events.map((e) => e.id));
+      for (const e of events) void sync.confirmSecurityEvent?.(e.id).catch(() => {});
       close();
     };
     notMe.onclick = async () => {
@@ -76,14 +96,14 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
       const results = [];
       for (const e of events) results.push(await sync.undoSecurityEvent(e.id).catch(() => ({ ok: false })));
       const done = results.some((r) => r?.ok);
-      markSeen(key, events.map((e) => e.id));
+      void seen.add(key, events.map((e) => e.id));
       close();
       notify(done
-        ? { title: 'أُخرج الجهاز من حسابك ✓', body: 'وكلمة المرور والرمز رجعت كما كانت. حط كلمة مرور إذا ما عندك.' }
+        ? { title: 'أُخرج الجهاز من حسابك ✓', body: 'وكلمة المرور والرمز عادا كما كانا. ضع كلمة مرور إن لم تكن لك واحدة.' }
         : { title: 'تعذّر الإلغاء', body: 'انتهت المهلة أو انقطع الاتصال. أخرج الجهاز من «أجهزتي».' });
     };
-    actions.append(notMe, mine);
-    panel.append(title, list, hint, actions);
+    actions.append(mine, notMe);
+    panel.append(head, list, actions);
     root.append(panel);
     mount(root);
     return root;

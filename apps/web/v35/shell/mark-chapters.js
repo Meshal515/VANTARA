@@ -82,7 +82,7 @@ export function createMarkChapters(ctx) {
       if (!rows.length) return;
       const changed = markRows(w, rows, read, read ? latestChapter(rows) : null);
       exitMarkMode();
-      toast(changed ? done(changed) : read ? 'كلها مقروءة من قبل' : 'ما فيها فصل معلّم');
+      toast(changed ? done(changed) : read ? 'كلها مقروءة من قبل' : 'لا فصل معلّم فيها');
     };
     const acts = el('div', 'mw-selacts');
     acts.append(
@@ -259,7 +259,7 @@ export function createMarkChapters(ctx) {
     // حساب محلي: لا أصدقاء ولا خادم يجمع الغرفة. كان يختار الفصل ثم يقف أمام «اختر من تدعو» بلا أحد
     if (sync.localMode) return toast('القراءة مع الأصدقاء تحتاج حسابًا في خادم: الإعدادات، ثم «الحساب والأمان»، ثم «واجهة الخوادم»');
     const rows = (ctx.state.chapterSource ? editionRows(w, ctx.state.chapterSource) : w._chapters) ?? [];
-    if (!rows.length) return toast('الفصول ما وصلت بعد، لحظة');
+    if (!rows.length) return toast('لم تصل الفصول بعد، لحظة');
     if (ctx.together.session) return toast('أنت في غرفة الآن؛ اطلع منها أولًا');
     const byNumber = [...rows].filter((r) => Number.isFinite(Number(r.number))).sort((a, b) => Number(a.number) - Number(b.number));
     const go = (row) => { ctx.closeSheet(); openChapter(w, row, { inviteTogether: true }); };
@@ -297,7 +297,7 @@ export function createMarkChapters(ctx) {
         e.preventDefault();
         const n = Number(input.value);
         const row = byNumber.find((r) => Number(r.number) === n);
-        if (!row) return toast(`ما لقينا الفصل ${input.value}`);
+        if (!row) return toast(`لم نجد الفصل ${input.value}`);
         go(row);
       };
       body.append(form);

@@ -157,7 +157,7 @@ export function renderV7Addons({
         // Do not claim the source can play until its own runtime succeeds.
       }else{
         // السبب نفسه (أُلغي، مهلة، نطاق آخر...) لا «إعادة التحقق» صامتة
-        notify(result?.error||(result?.state?verificationMessage(result):"لم يكتمل التحقق. تقدر تحاول مرة ثانية."));
+        notify(result?.error||(result?.state?verificationMessage(result):"لم يكتمل التحقق. يمكنك المحاولة من جديد."));
         if(button){button.disabled=false;button.textContent="إعادة التحقق";}
       }
     }catch(err){if(alive){notify(fmtErr(err));if(button){button.disabled=false;button.textContent="إعادة التحقق";}}}

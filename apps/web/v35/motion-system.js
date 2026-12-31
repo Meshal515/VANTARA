@@ -12,7 +12,7 @@
  */
 
 /** المدد (ms): الخروج أقصر من الدخول دائمًا. */
-export const DUR = Object.freeze({ tap: 120, small: 200, exit: 240, enter: 360, page: 400, big: 420, expand: 560 });
+export const DUR = Object.freeze({ tap: 120, small: 200, exit: 240, enter: 360, page: 400, big: 420, expand: 560, join: 780 });
 /** المنحنيات: دخول ناعم، خروج حاسم، انتقال متناظر، ونابض للضغط والاختيار فقط. */
 export const EASE = Object.freeze({
   enter: 'cubic-bezier(0.16, 1, 0.3, 1)',

@@ -8,20 +8,25 @@
  * يكتب الأدلة (لقطات، أزمنة، أخطاء) في APK_JOURNEYS_OUT ويخرج برمز غير صفري عند أي فشل.
  */
 import { appPage } from './webview.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
-import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
+import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
+import { readLook, setBlack } from './look-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
+import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
-import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
-import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
+import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
+import { readWelcomeWall, runChooser } from './entry-stage.mjs';
+import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -55,8 +60,26 @@ export async function measureCovers(page, { selector = 'img', timeoutMs = 20_000
 
 const results = [];
 /** `JOURNEYS`: نمط يختار رحلات بأسمائها، لتشخيص واحدة بلا انتظار البقية. فارغ = كلها، وهو وحده ما يُحسب نجاحًا. */
-const ONLY = process.env.JOURNEYS ? new RegExp(process.env.JOURNEYS) : null;
+// «نمط@تجربة» (تشخيص): التجربة تُطفئ شيئًا واحدًا في الرسم لمعرفة ما يُسقط المحاكي
+const [ONLY_TEXT, LAB = ''] = (process.env.JOURNEYS ?? '').split('@');
+const LAB_CSS = {
+  noscene: '.hs-scene,.hs-lead-box,.hs-art,.hs-amb,.hs-side{display:none!important}',
+  nofilter: '*,*::before,*::after{filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+  nomask: '*,*::before,*::after{mask:none!important;-webkit-mask:none!important;mix-blend-mode:normal!important;clip-path:none!important}',
+  nolayers: '*,*::before,*::after{will-change:auto!important;perspective:none!important;transform-style:flat!important}',
+};
+const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
+const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
+/**
+ * `JOURNEY_PART`: «1/3» جزء متصل من الرحلات بترتيبها، كل جزء على محاكي وحده في الوقت نفسه (apk-journeys.yml). الأجزاء معًا كل الرحلات:
+ * العدد يُقرأ من هذا الملف نفسه، فرحلة جديدة تدخل جزءًا بلا إعداد.
+ */
+const [PART, PARTS] = /^\d+\/\d+$/.test(process.env.JOURNEY_PART ?? '') ? process.env.JOURNEY_PART.split('/').map(Number) : [1, 1];
+const ALL = (readFileSync(new URL(import.meta.url), 'utf8').match(/^await journey\('/gm) ?? []).length;
+let asked = 0;
+const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
 async function journey(name, run) {
+  if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
   try {
@@ -85,7 +108,7 @@ if (!device) throw new Error('لا محاكي متصل');
 if (process.env.APK) await device.installApk(process.env.APK);
 await device.shell(`pm clear ${PKG}`);
 // رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
-if (ONLY && !ONLY.test('تثبيت جديد')) {
+if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
 }
@@ -128,6 +151,37 @@ await journey('الترحيب وخوادم فارغة (23 ديسمبر): الب�
   await page.evaluate(closeServerStage);
   if (choices.map((b) => b.text).join() !== 'الانضمام لخادم,إنشاء خادم' || choices.some(bad)) throw new Error('خوادم فارغة: ' + JSON.stringify(choices));
   return { cards, choices };
+});
+
+await journey('جدار الترحيب (30 ديسمبر): ينتهي الدخول من الشعار، والأعمال مرسومة وتمشي فوق الكلام', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(readWelcomeWall);
+  await page.screenshot({ path: join(OUT, 'welcome-wall.png') }).catch(() => {});
+  if (out.cover || out.art < 1 || (!out.moving && !out.reduced) || out.wide > 0 || out.line < out.screen * 0.15) throw new Error('جدار الترحيب: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('اختر فانتاراك (30 ديسمبر): ثلاثة أسئلة على معاينة حية، كل ضغطة تنقل وتحفظ، ولا يبقى منه شيء', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runChooser);
+  const bad = out.steps.filter((s) => !s.image || !s.skip || s.options.some((b) => !b.seen || b.height < 44));
+  if (!out.live || out.steps.length !== 3 || new Set(out.steps.map((s) => s.question)).size !== 3 || bad.length || out.left || out.saved.home !== 'cinematic' || out.saved.style?.anime !== 'screen') throw new Error('اختر فانتاراك: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('الدخول من جهاز ثانٍ (30 ديسمبر): رقم الطلب ظاهر وهو رقم المالك، والوجه مرسوم وزره في متناول الإبهام، ولوحة رمزه بوجهه', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runEntryFaces);
+  await page.screenshot({ path: join(OUT, 'entry-faces.png') }).catch(() => {});
+  await page.evaluate(closeServerStage);
+  const lost = [];
+  if (!out.number.seen || out.number.text !== out.number.owner) lost.push('رقم الطلب');
+  if (!out.check.seen || out.check.disabled || out.check.text !== 'تحقق من الموافقة') lost.push('زر التحقق');
+  if (!out.face.seen || !out.face.decoded || out.face.width < 120) lost.push('الوجه');
+  if (!out.enter.seen || out.enter.bottom > out.screen) lost.push('زر المتابعة');
+  if (!out.pinFace.seen || !out.pinKey.seen) lost.push('لوحة الرمز');
+  if (lost.length) throw new Error(lost.join('، ') + ': ' + JSON.stringify(out));
+  return out;
 });
 
 await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أعضاء في ورقة تُمرَّر، والعضو يُفتح داخلها، والإيقاف بلمسة حقيقية يبدّل زره', async () => {
@@ -347,22 +401,28 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
+  step('الصفحة جاهزة');
+  if (LAB_CSS[LAB]) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, LAB_CSS[LAB]);
   await boot(page, { section: 'manga' });
   await page.evaluate(PROBES);
+  step('أقلع');
   if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
   await new Promise((r) => setTimeout(r, 4000));
+  step('هدأت الرئيسية');
   // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
-  const recording = device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
+  const recording = LAB === 'norecord' ? null : device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
   await new Promise((r) => setTimeout(r, 800));
   const switchTo = async (n) => { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await new Promise((r) => setTimeout(r, 700)); await page.evaluate((x) => document.querySelector(`#secOpt-${x}`)?.click(), n); await new Promise((r) => setTimeout(r, 2200)); };
-  await switchTo('anime');
-  await switchTo('cinema');
+  await switchTo('anime'); step('أنمي');
+  await switchTo('cinema'); step('سينما');
   await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
-  await switchTo('manga');
+  await switchTo('manga'); step('مانجا');
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="library"]')?.click()); await new Promise((r) => setTimeout(r, 1500));
   await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
   await switchTo('anime');
+  step('قبل نهاية التسجيل');
   await recording;
+  step('انتهى التسجيل');
   // الملف يُسحب بـadb في سير العمل بعد الرحلات (apk-journeys.yml): مشغّل Playwright لأندرويد لا يسحب ملفات
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
   await new Promise((r) => setTimeout(r, 1500));
@@ -370,6 +430,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const perMotion = [];
   for (let i = 0; i < 20; i += 1) {
     const to = order[i % 3];
+    step(`تبديل ${i + 1} إلى ${to}`);
     const stop = await page.evaluateHandle(() => window.__frames());
     await page.evaluate(() => document.getElementById('sectionSwitch').click());
     await new Promise((r) => setTimeout(r, 450));
@@ -520,10 +581,9 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
     // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
-    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readBanner);
+    const seen = await page.evaluate(readBanner), before = seen.at;
     swipes.push({ ms, from: before, ...seen });
     if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
@@ -560,6 +620,64 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   if (swipes.some((s) => s.flash > 0.12 || s.buttons < 0.9)) throw new Error('بنر المانجا يومض: ' + JSON.stringify(swipes));
   if (opened !== 1) throw new Error(`لمسة الغلاف الأوسط فتحت ${opened} عملًا لا واحدًا`);
   return { swipes, opened };
+});
+
+await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع حقيقي، وإن رجع إلى بدايته لا يومض العمل التالي، والسحبة الكاملة تطوي المشهد كتابًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountDiscover);
+  const px = (v) => Math.round(v * at.dpr), y = px(at.y);
+  const seen = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
+  seen.start = await page.evaluate(readDiscover);
+  if (seen.start.on !== 'cinema:1' || seen.start.windows !== 1) fail('بنر اكتشف لم يُرسم');
+  // يمشي بإصبعه ثم يعود إلى نقطته تمامًا ويفلت
+  await page.evaluate(armDiscover);
+  const path = [0, 12, 26, 42, 60, 42, 26, 12, 0].map((d) => px(at.x + d));
+  await device.shell([`input motionevent DOWN ${path[0]} ${y}`, ...path.slice(1).map((x) => `input motionevent MOVE ${x} ${y}`), `input motionevent UP ${path[0]} ${y}`].join(' && '));
+  await new Promise((r) => setTimeout(r, 1200));
+  seen.back = await page.evaluate(readDiscover);
+  if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
+  // سحبة كاملة: المشهد ينطوي كتابًا، ولا تبقى نافذة ولا صورة زائدة
+  await page.evaluate(armDiscover);
+  await device.shell(`input swipe ${px(at.x - 60)} ${y} ${px(at.x + 110)} ${y} 500`);
+  await new Promise((r) => setTimeout(r, 1600));
+  seen.next = await page.evaluate(readDiscover);
+  await page.screenshot({ path: join(OUT, 'discover-book.png') }).catch(() => {});
+  if (seen.next.on !== 'manga:2' || !seen.next.book || seen.next.width > 80) fail('السحبة لم تطوِ المشهد كتابًا');
+  if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
+  if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
+  await page.evaluate(closeDiscover);
+  return seen;
+});
+
+await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في الأقسام الثلاثة، و«أسود صافٍ» مطفأً أو مشغّلًا سطح واحد', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const was = await page.evaluate(setBlack, true); const out = {};
+  try {
+    for (const on of [true, false]) {
+      await page.evaluate(setBlack, on);
+      for (const section of ['manga', 'anime', 'cinema']) {
+        await boot(page, { section });
+        await new Promise((r) => setTimeout(r, 1500));
+        const seen = out[`${section}-${on ? 'أسود' : 'داكن'}`] = await page.evaluate(readLook);
+        if (section === 'manga') await page.screenshot({ path: join(OUT, `look-${on ? 'black' : 'dark'}.png`) }).catch(() => {});
+        if (seen.seen < 20) throw new Error('الشاشة فارغة: ' + JSON.stringify(seen));
+        if (seen.purple.length) throw new Error(`بنفسجي في ${section}: ${seen.purple.join(' ؛ ')}`);
+        if (seen.black !== (on ? 'on' : 'off') || seen.surfaces.length !== 1 || seen.page !== (on ? 'rgb(0, 0, 0)' : 'rgb(16, 16, 16)')) throw new Error(`أكثر من سطح في ${section}: ${JSON.stringify(seen)}`);
+      }
+    }
+  } finally { await page.evaluate(setBlack, was).catch(() => {}); }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${v.seen} عنصرًا، ${v.surfaces[0]}`]));
+});
+
+await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 1500));
+  const seen = await page.evaluate(searchWithoutNet);
+  await page.screenshot({ path: join(OUT, 'search-offline.png') }).catch(() => {});
+  if (!/ما وصلنا للبحث/.test(seen.text ?? '') || seen.kept !== 'solo leveling' || !seen.retry || seen.height < 44) throw new Error('البحث بلا إنترنت: ' + JSON.stringify(seen));
+  return seen;
 });
 
 await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
@@ -664,6 +782,9 @@ await journey('الأصدقاء (30 ديسمبر): المجلس يُفتح بل�
   if (sent.sent !== 1 || sent.value) fail('الرسالة لم تُرسل مرة واحدة أو بقيت في الخانة');
   await device.shell('input keyevent 4'); // تغلق لوحة المفاتيح وحدها
   await new Promise((r) => setTimeout(r, 600));
+  const long = steps.long = await page.evaluate(openLongGroup);
+  if (long.openMs > 1500 || long.items > 80) fail('المجموعة الطويلة تتأخر في الفتح أو تُرسم كلها');
+  if (!long.asleep || !long.same || !long.seen || long.moved > 4) fail('الرجوع لم يعد إلى المحادثة نفسها في مكانها');
   await page.evaluate(closeFriends);
   return steps;
 });
@@ -680,6 +801,109 @@ await journey('الرئيسية تحت البنر (30 ديسمبر): أزرار 
   if (seen.gap < 0 || seen.gap > 6) throw new Error('فراغ بين الاسم والسطر الثاني: ' + JSON.stringify(seen));
   if (!seen.book) throw new Error('«تابع القراءة» بلا كتاب ظاهر: ' + JSON.stringify(seen));
   return seen;
+});
+
+await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتجهز قبل الضغط، ويعمل في مكان بطاقته بلمسة واحدة، ويكبر إلى المشغّل من موضعه ويرجع إليها، وبلا مصدر تقول ذلك', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const sha = process.env.GITHUB_SHA ?? 'main';
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${sha}/android/app/src/androidTest/assets/addon-torrent-proof.mp4`;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
+  const read = () => page.evaluate(readMoment);
+  const until = async (test, ms, why) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await read(); if (test(v)) return v; await wait(120); } steps.last = v; fail(why); };
+  const tap = (v, x, y) => device.shell(`input tap ${Math.round(x * v.dpr)} ${Math.round((y + v.inset) * v.dpr)}`);
+  const middle = (v) => [v.stage.x + v.stage.width / 2, v.stage.y + v.stage.height / 2];
+  const onScreen = async (v, name) => { const png = await device.screenshot({ path: join(OUT, `${name}.png`) }); return pixels(png, { x: v.stage.x * v.dpr, y: (v.stage.y + v.inset) * v.dpr, width: v.stage.width * v.dpr, height: v.stage.height * v.dpr }); };
+  const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  try {
+    await page.evaluate(mountMoment, { video });
+    const list = await read();
+    if (list.row) await tap(list, list.row.x, list.row.y);
+    // تتجهز وحدها: لا لمسة على البطاقة
+    const ready = steps.ready = await until((v) => v.phase === 'ready' && v.still, 45_000, 'لم تتجهز وحدها');
+    if (!ready.seen || ready.stars !== 5 || !/نواف|رشّح|Journey/.test(ready.text)) fail('البطاقة غير ظاهرة أو بلا نجومها');
+    await tap(ready, ...middle(ready));
+    const playing = await until((v) => v.phase === 'playing', 5_000, 'الضغطة لم تشغّلها');
+    // من اللمسة كما سجّلها المتصفح نفسه إلى أول «يعمل» من المشغّل
+    const t = playing.log.findLast((x) => x.phase === 'playing');
+    await wait(700);
+    steps.inPlace = await onScreen(playing, 'moment-in-place');
+    if (steps.inPlace.colors < 4 || steps.inPlace.light < 0.3) fail('الفيديو غير ظاهر في مكان البطاقة');
+    if (/PlayerActivity/.test(await resumed())) fail('فُتح المشغّل الكامل بدل أن يعمل في مكانه');
+    const before = await read();
+    await tap(before, ...middle(before));
+    // يكبر: لا لحظة سوداء. لقطات متتابعة من الجهاز أثناء الانتقال
+    steps.grow = [];
+    for (let i = 0; i < 8; i++) { const png = await device.screenshot(); const p = await pixels(png, { x: 0, y: 0, width: 1e5, height: 1e5 }, 40); steps.grow.push(Math.round(p.light * 100)); if (/PlayerActivity/.test(await resumed()) && i > 2) break; }
+    const end = Date.now() + 10_000;
+    while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(150); }
+    await wait(900);
+    await device.screenshot({ path: join(OUT, 'moment-grown.png') });
+    if (steps.grow.some((x) => x < 4)) fail('شاشة سوداء أثناء الانتقال');
+    // نهاية المقطع: «أكمل الحلقة» و«أعد المقطع»
+    await wait(7_500);
+    await device.shell('uiautomator dump /sdcard/moment.xml');
+    const tree = (await device.shell('cat /sdcard/moment.xml')).toString();
+    await device.screenshot({ path: join(OUT, 'moment-ended.png') });
+    if (!/أكمل الحلقة/.test(tree) || !/أعد المقطع/.test(tree)) fail('نهاية المقطع بلا فعليها');
+    await device.shell('input keyevent 4');
+    await wait(1_600);
+    await device.screenshot({ path: join(OUT, 'moment-returned.png') });
+    const back = steps.back = await read();
+    if (/PlayerActivity/.test(await resumed()) || !back.seen) fail('الرجوع لم يُعد البطاقة ظاهرة');
+    await page.evaluate(closeMoment);
+    // بلا مصدر: البطاقة نفسها تقولها ومعها الزر
+    await page.evaluate(mountMoment, { video: null });
+    const again = await read();
+    if (again.row) await tap(again, again.row.x, again.row.y);
+    steps.none = await until((v) => v.phase === 'nosource', 30_000, 'بلا مصدر ولم تقل ذلك');
+    await device.screenshot({ path: join(OUT, 'moment-nosource.png') });
+    if (!/ما عندك مصدر لهذا العمل/.test(steps.none.text) || !steps.none.acts.includes('أضف مصدرًا')) fail('جملة «بلا مصدر» أو زرها غائب');
+    const first = ready.log.find((x) => x.phase === 'finding');
+    return { readyAloneMs: ready.log.find((x) => x.phase === 'ready').ms - first.ms, playingAt: t?.ms ?? null, inPlace: steps.inPlace, grow: steps.grow };
+  } finally { await page.evaluate(closeMoment).catch(() => {}); }
+});
+
+await journey('«اللغات» (30 ديسمبر): الترتيب في الإعدادات هو ما يعمل في المشغّل من ملف أوله روسي، والاختيار من داخله يُحفظ للعمل وحده أو دائمًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
+  const screen = async () => { await device.shell('uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
+  const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
+  const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
+  const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  /** يفتح المشغّل ويرجع الصوت المختار كما تقوله قائمته. */
+  const plays = async (episode, shot) => {
+    await page.evaluate(playLanguages, { video, episode });
+    const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
+    await wait(5_000);
+    await press('الصوت');
+    const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
+    await device.screenshot({ path: join(OUT, `${shot}.png`) });
+    if (names.some((n) => !list.some((x) => x.text === n))) { steps.list = list.map((x) => x.text).filter(Boolean); fail('أصوات الملف ليست كلها في القائمة'); }
+    return list.find((x) => names.includes(x.text) && x.selected)?.text ?? null;
+  };
+  const leave = async () => { for (let i = 0; i < 4 && /PlayerActivity/.test(await resumed()); i++) { await device.shell('input keyevent 4'); await wait(900); } };
+  try {
+    await page.evaluate(forgetLanguages); await page.reload(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    await page.evaluate(openLanguages);
+    steps.settings = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
+    await page.screenshot({ path: join(OUT, 'tune-languages.png') }).catch(() => {});
+    if (steps.settings.order.join() !== 'ja,en' || !steps.settings.shown || steps.settings.says !== 'اليابانية') fail('صفحة اللغات ليست كما يجب');
+    if ((steps.first = await plays(1, 'tune-player-japanese')) !== 'اليابانية') fail('ملف أوله روسي لم يعمل باليابانية');
+    await leave();
+    await page.evaluate(raiseLanguage, 'en');
+    steps.changed = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
+    if ((steps.second = await plays(2, 'tune-player-english')) !== 'الإنجليزية') fail('تغيير الترتيب في الإعدادات لم يصل المشغّل');
+    // «لهذا العمل» من داخل المشغّل: الروسية، ولا تمس غيره
+    await press('لهذا العمل'); await press('الروسية'); await leave(); await wait(800);
+    steps.saved = await page.evaluate(savedLanguages);
+    if (steps.saved.work[0] !== 'ru' || steps.saved.always[0] !== 'en' || steps.saved.other[0] !== 'en') fail('اختيار المشغّل لم يُحفظ لهذا العمل وحده');
+    if ((steps.third = await plays(3, 'tune-player-work')) !== 'الروسية') fail('الحلقة التالية نسيت اختيار العمل');
+    return { first: steps.first, second: steps.second, third: steps.third };
+  } finally { await leave(); await page.evaluate(closeLanguages).catch(() => {}); await page.evaluate(forgetLanguages).catch(() => {}); }
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
@@ -702,9 +926,14 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   await page.screenshot({ path: join(OUT, 'settings-look.png') }).catch(() => {});
   const after = await page.evaluate(leaveLook);
   if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
-  if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
+  if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
+  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
+  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const saved = await page.evaluate(arrangeHome);
+  // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
+  await device.shell('input keyevent HOME');
+  await new Promise((r) => setTimeout(r, 2500));
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   page = await appPage(device, PKG, 60_000);
@@ -769,6 +998,28 @@ await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاه�
   await page.evaluate(() => document.querySelector('#journeyKey')?.remove());
   if (!out.field || !out.said || out.left || out.set || log.includes(key)) throw new Error('المفتاح: ' + JSON.stringify({ ...out, inLog: log.includes(key) }));
   return out;
+});
+
+await journey('رمز خادمك (30 ديسمبر): يُحفظ مشفّرًا بمفتاح الجهاز، والقديم المكشوف ينتقل ويُمحى، ولا يظهر على القرص ولا في السجل', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins, null, { timeout: 45_000 });
+  const token = `cf-journey-${Date.now()}-not-a-real-token`;
+  const out = await page.evaluate(async (token) => {
+    const { adoptPlain, available, dropSecret, getSecret, putSecret } = await import('/lib/secret-store.js');
+    const old = 'vantara.server.update-token:journey';
+    localStorage.setItem(old, token);
+    const ready = await available();
+    await adoptPlain('cloudflare:journey', old);
+    const moved = (await getSecret('cloudflare:journey')) === token && localStorage.getItem(old) === null;
+    const other = await getSecret('cloudflare:someone');
+    await putSecret('cloudflare:journey-2', `${token}-2`);
+    return { ready, moved, other };
+  }, token);
+  const disk = String(await device.shell(`run-as ${PKG} sh -c 'ls no_backup/secrets | wc -l; cat no_backup/secrets/* | grep -c journey; grep -rl ${token} no_backup shared_prefs files databases 2>/dev/null | head -3'`)).trim().split('\n').map((x) => x.trim());
+  const log = String(await device.shell('logcat -d -t 4000'));
+  const gone = await page.evaluate(async () => { const { dropSecret, getSecret } = await import('/lib/secret-store.js'); await dropSecret('cloudflare:journey'); await dropSecret('cloudflare:journey-2'); return (await getSecret('cloudflare:journey')) === null; });
+  if (!out.ready || !out.moved || out.other !== null || disk[0] !== '2' || disk[1] !== '0' || disk.length > 2 || log.includes(token) || !gone) throw new Error('سر الجهاز: ' + JSON.stringify({ ...out, disk, inLog: log.includes(token), gone }));
+  return { ...out, files: disk[0] };
 });
 
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {

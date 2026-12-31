@@ -10,7 +10,7 @@
 /** مفاتيح ذاكرات مؤقتة خالصة: مفتاح كامل، أو بادئة تنتهي بنقطة. */
 export const DISPOSABLE = Object.freeze([
   'vantara.tgart.', 'vantara.covers.v1', 'vantara.covers.work.v1', 'vantara.anime.imdb.v2.', 'vantara.skip.',
-  'vantara.cinema.overviews.v1', 'vantara.anime.genre-art.v1',
+  'vantara.cinema.overviews.v1', 'vantara.anime.genre-art.v1', 'vantara.discover.feed.v1', 'vantara.discover.related.v1',
 ]);
 
 const disposable = (key) => DISPOSABLE.some((d) => (d.endsWith('.') ? key.startsWith(d) : key === d));

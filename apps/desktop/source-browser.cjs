@@ -98,7 +98,7 @@ function createSourceBrowser({ BrowserWindow, session, net, userAgent, isChallen
       try {
         win = new BrowserWindow({
           show: false, width: 520, height: 720, parent: parent && !parent.isDestroyed?.() ? parent : undefined,
-          title: 'تحقق من المصدر', autoHideMenuBar: true, backgroundColor: '#0b0a10',
+          title: 'تحقق من المصدر', autoHideMenuBar: true, backgroundColor: '#000000',
           webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
         });
       } catch { resolve({ host, state: 'failed', reason: 'launch_failed' }); return; }

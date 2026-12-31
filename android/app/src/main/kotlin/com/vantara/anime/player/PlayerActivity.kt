@@ -146,8 +146,12 @@ class PlayerActivity : Activity() {
         /** «شاهد اللقطة»: يشغّل المدى وحده ثم يعرض إعادة/أكمل/من البداية. -1 = حلقة كاملة. */
         val clipStartMs: Long = -1,
         val clipEndMs: Long = -1,
+        /** «اللحظة» العاملة في بطاقتها كبرت إلى هنا: معرّفها، ومشغّلها نفسه يُتسلَّم ([MomentPlayer.take]). */
+        val fromMoment: String? = null,
         /** VANTARA Together (JSON: TogetherLaunch): المشغّل داخل غرفة مع الأصدقاء. */
         val together: String? = null,
+        /** ما ضبطه الشخص في الإعدادات ولهذا العمل (JSON: [PlayerTune]). */
+        val tune: String? = null,
         /** تقرير الذهب: ضغطة السيرفر الحقيقية ورجوع pick ونداء play من الواجهة (elapsedRealtime؛ 0 = لم تُقس). */
         val tappedAt: Long = 0L,
         val pickedAt: Long = 0L,
@@ -164,6 +168,7 @@ class PlayerActivity : Activity() {
     private var previewArt: android.graphics.Bitmap? = null
     private lateinit var topBar: LinearLayout
     private lateinit var player: ExoPlayer
+    private lateinit var languages: PlayerLanguages
     private lateinit var video: PlayerView
     private lateinit var root: FrameLayout
     private lateinit var controls: FrameLayout
@@ -196,10 +201,14 @@ class PlayerActivity : Activity() {
     private lateinit var skipButton: SkipPill
     private var errorCard: View? = null
     private var countdownCard: View? = null
-    private var clip: ClipEditor? = null
+    private var clip: MomentStudio? = null
+    private var momentHandoff: MomentPlayer.Handoff? = null
+    /** آخر إطار من البطاقة فوق الفيديو حتى يرسم سطح المشغّل أول إطار له. */
+    private var momentCover: ImageView? = null
+    private var leavingToCard = false
 
     // ───── الترجمة: نعرضها بأنفسنا (تأخير/تقديم، حجم، موضع) ─────
-    private lateinit var subsView: TextView
+    private lateinit var subsView: SubtitleView
     /** ترجمة ملف (إضافة): كل الأسطر عندنا فالإزاحة بالاتجاهين. null = ترجمة الفيديو عبر Media3. */
     private var ownCues: List<TimedCue>? = null
     private var subtitleDelayMs = 0L
@@ -344,7 +353,7 @@ class PlayerActivity : Activity() {
                 }
                 if (current?.id == c.id && addonSubtitles.accept(generation, tracks)) {
                     if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
-                    autoArabicSubtitle()
+                    autoSubtitle()
                 }
                 } finally { gate.release() }
             }
@@ -352,17 +361,30 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * العربية تلقائيًا من إضافات الترجمة: بعد معرفة مسارات الفيديو، إن لم يكن فيه مسار عربي مختار
-     * ولم يختر المستخدم شيئًا، تُحمَّل أول نتيجة عربية؛ الفاشلة تُتجاوز بصمت (حتى 3 محاولات).
+     * الترجمة بلغات الشخص وترتيبها: من الفيديو نفسه، ثم من الإضافات. ما لم يختر بنفسه في هذه الجلسة، فأول لغة في قائمته
+     * تجهز تظهر، وتحل محلها لغة أعلى متى وصلت. ملف الإضافة الفاشل يُتجاوز بصمت (حتى 3 محاولات).
      */
-    private fun autoArabicSubtitle() {
-        if (subtitleUserChoice || autoSubtitleBusy || ownCues != null || autoSubtitleTried.size >= 3) return
+    private fun autoSubtitle() {
+        if (subtitleUserChoice || autoSubtitleBusy || ownSidecar != null) return
         if (player.playbackState == Player.STATE_IDLE || player.currentTracks.isEmpty) return
-        val embeddedArabic = player.currentTracks.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i -> g.isTrackSelected(i) && g.getTrackFormat(i).language?.startsWith("ar", true) == true } }
-        if (embeddedArabic) return
-        val next = addonSubtitles.tracks.firstOrNull { it.lang == "ar" && it.url !in autoSubtitleTried } ?: return
-        autoSubtitleTried += next.url
-        selectAddonSubtitle(next, auto = true)
+        val wanted = languages.wanted()
+        languages.allowText(wanted.isNotEmpty())
+        if (wanted.isEmpty()) return
+        val text = languages.text()
+        fun rankOf(t: AddonSubtitle) = languages.rank(wanted, TrackChoice.Track(t.lang))
+        // ما يظهر الآن ورتبته في قائمته: لا يُبدَّل إلا بأعلى منه
+        val now = if (ownCues != null) addonSubtitles.tracks.firstOrNull { it.id == selectedAddonSubtitle }?.let(::rankOf) ?: 0
+            else text.firstOrNull { it.selected }?.let { languages.rank(wanted, it.track) } ?: Int.MAX_VALUE
+        for (rank in wanted.indices) {
+            if (rank >= now) return
+            text.firstOrNull { languages.rank(wanted, it.track) == rank }?.let { return languages.select(it, C.TRACK_TYPE_TEXT) }
+            val next = addonSubtitles.tracks.firstOrNull { rankOf(it) == rank && it.url !in autoSubtitleTried } ?: continue
+            if (autoSubtitleTried.size >= 3) return
+            autoSubtitleTried += next.url
+            return selectAddonSubtitle(next, auto = true)
+        }
+        // لا شيء بلغاته، وفي الفيديو ترجمة لا تقول لغتها وجعلها صانعه الأولى
+        if (now == Int.MAX_VALUE && text.none { it.selected }) text.firstOrNull { it.track.isDefault && TrackChoice.known(it.track.lang) == null }?.let { languages.select(it, C.TRACK_TYPE_TEXT) }
     }
 
     private fun selectAddonSubtitle(track: AddonSubtitle, auto: Boolean = false) {
@@ -401,7 +423,7 @@ class PlayerActivity : Activity() {
             val cues = result.getOrNull()
             if (cues.isNullOrEmpty()) {
                 if (auto) {
-                    autoArabicSubtitle()
+                    autoSubtitle()
                 } else {
                     val err = result.exceptionOrNull()?.message?.take(60)
                     val why = if (!err.isNullOrBlank()) " ($err)" else " (ملف فارغ أو غير مدعوم)"
@@ -507,23 +529,18 @@ class PlayerActivity : Activity() {
         subsView.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** الحجم والموضع والخلفية من الإعدادات (تبقى بين الحلقات). */
+    /** ما ضبطه الشخص في «المشغّل»: هنا وفي الإعدادات قيمة واحدة. */
+    private val play get() = languages.tune.player
+    private fun setPlay(id: String, value: Any, change: (PlayerTune.Play) -> PlayerTune.Play) {
+        languages.tune = languages.tune.let { it.copy(player = change(it.player)) }
+        PlaybackEvents.emit("tune", JSONObject().put("kind", "set").put("id", id).put("value", value))
+    }
+    private fun setSubs(id: String, value: Any, change: (PlayerTune.SubStyle) -> PlayerTune.SubStyle) {
+        setPlay("subs.$id", value) { it.copy(subs = change(it.subs)) }
+        applySubtitleStyle(); sheet.refresh()
+    }
     private fun applySubtitleStyle() {
-        if (!::subsView.isInitialized) return
-        val size = settings.getInt("subSize", 1).coerceIn(0, 3)
-        val pos = settings.getInt("subPos", 0).coerceIn(0, 2)
-        val box = settings.getBoolean("subBox", false)
-        subsView.textSize = listOf(15f, 18f, 22f, 27f)[size]
-        subsView.layoutParams = (subsView.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = dp(listOf(26, 70, 128)[pos]) }
-        if (box) {
-            subsView.background = rounded(0xB3000000.toInt(), dp(8).toFloat())
-            subsView.setShadowLayer(0f, 0f, 0f, 0)
-            subsView.setPadding(dp(12), dp(4), dp(12), dp(6))
-        } else {
-            subsView.background = null
-            subsView.setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
-            subsView.setPadding(dp(6), dp(2), dp(6), dp(2))
-        }
+        if (::subsView.isInitialized) subsView.style(play.subs, resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) })
     }
 
     private var preferCode: String? = null
@@ -655,7 +672,10 @@ class PlayerActivity : Activity() {
             maybeLoadSkips()
             if (::skipButton.isInitialized) {
                 val segment = IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())
-                val visible = segment != null && current != null && reportedStart && !locked && clip == null && openSheet == null
+                val here = segment != null && current != null && reportedStart && clip == null
+                val act = if (here) autoSkip.act(segment!!, play).let { if (it == AutoSkip.Act.SKIP && together != null) AutoSkip.Act.ASK else it } else AutoSkip.Act.NONE
+                if (act == AutoSkip.Act.SKIP) { skipSegment(segment!!); message(if (segment.opening) "تخطينا المقدمة" else "تخطينا النهاية") }
+                val visible = act == AutoSkip.Act.ASK && !locked && openSheet == null
                 if (visible) {
                     val opening = segment!!.opening
                     skipButton.text = if (opening) "تخطَّ المقدمة" else "تخطَّ النهاية"
@@ -665,8 +685,17 @@ class PlayerActivity : Activity() {
                 }
                 skipButton.appear(visible)
             }
+            if (sleepTimer.due()) { setPlayingQuietly(false); setControls(true); message("انتهى مؤقت النوم") }
             main.postDelayed(this, 500)
         }
+    }
+    private val autoSkip = AutoSkip()
+    private val sleepTimer = SleepTimer(SystemClock::elapsedRealtime)
+    private fun skipSegment(seg: IntroSkip.Segment) {
+        loadCoverage()
+        coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs)
+        persistCoverage()
+        player.seekTo(seg.interval.endMs)
     }
 
     /** المؤقتات الدورية بدأت (المشغّل جاهز): تقف في الخلفية وتعود معه، فلا توقظ الجهاز نصف ثانية بنصف ثانية بلا شاشة. */
@@ -702,7 +731,7 @@ class PlayerActivity : Activity() {
             diag.pickedAt = launch.pickedAt.takeIf { diag.tappedAt > 0 && it in diag.tappedAt..at } ?: 0L
             diag.uiOpenAt = launch.uiOpenAt.takeIf { diag.tappedAt > 0 && it in maxOf(diag.tappedAt, diag.pickedAt)..at } ?: 0L
         }
-        Tone.use(launch.section, launch.accent)
+        Tone.use(launch.accent)
         Glass.use(launch.material)
         sessionId = launch.session
         presenceAuthorization = launch.presenceAuthorization
@@ -712,10 +741,12 @@ class PlayerActivity : Activity() {
         resume = launch.resume?.let { r ->
             runCatching { JSONObject(r).let { o -> o.keys().asSequence().associate { it.toFloat().toInt() to o.getLong(it) } } }.getOrNull()
         }.orEmpty().toMutableMap()
-        fill = settings.getBoolean("fill", false)
 
         MediaCache.acquire(this)
-        player = ExoPlayer.Builder(this)
+        // لحظة كبرت من بطاقتها: مشغّلها نفسه يكمل هنا بمخزنه وموضعه، فلا تحميل ثانٍ ولا سواد
+        val grown = launch.fromMoment?.let { MomentPlayer.take(it, launch.candidate) }
+        momentHandoff = grown
+        player = (grown?.player ?: ExoPlayer.Builder(this)
             // الهدف 50–120 ثانية أمامك، مع ميزانية ذاكرة حسب الجهاز.
             // الرجوع والمقاطع يستفيدان أيضًا من كاش القرص، ولا يزاحمان الأمام بـ40ث RAM ثابتة.
             .setAudioAttributes(
@@ -727,11 +758,14 @@ class PlayerActivity : Activity() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setLoadControl(PlaybackBuffering.create(Runtime.getRuntime().maxMemory()))
-            .setSeekBackIncrementMs(SEEK_MS)
-            .setSeekForwardIncrementMs(SEEK_MS)
-            .build().let { inner -> SeekGuardPlayer(inner) { to -> noteSeek(inner, to); seekNeedsCues(to) } }
-        // العربية المضمّنة في الملف تُختار تلقائيًا (Media3 لا يفعّل الترجمة بلا لغة مفضلة)
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredTextLanguage("ar").build()
+            .setSeekBackIncrementMs(PlayerTune.parse(launch.tune).player.skip * 1000L)
+            .setSeekForwardIncrementMs(PlayerTune.parse(launch.tune).player.skip * 1000L)
+            .build()).let { inner -> SeekGuardPlayer(inner) { to -> noteSeek(inner, to); seekNeedsCues(to) } }
+        languages = PlayerLanguages(player, PlayerTune.parse(launch.tune)).apply { prefer() }
+        fill = play.fill
+        sleepTimer.set(play.sleep)
+        // في الغرفة السرعة واحدة للجميع
+        if (launch.together == null && play.speed in 0.5f..2f) player.playbackParameters = PlaybackParameters(play.speed)
         player.addListener(listener)
         runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).addTurboListener(turboFailed) }
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
@@ -748,6 +782,7 @@ class PlayerActivity : Activity() {
                 if (BuildConfig.DEBUG) diag.firstFrame()
                 val first = !firstFrameShown
                 firstFrameShown = true
+                momentCover?.let { cover -> momentCover = null; cover.post { root.removeView(cover) } }
                 startup.frame(activeMediaId)
                 if (frameAt == 0L) { frameAt = SystemClock.elapsedRealtime(); android.util.Log.i("VantaraStartup", startupLine()) }
                 if (StartupReveal.hideOnFirstFrame(first, player.playbackState == Player.STATE_READY)) loading(false)
@@ -784,7 +819,7 @@ class PlayerActivity : Activity() {
             runCatching { json.decodeFromString(com.vantara.anime.player.together.TogetherLaunch.serializer(), raw).pick }.getOrNull()
         } == true
         if (picked != null) {
-            start(picked, startAt)
+            start(picked, startAt, adopt = momentHandoff)
         } else if (roomPick) {
             loading(false)
         } else if (prep != null) {
@@ -814,7 +849,7 @@ class PlayerActivity : Activity() {
 
     /** زر الرجوع وأنت في غرفة: سؤال واحد بدل خروج صامت من الغرفة (TG16). */
     private fun confirmExitRoom() {
-        open(SheetKind.LEAVE, "تطلع من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
+        open(SheetKind.LEAVE, "أتخرج من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
             body.addView(pillButton("كمّل الفيديو بدون الغرفة", primary = true) { leaveTogether() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             body.addView(pillButton("اطلع من المشغّل", primary = false) { sheet.close(); finish() },
@@ -1015,7 +1050,8 @@ class PlayerActivity : Activity() {
                 recordStartupOutput()
             }
             updateQualityLabel()
-            autoArabicSubtitle()
+            if (player.currentMediaItem?.mediaId == activeMediaId && languages.chooseAudio(activeMediaId) == TrackChoice.Why.OUTSIDE) askAudio()
+            autoSubtitle()
             // التقديم المضبوط يبقى: مسار مرفق جديد (حلقة تالية أو تبديل مسار) يُعرض بأنفسنا كذلك
             if (subtitleDelayMs < 0) takeOverSidecar()
             val selected = selectedAddonSubtitle ?: return
@@ -1111,18 +1147,21 @@ class PlayerActivity : Activity() {
         watchStall()
     }
 
-    private fun start(c: Candidate, positionMs: Long, withoutExternalAudio: Boolean = false) {
+    private fun start(c: Candidate, positionMs: Long, withoutExternalAudio: Boolean = false, adopt: MomentPlayer.Handoff? = null) {
         seekBudget.reset()
         main.removeCallbacks(stallWatchdog)
         waiting?.cancel()
         hideError()
         clearSkipTimings()
         val subtitleGeneration = clearAddonSubtitles()
+        // ما اختاره في هذه الجلسة صار في [PlayerLanguages.tune]، فالحلقة التالية والسيرفر الآخر يتبعانه
+        subtitleUserChoice = false
+        languages.prefer()
         current = c
         retriedWithoutAudio = withoutExternalAudio
         reportedStart = false
         usageStarted = false
-        activeMediaId = "${c.id}|attempt|${++mediaAttempt}"
+        activeMediaId = adopt?.mediaId ?: "${c.id}|attempt|${++mediaAttempt}"
         startup.begin(activeMediaId, PlaybackBudgets.startupMs(c.url), PlaybackBudgets.firstOutputMs(c.url))
         firstFrameShown = false
         // سيرفر جديد: الشعار يبدأ من الصفر لا من نسبة السيرفر السابق
@@ -1132,7 +1171,7 @@ class PlayerActivity : Activity() {
         net.markStart()
         if (BuildConfig.DEBUG) { diag.start(c.preparationMs, c.firstCandidateMs); videoDecoder = null }
         together?.onPreparing()
-        loading(true)
+        if (adopt == null) loading(true)
         val mediaFactory = playbackDataSourceFactory(c)
         // تورنت من أول الحلقة: أول صورة من الرأس بلا انتظار الفهرس، والذيل ينزل بعده. الاستئناف والغرفة والمقطع
         // يحتاجون القفز من البداية فيبقون بالفهرس
@@ -1160,31 +1199,30 @@ class PlayerActivity : Activity() {
             media.rejectedAudio.forEach { diag.error("external audio omitted: ${it.reason}") }
         }
         // جودة اختارها المستخدم تخص السيرفر السابق؛ السيرفر الجديد يبدأ تلقائيًا
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
-        player.setMediaSource(media.mediaSource, begin.coerceAtLeast(0))
-        player.prepare()
+        val metered = runCatching { getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .apply { videoCap(play, metered)?.let { setMaxVideoSize(Int.MAX_VALUE, it) } ?: clearVideoSizeConstraints() }.build()
+        if (adopt == null) {
+            player.setMediaSource(media.mediaSource, begin.coerceAtLeast(0))
+            player.prepare()
+        }
         // في غرفة لم تبدأ: لا تشغيل تلقائي (كان يُحسب ضغطة «تشغيل» من المضيف فيبدأ الغرفة قبل «ابدأ»)
         setPlayingQuietly(clip == null && together?.mayAutoplay() != false)
         main.removeCallbacks(startupWatchdog)
         startup.active(usageForeground && player.playWhenReady)
         main.post(startupWatchdog)
         updateQualityLabel()
+        // حالته سبقت المستمعين: تُقال لهم مرة، فيبدأ العدّ والأدوات كما لو جهز الآن
+        if (adopt != null) { listener.onTracksChanged(player.currentTracks); listener.onPlaybackStateChanged(player.playbackState) }
         if (openSheet == SheetKind.SERVERS) sheet.refreshSoon()
         discoverAddonSubtitles(c, subtitleGeneration)
     }
 
-    /** عميل فيديو هذا المرشح وترجمته: سياسة الإضافات لمصادرها، وجلسة تحقق المصدر نفسه لموقعه. */
-    private fun mediaClient(c: Candidate, base: okhttp3.OkHttpClient) = if (c.sourceId.startsWith("addon|"))
-        com.vantara.addons.nativeAddonMediaClient(base, c.url, c.headers,
-            plainMedia = c.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX), sourceId = c.sourceId) else base
+    private fun mediaClient(c: Candidate, base: okhttp3.OkHttpClient) = MediaTransport.client(c, base)
 
     /** Shared by playback and external subtitle selection, including local downloaded subtitle files. */
     private fun playbackDataSourceFactory(c: Candidate, measured: Boolean = true, preview: Boolean = false): androidx.media3.datasource.DataSource.Factory {
-        val transport = mediaClient(c, network.client)
-        val delegate = DefaultDataSource.Factory(this, MediaCache.factory(this, transport, c.headers))
-        val base = if (!c.url.startsWith("vantara-torrent:")) delegate
-            else if (preview) com.vantara.addons.torrent.TorrentEngine.get(this).previewDataSourceFactory(delegate)
-            else com.vantara.addons.torrent.TorrentEngine.get(this).dataSourceFactory(delegate)
+        val base = MediaTransport.factory(this, c, network.client, preview)
         // كل طلب فيديو يمرّ على قياس الشبكة (زمن الاستجابة والسرعة الفعلية)
         if (!measured) return base
         return androidx.media3.datasource.DataSource.Factory { base.createDataSource().also { it.addTransferListener(net); if (BuildConfig.DEBUG) it.addTransferListener(diag) } }
@@ -1416,8 +1454,10 @@ class PlayerActivity : Activity() {
     }
 
     private fun onEnded() {
-        val seconds = settings.getInt("autoNext", 10)
+        val seconds = play.next
         setControls(true)
+        // مؤقت النوم على نهاية الحلقة: ينتهي هنا، ولا تبدأ التالية وحدها
+        if (sleepTimer.atEnd) { sleepTimer.set("0"); message("انتهى مؤقت النوم"); return }
         if (!hasNext() || seconds <= 0) return
         // بطاقة الحلقة التالية (قرار المالك، 4 ديسمبر): يمين الشاشة، النص و«شغّل الآن» يمينها وصورة الحلقة يسارها
         val next = episodeInt() + 1
@@ -1476,7 +1516,7 @@ class PlayerActivity : Activity() {
 
     // ───────────── الواجهة ─────────────
 
-    private enum class SheetKind { SERVERS, EPISODES, QUALITY, SUBTITLES, AUDIO, SPEED, MORE, FRIENDS, SKIPS, NETWORK, TOGETHER, LEAVE }
+    private enum class SheetKind { SERVERS, EPISODES, QUALITY, SUBTITLES, AUDIO, SPEED, MORE, FRIENDS, SKIPS, NEXT, SLEEP, NETWORK, TOGETHER, LEAVE }
 
     private var openSheet: SheetKind? = null
 
@@ -1557,15 +1597,8 @@ class PlayerActivity : Activity() {
         }
         root.addView(video, match())
         video.subtitleView?.visibility = View.GONE
-        subsView = label("", 18f, Color.WHITE, bold = true).apply {
-            gravity = Gravity.CENTER
-            textAlignment = View.TEXT_ALIGNMENT_CENTER
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            maxWidth = (resources.displayMetrics.widthPixels * 0.86f).toInt()
-            setLineSpacing(0f, 1.08f)
-            visibility = View.GONE
-        }
-        root.addView(subsView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        subsView = SubtitleView(this).apply { maxWidth = (resources.displayMetrics.widthPixels * 0.86f).toInt() }
+        root.addView(subsView, SubtitleView.params())
         applySubtitleStyle()
 
         val gestures = View(this)
@@ -1601,6 +1634,10 @@ class PlayerActivity : Activity() {
         stageImages.load(launch.backdrop, wide) { bmp -> if (bmp != null) { stage.setBackdrop(bmp); if (::seekPreview.isInitialized) seekPreview.fallbackArt = bmp else previewArt = bmp } }
         stageImages.load(launch.logo, dp(520)) { bmp -> if (bmp != null) stage.setLogo(bmp) }
 
+        momentHandoff?.still?.let { still ->
+            momentCover = ImageView(this).apply { setImageBitmap(still); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+            root.addView(momentCover, match())
+        }
         controls = FrameLayout(this)
         buildTop()
         buildBottom()
@@ -1616,12 +1653,7 @@ class PlayerActivity : Activity() {
             contentDescription = "تخطي المقدمة"
             visibility = View.GONE
             setOnClickListener {
-                IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let { seg ->
-                    loadCoverage()
-                    coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs)
-                    persistCoverage()
-                    player.seekTo(seg.interval.endMs)
-                }
+                IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let(::skipSegment)
                 visibility = View.GONE
             }
         }
@@ -1649,11 +1681,13 @@ class PlayerActivity : Activity() {
         }
         root.addView(netChip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT).apply { topMargin = dp(18); leftMargin = dp(22) })
         // قرار المالك (14 نوفمبر): قياس الشبكة جزء طبيعي من المشغل، لا يتبع «إظهار التشخيص»؛ مفتاحه في لوحة الشبكة
-        if (settings.getBoolean("netChip", false)) { netChip?.visibility = View.VISIBLE; main.post(netTick) }
+        if (play.net) { netChip?.visibility = View.VISIBLE; main.post(netTick) }
 
         sheet = VSheet(root)
         sheet.onClose = {
             if (openSheet == SheetKind.TOGETHER) together?.panelClosed()
+            // سُئل عن الصوت فاختار أو أغلق الورقة: الفيديو يكمل
+            if (askingAudio && openSheet == SheetKind.AUDIO) { askingAudio = false; setPlayingQuietly(true) }
             openSheet = null
             if (player.isPlaying) scheduleHide()
         }
@@ -1684,7 +1718,7 @@ class PlayerActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // أدوات الترويسة في مجموعة واحدة: في Glass كبسولة زجاجية، وفي المظهر الحالي التخطيط نفسه بلا خلفية
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tools.addView(iconButton(Glyph.Kind.CAMERA, desc = "قصّ مقطع من هذه اللحظة") { openClip() })
+        tools.addView(iconButton(Glyph.Kind.CAMERA, desc = "أرسل هذه اللحظة") { openClip() })
         fitButton = iconButton(if (fill) Glyph.Kind.FIT else Glyph.Kind.FILL, desc = "ملء الشاشة / ملاءمة") { toggleFit() }
         tools.addView(fitButton)
         tools.addView(iconButton(Glyph.Kind.MORE, desc = "المزيد") { showMore() })
@@ -1731,11 +1765,11 @@ class PlayerActivity : Activity() {
         centerRow = center
         fun seekButton(dir: Int): ImageView {
             var button: ImageView? = null
-            return iconButton(if (dir < 0) Glyph.Kind.REWIND10 else Glyph.Kind.FORWARD10, iconDp = 44, boxDp = 64, desc = if (dir < 0) "رجوع 10 ثوانٍ" else "تقديم 10 ثوانٍ") {
+            return iconButton(if (dir < 0) Glyph.Kind.REWIND10 else Glyph.Kind.FORWARD10, iconDp = 44, boxDp = 64, desc = if (dir < 0) "رجوع ${play.skip} ثانية" else "تقديم ${play.skip} ثانية") {
                 seekBy(dir)
-                flashSeek(dir, 10)
+                flashSeek(dir, play.skip)
                 button?.let { b -> b.animate().rotation(dir * 90f).setDuration(140).withEndAction { b.animate().rotation(0f).setDuration(220).start() }.start() }
-            }.apply { glassCircle(ring = true) }.also { button = it }
+            }.apply { setImageDrawable(Glyph(if (dir < 0) Glyph.Kind.REWIND10 else Glyph.Kind.FORWARD10, seconds = play.skip)); glassCircle(ring = true) }.also { button = it }
         }
         center.addView(seekButton(-1))
         playButton = iconButton(Glyph.Kind.PAUSE, iconDp = 56, boxDp = 80, desc = "إيقاف مؤقت") { togglePlay() }.apply {
@@ -1757,7 +1791,7 @@ class PlayerActivity : Activity() {
         }
         right.addView(actionItem(null, "الجودة", names, badge = qualityLabel) { showQuality() })
         right.addView(actionItem(Glyph.Kind.SUBTITLES, "الترجمة", names) { showSubtitles() })
-        right.addView(actionItem(Glyph.Kind.AUDIO, "المسارات", names) { showAudio() })
+        right.addView(actionItem(Glyph.Kind.AUDIO, "الصوت", names) { showAudio() })
         right.addView(actionItem(Glyph.Kind.SPEED, "السرعة", names) { showSpeed() })
         right.addView(actionItem(Glyph.Kind.LOCK, "القفل", names) { setLocked(true) })
         right.glassGroup()
@@ -1813,7 +1847,6 @@ class PlayerActivity : Activity() {
         timeTotal.text = if (d > 0) "-" + ClipMath.clock((d - position()).coerceAtLeast(0)) else "--:--"
         val cuts = skipState.result?.timings
         bar.marks = listOfNotNull(cuts?.opening?.startMs, cuts?.opening?.endMs, cuts?.ending?.startMs, cuts?.ending?.endMs)
-        clip?.tick(position())
         if (::seekPreview.isInitialized) {
             val playing = player.isPlaying && firstFrameShown
             if (playing) seekPreview.aspect(player.videoSize.width, player.videoSize.height)
@@ -1883,6 +1916,7 @@ class PlayerActivity : Activity() {
         skipRequest?.cancel()
         skipRequest = null
         skipState.clear()
+        autoSkip.reset()
         if (::skipButton.isInitialized) skipButton.visibility = View.GONE
     }
 
@@ -1912,15 +1946,18 @@ class PlayerActivity : Activity() {
             SkipRepository.Status.NOT_FOUND -> "لم يُسجّل توقيت لهذه الحلقة بعد"
             SkipRepository.Status.UNMATCHED -> "التوقيت الموجود لا يطابق نسخة الفيديو"
             SkipRepository.Status.MISSING_ID -> "تعذّر مطابقة معرّف الأنمي"
-            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت؛ تقدر تعيد الجلب"
+            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت. يمكنك إعادة المحاولة"
             SkipRepository.Status.SPECIAL -> "هذه الحلقة الخاصة تحتاج توقيتًا مستقلًا"
         }
     }
 
     private fun showSkips() {
         open(SheetKind.SKIPS, "تخطي المقدمة والنهاية") { body ->
-            body.addView(sheetRow("توقيت هذه الحلقة", skipStatusText(), selected = true))
-            body.addView(label("يظهر زر التخطي أثناء المقدمة أو النهاية. تخطي النهاية يُبقي المشاهد التي تأتي بعدها.", 12.5f, Tone.TEXT_3).apply { setPadding(0, dp(12), 0, dp(12)) })
+            body.addView(sectionLabel("المقدمة"))
+            body.addView(segments(skipChoices.map { it.second }, skipChoices.indexOfFirst { it.first == play.intro }) { pick -> setPlay("play.intro", skipChoices[pick].first) { it.copy(intro = skipChoices[pick].first) }; sheet.refresh() })
+            body.addView(sectionLabel("النهاية"))
+            body.addView(segments(skipChoices.map { it.second }, skipChoices.indexOfFirst { it.first == play.outro }) { pick -> setPlay("play.outro", skipChoices[pick].first) { it.copy(outro = skipChoices[pick].first) }; sheet.refresh() })
+            body.addView(sheetRow("توقيت هذه الحلقة", skipStatusText()))
             body.addView(sheetRow("إعادة جلب التوقيت", if (skipState.pending) "جارٍ الجلب…" else "جرّب مجددًا بعد عودة الاتصال") {
                 maybeLoadSkips(force = true)
                 sheet.refresh()
@@ -1938,14 +1975,14 @@ class PlayerActivity : Activity() {
 
     private fun seekBy(dir: Int) {
         val d = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-        player.seekTo((position() + dir * SEEK_MS).coerceIn(0, d))
+        player.seekTo((position() + dir * play.skip * 1000L).coerceIn(0, d))
         updateTime()
         if (controlsShown()) scheduleHide()
     }
 
     private fun toggleFit() {
         fill = !fill
-        settings.edit().putBoolean("fill", fill).apply()
+        setPlay("play.fill", fill) { it.copy(fill = fill) }
         video.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
         fitButton.setImageDrawable(Glyph(if (fill) Glyph.Kind.FIT else Glyph.Kind.FILL, Color.WHITE))
         message(if (fill) "ملء الشاشة" else "ملاءمة الشاشة")
@@ -2025,7 +2062,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(hideControls)
         openSheet = kind
         // اللوحة من جهة زرها: أزرار اليمين (الجودة والترجمة والمسارات والسرعة) يمين، وأزرار اليسار يسار
-        val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
+        val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NEXT || kind == SheetKind.SLEEP || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
         val fit = kind == SheetKind.QUALITY || kind == SheetKind.AUDIO || kind == SheetKind.SPEED
         sheet.open(title, subtitle, left = left, fit = fit, split = split, build = build)
         openSheet = kind
@@ -2456,31 +2493,67 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** المسارات الصوتية المضمّنة في الملف (عربي/ياباني/إنجليزي…، دبلجة، تعليق المخرج). */
+    /** «لهذا العمل» (0) أو «دائمًا» (1): أين يُحفظ ما يُختار من قائمتي الصوت والترجمة. القيمة نفسها التي في الإعدادات. */
+    private var tuneScope = 0
+    private fun scopeBar(body: LinearLayout) {
+        if (languages.tune.work == null) return
+        body.addView(segments(listOf("لهذا العمل", "دائمًا"), tuneScope) { tuneScope = it; sheet.refresh() })
+    }
+    private fun keepTune(kind: String, wish: PlayerTune.Wish?, last: Boolean = false) {
+        val tune = languages.tune
+        languages.tune = when {
+            kind == "audio" && wish != null -> tune.audioFirst(wish, last)
+            kind == "subs" && wish != null -> tune.subsFirst(wish)
+            kind == "subs" -> tune.withoutSubs()
+            else -> return
+        }
+        if (tune.work == null) return
+        PlaybackEvents.emit("tune", JSONObject().put("kind", kind).put("lang", wish?.id ?: JSONObject.NULL).put("off", wish == null).put("last", last)
+            .put("scope", if (tuneScope == 1 && !last) "always" else "work").put("work", tune.work).put("section", tune.section).put("title", launch.title))
+    }
+
+    /** ليس في الملف صوت من قائمته: يقف الفيديو وتُعرض أصواته. في الغرفة لا يوقف أحد الجميع. */
+    private var askingAudio = false
+    private fun askAudio() {
+        if (!languages.tune.audio.ask || together != null || clipWatch != null || clip != null) return
+        askingAudio = true
+        setPlayingQuietly(false)
+        showAudio()
+    }
+
+    private fun languageLabel(tag: String?) = tag?.takeIf { TrackChoice.known(it) != null }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) }
+
+    /** أصوات الملف (دبلجات، والأصل، وتعليق المخرج). */
     private fun showAudio() {
-        open(SheetKind.AUDIO, "المسارات") { body ->
-            val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+        val asking = askingAudio
+        open(SheetKind.AUDIO, if (asking) "لا صوت من قائمتك هنا" else "الصوت", if (asking) "اختر ما يعمل لهذا العمل، أو جرّب سيرفرًا آخر" else null) { body ->
+            val tracks = languages.audio()
             if (tracks.isEmpty()) {
-                body.addView(sheetRow("لا توجد مسارات صوتية بعد", "تظهر بعد أن يبدأ الفيديو"))
+                body.addView(sheetRow("لا توجد أصوات بعد", "تظهر بعد أن يبدأ الفيديو"))
                 return@open
             }
-            for ((index, pair) in tracks.withIndex()) {
-                val (g, i) = pair
-                val f = g.getTrackFormat(i)
-                val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) }
-                val name = listOfNotNull(f.label?.takeIf { it.isNotBlank() }, lang).distinct().joinToString(" · ").ifEmpty { "مسار ${index + 1}" }
+            if (!asking && tracks.size > 1) scopeBar(body)
+            for ((index, item) in tracks.withIndex()) {
+                val f = item.format
+                val lang = languageLabel(f.language)
+                val name = listOfNotNull(lang, f.label?.takeIf { it.isNotBlank() }).distinct().joinToString(" · ").ifEmpty { "صوت ${index + 1}" }
                 val channels = when (f.channelCount) { 1 -> "أحادي"; 2 -> "ستيريو"; 6 -> "5.1"; 8 -> "7.1"; else -> null }
                 val codec = f.sampleMimeType?.substringAfter('/')?.uppercase()?.replace("MP4A-LATM", "AAC")
-                val on = g.isTrackSelected(i)
-                body.addView(sheetRow(name, listOfNotNull(channels, codec).joinToString(" · ").ifEmpty { null }, trailing = if (on) check() else null, selected = on) {
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                        .build()
+                body.addView(sheetRow(name, listOfNotNull(channels, codec).joinToString(" · ").ifEmpty { null }, trailing = if (item.selected) check() else null, selected = item.selected) {
+                    languages.select(item, C.TRACK_TYPE_AUDIO)
+                    val wish = PlayerLanguages.wishOf(f.language)
+                    if (wish != null) keepTune("audio", wish, last = asking)
+                    val always = tuneScope == 1 && !asking
+                    message(when {
+                        wish == null -> "$name · لهذه الحلقة"
+                        languages.tune.work == null -> name
+                        always -> "$lang أولًا في كل ${if (languages.tune.section == "cinema") "السينما" else "الأنمي"}"
+                        else -> "$lang لهذا العمل"
+                    })
                     sheet.close()
-                    message(name)
                 })
             }
+            if (asking) body.addView(sheetRow("سيرفر آخر", "قد يكون فيه صوتك") { sheet.close(); showServers() })
         }
     }
 
@@ -2516,7 +2589,7 @@ class PlayerActivity : Activity() {
                 subtitleSettings(page)
                 val scroll = column(subtitleSettingsScroll, page).also { subtitleSettingsScroll = it }
                 body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            } else subtitleTracks(body)
+            } else { scopeBar(body); subtitleTracks(body) }
         }
     }
 
@@ -2535,10 +2608,8 @@ class PlayerActivity : Activity() {
             out += SubtitleChoice(f.language, name, "من الفيديو", on, false) {
                 subtitleUserChoice = true; subtitlePick.changed()
                 addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                    .build()
+                languages.select(PlayerLanguages.Item(g, i), C.TRACK_TYPE_TEXT)
+                PlayerLanguages.wishOf(f.language)?.let { keepTune("subs", it) }
                 sheet.refresh()
             }
         }
@@ -2546,7 +2617,7 @@ class PlayerActivity : Activity() {
             val on = ownCues != null && selectedAddonSubtitle == track.id
             val busy = loadingAddonSubtitleId == track.id
             val source = if (busy) "إضافية · ${track.provider} · جارٍ التحميل…" else "إضافية · ${track.provider}"
-            out += SubtitleChoice(track.lang, java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), source, on, busy) { selectAddonSubtitle(track) }
+            out += SubtitleChoice(track.lang, java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), source, on, busy) { selectAddonSubtitle(track); PlayerLanguages.wishOf(track.lang)?.let { keepTune("subs", it) } }
         }
         return out
     }
@@ -2582,6 +2653,7 @@ class PlayerActivity : Activity() {
             subtitleUserChoice = true; subtitlePick.changed()
             addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            keepTune("subs", null)
             sheet.refresh()
         })
         val langs = column(subtitleLangScroll, names).also { subtitleLangScroll = it }
@@ -2628,12 +2700,28 @@ class PlayerActivity : Activity() {
         }
         if (subtitleDelayMs != 0L) body.addView(word("تصفير التوقيت", 0xFF9A9A9A.toInt(), 13.5f) { subtitleDelayMs = 0; main.removeCallbacksAndMessages(embeddedCues); sheet.refresh() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        body.addView(sectionLabel("الحجم"))
-        body.addView(segments(listOf("صغير", "متوسط", "كبير", "كبير جدًا"), settings.getInt("subSize", 1)) { i -> settings.edit().putInt("subSize", i).apply(); applySubtitleStyle(); sheet.refresh() })
-        body.addView(sectionLabel("الموضع"))
-        body.addView(segments(listOf("أسفل", "أعلى قليلًا", "أعلى"), settings.getInt("subPos", 0)) { i -> settings.edit().putInt("subPos", i).apply(); applySubtitleStyle(); sheet.refresh() })
-        body.addView(sectionLabel("الخلفية"))
-        body.addView(segments(listOf("ظل", "خلفية داكنة"), if (settings.getBoolean("subBox", false)) 1 else 0) { i -> settings.edit().putBoolean("subBox", i == 1).apply(); applySubtitleStyle(); sheet.refresh() })
+        // الشكل نفسه الذي في الإعدادات › المشغّل: كل ضغطة تظهر على الفيديو، وتبقى
+        val look = play.subs
+        fun step(name: String, value: String, minus: () -> Unit, plus: () -> Unit) {
+            body.addView(sectionLabel(name))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(word("−", Color.WHITE, 24f, minus).apply { contentDescription = "$name: أقل" }, LinearLayout.LayoutParams(dp(56), dp(48)))
+            row.addView(label(value, 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(word("+", Color.WHITE, 24f, plus).apply { contentDescription = "$name: أكثر" }, LinearLayout.LayoutParams(dp(56), dp(48)))
+            body.addView(row)
+        }
+        fun size(by: Int) { val v = (look.size + by).coerceIn(60, 200); setSubs("size", v) { it.copy(size = v) } }
+        fun rise(by: Int) { val v = (look.pos + by).coerceIn(1, 61); setSubs("pos", v) { it.copy(pos = v) } }
+        step("الحجم", "${look.size}%", { size(-10) }, { size(10) })
+        step("الارتفاع", "${look.pos}%", { rise(-4) }, { rise(4) })
+        fun pick(name: String, id: String, on: String, options: List<Pair<String, String>>, change: (PlayerTune.SubStyle, String) -> PlayerTune.SubStyle) {
+            body.addView(sectionLabel(name))
+            body.addView(segments(options.map { it.second }, options.indexOfFirst { it.first == on }) { i -> setSubs(id, options[i].first) { change(it, options[i].first) } })
+        }
+        pick("الخط", "font", look.font, listOf("device" to "الجهاز", "plex" to "واضح", "rubik" to "ناعم", "alexandria" to "هندسي", "zain" to "خفيف", "markazi" to "نسخ", "scheherazade" to "نسخ عريق", "lalezar" to "عريض")) { l, v -> l.copy(font = v) }
+        pick("اللون", "color", look.color, listOf("ffffff" to "أبيض", "ffe45c" to "أصفر", "f3e9d2" to "قشدي", "c9ccd1" to "رمادي", "8fe3ff" to "سماوي", "a8f0b0" to "أخضر")) { l, v -> l.copy(color = v) }
+        pick("الحد", "edge", look.edge, listOf("shadow" to "ظل", "outline" to "حد أسود", "none" to "بلا")) { l, v -> l.copy(edge = v) }
+        pick("الخلفية", "box", look.box, listOf("none" to "بلا", "soft" to "خفيفة", "dark" to "داكنة", "solid" to "سوداء")) { l, v -> l.copy(box = v) }
     }
 
     // ───────────── الشبكة ─────────────
@@ -2701,7 +2789,7 @@ class PlayerActivity : Activity() {
             val chipOn = netChip?.visibility == View.VISIBLE
             body.addView(sheetRow("إظهار القياس فوق الفيديو", "زمن الاستجابة · السرعة · الجاهز", trailing = if (chipOn) check() else null, selected = chipOn) {
                 val on = netChip?.visibility != View.VISIBLE
-                settings.edit().putBoolean("netChip", on).apply()
+                setPlay("play.net", on) { it.copy(net = on) }
                 netChip?.visibility = if (on) View.VISIBLE else View.GONE
                 main.removeCallbacks(netTick); main.post(netTick)
                 sheet.refresh()
@@ -2757,23 +2845,32 @@ class PlayerActivity : Activity() {
     private fun showClipEnd() {
         val range = clipWatch ?: return
         clipEndCard?.let(root::removeView)
+        // آخر إطار يبقى ويهدأ، والفعلان عليه: لا صندوق فوق الفيديو
+        val white = rounded(0xFFF2F2F2.toInt(), dp(if (launch.section == "cinema") 6 else 26).toFloat())
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(22), dp(18), dp(22), dp(18))
-            background = rounded(Tone.alpha(Tone.SURFACE, 0xF2), dp(22).toFloat(), dp(1), Tone.LINE)
+            setBackgroundColor(0x8C000000.toInt())
             isClickable = true
+            alpha = 0f
         }
-        card.addView(label("انتهت اللقطة", 18f, Tone.TEXT, bold = true))
-        card.addView(label("${ClipMath.clock(range.first)} – ${ClipMath.clock(range.last)}", 13f, Tone.TEXT_3).apply { setPadding(0, dp(4), 0, dp(14)); textDirection = View.TEXT_DIRECTION_LTR })
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val close = { clipEndCard?.let(root::removeView); clipEndCard = null }
-        buttons.addView(pillButton("إعادة اللقطة", primary = true) { close(); player.seekTo(range.first); clipLast = range.first; player.play() })
-        buttons.addView(pillButton("أكمل من هنا", primary = false) { close(); endClipMode(); player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        buttons.addView(pillButton(if (isMovie()) "الفيلم من البداية" else "الحلقة من البداية", primary = false) { close(); endClipMode(); player.seekTo(0); player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        card.addView(buttons)
-        root.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        fun big(text: String, main: Boolean, run: () -> Unit) = label(text, 17f, if (main) 0xFF0A0A0A.toInt() else Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(52); minWidth = dp(168); setPadding(dp(26), 0, dp(26), 0)
+            background = if (main) white else rounded(0xE6262626.toInt(), dp(if (launch.section == "cinema") 6 else 26).toFloat())
+            setOnClickListener { run() }
+        }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(big(if (isMovie()) "أكمل الفيلم" else "أكمل الحلقة", true) { close(); endClipMode(); player.play() })
+        buttons.addView(big("أعد المقطع", false) { close(); player.seekTo(range.first); clipLast = range.first; player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) })
+        card.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(label(if (isMovie()) "الفيلم من البداية" else "الحلقة من البداية", 14f, 0xFFD0D0D0.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(18), 0, dp(18), 0)
+            setOnClickListener { close(); endClipMode(); player.seekTo(0); player.play() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        root.addView(card, match())
+        card.animate().alpha(1f).setDuration(240).start()
         clipEndCard = card
         setControls(false)
     }
@@ -2796,9 +2893,32 @@ class PlayerActivity : Activity() {
         }
     }
 
+    // كل سطر في «المزيد» يفتح خياراته وحدها، والاختيار يرجع إليه وقيمته عليه. ما يخص الحلقة القادمة هو ضبط الإعدادات نفسه
+    private val naps get() = listOf("0" to "بلا", "end" to if (isMovie()) "نهاية الفيلم" else "نهاية الحلقة", "30" to "بعد 30 دقيقة", "60" to "بعد ساعة", "90" to "بعد ساعة ونصف")
+    private fun napName(id: String) = naps.firstOrNull { it.first == id }?.second ?: "بلا"
+    private fun nextText(n: Int) = if (n == 0) "لا تعمل وحدها" else "تعمل بعد $n ${if (n > 10) "ثانية" else "ثوانٍ"}"
+    private val skipChoices = listOf("ask" to "زر", "auto" to "وحدها", "off" to "لا")
+    private fun skipWish(): String = if (play.intro == "ask" && play.outro == "ask") skipStatusText()
+        else listOf("المقدمة" to play.intro, "النهاية" to play.outro).joinToString(" · ") { (name, v) -> "$name: ${skipChoices.firstOrNull { it.first == v }?.second ?: "زر"}" }
+
+    private fun showNextDelay() {
+        open(SheetKind.NEXT, "الحلقة التالية") { body ->
+            for (n in listOf(0, 3, 5, 10, 15, 30)) body.addView(sheetRow(nextText(n), null, selected = play.next == n) { setPlay("play.next", "$n") { it.copy(next = n) }; showMore() })
+        }
+    }
+
+    /** لهذه المرة وحدها: ما يبدأ به كل تشغيل من الإعدادات. */
+    private fun showSleep() {
+        open(SheetKind.SLEEP, "مؤقت النوم", "لهذه المرة") { body ->
+            for ((id, name) in naps) body.addView(sheetRow(name, null, selected = sleepTimer.choice == id) { sleepTimer.set(id); showMore() })
+        }
+    }
+
     private fun showMore() {
         open(SheetKind.MORE, "المزيد") { body ->
-            body.addView(sheetRow("تخطي المقدمة والنهاية", skipStatusText(), leading = glyphView(Glyph.Kind.NEXT)) { showSkips() })
+            body.addView(sheetRow("تخطي المقدمة والنهاية", skipWish(), leading = glyphView(Glyph.Kind.NEXT)) { showSkips() })
+            if (!isMovie()) body.addView(sheetRow("الحلقة التالية", nextText(play.next), leading = glyphView(Glyph.Kind.EPISODES)) { showNextDelay() })
+            if (together == null) body.addView(sheetRow("مؤقت النوم", sleepTimer.leftMinutes?.let { "بقي $it دقيقة" } ?: napName(sleepTimer.choice), leading = glyphView(Glyph.Kind.SLEEP)) { showSleep() })
             body.addView(sheetRow("قفل الشاشة", "يمنع اللمس العارض أثناء المشاهدة", leading = glyphView(Glyph.Kind.LOCK)) { sheet.close(); setLocked(true) })
             val warmOn = settings.getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false)
             body.addView(sheetRow("تسخين كامل على باقة الجوال", "قبل التشغيل: أول قطعة ونهاية الملف حتى 16MB لكل خيار. على Wi-Fi يعمل دائمًا", leading = glyphView(Glyph.Kind.SAVE), trailing = if (warmOn) check() else null, selected = warmOn) {
@@ -2814,18 +2934,9 @@ class PlayerActivity : Activity() {
                 })
             }
             body.addView(sheetRow("الشبكة", netSummary(), leading = glyphView(Glyph.Kind.SERVERS)) { showNetwork() })
-            if (friends().isNotEmpty() || launch.animeId.isNotEmpty()) {
+            if (targets().isNotEmpty() && together == null) {
                 body.addView(sheetRow(if (isMovie()) "رشّح الفيلم لصديق" else "رشّح الحلقة لصديق", "تصله في المجلس ويفتحها من عندك", leading = glyphView(Glyph.Kind.SEND)) {
-                    pickFriend("رشّح ${episodeLabel()}") { to, name -> queueMoment(to, name, null) }
-                })
-            }
-            if (!isMovie()) {
-                body.addView(sectionLabel("الحلقة التالية تلقائيًا"))
-                val cur = settings.getInt("autoNext", 10)
-                val delays = listOf(0, 5, 10, 15)
-                body.addView(segments(listOf("إيقاف", "5 ث", "10 ث", "15 ث"), delays.indexOf(cur)) { pick ->
-                    settings.edit().putInt("autoNext", delays[pick]).apply()
-                    sheet.refresh()
+                    openClip(MomentStudio.Kind.WHOLE)
                 })
             }
         }
@@ -2843,21 +2954,17 @@ class PlayerActivity : Activity() {
 
     // ───────────── الأصدقاء واللحظات ─────────────
 
-    data class Friend(val id: String, val name: String)
-
-    fun friends(): List<Friend> = runCatching {
-        val arr = JSONArray(launch.friends ?: "[]")
-        (0 until arr.length()).map { arr.getJSONObject(it) }.map { Friend(it.optString("userId"), it.optString("displayName")) }.filter { it.id.isNotEmpty() }
-    }.getOrDefault(emptyList())
-
-    /** «الجميع» (المجلس) أولًا، ثم الأصدقاء. [onPick] يستلم (المعرّف أو null للجميع، الاسم). */
-    fun pickFriend(title: String, onPick: (String?, String) -> Unit) {
-        open(SheetKind.FRIENDS, title, "يظهر لهم في المجلس") { body ->
-            body.addView(sheetRow("الجميع", "كل أصدقائك في المجلس", leading = avatar("✦")) { sheet.close(); onPick(null, "الجميع") })
-            val list = friends()
-            if (list.isEmpty()) body.addView(label("ما عندك أصدقاء بعد — أضفهم من المجلس", 13f, Tone.TEXT_3).apply { setPadding(dp(4), dp(8), dp(4), dp(4)) })
-            for (f in list) body.addView(sheetRow(f.name, null, leading = avatar(f.name.take(1))) { sheet.close(); onPick(f.id, f.name) })
-        }
+    /** مجموعة الخادم أولًا، ثم الأصدقاء. ما أرسلته الواجهة بـ`kind: group` مجموعة أخرى. */
+    private fun targets(): List<MomentStudio.Target> {
+        if (launch.presenceUserId.isNullOrBlank()) return emptyList()
+        val sent = runCatching {
+            val arr = JSONArray(launch.friends ?: "[]")
+            (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { o ->
+                val id = o.optString("userId").ifEmpty { return@mapNotNull null }
+                MomentStudio.Target(id, o.optString("displayName"), o.optString("kind") == "group", o.optString("avatar").ifEmpty { null })
+            }
+        }.getOrDefault(emptyList())
+        return if (sent.isEmpty()) sent else (if (sent.any { it.group }) emptyList() else listOf(MomentStudio.Target(null, "المجلس", true))) + sent
     }
 
     private fun avatar(letter: String) = label(letter, 15f, Color.WHITE, bold = true).apply {
@@ -2868,42 +2975,44 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * اللحظة تُرسل كترشيح في المجلس (عنوان الحلقة ومداها)، وصديقك يفتحها
-     * عنده من نفس الثانية. ملف الفيديو نفسه لا يُرفع: لا خادم ملفات لدينا،
-     * و«مشاركة» تعطيك الملف لأي تطبيق.
+     * اللحظة ترشيح بمكانه وزمنه ونجومه، لا ملف: صديقك يشغّلها من مصدره. الواجهة تسحبها ([Outbox]) وتكتبها بالعقد نفسه
+     * (lib/moment.js). السينما برقمها وموسمها في animeId («tt0903747:2»).
      */
-    fun queueMoment(to: String?, name: String, range: ClipRange?) {
-        val item = JSONObject()
-            .put("type", if (range != null) "moment" else "episode")
-            .put("animeId", launch.animeId)
-            .put("title", launch.title)
-            .put("poster", launch.poster)
-            .put("episode", episode.toDouble())
-            .put("toId", to ?: JSONObject.NULL)
-            .put("userId", launch.presenceUserId ?: "")
-        if (range != null) item.put("startMs", range.startMs).put("endMs", range.endMs).put("atMs", range.momentMs)
-        Outbox.push(this, item)
-        message(if (to == null) "انرسلت للمجلس" else "انرسلت لـ $name")
+    private fun queueMoment(m: MomentStudio.Moment) {
+        Outbox.push(this, JSONObject()
+            .put("type", if (m.kind == MomentStudio.Kind.WHOLE) "episode" else "moment").put("kind", m.kind.name.lowercase()).put("section", launch.section)
+            .put("animeId", launch.animeId).put("title", launch.title).put("poster", launch.poster)
+            .put("episode", episode.toDouble()).put("movie", isMovie())
+            .put("startMs", m.range.startMs).put("endMs", m.range.endMs)
+            .put("stars", m.stars).put("note", m.note)
+            .put("toIds", JSONArray(m.to.filter { !it.group }.map { it.id })).put("conv", m.to.firstOrNull { it.group }?.let { it.id ?: "server" } ?: JSONObject.NULL)
+            .put("userId", launch.presenceUserId ?: ""))
+        val names = m.to.map { it.name }
+        message(when { m.to.first().group -> "أُرسلت إلى ${names.first()}"; names.size > 2 -> "أُرسلت لـ${names.size} أشخاص"; else -> "أُرسلت ${li(names.joinToString(" و"))}" })
     }
 
-    // ───────────── المقطع ─────────────
+    // ───────────── اللحظة ─────────────
 
-    private fun openClip() {
+    private fun openClip(kind: MomentStudio.Kind = MomentStudio.Kind.CLIP) {
         val c = current
         val d = player.duration
         if (c == null || !reportedStart || d <= 0) return message("انتظر حتى يبدأ التشغيل")
+        if (together != null) return message("اللحظة بعد الغرفة: داخلها يتحرك الفيديو عند الجميع")
         sheet.close(animated = false)
         cancelCountdown()
         val moment = position()
         val wasPlaying = player.playWhenReady
         controls.visibility = View.GONE
-        // لا إيقاف: المحرّر يُبقي المشغّل يعمل ويدوّره داخل المدى
-        clip = ClipEditor(
-            this, root, player, c, ClipMath.initial(moment, d), d, network.client,
-            episodeLabel = episodeLabel(), title = launch.title,
-            keyframeAt = ::segmentStartAt,
+        subsView.alpha = 0f
+        // مقطع صديق كان يُشاهد: نهايته لا تقطع اللحظة التي تختارها أنت
+        clipWatch = null; main.removeCallbacks(clipTick)
+        clip = MomentStudio(
+            this, root, video, player, c, moment, d, network.client, unit = episodeLabel(), title = launch.title, cinema = launch.section == "cinema",
+            targets = targets(), preview = seekPreview, keyframeAt = ::segmentStartAt,
+            avatar = { t, done -> stageImages.load(t.image, dp(96), done) }, onSend = ::queueMoment, start = kind,
         ) {
             clip = null
+            subsView.alpha = 1f
             // اللحظة الأصلية لا تضيع: نعود إليها كما كنا (من الذاكرة، بلا إعادة تحميل)
             player.setSeekParameters(SeekParameters.EXACT)
             player.seekTo(moment)
@@ -2945,6 +3054,7 @@ class PlayerActivity : Activity() {
         private var mode = 0 // 0 لم يُحدَّد، 1 صوت، 2 سطوع، -1 تجاهل
         private var volume = -1f
         private var brightness = -1f
+        private var heldFrom: Float? = null
         private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
         private val detector = GestureDetector(this@PlayerActivity, object : GestureDetector.SimpleOnGestureListener() {
@@ -2952,7 +3062,7 @@ class PlayerActivity : Activity() {
 
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 val side = sideOf(e.x)
-                if (!locked && side != 0 && side == streakSide && System.currentTimeMillis() - streakAt < STREAK_MS) {
+                if (!locked && play.doubleTap && side != 0 && side == streakSide && System.currentTimeMillis() - streakAt < STREAK_MS) {
                     consumed = true
                     doubleSeek(side)
                     return true
@@ -2974,12 +3084,21 @@ class PlayerActivity : Activity() {
                 if (locked) { setLocked(false); return true }
                 if (clip != null) return true
                 val side = sideOf(e.x)
-                if (side == 0) togglePlay() else doubleSeek(side)
+                if (side == 0 || !play.doubleTap) togglePlay() else doubleSeek(side)
                 return true
             }
 
+            // الضغط المطوّل يسرّع ما دام الإصبع على الشاشة، ثم ترجع سرعته. في الغرفة السرعة واحدة للجميع
+            override fun onLongPress(e: MotionEvent) {
+                if (locked || clip != null || together != null || play.hold <= 0f || !player.isPlaying) return
+                heldFrom = player.playbackParameters.speed
+                player.playbackParameters = PlaybackParameters(play.hold)
+                setControls(false)
+                message("${SpeedSteps.label(play.hold)}×", long = true)
+            }
+
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-                if (locked || clip != null || e1 == null) return false
+                if (locked || clip != null || e1 == null || !play.swipe || heldFrom != null) return false
                 val h = root.height.toFloat()
                 if (mode == 0) {
                     // حواف الشاشة لإيماءات النظام
@@ -3020,7 +3139,7 @@ class PlayerActivity : Activity() {
 
         private fun doubleSeek(side: Int) {
             val now = System.currentTimeMillis()
-            streakTotal = if (side == streakSide && now - streakAt < STREAK_MS) streakTotal + 10 else 10
+            streakTotal = if (side == streakSide && now - streakAt < STREAK_MS) streakTotal + play.skip else play.skip
             streakSide = side
             streakAt = now
             seekBy(side)
@@ -3032,6 +3151,7 @@ class PlayerActivity : Activity() {
             if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
                 if (mode > 0) main.postDelayed(hideLevel, 700)
                 mode = 0
+                heldFrom?.let { speed -> player.playbackParameters = PlaybackParameters(speed); heldFrom = null; main.removeCallbacks(hidePill); hidePill.run() }
             }
             return true
         }
@@ -3149,6 +3269,23 @@ class PlayerActivity : Activity() {
         startTicks()
     }
 
+    /** كبر من بطاقة «اللحظة»: يرجع إليها بآخر إطار، لا بحركة نظام. */
+    override fun finish() {
+        if (!::launch.isInitialized || launch.fromMoment == null || leavingToCard || !::player.isInitialized) return super.finish()
+        leavingToCard = true
+        player.pause()
+        val done = { last: android.graphics.Bitmap? ->
+            if (!isDestroyed) { MomentPlayer.returned(last); super.finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) }
+        }
+        val surface = video.videoSurfaceView as? android.view.SurfaceView
+        if (surface == null || !surface.holder.surface.isValid || surface.width <= 0) return done(momentHandoff?.still)
+        val bmp = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888)
+        var answered = false
+        val once = { b: android.graphics.Bitmap? -> if (!answered) { answered = true; done(b) } }
+        runCatching { android.view.PixelCopy.request(surface, bmp, { r -> once(if (r == android.view.PixelCopy.SUCCESS) bmp else momentHandoff?.still) }, main) }.onFailure { once(momentHandoff?.still) }
+        main.postDelayed({ once(momentHandoff?.still) }, 160)
+    }
+
     override fun onDestroy() {
         if (handoffFrom?.get() === this) handoffFrom = null
         startup.cancel()
@@ -3191,7 +3328,6 @@ class PlayerActivity : Activity() {
         const val PROGRESS_EVERY_MS = 10_000L
         const val HIDE_AFTER_MS = 3_500L
         const val PAUSED_HIDE_AFTER_MS = 5_000L
-        const val SEEK_MS = 10_000L
         const val STREAK_MS = 800L
         const val BEST_WAIT_MS = 45_000L
         const val WAIT_NEXT_MS = 60_000L

@@ -171,10 +171,10 @@
   }
   .v35 :is(.an-card, .cn-poster):hover :is(.an-poster, .cn-img) {
     transform: translateY(-3px);
-    box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.85);
+    box-shadow: var(--shadow-2);
   }
   .v35 :is(.an-card, .cn-poster, .an-slot, .ag-card, .cn-chart-row, .work-card):focus-visible {
-    outline: 2px solid var(--accent-text, #bba2ff);
+    outline: 2px solid var(--accent-text);
     outline-offset: 4px;
     border-radius: 12px;
   }

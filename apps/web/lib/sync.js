@@ -1474,14 +1474,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
               purgedRatings = true;
             }
             if (purgedRatings) touched.push('ratings');
-            let purgedAct = false;
-            for (const [key, row] of Object.entries(mirror.activity ?? {})) {
-              if (row?.actor_id !== targetId) continue;
-              delete mirror.activity[key];
-              purgedAct = true;
-            }
-            if (purgedAct) touched.push('activity');
           }
+          // الفعل يتبع القسم الذي وقع فيه، كما يفعل الخادم (activityShared)
+          const allowVerb = { LIBRARY_ADD: allowLib, FAVORITED: allowFav, CHAPTER_DONE: allowComp, EPISODE_DONE: allowComp };
+          let purgedAct = false;
+          for (const [key, row] of Object.entries(mirror.activity ?? {})) {
+            if (row?.actor_id !== targetId || (allowAct && (allowVerb[row.verb] ?? true))) continue;
+            delete mirror.activity[key];
+            purgedAct = true;
+          }
+          if (purgedAct) touched.push('activity');
           if (!allowViews) {
             let purged = false;
             for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
@@ -2104,6 +2106,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const out = await securityCall('/v1/security/events');
     return out.data?.events ?? [];
   }
+  /** «هذا أنا»: يُغلق التنبيه للحساب كله، فلا تسأل عنه بقية أجهزته. خادم قديم لا يعرفه: يبقى التأكيد على هذا الجهاز. */
+  async function confirmSecurityEvent(eventId) {
+    return securityCall('/v1/security/confirm', { eventId });
+  }
   /** يلغي تغييرًا أمنيًا: كلمة المرور والرمز كما كانا، والجهاز الذي أجراه يخرج. */
   async function undoSecurityEvent(eventId) {
     return securityCall('/v1/security/undo', { eventId });
@@ -2527,6 +2533,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     listDevices,
     revokeDevice,
     securityEvents,
+    confirmSecurityEvent,
     undoSecurityEvent,
     addTrustedMember,
     removeTrustedMember,
@@ -2589,6 +2596,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     pendingProgress,
     /** هل يدعم الخادم هذه العملية؟ (أعلنها في /v1/sync). قبل أول سحب: لا. الحساب المحلي يحفظ كل شيء عنده. */
     supports: (feature) => localMode || serverFeatures.has(feature),
+    /** هوية ما تراه `rows` الآن: تتبدل مع كل تغيّر، فمن حسب منها شيئًا كبيرًا يعرف متى يعيده. */
+    snapshot: () => valuesCache,
     latestSnapshots: () => request('/v1/source-latest'),
     privacyCapability: () => request('/v1/privacy/capabilities'),
     claimLatest: (sourceId) => request('/v1/source-latest/claim', { method: 'POST', body: { sourceId } }),

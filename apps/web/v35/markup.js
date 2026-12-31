@@ -154,6 +154,7 @@ export const SHELL_HTML = `<div class="app">
     <div class="page-body anime-only" id="animeDiscover"></div>
     <div class="page-body cinema-only" id="cinemaDiscover"></div>
     <div class="page-body" id="unifiedDiscover"></div>
+    <div id="worldDiscover"></div>
     <div class="page-body manga-only">
       <form class="search-bar" data-submit="discoverSearch" role="search">
         ${glyph('search')}
@@ -165,7 +166,12 @@ export const SHELL_HTML = `<div class="app">
     </div>
   </section>
 
+  <section class="page dw dw-list" id="discoverList"></section>
+  <section class="page dw dw-pick" id="discoverPick"></section>
+  <section class="page dw dw-news" id="discoverNews"></section>
+
   <section class="page" id="search">
+    <div id="worldSearch"></div>
     ${subTop('البحث')}
     <div class="page-body">
       <form class="search-bar" data-submit="noop" role="search">

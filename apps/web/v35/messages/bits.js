@@ -129,6 +129,7 @@ export function createBits({ ctx, kit, presence }) {
     if (!add(p?.banner_key, false)) soften();
     return box;
   }
+  const avatarOf = (id) => { const key = profileOf(id)?.avatar_key; return key ? ctx.resolveMedia?.(key) ?? mediaUrl(key) : null; };
   const hasBanner = (id) => Boolean(profileOf(id)?.banner_key);
   const convName = (c) => (c.kind === 'direct' ? kit.nameOf(c.with) : c.name || 'مجموعة');
 
@@ -221,5 +222,5 @@ export function createBits({ ctx, kit, presence }) {
     return { ref: p.seriesRef, title: known?.title ?? p.seriesTitle, cover: known?.cover ?? null, wide: known?.wide ?? null, at: p.chapterLabel ? { label: p.chapterLabel, number: p.chapterNumber ?? null } : null };
   };
 
-  return { banner, hasBanner, stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
+  return { avatarOf, banner, hasBanner, stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
 }

@@ -17,7 +17,7 @@ export function createWorkBar(ctx) {
   function openMangaDownload(w) {
     const ref = String(w.id);
     const rows = (ctx.state.chapterSource ? editionRows(w, ctx.state.chapterSource) : w._chapters) ?? [];
-    if (!rows.length) return toast('الفصول ما وصلت بعد، لحظة');
+    if (!rows.length) return toast('لم تصل الفصول بعد، لحظة');
     const seen = new Set();
     const units = [];
     for (const r of rows) {

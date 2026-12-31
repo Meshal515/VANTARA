@@ -1331,7 +1331,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     },
     /** الوجهة المختارة تغيّرت: المؤشر ينزلق داخل الكبسولة أو ينتقل بينها انكماشًا وكبرًا. */
     activate(page) {
-      if (brandDock && page === 'discover') page = 'search';
+      // «اكتشف» الواحد ليس «بحث»: لا وجهة له في الشريط السفلي، فلا يُضاء زر غيره (قرار المالك)
+      if (brandDock && page === 'discover' && bar.closest('.v35')?.dataset.discover !== 'world') page = 'search';
       if (brandDock) for (const n of navs) {
         n.classList.toggle('active', n.dataset.page === page);
         if (n.dataset.page === page) n.setAttribute('aria-current', 'page');

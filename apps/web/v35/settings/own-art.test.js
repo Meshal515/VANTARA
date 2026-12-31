@@ -11,7 +11,7 @@ const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
 describe('رسوم المعاينة في «المظهر» وحده، وما سواه أعمال المستخدم', () => {
   it('لا ملف في الواجهة يذكر رسوم المعاينة إلا المعاينة نفسها ورسوم أنماط «المظهر»', () => {
     const users = walk(V35).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && /v35\/demo\/|demo-works\.js/.test(readFileSync(f, 'utf8'))).map((f) => f.slice(V35.length)).sort();
-    expect(users).toEqual(['live-preview/demo-works.js', 'live-preview/index.js', 'live-preview/realm.js', 'settings/appearance-studio.js', 'settings/sketch.js']);
+    expect(users).toEqual(['live-preview/demo-works.js', 'live-preview/index.js', 'live-preview/realm.js', 'settings/sketch.js']);
   });
 
   it('كل رسمة لها رسام ورخصة تجارية ومصدر مسجّل', () => {

@@ -624,6 +624,8 @@ function load(face) {
   }
   return loading.get(face);
 }
+/** خط واحد خارج الفقاعات (شكل ترجمة الفيديو في الإعدادات): عائلته الآن، ويُحمَّل في الخلفية. */
+export function loadFace(face) { if (globalThis.FontFace) void load(face); return { family: family(face) }; }
 /** خطوط الحزمة قبل أول قياس، فلا قياس بخط ورسم بآخر ولا وميض: المتن أولًا، ووجوه النبرات تلحق في الخلفية. */
 export function lettersReady(pack) {
   const book = bookOf(pack);

@@ -52,7 +52,7 @@ import {
   verifyPassword,
 } from './residency.ts';
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
-import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
+import { completeSecurityEvents, confirmSecurityEvent, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
 import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { ownerProofGate, PROVE_OWNER, proveOwner } from './owner-proof.ts';
@@ -701,6 +701,10 @@ export default {
       // «لست أنا»: بإثبات الجهاز القديم نفسه لا بجلسة، فمن وضع رمزًا على حساب غيره لا يحبس صاحبه عنه
       if (path === '/v1/security/events' && request.method === 'POST') {
         const response = await listSecurityEvents(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/security/confirm' && request.method === 'POST') {
+        const response = await confirmSecurityEvent(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/security/undo' && request.method === 'POST') {

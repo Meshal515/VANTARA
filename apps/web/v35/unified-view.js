@@ -13,6 +13,7 @@ import { layerIn, layerOut } from './page-motion.js';
 import { copyLayers, createFlow, steadyLayers } from './flow.js';
 import { DUR, SWIPE, drag } from './motion-system.js';
 import { createSilk } from '../lib/silk.js';
+import { heroDots, heroSideButtons } from './home-look.js';
 import { paletteFromAccent } from '../lib/silk-palette.js';
 import { agoAr } from './updates-view.js';
 import { tagWork } from '../lib/removed-works.js';
@@ -128,29 +129,34 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const m = data.mangaPopular() ?? [];
     const c = [...(data.cinema()?.movie ?? []), ...(data.cinema()?.series ?? [])].filter((x) => (x.rating ?? 0) >= 6.8);
     return {
-      anime: a.filter((x) => x.poster).map((x) => ({ kind: 'anime', title: x.title, cover: x.poster, color: x.color, logo: data.animeLogo?.(x.id) ?? null, meta: [x.score ? x.score.toFixed(1) : '', gen(x.genres)], go: () => open.anime(x) })),
-      manga: m.filter((x) => x.cover).map((x) => ({ kind: 'manga', title: x.title, cover: x.cover, color: x.color ?? null, meta: [x.score ? Number(x.score).toFixed(1) : '', gen(x.genres)], go: () => open.manga(x) })),
-      cinema: c.filter((x) => x.poster).map((x) => ({ kind: x.type, title: x.title, cover: x.poster, logo: x.logo || (/^tt\d+$/.test(x.id) ? `https://images.metahub.space/logo/medium/${x.id}/img` : null), color: null, meta: [x.year ?? '', x.rating ? x.rating.toFixed(1) : '', gen(x.genres)], go: () => open.cinema(x) })),
+      anime: a.filter((x) => x.poster).map((x) => ({ kind: 'anime', ref: `anime:${x.id}`, title: x.title, cover: x.poster, color: x.color, logo: data.animeLogo?.(x.id) ?? null, meta: [x.score ? x.score.toFixed(1) : '', gen(x.genres)], go: () => open.anime(x) })),
+      manga: m.filter((x) => x.cover).map((x) => ({ kind: 'manga', ref: x.raw ? String(x.raw.id) : null, title: x.title, cover: x.cover, color: x.color ?? null, meta: [x.score ? Number(x.score).toFixed(1) : '', gen(x.genres)], go: () => open.manga(x) })),
+      cinema: c.filter((x) => x.poster).map((x) => ({ kind: x.type, ref: `cinema:${x.id}`, title: x.title, cover: x.poster, logo: x.logo || (/^tt\d+$/.test(x.id) ? `https://images.metahub.space/logo/medium/${x.id}/img` : null), color: null, meta: [x.year ?? '', x.rating ? x.rating.toFixed(1) : '', gen(x.genres)], go: () => open.cinema(x) })),
     };
   }
   function tint(item) {
     if (!silk) return;
-    const c = item?.color && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : { manga: '#6f56c8', anime: '#3d6fd0', movie: '#b8484f', series: '#b8484f' }[item?.kind] ?? '#5b46a8';
+    // عمل بلا لون: حرير فضي محايد. اللون في الواجهة من العمل نفسه أو من اختيار المستخدم، لا من نوع القسم
+    const c = item?.color && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#9a9a9a';
     silk.setPalette(paletteFromAccent(c));
   }
+  /** كلام البنر بمكوّنات بقية الرئيسيات: الشعار أو الاسم، سطر واحد، ثم الأزرار نفسها (home-look.css). */
   function heroInfo(x, on) {
     const box = el('div', `uv-hi${on ? ' on' : ''}`);
-    const meta = el('p', 'uv-hmeta');
-    [KIND_AR[x.kind], ...x.meta].filter(Boolean).forEach((m, i) => { if (i) meta.append(el('i')); meta.append(txt('span', null, String(m))); });
     const mark = el('div', 'uv-hmark');
-    if (x.logo) { const l = img(x.logo, 'uv-hlogo', x.title); l.onerror = () => l.replaceWith(txt('h3', 'uv-htitle', x.title)); mark.append(l); }
+    const meta = el('p', 'uv-hmeta');
+    // شعار بلغة أخرى لا يقول أي عمل هذا: الاسم أول السطر معه، ووحده حين لا شعار
+    const facts = (named) => { meta.replaceChildren(); [named ? x.title : null, KIND_AR[x.kind], ...x.meta].filter(Boolean).forEach((m, i) => { if (i) meta.append(el('i')); meta.append(txt(named && !i ? 'b' : 'span', null, String(m))); }); };
+    facts(Boolean(x.logo));
+    if (x.logo) { const l = img(x.logo, 'uv-hlogo', x.title); l.onerror = () => { l.replaceWith(txt('h3', 'uv-htitle', x.title)); facts(false); }; mark.append(l); }
     else mark.append(txt('h3', 'uv-htitle', x.title));
-    const acts = el('div', 'uv-hacts');
-    const go = el('button', 'uv-btn'); go.type = 'button';
-    go.innerHTML = `${glyph(x.kind === 'manga' ? 'book' : 'play', { size: 19, filled: x.kind !== 'manga' })}<span>${x.kind === 'manga' ? 'اقرأ' : 'شاهد'}</span>`;
+    const acts = el('div', 'uv-hacts hl-acts');
+    const go = el('button', 'ah-act'); go.type = 'button';
+    go.innerHTML = `${glyph(x.kind === 'manga' ? 'book' : 'play', { size: 18, filled: x.kind !== 'manga' })}<span>${x.kind === 'manga' ? 'اقرأ الآن' : 'شاهد'}</span>`;
     go.onclick = x.go;
     acts.append(go);
-    box.append(meta, mark, acts);
+    if (data.list && x.ref) acts.append(...heroSideButtons({ el, glyph, name: data.list.name(), isOn: () => data.list.has(x.ref), toggle: () => data.list.toggle(x), details: x.go }));
+    box.append(mark, meta, acts);
     return box;
   }
   /** أعمال البنر: من الصف الذي اختاره المستخدم في «رئيسيتي» ما دام يناسب الفلتر، وإلا بالتناوب بين الأقسام. */
@@ -167,26 +173,24 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const sec = el('section', 'uv-hero');
     if (!list.length) {
       const reel = el('div', 'uv-reel'); reel.append(sk(200, 300, 'uv-rc-sk'));
-      const info = el('div', 'uv-hinfo'); const hi = el('div', 'uv-hi on'); hi.append(sk(120, 12), el('div', 'uv-hmark'), sk(132, 48, 'uv-btn-sk'));
-      hi.children[1].append(sk('60%', 30)); info.append(hi);
-      sec.append(reel, info, el('div', 'uv-hidx'));
+      const info = el('div', 'uv-hinfo'); const hi = el('div', 'uv-hi on'); hi.append(el('div', 'uv-hmark'), sk(160, 14), sk(184, 50, 'uv-btn-sk'));
+      hi.children[0].append(sk('60%', 30)); info.append(hi);
+      sec.append(reel, info);
       return sec;
     }
     st.hero %= list.length;
     const reel = el('div', 'uv-reel');
     const info = el('div', 'uv-hinfo flow-lines');
-    const idx = el('div', 'uv-hidx');
+    const dots = heroDots(el, list.length);
     list.forEach((x, k) => {
       const c = el('button', `uv-rc${k === st.hero ? ' on' : ''}`); c.type = 'button'; c.setAttribute('aria-label', x.title);
       c.append(img(x.cover, 'uv-rcimg', x.title)); c.onclick = () => (k === st.hero ? x.go() : setHero(k));
       reel.append(c);
       info.append(heroInfo(x, k === st.hero));
-      const d = el('button', k === st.hero ? 'on' : ''); d.type = 'button'; d.setAttribute('aria-label', `${k + 1} من ${list.length}`); d.append(el('i')); d.onclick = () => setHero(k);
-      idx.append(d);
     });
     // RTL (قرار المالك): السحب يمينًا يأتي بالتالي من اليسار، والخطوط تتقدّم من اليمين لليسار. كان بمنطق الإنجليزية
     // الغلاف وكلامه يمشيان مع الإصبع، والذي يليه يطل من جهته بقدر السحب؛ الإفلات يكمل من حيث وصلا (flow.js)
-    const cards = [...reel.children], infos = [...info.children];
+    const cards = [...reel.children], infos = [...info.querySelectorAll('.uv-hi')];
     const dirOf = (side) => (isRtl(reel) ? side : -side);
     const showing = (k, on) => { for (const n of [cards[k], infos[k]]) n.style.visibility = on ? 'visible' : ''; };
     const copyOf = (k) => [...infos[k].children].slice(0, -1), actsOf = (k) => [...infos[k].children].slice(-1);
@@ -201,10 +205,10 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
         return [
           { node: cards[a], at: (t) => ({ x: dir * W * 0.42 * t, s: 1 - 0.12 * t, o: 1 - t }) },
           ...(two ? [{ node: cards[b], at: (t) => ({ x: -dir * W * 0.42 * (1 - t), s: 0.88 + 0.12 * t, o: t }) }] : []),
-          ...copyLayers(copyOf(a), two ? copyOf(b) : [], dir, W), ...steadyLayers(two ? actsOf(a) : [], two ? actsOf(b) : []),
+          ...copyLayers(copyOf(a), two ? copyOf(b) : [], dir, W), ...steadyLayers(two ? actsOf(a) : [], two ? actsOf(b) : []), ...(two ? dots.layers(a, b) : []),
         ];
       },
-      onRest: () => { info.classList.remove('flowing'); cards.forEach((c, k) => { c.style.zIndex = ''; showing(k, false); }); },
+      onRest: () => { info.classList.remove('flowing'); cards.forEach((c, k) => { c.style.zIndex = ''; showing(k, false); }); dots.set(st.hero); },
     });
     flow.set(st.hero);
     sec._flow = flow;
@@ -222,7 +226,10 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       },
       end: (step) => { if (step && cards.length > 1) setHero(st.hero + step, step); else flow.back(); },
     });
-    sec.append(reel, info, idx);
+    info.append(dots.node);
+    sec.append(reel, info);
+    // الضغط على أي مكان في البنر يفتح عمله، كبنرات الأقسام: كان الغلاف وحده يفتح، والصورة العريضة على الكمبيوتر لا تفعل شيئًا
+    sec.onclick = (e) => { if (!e.target.closest?.('button, a')) list[st.hero]?.go(); };
     sec._list = list;
     queueMicrotask(() => tint(list[st.hero]));
     return sec;
@@ -232,7 +239,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const h = host?.querySelector('.uv-hero'); const list = h?._list; if (!list?.length) return;
     const prev = st.hero, next = ((n % list.length) + list.length) % list.length; if (prev === next) return;
     st.hero = next;
-    for (const cls of ['.uv-rc', '.uv-hi', '.uv-hidx button']) h.querySelectorAll(cls).forEach((e, k) => e.classList.toggle('on', k === next));
+    for (const cls of ['.uv-rc', '.uv-hi']) h.querySelectorAll(cls).forEach((e, k) => e.classList.toggle('on', k === next));
     h._flow.go(next, dir ?? (next > prev ? 1 : -1), { duration: DUR.big });
     tint(list[next]);
   }
@@ -792,7 +799,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       const list = mode === 'aired'
         ? week.filter((e) => e.airingAt <= t).sort((a, b) => b.airingAt - a.airingAt)
         : week.filter((e) => e.airingAt > t && e.airingAt - t <= 7 * 86_400_000).sort((a, b) => a.airingAt - b.airingAt);
-      if (!list.length) body.append(el('p', 'uv-none', mode === 'aired' ? 'ما نزل شيء هذا الأسبوع' : 'لا حلقات قادمة'));
+      if (!list.length) body.append(el('p', 'uv-none', mode === 'aired' ? 'لم ينزل شيء هذا الأسبوع' : 'لا حلقات قادمة'));
       let day = null, grid = null;
       for (const e of list) {
         const d = riyadhDay(e.airingAt) - riyadhDay(t);

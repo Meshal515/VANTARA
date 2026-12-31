@@ -80,10 +80,10 @@ export function createChapterTranslation(ctx) {
     ctx.openSheet((body) => {
       body.append(el('h3', null, 'ترجم فصولًا مقدمًا'));
       if (!sources.length) {
-        body.append(el('p', null, 'كل فصول هالعمل عربية. ما فيه شي يحتاج ترجمة.'));
+        body.append(el('p', null, 'كل فصول هذا العمل عربية. لا شيء يحتاج ترجمة.'));
         return () => (alive = false);
       }
-      const intro = el('p', 'tl-ahead__note', 'اختر الفصول، وروح اقرأ شي ثاني. ترجع تلاقيها جاهزة بلا انتظار.');
+      const intro = el('p', 'tl-ahead__note', 'اختر الفصول، واقرأ شيئًا آخر. تعود فتجدها جاهزة بلا انتظار.');
       body.append(intro);
 
       let sourceId = sources[0].sourceId;
@@ -132,14 +132,14 @@ export function createChapterTranslation(ctx) {
         modeNote.textContent =
           mode === 'fast'
             ? 'نفس لونا بدون تفكير: أسرع، وأحيانًا أخطاء أكثر. زين لفصول الأكشن قليلة الكلام.'
-            : 'لونا بكامل تركيزها: أدق ترجمة، وتاخذ وقت أطول شوي.';
+            : 'لونا بكامل تركيزها: أدق ترجمة، وتأخذ وقتًا أطول قليلًا.';
       };
       body.append(modeSeg, modeNote);
 
       // الملخص: الفصول، الصفحات، الحصة، الوقت
       const summary = el('div', 'tl-ahead__summary');
       body.append(summary);
-      const keep = el('p', 'tl-ahead__note', 'تقدر تطفي الشاشة وتستخدم تطبيقات ثانية. بس لا تسكّر VANTARA من قائمة التطبيقات. بيطلع لك إشعار بالتقدّم، ولو انقطع شي يكمل من نفس الصفحة بدون ما يعيد شي.');
+      const keep = el('p', 'tl-ahead__note', 'يمكنك إطفاء الشاشة واستعمال تطبيقات أخرى، لكن لا تغلق VANTARA من قائمة التطبيقات. يظهر لك إشعار بالتقدّم، وإن انقطع شيء يكمل من الصفحة نفسها.');
       body.append(keep);
       const start = el('button', 'btn btn-block btn-primary', 'ابدأ الترجمة');
       start.type = 'button';
@@ -162,7 +162,7 @@ export function createChapterTranslation(ctx) {
         const rows = chosen();
         summary.replaceChildren();
         if (!rows.length) {
-          summary.append(el('p', null, 'ما فيه فصول بهالنطاق عند هالمصدر.'));
+          summary.append(el('p', null, 'لا فصول في هذا النطاق عند هذا المصدر.'));
           start.disabled = true;
           return;
         }
@@ -176,11 +176,11 @@ export function createChapterTranslation(ctx) {
           const chapterLimit = usage.chapterLimit ?? 100;
           const chaptersUsed = usage.chapters ?? 0;
           summary.append(
-            el('small', null, `حصتك هالأسبوع: ${usage.used} من ${usage.limit} صفحة · ${chaptersUsed} من ${chapterLimit} فصل. توقف بس لما تتجاوز الاثنين، والفصل اللي بديته يكمل. الصفحات المترجمة من قبل ما تنحسب.`),
+            el('small', null, `حصتك هذا الأسبوع: ${usage.used} من ${usage.limit} صفحة · ${chaptersUsed} من ${chapterLimit} فصل. تتوقف حين تتجاوز الاثنين فقط، والفصل الذي بدأته يكتمل. الصفحات المترجمة من قبل لا تُحسب.`),
           );
           const pagesOver = approx !== null && usage.used + approx > usage.limit;
           const chaptersOver = chaptersUsed + rows.length > chapterLimit;
-          if (pagesOver && chaptersOver) summary.append(el('small', 'tl-ahead__warn', 'الحصة ما تكفي كل هالفصول: يترجم لين يوصل الحد ويوقف، ويكمل من نفس الصفحة بعد تجددها الخميس.'));
+          if (pagesOver && chaptersOver) summary.append(el('small', 'tl-ahead__warn', 'الحصة لا تكفي كل هذه الفصول: يترجم حتى يصل الحد ويتوقف، ويكمل من الصفحة نفسها بعد تجددها الخميس.'));
           if (usage.budgetUsd && usage.spentUsd >= usage.budgetUsd * 0.8) {
             summary.append(el('small', 'tl-ahead__warn', `الترجمة قريبة من سقف الشهر للتطبيق كله (${Math.round(usage.spentUsd * 3.75)} من ${Math.round(usage.budgetUsd * 3.75)} ريال).`));
           }

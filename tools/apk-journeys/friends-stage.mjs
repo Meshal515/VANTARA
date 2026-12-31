@@ -16,7 +16,7 @@ export async function mountFriends() {
   const tables = {
     accounts: ['me', 'a', 'b'].map((user_id) => ({ user_id })),
     profiles: [{ user_id: 'me', display_name: 'أنا' }, { user_id: 'a', display_name: 'نواف' }, { user_id: 'b', display_name: 'Abdulrahman Al-Mutairi The Third' }],
-    majlis_messages: Array.from({ length: 24 }, (_, i) => ({ id: `m${i}`, sender_id: i % 3 ? 'a' : 'b', kind: 'text', body: i === 23 ? 'آخر رسالة هنا' : `رسالة رقم ${i}`, created_at: now - (24 - i) * 60_000 })),
+    majlis_messages: Array.from({ length: 300 }, (_, i) => ({ id: `m${i}`, sender_id: i % 3 ? 'a' : 'b', kind: 'text', body: i === 299 ? 'آخر رسالة هنا' : `رسالة رقم ${i}`, created_at: now - (24 - i) * 60_000 })),
   };
   const ops = [];
   const sync = { user: { userId: 'me' }, rows: (t, p) => (tables[t] ?? []).filter(p ?? (() => true)), row: () => null, enqueue: (kind, payload) => ops.push([kind, payload]) };
@@ -48,6 +48,33 @@ export function readFriends() {
     send: box([...(thread?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-label') === 'أرسل' && b.getBoundingClientRect().width)),
     sent: window.__friends.ops.filter(([k]) => k === 'majlis.send').length,
   };
+}
+
+/**
+ * المجموعة الطويلة: فتحها لا يجمّد الواجهة، وفُتح منها شيء ورُجع منه: المحادثة نفسها في مكانها، لا القائمة (المالك، 30 ديسمبر).
+ */
+export async function openLongGroup() {
+  const { hub } = window.__friends;
+  const stage = document.getElementById('friendsStage');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  while (hub.close()) await wait(400);
+  await wait(400);
+  const began = performance.now();
+  hub.open();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const openMs = Math.round(performance.now() - began);
+  await wait(900);
+  const scroller = stage.querySelector('.mt-scroll');
+  scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - 300;
+  await wait(300);
+  const thread = stage.querySelector('.mt'), at = Math.round(scroller.scrollTop);
+  hub.sleep();
+  await wait(500);
+  const asleep = getComputedStyle(thread).opacity === '0' && hub.close() === false;
+  hub.show();
+  await wait(600);
+  const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  return { openMs, items: stage.querySelectorAll('.mt-item').length, asleep, same: stage.querySelector('.mt') === thread, seen: Boolean(middle && thread.contains(middle)), moved: Math.abs(Math.round(scroller.scrollTop) - at) };
 }
 
 export function closeFriends() {

@@ -5,6 +5,7 @@
  * ومن 1360px: ومعها عمود ثالث لصاحب المحادثة أو أعضائها. القائمة والمحادثة تقرآن من طبقة البيانات (store.js)
  * وحدها، ولا تُعاد إلا عقدة تغيّر ما فيها.
  */
+import { momentOf } from '../../lib/moment.js';
 import { createPresencePace } from '../presence-pace.js';
 import { DUR, EASE, reduced, reveal, run } from '../motion-system.js';
 import { dayLabel, clockTime, el, people, shortAgo } from '../social-kit.js';
@@ -185,11 +186,11 @@ export function createMessages(ctx) {
     nodes.push(rail);
     if (navigator.onLine === false) nodes.unshift(cached('offline', '1', () => { const p = el('p', 'ms-offline', 'لا اتصال. ما تكتبه يُحفظ ويُرسل حين يعود.'); p.setAttribute('role', 'status'); return p; }));
     for (const c of list) nodes.push(cached(c.id, rowSig(c), () => row(c)));
-    if (!kit.friendIds().length) nodes.push(cached('alone', '1', () => state('لا أصدقاء هنا بعد', 'أرسل رابط خادمك لمن تحب. أول ما يدخل يظهر هنا، وتقدر تكلّمه وترشّح له.', ctx.invite ? ['شارك رابط الخادم', () => ctx.invite()] : null)));
+    if (!kit.friendIds().length) nodes.push(cached('alone', '1', () => state('لا أصدقاء هنا بعد', 'أرسل رابط خادمك لمن تحب. حين يدخل يظهر هنا، ويمكنك أن تكلّمه وترشّح له.', ctx.invite ? ['شارك رابط الخادم', () => ctx.invite()] : null)));
     else if (!store.can.direct) nodes.push(cached('old', '1', () => state('الخاص والمجموعات تحتاج تحديث خادمك', 'وإلى أن يُحدّث: رشّح لصديق من ملفه أو من صفحة أي عمل، ويصله هو.')));
     const open = store.joinable();
     if (open.length) {
-      nodes.push(cached('open-head', '1', () => el('h2', 'ms-side-head', 'مجموعات تقدر تدخلها')));
+      nodes.push(cached('open-head', '1', () => el('h2', 'ms-side-head', 'مجموعات يمكنك دخولها')));
       for (const g of open) nodes.push(cached(g.id, JSON.stringify([g.name, g.memberIds.length, g.about, 'open']), () => {
         const box = el('div', 'ms-row ms-row--open');
         const copy = el('span', 'ms-row-copy');
@@ -229,8 +230,20 @@ export function createMessages(ctx) {
     if (infoOpen) run(built.info.firstElementChild, [{ opacity: 0, transform: 'translate3d(-16px, 0, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
   }
 
+  /** لحظة وصلت ولم تُقرأ: تتجهز من الآن، قبل فتح المحادثة. الأحدث وحدها، والحدود في moments.js. */
+  let offeredId = null;
+  function offerNewest() {
+    if (!ctx.moments) return;
+    const last = store.conversations().filter((c) => c.unread && c.last?.from !== kit.me()).map((c) => c.last).sort((a, b) => b.at - a.at)[0];
+    if (!last || last.id === offeredId) return;
+    offeredId = last.id;
+    const moment = momentOf(last);
+    if (moment) ctx.moments.offer(moment);
+  }
+
   function render() {
     build();
+    offerNewest();
     // خرجت من المجموعة (من هنا أو من جهاز آخر) أو أُزلت منها: محادثتها لا تبقى مفتوحة
     if (current && !store.conversations().some((c) => c.id === current)) { thread?.destroy()?.remove(); thread = null; current = null; }
     // الكمبيوتر لا يبدأ بعمود فارغ: أول محادثة مفتوحة
@@ -279,6 +292,7 @@ export function createMessages(ctx) {
     if (wide() && !quiet && media('(hover: hover) and (pointer: fine)').matches) thread.focus();
   }
   function close() {
+    if (thread?.asleep) return false;
     if (thread?.closeLayer()) return true;
     // العمود الأوسط جزء من الصفحة على الكمبيوتر: الرجوع يغادر الصفحة لا المحادثة
     if (!thread || wide()) return false;
@@ -336,6 +350,7 @@ export function createMessages(ctx) {
   return {
     show() {
       build();
+      thread?.wake();
       render();
       if (!entered && !thread) { entered = true; reveal(built.side.children); }
       void refreshPresence();
@@ -350,6 +365,7 @@ export function createMessages(ctx) {
       pace.start();
     },
     hide() {
+      ctx.moments?.rest();
       pace.stop();
       document.removeEventListener('visibilitychange', onVisibility);
       wideMq.removeEventListener?.('change', onWide);
@@ -361,6 +377,14 @@ export function createMessages(ctx) {
       // صفحة أخرى فُتحت فوق محادثة الجوال: لا تبقى معلقة فوقها
       if (thread && !wide()) { thread.destroy()?.remove(); thread = null; current = null; }
     },
+    /** فُتح شيء من المحادثة ويُرجع منه إليها: تنام مكانها، و`show` يوقظها كما تُركت. */
+    sleep({ until = null } = {}) {
+      const kept = thread;
+      thread = null;
+      this.hide();
+      thread = kept;
+      thread?.sleep(until);
+    },
     /** المجلس أو رسالة بعينها (إشعار، رابط، «آخر ما صار»). */
     open: (focus) => select(SERVER_ROOM, { focus }),
     /** من إشعار: القسم الصحيح ثم الرسالة بعينها. */
@@ -371,6 +395,13 @@ export function createMessages(ctx) {
     roomWith(userId) { if (store.can.direct) { this.openWith(userId); send.pickWork(store.direct(userId), { room: true }); } else send.pickWork(null, { user: userId, room: true }); },
     canDirect: () => store.can.direct,
     recommend: send.recommend,
+    /** «اللحظة» من داخل المشغّل: الوجهة اختيرت هناك، والرسالة من المخزن نفسه. */
+    deliver: (to, payload) => store.recommend(to, payload),
+    /** لمن تُرسل اللحظة: المجموعات ثم الأصدقاء، بشكل قائمة أصدقاء المشغّل نفسها (`kind: group` لمجموعة). */
+    targets: () => [
+      ...store.conversations().filter((c) => c.kind !== 'direct').map((c) => ({ userId: c.id, displayName: bits.convName(c), kind: 'group', avatar: c.avatarKey ? bits.mediaUrl(c.avatarKey) : null })),
+      ...kit.friendIds().map((u) => ({ userId: u, displayName: kit.nameOf(u), avatar: bits.avatarOf(u) })),
+    ],
     placeOf: (ref) => ctx.placeOf?.(ref) ?? null,
     openRoom: send.openRoom,
     activity, notices, icons: ACTION_ICON, workCard: bits.workCard,
@@ -381,6 +412,7 @@ export function createMessages(ctx) {
       activity.onChange(tables);
       if (tables.includes('together_invites')) refreshRooms();
       if (store.relevant && !store.relevant(tables)) return;
+      offerNewest();
       // الاسم والصورة نادرًا ما يتغيران: كل العقد تُبنى من جديد
       if (tables.includes('profiles') || tables.includes('accounts')) { rowCache.clear(); thread?.forgetPeople(); if (built) delete built.info.dataset.sig; }
       if (ctx.active()) render();

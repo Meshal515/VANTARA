@@ -49,6 +49,7 @@ export async function launchOnServer({ as = 'owner', password = null, ...options
     const { saveServer } = await import('/lib/residency.js');
     const out = saveServer({ id: 'srv-rig', url, name: 'ديوانية', membershipStatus: 'ACTIVE' });
     if (!out.ok) throw new Error(out.error);
+    localStorage.setItem('vantara.choose.v1', 'done'); // هذه الرحلات لمن استعمل التطبيق من قبل
     localStorage.setItem('vantara.device.id:srv-rig', app.deviceId);
     localStorage.setItem('vantara.device.credential:srv-rig', app.deviceCredential);
   }, { url: SERVER_URL, app: APP });

@@ -543,7 +543,7 @@ function openFrameSheet({ friends, onSend }) {
 	const close = () => backdrop.remove();
 
 	if (friends.length === 0) {
-		list.append(el('p', 'state', 'ما فيه أصدقاء ترسل لهم بعد.'));
+		list.append(el('p', 'state', 'لا أصدقاء ترسل إليهم بعد.'));
 	}
 	for (const friend of friends) {
 		const row = el('button', 'frame-sheet__friend');
