@@ -2,6 +2,7 @@
 // node --experimental-transform-types tools/ui-qa/server-journeys.mjs [جزء من اسم الرحلة]
 import { sleep } from './app-rig.mjs';
 import { launchOnServer } from './server-rig.mjs';
+import { seed } from './back-seed.mjs';
 
 const only = process.argv[2] ?? '';
 let failed = 0;
@@ -16,7 +17,7 @@ const manage = async (p) => { await p.evaluate(() => document.querySelector('#bo
 async function journey(name, options, run) {
   if (only && !name.includes(only)) return;
   const h = await launchOnServer(options);
-  try { await h.enter(); await run(h.page, h); if (h.log.errors.length) throw new Error(`خطأ JavaScript: ${h.log.errors[0]}`); console.log(`✓ ${name}`); } catch (e) { failed += 1; console.log(`✗ ${name}: ${e.message}`); }
+  try { if (options.seed) await seed(h); await h.enter(); await run(h.page, h); if (h.log.errors.length) throw new Error(`خطأ JavaScript: ${h.log.errors[0]}`); console.log(`✓ ${name}`); } catch (e) { failed += 1; console.log(`✗ ${name}: ${e.message}`); }
   await h.close();
 }
 
@@ -87,6 +88,66 @@ await journey('أبلغ عن مشكلة: عضو يكتب من الإعدادات
   await p.fill('#sheetBody textarea', 'الفصل ما يفتح'); await p.evaluate(() => [...document.querySelectorAll('#sheetBody button')].find((b) => b.textContent === 'إرسال').click()); await sleep(2500);
   const got = h.db.prepare("SELECT user_id, actor_id, body FROM notifications WHERE kind = 'SYSTEM'").all();
   expect(got.length === 1 && got[0].user_id === h.ownerId && got[0].actor_id === h.memberId && got[0].body === 'الفصل ما يفتح', JSON.stringify(got));
+});
+
+// ───── الرجوع (31 ديسمبر 2026) ─────
+const shot = (p) => p.evaluate(() => { const page = document.querySelector('.page.active'); return { page: page?.id ?? null, y: Math.round(scrollY), work: /Fixture (?:Anime|Work|Series|Movie) (?:tt)?\d+/.exec(page?.innerHTML ?? '')?.[0] ?? '' }; });
+/** يفتح عملًا من «مشابه» العمل المعروض، ويرجع ما كان على الشاشة لحظة الضغط. */
+async function openFrom(p, cards, not) {
+  const was = await p.evaluate(async ([sel, skip]) => {
+    for (let t = 0; t < 40; t += 1) {
+      const n = [...document.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width && !skip.includes(/Fixture (?:Anime|Work|Series|Movie) (?:tt)?\d+/.exec(x.outerHTML)?.[0]));
+      if (n) { n.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise((r) => setTimeout(r, 500)); window.__next = n; return Math.round(scrollY); }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return null;
+  }, [cards, not]);
+  if (was === null) throw new Error(`لا عمل مشابهًا في ${cards}`);
+  await p.evaluate(() => (window.__next.querySelector('button, [role="link"]') ?? window.__next).click()); await sleep(2800);
+  return was;
+}
+for (const [name, id, first, cards] of [
+  ['المانجا', 'manga', '#home .work-card', '#similarGrid .work-card'],
+  ['الأنمي', 'anime', '#animeHome .an-card', '.page.active .an-card'],
+  ['السينما', 'cinema', '#cinemaHome .cn-poster', '#cinemaSimilar .cn-poster'],
+]) {
+  await journey(`عمل من عمل من عمل (${name}): كل رجوع يعيد العمل الذي قبله بموضعه، ثم الرئيسية`, { seed: true }, async (p) => {
+    if (id !== 'manga') { await p.evaluate(() => document.querySelector('#sectionSwitch').click()); await sleep(700); await p.evaluate((s) => document.querySelector(`#secOpt-${s}`).click(), id); await sleep(2600); }
+    await p.locator(`${first} >> visible=true`).first().click(); await sleep(2800);
+    const a = await shot(p);
+    expect(a.work, `لا عمل مفتوحًا: ${JSON.stringify(a)}`);
+    const ya = await openFrom(p, cards, [a.work]), b = await shot(p);
+    expect(b.work && b.work !== a.work, `لم يُفتح عمل ثانٍ: ${JSON.stringify([a, b])}`);
+    const yb = await openFrom(p, cards, [a.work, b.work]), c = await shot(p);
+    expect(c.work && c.work !== b.work, `لم يُفتح عمل ثالث: ${JSON.stringify([b, c])}`);
+    for (const [want, y] of [[b, yb], [a, ya]]) {
+      await back(p); await sleep(2400);
+      const now = await shot(p);
+      expect(now.work === want.work && Math.abs(now.y - y) <= 4, `الرجوع إلى «${want.work}» عند ${y}: صار ${JSON.stringify(now)}`);
+    }
+    await back(p); await sleep(900);
+    expect((await shot(p)).page === 'home', `بعد الأول: ${JSON.stringify(await shot(p))}`);
+  });
+}
+
+const gate = (p) => p.evaluate(() => ({ page: document.querySelector('.page.active')?.id ?? null, text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 400), lock: Boolean(document.querySelector('.vpin--solid')) }));
+await journey('«الخوادم» من الإعدادات: الرجوع إليها بلا رمز، والحساب المقفل يُسأل رمزه، وبعد بدء التبديل لا رجوع إليه', {}, async (p, h) => {
+  const servers = async () => { await category(p, 'الحساب والأمان'); await row(p, 'الخوادم'); await sleep(900); expect(!(await gate(p)).page, 'شاشة الخوادم لم تفتح'); };
+  await servers(); await back(p); await sleep(900);
+  expect((await gate(p)).page === 'settingsPane' && /الخوادم/.test(await visibleText(p, '.page.active')), `بلا رمز: ${JSON.stringify(await gate(p))}`);
+  // بدأ التبديل: فُتح الخادم، ثم رُجع إلى قائمة الخوادم ومنها إلى الترحيب
+  await servers(); await p.locator('.gate__enter, .gate button:has-text("ادخل"), .gate button:has-text("دخول")').first().click(); await sleep(2500);
+  await back(p); await sleep(900); await back(p); await sleep(900);
+  const out = await gate(p);
+  expect(!out.page && /ادخل مع أصحابك/.test(out.text), `بعد التبديل: ${JSON.stringify(out)}`);
+  // زر «ارجع إلى …» يعيد الحساب، ثم يُوضع عليه رمز من جهاز آخر وهو على شاشة الخوادم
+  await p.evaluate(() => document.querySelector('.vwel__resume').click()); await sleep(1800);
+  await servers();
+  const set = await h.call('POST', '/v1/pin', { action: 'set', pin: '4821' }, h.first);
+  expect(set.status === 200, `وضع الرمز: ${set.status} ${JSON.stringify(set.json)}`);
+  await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); }); await sleep(3500);
+  await back(p); await sleep(1500);
+  expect((await gate(p)).lock, `حساب برمز: ${JSON.stringify(await gate(p))}`);
 });
 
 console.log(failed ? `\n${failed} رحلة فشلت` : '\nserver-journeys: كلها نجحت');

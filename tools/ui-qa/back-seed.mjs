@@ -14,6 +14,12 @@ export async function seed(h) {
       const next = (id, relationType) => ({ relationType, node: { ...media, id, idMal: id, title: { romaji: `Fixture Anime ${id}`, english: `Fixture Anime ${id}`, native: '' }, relations: { edges: [] } } });
       media.relations = { edges: [next(media.id + 100, 'SEQUEL'), next(media.id + 200, 'SIDE_STORY')] };
     }
+    // «مشابهة» المانجا: توصيات عمل رقمه n هي n+1 وn+2، فتُفتح سلسلة أعمال بعضها من بعض
+    const body = route.request().postDataJSON() ?? {};
+    if (media && /recommendations\(perPage/.test(body.query ?? '')) {
+      const n = Number(/(\d+)\s*$/.exec(String(body.variables?.q ?? ''))?.[1] ?? 10) % 30;
+      media.recommendations = { nodes: [n + 1, n + 2].map((i) => ({ mediaRecommendation: { ...media, id: 7000 + i, type: 'MANGA', format: 'MANGA', title: { romaji: `Fixture Work ${i}`, english: `Fixture Work ${i}`, native: '' }, relations: undefined, recommendations: undefined } })) };
+    }
     return route.fulfill({ json: out });
   });
   const now = Date.now(), cover = `${h.origin}/__art/cover.svg`;

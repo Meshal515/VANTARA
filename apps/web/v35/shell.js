@@ -2712,7 +2712,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') { state.stack = []; sheetReturn = null; trail.length = 0; }
     else if (push && (from !== id || (work && openWorks.get(id) && openWorks.get(id).key !== work.key))) {
       state.stack.push(from);
-      if (WORK_PAGES.has(from) && openWorks.has(from)) trail.push({ ...openWorks.get(from), depth: state.stack.length, top: sourceScroll });
+      if (WORK_PAGES.has(from) && openWorks.has(from)) trail.push({ ...openWorks.get(from), depth: state.stack.length, top: sourceScroll, ratio: from === 'detail' ? q('detailCover')?.style.getPropertyValue('--art-ratio') : null });
     }
     if (work) openWorks.set(id, work);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
@@ -2985,6 +2985,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (work && openWorks.get(prev)?.key !== work.key) {
         reopening = true;
         try { work.again(); } finally { reopening = false; }
+        // مقاس الغلاف كما كان من أول إطار: بلا هذا تقصر الصفحة فلا يعود الموضع نفسه
+        if (work.ratio) q('detailCover')?.style.setProperty('--art-ratio', work.ratio);
         restoreScroll(work.top);
         return true;
       }

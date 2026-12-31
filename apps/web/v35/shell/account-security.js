@@ -132,15 +132,17 @@ export function createAccountSecurity(ctx) {
     addEventListener('wheel', stop, { once: true, passive: true });
     // NV2: الاستعادة حين يكتمل طول الصفحة لا بعد 400ms ثابتة: محتوى يصل متأخرًا (الشبكة، الصور) كان يتركك في الأعلى.
     // تتبع تغيّر الطول حتى تبلغ الموضع أو 3 ثوانٍ، وتتوقف فور لمسة أو عجلة من المستخدم
-    const settle = () => {
+    // و`last`: الصفحة لن تطول أكثر. إن رجعت أقصر مما كانت (سطر اختفى) فأقرب موضع لها، لا حيث قصّها الطول الأول
+    const settle = (last = false) => {
       if (run !== ctx.scrollRestore || touched) return cleanup();
-      if (Math.abs(window.scrollY - top) >= 2 && document.documentElement.scrollHeight >= top + innerHeight - 2) window.scrollTo({ top, behavior: 'instant' });
+      const goal = Math.min(top, Math.max(0, document.documentElement.scrollHeight - innerHeight));
+      if (Math.abs(window.scrollY - goal) >= 2 && (last === true || goal >= top - 48)) window.scrollTo({ top: goal, behavior: 'instant' });
     };
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
     ro?.observe(document.documentElement);
     if (ro) timers.push({ disconnect: () => ro.disconnect() });
     for (const wait of [0, 120, 400, 1000, 3000]) timers.push(setTimeout(() => {
-      settle();
+      settle(wait >= 1000);
       if (wait === 3000) cleanup();
     }, wait));
   }
