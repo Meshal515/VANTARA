@@ -818,7 +818,7 @@ html[data-motion='off'] .v35 .dock {
 }
 .v35 .dock[data-kb-hidden='true'] {
   opacity: 0 !important;
-  transform: translate3d(0, calc(100% + 64px), 0);
+  transform: translate3d(-50%, calc(100% + 64px), 0); /* للأسفل في مكانه: بلا ‎-50%‎ ينزلق إلى الجانب وهو يخفت */
   transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1);
 }
 .v35 .dock-cap {
@@ -3486,13 +3486,16 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .look-swatch.on { color: var(--text-1); }
 .v35 .look-swatch--reset i { background: conic-gradient(var(--accent) 0 33%, var(--accent) 0 66%, var(--danger-solid) 0); }
 
-/* ───── انتقالات الصفحات الداخلية (page-motion.js) ─────
- * تلاشٍ خالص 400ms: الداخلة تظهر فوق، والخارجة بموضعها المرئي خلفها تتلاشى. لا شيء يتحرك. لا تمسّ الأقسام الرئيسية. */
+/* ───── حركة الصفحات (page-motion.js) ─────
+ * القديمة ثابتة تحت (5)، والستار فوقها (6)، والصفحة التي تظهر أو تذهب فوقه (7). لا تمسّ الأقسام الرئيسية. */
 .v35 .page.page-out {
   display: block;
   position: fixed;
   z-index: 5;
 }
+.v35 .page.page-out.page-over { z-index: 7; }
+.v35 .page.page-under { position: relative; z-index: 5; }
+.page-veil { position: fixed; top: 0; bottom: 0; z-index: 6; background: var(--bg); pointer-events: none; }
 /* M01/M04 (نظام الحركة): لا لمس لما يتحرك، بدرع فوقه لا بـpointer-events:none. تلك خاصية موروثة: وضعها
  * ورفعها كانا يعيدان حساب أسلوب كل عنصر في القسم أو الصفحة عند بدء الحركة ونهايتها (33–63ms لقسم واحد
  * بمعالج ×4، مقابل 1ms للدرع). الدرع يمسك اللمسة في مساحة الطبقة نفسها، فلا يصل شيء لمحتواها. */
@@ -3505,10 +3508,9 @@ html[data-motion='off'] .v35 .dock-scrim {
   inset: 0;
   z-index: 2147483647;
 }
-/* الداخلة فوق الخارجة طوال التلاشي (الخارجة خلفها) */
 .v35 .page.page-in {
   position: relative;
-  z-index: 6;
+  z-index: 7;
 }
 
 /* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
@@ -3522,9 +3524,9 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 .v35 .motion-ghosts .motion-ghost-frame::before, .v35 .motion-ghosts .motion-ghost-frame::after { content: none !important; }
 
-/* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
- * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */
-.v35 .page.page-in, .v35 .page.page-out { will-change: opacity; }
+/* تلميح للمؤلِّف أثناء التنقل فقط، للصفحة المتحركة وحدها. الشفافية وحدها: transform أو contain أو will-change: transform على
+ * صفحة فيها شريط ثابت يجعلها مرجعه بدل الشاشة فيقفز (page-motion.js: motionUnits). */
+.v35 .page.page-in, .v35 .page.page-over { will-change: opacity; }
 
 
 /* الأوراق (openSheet وورقة السيرفرات): فتح بارتفاع خفيف وتلاشٍ 240ms، وإغلاق عكسي أقصر 160ms.
@@ -4057,8 +4059,10 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock {
   height: 72px; bottom: calc(18px + var(--safe-bottom)); width: min(calc(100% - 28px), 420px);
   gap: 0; padding: 0 6px; border-radius: 36px; background: transparent; border: 1px solid transparent; box-shadow: none;
-  opacity: 1; transition: none;
+  /* لوحة المفاتيح تخفيه وتردّه بانتقاله: كان «بلا انتقال» يلغيه هنا فيختفي ويظهر فجأة عند فتح البحث والرجوع منه */
+  opacity: 1; transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+.v35 .dock.brand-dock[data-kb-hidden='true'] { transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1); }
 /* M06 (نظام الحركة): التصغير بالتمرير على الـcompositor وحده. صندوق الشريط ثابت (72px، والهدف تحت الإصبع لا
  * يتغير)، وسطحه طبقة ::before تصغر من الأسفل: translateY(6px) scaleY(.75) = ارتفاع 54 وحافة سفلى أنزل 6px كما
  * كان. نصف القطر 27px/36px بعد scaleY(.75) يصير 27×27 بالضبط، ويتغيّر مع المقياس بالمنحنى نفسه فتبقى الحواف

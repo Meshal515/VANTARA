@@ -403,10 +403,7 @@ export function mountGateCarousel({
     busy: (on) => gate.classList.toggle('gate--busy', Boolean(on)),
     faceOf,
     /** لحظة الدخول من الوجه المختار (أو من [from]: وجه لوحة الرمز). */
-    entrance: (from = faceOf()) => {
-      const item = ring[currentIndex];
-      return playEntrance(from, { avatarKey: item?.avatarKey, name: nameOf(item ?? {}) });
-    },
+    entrance: () => playEntrance(),
     teardown: () => {
       if (raf !== null) cancelAnimationFrame(raf);
       if (introFrame !== null) cancelAnimationFrame(introFrame);

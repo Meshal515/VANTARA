@@ -20,6 +20,9 @@ const toShelves = async (a, y = 150) => { await a.run((v) => scrollTo({ top: scr
 const showTab = (x, id) => x.run((k) => { const t = document.querySelector(`.pf-tab[data-kind="${k}"]`), b = t.closest('.pf-tabs'); b.scrollBy({ left: t.getBoundingClientRect().left - b.getBoundingClientRect().left - 60, behavior: 'instant' }); }, id);
 const shelfTab = (id) => (x) => x.tap(`.pf-tab[data-kind="${id}"]`);
 
+const toDoor = async (a) => { await a.run(() => document.querySelector('#worldDiscover .dw-door').click()); await a.wait(2600); };
+const toDiscover = async (a) => { await a.run(() => { document.querySelector('[data-act="openDrawer"]')?.click(); document.querySelector('.drawer [data-key="discover"]').click(); }); await a.wait(1600); await a.wait(900); };
+
 export const SCENES = {
   // ── ما يثبت القاضي نفسه: لا يصرخ على ساكنة ولا على تمرير، ويمسك عيب «المتوسّع» المعروف في 507e6921 ──
   still: { group: 'proof', app: { section: 'cinema' }, run: async (a) => [await a.see('ساكنة: السينما', () => {}, 900)] },
@@ -89,6 +92,49 @@ export const SCENES = {
         await x.run(() => window.__shell.handleBack());
       }
     }, 500)];
+  } },
+
+  // ── «اكتشف» (مقطع المالك، 31 ديسمبر 2026): فتح عمل والرجوع منه، والتصنيف ──
+  discoverWork: { group: 'discover', app: { section: 'manga' }, run: async (a) => {
+    await toDiscover(a); await toDoor(a);
+    const out = [];
+    for (const [i, name] of [[0, 'أ'], [2, 'ب']]) {
+      await a.run((n) => { const c = document.querySelectorAll('#discoverList .dw-po')[n]; c.scrollIntoView({ block: 'center', behavior: 'instant' }); c.dataset.judge = n; }, i); await a.wait(500);
+      out.push(await a.see(`اكتشف: فتح عمل من غلافه (${name})`, (x) => x.tap(`#discoverList .dw-po[data-judge="${i}"]`), 1000)); await a.wait(700);
+      out.push(await a.see(`اكتشف: رجوع إلى بطاقته (${name})`, back, 900)); await a.wait(500);
+    }
+    return out;
+  } },
+  discoverWide: { group: 'discover', app: { section: 'manga' }, run: async (a) => {
+    await toDiscover(a);
+    const at = (sel) => a.run((s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), sel);
+    await at('#worldDiscover .dw-because-head'); await a.wait(500);
+    const out = [await a.see('اكتشف: المشهد العريض إلى العمل', (x) => x.tap('#worldDiscover .dw-because-head'), 1000), (await a.wait(700), await a.see('اكتشف: رجوع من المشهد العريض', back, 900))];
+    await a.wait(500); await at('#worldDiscover .dw-door'); await a.wait(500);
+    out.push(await a.see('اكتشف: فتح تصنيف', (x) => x.tap('#worldDiscover .dw-door'), 1000), (await a.wait(700), await a.see('اكتشف: رجوع من التصنيف', back, 900)));
+    return out;
+  } },
+  discoverSearch: { group: 'discover', app: { section: 'manga' }, run: async (a) => {
+    await toDiscover(a);
+    const out = [await a.see('اكتشف: فتح البحث', (x) => x.tap('#worldDiscover .dw-find-open'), 1000), (await a.wait(700), await a.see('البحث: رجوع إلى اكتشف', back, 900))];
+    await a.wait(500); await a.run(() => document.querySelector('#worldDiscover .dw-fan').scrollIntoView({ block: 'center', behavior: 'instant' })); await a.wait(500);
+    out.push(await a.see('اكتشف: اختر لي', (x) => x.tap('#worldDiscover .dw-dice .dw-btn--go, #worldDiscover .dw-fan ~ * .dw-btn--go'), 500), (await a.wait(3200), await a.see('اختر لي: رجوع', back, 900)));
+    return out;
+  } },
+  filmSearch: { group: 'film', app: { section: 'manga', slow: 6 }, run: async (a) => {
+    await toDiscover(a);
+    return [await a.see('اكتشف والبحث', async (x) => { for (let i = 0; i < 2; i++) { await x.tap('#worldDiscover .dw-find-open'); await x.wait(1500); await back(x); await x.wait(1000); } }, 300)];
+  } },
+  /** المسار نفسه في مقطع المالك، متصلًا (FILM=1). */
+  filmDiscover: { group: 'film', app: { section: 'manga', slow: 6 }, run: async (a) => {
+    await toDiscover(a);
+    const show = (sel, n) => a.run(([s, i]) => { const c = document.querySelectorAll(s)[i]; for (const x of document.querySelectorAll('[data-judge]')) delete x.dataset.judge; c.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); c.dataset.judge = 'now'; }, [sel, n]);
+    await show('#worldDiscover .dw-door', 0); await a.wait(400);
+    return [await a.see('رحلة اكتشف', async (x) => {
+      const go = async (sel, n, stay = 1300) => { for (let i = 0; i < 60 && !await a.run(([q, k]) => document.querySelectorAll(q).length > k && !document.querySelector('.page.active .skeleton, .page.active .dw-sk'), [sel, n]); i++) await x.wait(100); await show(sel, n); await x.wait(300); await x.tap('[data-judge="now"]'); await x.wait(stay); }, leave = async () => { await back(x); await x.wait(900); };
+      await go('#worldDiscover .dw-door', 0); await go('#discoverList .dw-po', 0); await leave(); await go('#discoverList .dw-po', 2); await leave(); await leave();
+      await go('#worldDiscover .dw-because-head', 0); await leave();
+    }, 300)];
   } },
 
   // ── تبويبات الشريط ──

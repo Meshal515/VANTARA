@@ -53,7 +53,7 @@ export function createHome(ctx) {
   /** «رئيسيتي»: ترتيب المستخدم وأسماؤه وأشكاله لهذا الحساب. */
   const planOf = () => homePlan('manga', sync.user?.userId ?? null);
   const catalogs = createHomeCatalogs({
-    section: 'manga', el, toast: (t) => ctx.toast?.(t), account: () => sync.user?.userId ?? null, works: (spec) => ctx.catalogWorks(spec), openCatalog: (spec, from) => ctx.openCatalog(spec, from), adapt: (x) => x.work ?? mangaWork(x),
+    section: 'manga', el, toast: (t) => ctx.toast?.(t), account: () => sync.user?.userId ?? null, works: (spec) => ctx.catalogWorks(spec), openCatalog: (spec) => ctx.openCatalog(spec), adapt: (x) => x.work ?? mangaWork(x),
     shaped: (shape, title, items, { more } = {}) => {
       const s = sectionBlock(title, null, items, 'own', shape);
       if (more) { const b = el('button', 'link'); b.type = 'button'; b.innerHTML = `<span>الكل</span>${glyph('chevron')}`; b.setAttribute('aria-label', `عرض الكل: ${title}`); b.onclick = more; s.querySelector('.section-head').append(b); }

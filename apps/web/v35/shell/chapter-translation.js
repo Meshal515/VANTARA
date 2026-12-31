@@ -14,6 +14,12 @@ import { countLabel } from '../plural.js';
 import { refsOf, splitRefs } from '../../lib/manga-alias-store.js';
 import { agoAr } from '../updates-view.js';
 
+/**
+ * سطر زر القراءة: الفصل ومصدره. والمصادر تُجمع واحدًا بعد واحد، فالمصدر يُكتب مرة حين يُحسم: كان يتبدل تحت الإصبع خمس مرات في
+ * ثلاث ثوانٍ (مقطع المالك، 31 ديسمبر 2026، 0:50).
+ */
+export const readLine = (chapter, source, settled) => [chapter, settled ? source : ''].filter(Boolean).join(' · ');
+
 export function createChapterTranslation(ctx) {
   const { el, lookIs, openWork, renderChapters, renderTranslateToggle, sheetItem, sync, titleOf, toast, workFromRef } = ctx;
   // live: closeSheet, openSheet, q, state, translationJobs, workVerify
@@ -382,7 +388,7 @@ export function createChapterTranslation(ctx) {
       const from = teamName(next.chapter?.scanlator) || (ctx.state.current?._sources ?? []).find((x) => x.sourceId === next.sourceId)?.label || '';
       // الزر قصير وواضح: «الفصل N · المصدر» دائمًا متى عُرف الرقم؛ اسم الفصل الكامل مكانه قائمة الفصول (بلاغ المالك)
       const known = Number.isFinite(next.number) && next.number >= 0;
-      sub.textContent = [known || plainChapterName(name) ? `الفصل ${chapterNumberText(next)}` : name, from].filter(Boolean).join(' · ');
+      sub.textContent = readLine(known || plainChapterName(name) ? `الفصل ${chapterNumberText(next)}` : name, from, ctx.state.sourcesSettled !== false || Boolean(ctx.state.chapterSource));
     }
     if (resume) setResumeHead(next, started);
   }

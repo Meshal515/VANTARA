@@ -269,3 +269,19 @@ describe('تبويب يعيد بناء محتواه', () => {
     expect(of(old)).toHaveLength(1);
   });
 });
+
+// بلاغ المالك (31 ديسمبر 2026، مقطع «اكتشف» 0:50): بند «الترجمة التلقائية: شغّالة» من قائمة «المزيد» المغلقة ظهر فوق «281 فصلًا» ثلاث
+// ثوانٍ. القائمة تُرسم من جديد مع كل مصدر يصل، والوصل كان يُدخل كل جديد إلى شفافية 1 وأسلوبه يخفيه.
+describe('الوصل لا يُظهر ما أخفاه أسلوبه', () => {
+  it('بند جديد في قائمة مغلقة لا يتحرك، والقديم المخفي لا يخفت من ظاهر، ونصف الشفاف يدخل إلى شفافيته', () => {
+    host().append(...html('<nav data-h="100"><button data-h="50">لاحقًا</button></nav>'));
+    const menu = host().firstElementChild, old = menu.firstElementChild;
+    old._opacity = 0;
+    const [shut, dim] = html('<button data-h="40">الترجمة التلقائية: شغّالة</button><p data-h="30">خافت</p>');
+    shut._opacity = 0; dim._opacity = 0.5;
+    weave(host(), () => menu.replaceChildren(shut, dim));
+    expect(of(shut)).toEqual([]);
+    expect(of(old).map((c) => c.keys[0].opacity)).toEqual([0]);
+    expect(of(dim)[0].keys.map((k) => k.opacity)).toEqual([0, 0.5]);
+  });
+});

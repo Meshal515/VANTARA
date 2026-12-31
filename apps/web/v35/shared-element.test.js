@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { bezier, boxTransform, coverSize, createFlight, createJoint, flipKeyed, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
+import { bezier, boxTransform, coverSize, createJoint, flipKeyed, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
 import { DUR, EASE } from './motion-system.js';
 
 /** يطبّق transform النافذة ثم اللوح على نقاط الصورة، بلا ميل: أين تقع حواف الصورة على الشاشة فعلًا. */
@@ -130,22 +130,6 @@ describe('الوصل: الحياة', () => {
     expect([...j.node.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['b.jpg']);
     j.destroy();
     expect(document.getElementById('h').childElementCount).toBe(0);
-  });
-  it('طيران بين صفحتين: `melt` يُظهر الوجهة تحت الطائر ويذيبه فيها، ثم لا يبقى منه شيء', () => {
-    const root = document.createElement('div'), hero = document.createElement('div');
-    document.body.append(root);
-    const heroAnims = fake(hero), proto = Object.getPrototypeOf(Object.getPrototypeOf(hero));
-    const all = [];
-    proto.animate = function animate(frames, timing) { const a = { frames, timing, currentTime: 0, playbackRate: 1, effect: { updateTiming() {}, getComputedTiming: () => ({ progress: 0 }) }, pause() {}, play() {}, cancel() {} }; all.push(a); return a; };
-    try {
-      const flight = createFlight(root);
-      flight.join({ x: 0, y: 0, w: 100, h: 150 }, { x: 0, y: 0, w: 400, h: 225 }, { images: [{ src: 'a.jpg', a: 0.67, x: 0.5, y: 0.5 }], melt: hero });
-      expect(flight.busy).toBe(true);
-      expect(heroAnims[0].frames.map((f) => f.opacity)).toEqual([0, 0, 1, 1]);
-      for (const a of [...heroAnims, ...all]) a.onfinish?.();
-      expect(flight.busy).toBe(false);
-      expect(root.childElementCount).toBe(0);
-    } finally { delete proto.animate; }
   });
   it('قائمة تتبدل: المشترك يُعرف بمفتاحه ولا يدخل كجديد، وتقليل الحركة لا يترك مغادرًا', () => {
     const root = document.createElement('div');

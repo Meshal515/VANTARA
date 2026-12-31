@@ -33,6 +33,26 @@ const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
   n.click();
 }, [selector, text]);
 
+/**
+ * الانتقال الواحد (31 ديسمبر 2026) في كل إطار من الرحلة كلها: صفحة واحدة على الأكثر شبه شفافة، ولا شيء يطير بين صفحتين، والستار
+ * لا يبقى بعد الوصول. يُثبَّت مرة بعد تحميل الصفحة، ويُقرأ في آخر الرحلة.
+ */
+export function watchMotion() {
+  const out = window.__motion = { frames: 0, moves: 0, ghosts: 0, flying: 0 };
+  let was = false;
+  (function frame() {
+    const half = [...document.querySelectorAll('.page.active, .page.page-out')].filter((n) => { const o = Number(getComputedStyle(n).opacity); return o > 0.02 && o < 0.98; }).length;
+    const now = Boolean(document.querySelector('.page-in, .page-over'));
+    out.frames += 1;
+    if (now && !was) out.moves += 1;
+    if (half > 1) out.ghosts += 1;
+    if (document.querySelector('.jt-air, .page-cover, .eveil__face')) out.flying += 1;
+    was = now;
+    requestAnimationFrame(frame);
+  })();
+}
+export const readMotion = () => ({ ...window.__motion, left: document.querySelectorAll('.page-veil, .page-in, .page-out, .page-over, .page-under').length });
+
 /** افتح، ارجع، وقارن بما كان قبل الفتح. */
 async function round(page, pressBack, name, open, expected = (was) => was) {
   const mark = `${name}-${Date.now()}`, was = await page.evaluate(readScreen, mark);
@@ -55,6 +75,7 @@ export async function backJourney({ page, pressBack }) {
   await page.evaluate(seedHistory, 16);
   await page.evaluate(() => { localStorage.setItem('vantara.section', 'anime'); location.reload(); });
   await wait(1500); await home(); await wait(3000);
+  await page.evaluate(watchMotion);
   const done = [];
 
   done.push(await back('القائمة الجانبية', async () => { await click(page, '.page.active [data-act="openDrawer"]'); await wait(900); }));
@@ -94,5 +115,9 @@ export async function backJourney({ page, pressBack }) {
   });
   if (!(kept.tabs > 1 && kept.other && kept.same)) throw new Error(`تبويبات الملف: ${JSON.stringify(kept)}`);
   if (await page.evaluate(() => Boolean(document.querySelector('.pf-seal')))) done.push(await back('شرح القفل', async () => { await click(page, '.pf-seal'); await wait(700); }));
+  await wait(900);
+  const motion = await page.evaluate(readMotion);
+  if (!motion.moves || motion.ghosts || motion.flying || motion.left) throw new Error('الانتقال ليس واحدًا: ' + JSON.stringify(motion));
+  done.push({ name: 'الانتقال الواحد', ...motion });
   return { done, kept };
 }

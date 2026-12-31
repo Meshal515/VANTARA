@@ -3,7 +3,6 @@
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
 import { GENRES, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { weave } from '../motion-system.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
@@ -106,15 +105,15 @@ export function createSearchPage(ctx) {
     if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', rankResults(q0, withSources(groups.manga, extra))); }).catch(() => {});
   }
   /**
-   * أقرب نتيجة نافذة واحدة تبقى بين بحث والذي يليه: أول مرة تُفتح من غلافها، وبعدها تنقلب إلى النتيجة الجديدة. والغلاف
-   * نفسه يأتي من بطاقته في الشبكة تحته (المفتاح نفسه).
+   * أقرب نتيجة عنصر واحد يبقى بين بحث والذي يليه: مشهدها يذوب في مشهد النتيجة الجديدة. والغلاف نفسه يأتي من بطاقته في
+   * الشبكة تحته (المفتاح نفسه).
    */
   let best = null;
   function paintBest(x) {
     if (!best) {
-      const node = section('dw-best'), b = parts.btn('dw-best-b', null, () => open(best.x, best.win.node));
+      const node = section('dw-best'), b = parts.btn('dw-best-b', null, () => open(best.x));
       const art = el('span', 'dw-best-art');
-      best = { node, b, art, win: createJoint(art, { className: 'dw-jt' }), side: el('span', 'dw-best-side') };
+      best = { node, b, art, win: parts.still(art), side: el('span', 'dw-best-side') };
       b.append(art, el('i', 'dw-veil'), best.side);
       node.append(b);
     }
@@ -128,17 +127,7 @@ export function createSearchPage(ctx) {
     copy.dataset.join = 'best-copy';
     copy.append(el('span', 'dw-why', `أقرب نتيجة · ${x.kind === 'cinema' ? x.form : KIND[x.kind]}`), parts.text('span', 'dw-best-t', x.title), parts.facts(x, { form: false, count: false }));
     best.side.replaceChildren(cover, copy);
-    const src = x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover;
-    const fresh = !best.node.isConnected;
-    const put = (a) => {
-      if (best.x !== x || !best.node.isConnected) return;
-      const spec = { id: x.ref, image: { src, a: a ?? 1.78, x: 0.5, y: 0.3 }, place: (n) => { n.className = 'jt dw-jt is-full'; }, rest: { r: 0, bleed: 30 } };
-      if (!fresh && best.win.spec) return void best.win.go(spec, { turn: 26, dip: 0.16, lift: 70 });
-      const c = cover.getBoundingClientRect(), h = best.art.getBoundingClientRect();
-      best.win.show({ ...spec, image: { src: x.cover, a: cover.offsetWidth / cover.offsetHeight, x: 0.5, y: 0.5 } });
-      best.win.go(spec, { from: { x: c.left - h.left, y: c.top - h.top, w: c.width, h: c.height, r: 10 }, turn: 22, lift: 60 });
-    };
-    requestAnimationFrame(() => { const a = knownRatio(src); if (a) put(a); else void ratioOf(src).then(put); });
+    best.win.set(x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover);
     return best.node;
   }
   function paintResults() {
@@ -231,6 +220,6 @@ export function createSearchPage(ctx) {
       if (focus) setTimeout(() => ui.input.focus(), 60);
     },
     state: () => ({ world, query }),
-    destroy() { controller?.abort(); clearTimeout(timer); best?.win.destroy(); },
+    destroy() { controller?.abort(); clearTimeout(timer); },
   };
 }

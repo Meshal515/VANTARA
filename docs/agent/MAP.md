@@ -724,7 +724,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `add-account.js` ~650L — VANTARA — حساب جديد: وجهك أولًا، ثم اسمك. صفحة واحدة لثلاث حالات: (1) حساب في خادم، (2) حساب على هذا الجهاز، — exports: suggestUsername, verifyLocalPin, openAddAccount, hashLocalPin — tests: add-account.test.js, entry.test.js, residency-ten-of-ten.test.js
 - `choose-look.js` ~250L — «اختر فانتاراك»: ثلاثة أسئلة في أول تشغيل، كل واحد بين اثنين على التطبيق نفسه ملء الشاشة (v35/live-preview)… — exports: offerChoice, settleChoice, choiceDue, chooseLook — tests: choose-look.test.js
 - `cloudflare-wizard.js` ~1.1kL — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: SERVER_CRONS, WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard +5 — tests: entry.test.js, owner-recovery.test.js, prelogin-look.test.js, residency-ten-of-ten.test.js +5
-- `entry-ui.js` ~300L — مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول: — exports: el, button, ICON, initialOf, faceNode, createGlow, choiceRow, revealToggle +4 — tests: entry-world.test.js
+- `entry-ui.js` ~250L — مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول: — exports: el, button, ICON, initialOf, faceNode, createGlow, choiceRow, revealToggle +4 — tests: entry-world.test.js
 - `entry-world.js` ~300L — عالم الدخول: الفن الذي يعيش خلف كل شاشات الدخول. عنصر واحد يبقى من أول إطار حتى الرئيسية، والشاشات تتبدل فو… — exports: topIn, holdWorld, currentWorld, coverWorld — tests: entry-world.test.js
 - `gate-carousel.js` ~400L — VANTARA — صف الوجوه: المحرك الواحد لشاشات الاختيار الأربع (حسابات الخادم، الخوادم، حسابات الجهاز، حساباتي). — exports: el, LOCK_SVG, DEVICE_BADGE_SVG, mountGateCarousel
 - `join-server.js` ~450L — VANTARA — ادخل خادمًا (`openJoinServer`): صفحة واحدة بخطوتين. — exports: parseServerInviteInput, openJoinServer — tests: entry.test.js, join-server.test.js, journeys.test.js, server-life.test.js +1
@@ -811,7 +811,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
 - `motion-system.js` ~450L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +16 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-guard.test.js, motion-system.test.js +3
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
-- `page-motion.js` ~350L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +15 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
+- `page-motion.js` ~400L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +15 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
 - `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel — tests: messages.test.js
 - `presence-pace.js` ~40L — إيقاع سؤال الحضور في الأصدقاء والمجلس. كل سؤال طلب يقرأ من قاعدة الخادم (باقة Cloudflare المجانية محدودة)، — exports: presenceGap, createPresencePace — tests: presence-pace.test.js
 - `problem-report.js` ~150L — «أبلغ عن مشكلة» (قرار المالك 30 ديسمبر 2026): خانة نص واحدة لأي قسم، بلا أنواع ولا قوائم. تُرسل عملية طابور… — exports: FEATURE, REPORT_MAX, REPORTS_PER_DAY, CONFIRM_WAIT_MS, openReport, openReceivedReport — tests: problem-report.test.js
@@ -844,7 +844,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-sheet.js` ~1.4kL — exports: isAddonRoute, isCloudStreamRoute, isTorrentRoute, addonName, sourceLabel, hostName, releaseGroup, qualityLabel +14 — tests: route-validity.test.js, server-sheet-add-source.test.js, server-sheet-lifecycle.test.js, server-sheet.test.js +1
 - `settings-center.js` ~50L — مركز الإعدادات (المالك، 31 ديسمبر 2026): البحث، ثم حسابك، ثم «إدارة الخادم» لمالكه، ثم أسماء الصفحات سطرًا … — exports: CATEGORIES, parentOf, visibleCategories, categoryOf, STUDIOS, LOOKS, isStudio, placeOf — tests: honest-states.test.js, pages.test.js, settings-center.test.js, settings-glass-stable.test.js +1
 - `settings-look.css` ~600L — الإعدادات و«المظهر» و«رئيسيتي» بلغة «مكتبتي» (قرار المالك، 30 ديسمبر 2026): عنوان كبير، وأسماء بلا حاويات و…
-- `shared-element.js` ~500L — الوصل (Shared element): شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص، بعمق ثلاثي الأبعاد. — exports: coverSize, pose, mixPose, boxTransform, plateTransform, uprightTransform, foldPath, flipPath +9 — tests: card-life.test.js, shared-element.test.js
+- `shared-element.js` ~400L — الوصل داخل الصفحة: شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص. لا يعبر بين صفحتين أبدًا (قرار الم… — exports: coverSize, pose, mixPose, boxTransform, plateTransform, uprightTransform, foldPath, flipPath +7 — tests: card-life.test.js, shared-element.test.js
 - `sheet-lifecycle.js` ~100L — Lifecycle of the single shared sheet overlay (server selection, episode tools, etc). — exports: createSheetController — tests: server-manage.test.js, sheet-lifecycle.test.js
 - `shell.js` ~5.0kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, createKeyboardDockController, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, final-stabilization.test.js +9
 - `side-dock.js` ~50L — عمود جانبي للشاشة العريضة. — exports: sideDock — tests: side-dock.test.js
@@ -915,13 +915,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/v35/discover/
 - `browse.js` ~200L — صفحة تصنيف أو كتالوج: مشهد باسمه، والعوالم تحته، وثلاثة ترتيبات، ثم شبكة بلا نهاية يكسرها مشهد عريض كل بضعة — exports: createBrowse
 - `news.js` ~50L — «آخر التحديثات»: صفحة واحدة للأقسام الثلاثة تُفتح من «اكتشف» ومن كل قسم. الخط الزمني نفسه ومحركه (updates-v… — exports: sharpCover, createNewsPage — tests: world.test.js
-- `parts.js` ~200L — أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو — exports: WORLDS, KIND, darkInk, createParts
-- `pick.js` ~250L — «اختر لي»: عجلة أغلفة بعمق، تدور من ضغطتك ثم تهدأ على عمل واحد فيُفتح مشهده. لا تعطيك ما في مكتبتك ولا ما خرج — exports: reelPose, reelFrames, createPick — tests: world.test.js
-- `routes.js` ~150L — الوصل بين صفحات «اكتشف»: البلاطة تصير رأس صفحتها، والمروحة تفتح إلى العجلة، وأيقونة البحث تتمدد إلى خانته، — exports: WORK_ART, imageIn, poseOn, createRoutes
+- `parts.js` ~250L — أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو — exports: WORLDS, KIND, darkInk, createParts
+- `pick.js` ~200L — «اختر لي»: عجلة أغلفة بعمق، تدور من ضغطتك ثم تهدأ على عمل واحد فيُفتح مشهده. لا تعطيك ما في مكتبتك ولا ما خرج — exports: reelPose, reelFrames, createPick — tests: world.test.js
 - `scene.js` ~200L — مشهد «اكتشف» الافتتاحي: عمل واحد يملأ الشاشة، وتقلّبه أنت (سحب، أو الشريط المصوّر على الكمبيوتر، أو الأسهم). — exports: createScene
 - `search.js` ~250L — البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف — exports: createSearchPage — tests: world.test.js
 - `summit.js` ~70L — القمة: منصة واحدة وقائمة أسماء. حين تختار اسمًا يظهر عمله فوق السابق في مكانه، والسابق تحته حتى يكتمل: لا ف… — exports: createSummit
-- `world.js` ~400L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, createDiscoverWorld — tests: world.test.js
+- `world.js` ~350L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, createDiscoverWorld — tests: world.test.js
 
 ## apps/web/v35/downloads/
 - `active.js` ~200L — (section of downloads.js createDownloadsUI) — exports: metaLine, row, summaryBar, trackList
@@ -1005,7 +1004,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `account-security.js` ~150L — PIN وحذف الحساب (section of shell.js mountV35) — exports: MAIN_PAGES, askCurrentPin, padResult, pinFace, restoreScroll, scrollOf, showDeleting — tests: scroll-restore.test.js
 - `card-facts.js` ~200L — ما تقوله نافذة البطاقة عن عملها (card-life.js): اسمه وحقائقه وأين وقفت، ومشهده وشعاره، وما تفعله أزراره. — exports: budget, createCardFacts — tests: card-facts.test.js
 - `cards.js` ~750L — الصور والبطاقات (section of shell.js mountV35) — exports: DEX_TRIED_KEY, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf +11
-- `chapter-translation.js` ~600L — ترجمة الفصول مقدمًا (section of shell.js mountV35) — exports: chapterMessage, chapterNumberText, continueRow, jobCard, openSourcesSheet, openTranslateAhead, paintProgress, paintRanges +6
+- `chapter-translation.js` ~600L — ترجمة الفصول مقدمًا (section of shell.js mountV35) — exports: chapterMessage, chapterNumberText, continueRow, jobCard, openSourcesSheet, openTranslateAhead, paintProgress, paintRanges +6 — tests: read-line.test.js
 - `collections.js` ~20L — المجموعات والاستكشاف والبحث (section of shell.js mountV35) — exports: COLLECTIONS
 - `discover.js` ~150L — وصل «اكتشف» الواحد بالقشرة: من أين يفتح العمل، وما تعرفه عن مكتبتك، وآخر التحديثات التي عند هذا الجهاز. — exports: baseRef, kindOfRef, createDiscoverShell
 - `drawer-nav.js` ~400L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1 — tests: drawer-settled.test.js

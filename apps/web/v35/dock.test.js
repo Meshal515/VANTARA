@@ -130,6 +130,19 @@ describe('layer model', () => {
     expect(document.getElementById('home').classList.contains('layering')).toBe(false);
   });
 
+  // صورة المالك (31 ديسمبر 2026، 6:39): الترويسة «MANGA» والرئيسية سوداء كلها خلف المبدّل
+  it('the shown section is never prepared as an absent one, even when a section change was not reported to the layers', () => {
+    const host = document.getElementById('home'), v = views();
+    const layers = createLayers({ views: v, host, current: 'anime' }); // الظاهر المانجا، والنموذج يظنه الأنمي
+    layers.prepare();
+    expect(v.manga.classList.contains('layer-standby')).toBe(false);
+    expect(v.anime.classList.contains('layer-standby')).toBe(true);
+    layers.unprepare();
+    layers.go('anime');
+    tick(600);
+    expect([layers.section, v.anime.hidden, v.manga.hidden]).toEqual(['anime', false, true]);
+  });
+
   it('a prepared section is transparent, not hidden, so screen readers are told to skip it until it is shown', () => {
     const host = document.getElementById('home'), v = views();
     const layers = createLayers({ views: v, host, current: 'manga' });

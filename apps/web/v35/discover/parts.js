@@ -125,7 +125,25 @@ export function createParts({ el, glyph, genreAr }) {
     if (!old.length) return;
     run(next, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, onDone: () => old.forEach((n) => n.remove()) });
   }
-  // ───── الوصل: ما تتشاركه صفحات «اكتشف» فوق shared-element.js ─────
+  /** مشهد واحد يملأ مكانه: صورته تظهر بتلاشيها حين تصل، والتالية تذوب فوقها. لا تتحرك ولا تكبر. */
+  function still(host) {
+    let now = null;
+    host.classList.add('dw-still-host');
+    const fade = (n, from, to, onDone) => run(n, [{ opacity: from }, { opacity: to }], { duration: DUR.big, easing: EASE.move, onDone });
+    return {
+      set(src, at = '50% 30%') {
+        if (src === now) return;
+        now = src;
+        if (!src) { for (const n of [...host.children]) fade(n, 1, 0, () => n.remove()); return; }
+        const n = pic(src, '', { eager: true, at }), had = host.childElementCount > 0;
+        const put = () => { if (now !== src) return; const quick = !had && !n.dataset.late; if (quick) host.append(n); else if (had) crossfade(host, n); else { host.append(n); fade(n, 0, 1); } };
+        if (n.complete && n.naturalWidth) return put();
+        n.dataset.late = '1';
+        n.addEventListener('load', put, { once: true });
+      },
+    };
+  }
+  // ───── الوصل داخل الصفحة: ما تتشاركه صفحات «اكتشف» فوق shared-element.js ─────
   /** ضوء من ألوان الغلاف: يُموّه مرة في لوحة صغيرة وتُمدّ، فلا مرشّح حي بعرض الشاشة يُحسب مع كل إطار. */
   function light(src) {
     const c = el('canvas', 'dw-amb in'), from = el('img');
@@ -205,5 +223,5 @@ export function createParts({ el, glyph, genreAr }) {
     return s;
   }
 
-  return { glow, light, stackStates, stackSwap, stackKeep, stackTurn, join, section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, names };
+  return { glow, light, stackStates, stackSwap, stackKeep, stackTurn, join, section, btn, text, pic, star, facts, mark, poster, wide, skeleton, note, crossfade, still, names };
 }

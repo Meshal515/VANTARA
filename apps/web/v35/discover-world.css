@@ -91,7 +91,10 @@
 .v35 .dw-scene-art > .dw-shot { will-change: transform, opacity; }
 .v35 .dw-shot > .dw-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .v35 .dw-shot > .dw-book { position: absolute; inset-inline: 0; top: calc(124px + var(--safe-top)); margin-inline: auto; height: calc(var(--dw-h) - 382px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-sm); box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); transform: perspective(900px) rotateY(-13deg); }
-/* النافذة (shared-element.js): مشهد يملأ، أو كتاب واقف. الميل والظل من scene.js لأنهما جزء من الحركة */
+/* مشهد واحد يملأ مكانه (parts.still) */
+.v35 .dw-still-host > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v35 .dw-pick-scene { position: absolute; inset: 0; }
+/* نافذة البطاقة على الكمبيوتر والتابلت (card-window.js فوق shared-element.js) */
 .v35 .jt { position: absolute; display: block; transform-origin: 50% 50%; }
 .v35 .jt-clip { position: absolute; inset: 0; overflow: hidden; }
 .v35 .jt-plate { position: absolute; inset: 0; transform-origin: 0 0; }
@@ -99,10 +102,6 @@
 .v35 .jt-shadow { position: absolute; inset: 0; opacity: 0; border-radius: var(--r-sm); box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); }
 .v35 .jt-gloss { position: absolute; inset: 0; opacity: 0; background: linear-gradient(to right, rgb(255 255 255 / 0.28), rgb(var(--ink) / 0.34) 2.5%, rgb(255 255 255 / 0.1) 5%, transparent 12%); }
 .v35 .jt-was { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
-.v35 .jt-air { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
-.v35 .jt-veil { position: absolute; inset: 0; }
-.v35 .dw .jt-over.jt-over { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; background: none; }
-.v35 .jt-over * { transition: none; animation: none; }
 .v35 .dw-lift { position: absolute; inset: auto 0 6px; padding-inline: var(--dw-g); }
 .v35 .dw-copy { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .v35 .dw-texts { display: grid; width: 100%; }
@@ -151,9 +150,6 @@
 .v35 .jt-wait { opacity: 0 !important; }
 .v35 .dw-was { position: absolute; inset-inline: 0; pointer-events: none; }
 .v35 .dw-grid.is-held { opacity: 0.4; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
-.v35 .jt-pill > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.v35 .jt-cap { border-radius: 50%; }
-.v35 .jt-pill-icon { width: 22px; height: 22px; color: var(--text-1); }
 .v35 .dw-stage-text { grid-area: 1 / 1; display: grid; justify-items: start; }
 .v35 .dw-body { position: relative; padding-bottom: calc(var(--dock-space) + 40px); }
 .v35 .dw-sec { position: relative; padding-top: var(--sp-48); }

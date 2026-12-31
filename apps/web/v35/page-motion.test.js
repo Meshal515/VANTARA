@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MOTION, WORK_READY_MS, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, motionUnits, pageIn, pageOut, readyGate, settleIn, veil } from './page-motion.js';
+import { MOTION, WORK_READY_MS, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, readyGate, settleIn, veil } from './page-motion.js';
 
 afterEach(() => { finishPageMotion(); vi.unstubAllGlobals(); });
 
@@ -8,14 +8,22 @@ function page(rect = { top: -900, left: 0, width: 390, height: 3000 }) {
   const anims = [];
   const classes = new Set();
   return {
+    isConnected: true,
     style: {},
     classList: { add: (c) => classes.add(c), remove: (...names) => names.forEach(c => classes.delete(c)), contains: (c) => classes.has(c) },
     getBoundingClientRect: () => rect,
     animate: vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), finished: new Promise(() => {}) }; anims.push(a); return a; }),
     anims,
     classes,
+    veils: [],
+    before(n) { this.veils.push(n); n.isConnected = true; n.remove = () => { n.isConnected = false; }; },
+    setAttribute() {},
+    ownerDocument: { createElement: () => page({ top: 0, left: 0, width: 0, height: 0 }) },
   };
 }
+/** قيم خاصية في إطارات حركة، مع مواضعها الزمنية. */
+const track = (a, key) => a.frames.map((f) => [f.offset ?? null, Number(f[key])]);
+const of = (n, key) => n.anims.find((a) => key in a.frames[0]);
 /** صفحة عمل بمحتوى وشريط ثابت معلَن: الاندفاع على المحتوى، والشريط والصفحة نفسها لا تُحوَّل. */
 function work(rect = { top: 0, left: 0, width: 390, height: 2400 }) {
   const p = page(rect);
@@ -29,20 +37,51 @@ function work(rect = { top: 0, left: 0, width: 390, height: 2400 }) {
 }
 const doc = (motion) => ({ documentElement: { dataset: motion ? { motion } : {} } });
 
-describe('page fade (MOTION.ms fade in, the leaving page fades out behind)', () => {
-  it('only opacity changes, in and out, 400ms, with the new page above the old', () => {
+// قرار المالك (31 ديسمبر 2026): «فيد إن فيد أوت، مع اندفاع للداخل واندفاع للخارج. هذه معتمدة». وكانت الصفحتان تتلاشيان معًا فوق
+// بعضهما فيُقرأ نصهما مختلطًا، وكل كتلة من المحتوى تندفع طبقةً وحدها. هذه الاختبارات بُدّلت مع السلوك عن قصد.
+describe('one page transition: the old page never moves, a solid veil covers it, the new page fades in as it pushes in', () => {
+  it('open: nothing on the old page animates; the veil fills before the new page is half visible; 400ms, one curve', () => {
     const a = page(); const b = page();
     pageOut(a, { doc: doc() }); pageIn(b, { doc: doc() });
-    expect(a.anims[0].frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-    expect(b.anims[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(a.anims[0].opts.duration).toBe(MOTION.ms);
-    expect(b.anims[0].opts.duration).toBe(MOTION.ms);
-    expect(b.classes.has('page-in')).toBe(true);
+    expect(a.anims).toEqual([]);
+    const [shade] = a.veils;
+    expect(track(shade.anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
+    expect(track(of(b, 'opacity'), 'opacity')).toEqual([[null, 0], [0.3, 0], [null, 1]]);
+    expect(of(b, 'scale').frames.map((f) => f.scale)).toEqual([String(MOTION.push), String(MOTION.push), '1']);
+    for (const x of [...shade.anims, ...b.anims]) expect(x.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
+    expect([a.classes.has('page-out'), a.classes.has('page-over'), b.classes.has('page-in')]).toEqual([true, false, true]);
   });
-  it('back is the same fade: no direction, no movement', () => {
+  it('back is the same transition reversed: the page fades out as it pushes out, then the veil lifts off a page that does not move', () => {
     const a = page(); const b = page();
     pageOut(a, { back: true, doc: doc() }); pageIn(b, { back: true, doc: doc() });
-    expect(JSON.stringify([a.anims[0].frames, b.anims[0].frames])).not.toMatch(/transform|translate|scale/);
+    expect(b.anims).toEqual([]);
+    expect(b.classes.has('page-under')).toBe(true);
+    expect(a.classes.has('page-over')).toBe(true);
+    expect(track(of(a, 'opacity'), 'opacity')).toEqual([[null, 1], [0.7, 0], [null, 0]]);
+    expect(of(a, 'scale').frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push), String(MOTION.push)]);
+    expect(track(a.veils[0].anims[0], 'opacity')).toEqual([[null, 1], [0.6, 1], [null, 0]]);
+    finishPageMotion();
+    expect([a.classes.size, b.classes.size, a.veils[0].isConnected]).toEqual([0, 0, false]);
+  });
+  it('two moving layers at most: the page and its veil', () => {
+    const a = page(); const b = page();
+    b.children = [page(), page(), page()];
+    pageOut(a, { doc: doc() }); pageIn(b, { doc: doc() });
+    expect([a.veils[0], b, ...b.children, a].filter((n) => n.anims.length)).toEqual([a.veils[0], b]);
+  });
+  it('a quick Back continues from what is on screen, never flashes opaque', () => {
+    vi.stubGlobal('getComputedStyle', (n) => ({ opacity: String(n.at ?? 1), scale: '0.98' }));
+    const home = page(), work = page();
+    pageOut(home, { doc: doc() }); pageIn(work, { doc: doc() });
+    work.at = 0.4; home.veils[0].at = 0.9;
+    const now = pageMotionState(work);
+    expect(now).toMatchObject({ opacity: 0.4, scale: 0.98, veil: 0.9 });
+    expect(now.cover).toBeCloseTo(0.6);
+    finishPageMotion();
+    pageOut(work, { back: true, visual: now, doc: doc() });
+    expect(work.anims.filter((x) => 'opacity' in x.frames[0]).at(-1).frames[0].opacity).toBe(0.4);
+    expect(work.anims.filter((x) => 'scale' in x.frames[0]).at(-1).frames[0].scale).toBe('0.98');
+    expect(work.veils[0].anims[0].frames[0].opacity).toBe(0.9);
   });
   it('the leaving page stays where it was on screen (scroll and side rail), then is restored', () => {
     const a = page({ top: -924, left: 260, width: 1180, height: 3000 });
@@ -53,7 +92,7 @@ describe('page fade (MOTION.ms fade in, the leaving page fades out behind)', () 
     finishPageMotion();
     expect(a.classes.has('page-out')).toBe(false);
     expect(a.style).toMatchObject({ top: '', left: '', width: '' });
-    expect(a.anims[0].cancel).toHaveBeenCalled();
+    expect(a.veils[0].isConnected).toBe(false);
   });
   it('reduced motion: nothing animates', () => {
     const a = page(); const b = page();
@@ -90,14 +129,14 @@ describe('tabs inside a page (one rule for all of VANTARA)', () => {
 
 
 describe('entry never pins the page (#323: the pin caused a 60px marquee jump when released)', () => {
-  it('no spacer, no fixed viewport, no transform on the page itself, for any work page', () => {
+  it('no spacer, no fixed viewport, no transform on a page that owns a fixed bar, for any work page', () => {
     for (const id of ['cinema', 'anime', 'detail']) {
       const { p, hero } = work(); p.id = id;
       p.before = vi.fn();
-      pageIn(p, { depth: true, doc: doc() });
+      pageIn(p, { doc: doc() });
       expect(p.before).not.toHaveBeenCalled();
       expect(p.style.position).toBeUndefined();
-      expect(p.anims[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+      expect(JSON.stringify(p.anims.map((x) => x.frames))).not.toMatch(/transform|scale/);
       expect(hero.anims[0].frames[0].scale).toBe(String(MOTION.push));
       finishPageMotion();
     }
@@ -106,19 +145,25 @@ describe('entry never pins the page (#323: the pin caused a 60px marquee jump wh
 
 // الأشرطة الثابتة (الرجوع، الزر العائم) قفزت عند نهاية الحركة: transform على الصفحة يجعلها مرجع position:fixed
 describe('work detail depth transition: the content pushes, the page and its fixed bars never transform', () => {
-  it('fades the page and pushes every content unit in and out (MOTION), never the declared fixed bar', () => {
+  it('a page with a declared fixed bar: what is around the bar pushes in and out, never the bar nor the page', () => {
     const a = work(), b = work();
-    pageOut(a.p, { depth: true, doc: doc() }); pageIn(b.p, { depth: true, doc: doc() });
-    expect(a.p.anims[0].frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-    expect(b.p.anims[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    pageOut(a.p, { back: true, doc: doc() }); pageIn(b.p, { doc: doc() });
     expect(JSON.stringify([a.p.anims, b.p.anims].flat().map((x) => x.frames))).not.toMatch(/transform|scale/);
-    for (const u of [a.hero, a.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push)]);
-    for (const u of [b.hero, b.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual([String(MOTION.push), '1']);
+    for (const u of [a.hero, a.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push), String(MOTION.push)]);
+    for (const u of [b.hero, b.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual([String(MOTION.push), String(MOTION.push), '1']);
     expect(a.bar.animate).not.toHaveBeenCalled();
     expect(b.bar.animate).not.toHaveBeenCalled();
     for (const x of [...a.p.anims, ...b.p.anims, ...a.hero.anims, ...b.hero.anims]) expect(x.opts.duration).toBe(MOTION.ms);
     finishPageMotion();
     expect(a.hero.anims[0].cancel).toHaveBeenCalled();
+  });
+  it('what is off the screen is not promoted', () => {
+    vi.stubGlobal('innerHeight', 844);
+    const { p, hero, body } = work();
+    body.getBoundingClientRect = () => ({ top: 900, bottom: 4000, left: 0, width: 390, height: 3100 });
+    hero.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, width: 390, height: 500 });
+    pageIn(p, { doc: doc() });
+    expect([hero.anims.length, body.anims.length]).toEqual([1, 0]);
   });
   it('motionUnits: siblings of every ancestor of a fixed bar, not the ancestors nor the bars', () => {
     const { p, bar, hero, body } = work();
@@ -153,28 +198,33 @@ describe('work detail depth transition: the content pushes, the page and its fix
 });
 
 describe('الموحد يتبع العقد نفسه: الطبقة الفرعية تخرج وتدخل كأي صفحة', () => {
-  it('الرجوع إلى الطبقة: العمل يغادر بتلاشٍ وتراجع (لا يُمسَك معتمًا)، والطبقة تدخل بتلاشٍ واندفاع', () => {
-    const work = page({ top: 0, left: 0, width: 390, height: 2500 });
-    pageOut(work, { depth: true, doc: doc() });
-    expect(work.anims[0].frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-    const origin = page();
-    const onComplete = vi.fn();
-    handoffSurface(origin, { enter: true, onComplete, doc: doc() });
-    expect(origin.anims[0].frames).toEqual([{ opacity: 0, scale: String(MOTION.push) }, { opacity: 1, scale: '1' }]);
-    expect(origin.anims[0].opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
+  it('فتح طبقة وإغلاقها: ستار ثم ظهور مع اندفاع للداخل، والعكس في الإغلاق', () => {
+    const layer = page({ top: 0, left: 0, width: 390, height: 844 }), done = vi.fn();
+    const arrived = vi.fn();
+    layerIn(layer, { doc: doc(), onComplete: arrived });
+    expect(arrived).not.toHaveBeenCalled();
+    expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, 0], [0.3, 0], [null, 1]]);
+    expect(of(layer, 'scale').frames.at(-1).scale).toBe('1');
+    expect(track(layer.veils[0].anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
+    layerOut(layer, done, { doc: doc() });
+    expect(arrived).toHaveBeenCalledOnce();
+    const out = layer.anims.filter((x) => 'opacity' in x.frames[0]).at(-1);
+    expect(track(out, 'opacity')).toEqual([[null, 1], [0.7, 0], [null, 0]]);
+    expect(out.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.exit });
+    expect(done).not.toHaveBeenCalled();
     finishPageMotion();
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(work.classes.has('page-out')).toBe(false);
+    expect(done).toHaveBeenCalledOnce();
+    expect(layer.veils.some((v) => v.isConnected)).toBe(false);
   });
-  it('فتح عمل من الطبقة: تخرج بتلاشٍ وتراجع، وتُقاطَع نظيفًا', () => {
-    const modal = page();
-    const onComplete = vi.fn();
+  it('عمل من الطبقة: الطبقة هي القديمة فلا تندفع، تذهب إلى لون الخلفية قبل أن تظهر الصفحة، وتُقاطَع نظيفًا', () => {
+    const modal = page(), onComplete = vi.fn();
     handoffSurface(modal, { doc: doc(), onComplete });
-    expect(modal.anims[0].frames).toEqual([{ opacity: 1, scale: '1' }, { opacity: 0, scale: String(MOTION.push) }]);
-    expect(modal.anims[0].opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.exit });
+    expect(track(modal.anims[0], 'opacity')).toEqual([[null, 1], [0.4, 0], [null, 0]]);
+    expect(JSON.stringify(modal.anims[0].frames)).not.toMatch(/scale/);
     handoffSurface(modal, { enter: true, doc: doc() });
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(modal.anims[0].cancel).toHaveBeenCalledOnce();
+    expect(track(modal.anims[1], 'opacity')).toEqual([[null, 0], [0.6, 0], [null, 1]]);
   });
   it('الرئيسية تحت الطبقة العائدة محجوبة طوال دخولها (لا صفحة ثالثة ظاهرة)', () => {
     const home = page();
@@ -187,18 +237,21 @@ describe('الموحد يتبع العقد نفسه: الطبقة الفرعية
 // بوابة الجاهزية: الانتقال كله ينتظر أساس صفحة العمل أو المهلة، ثم يبدأ دفعة واحدة من إطاره الأول
 describe('بوابة جاهزية صفحة العمل', () => {
   const playable = () => { const p = page(); p.animate = vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), pause: vi.fn(), play: vi.fn(), finished: new Promise(() => {}) }; p.anims.push(a); return a; }); return p; };
-  it('المغادرة والداخلة متوقفتان على إطارهما الأول حتى تُعلن الجاهزية، ثم تبدآن معًا', async () => {
+  it('الضغطة تُجاب فورًا بتعتيم القديمة وهي مرئية، والداخلة متوقفة على إطارها الأول؛ وحين تجهز يكتمل الستار وتظهر', async () => {
     const g = readyGate(10_000);
     const a = playable(), b = playable();
     pageOut(a, { gate: g.promise, doc: doc() }); pageIn(b, { gate: g.promise, doc: doc() });
-    expect(a.anims[0].pause).toHaveBeenCalled(); expect(b.anims[0].pause).toHaveBeenCalled();
-    expect(a.anims[0].play).not.toHaveBeenCalled(); expect(b.anims[0].play).not.toHaveBeenCalled();
-    expect(g.opened).toBe(false);
+    const [shade] = a.veils;
+    expect(shade.anims).toHaveLength(1);
+    expect(shade.anims[0].frames.at(-1).opacity).toBeLessThan(0.6);
+    expect(b.anims[0].pause).toHaveBeenCalled();
+    expect(b.anims[0].play).not.toHaveBeenCalled();
+    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.5', scale: 'none' }));
     g.ready();
     await g.promise;
     await Promise.resolve();
-    expect(g.opened).toBe(true);
-    expect(a.anims[0].play).toHaveBeenCalled(); expect(b.anims[0].play).toHaveBeenCalled();
+    expect(shade.anims[1].frames.map((f) => f.opacity)).toEqual([0.5, 1, 1]);
+    expect(b.anims[0].play).toHaveBeenCalled();
   });
   it('المهلة تفتح البوابة إن تأخر القسم', async () => {
     vi.useFakeTimers();
@@ -238,10 +291,10 @@ describe('one motion contract for every section', () => {
   });
   it('cinema gets the same push in and out as any work page', () => {
     const a = work(); a.p.id = 'cinema';
-    pageOut(a.p, { depth: true, doc: doc() });
+    pageOut(a.p, { back: true, doc: doc() });
     expect(a.hero.anims[0].frames.at(-1).scale).toBe(String(MOTION.push));
     const b = work(); b.p.id = 'cinema';
-    pageIn(b.p, { depth: true, doc: doc() });
+    pageIn(b.p, { doc: doc() });
     expect(b.hero.anims[0].frames[0].scale).toBe(String(MOTION.push));
     expect(b.hero.anims[0].opts.easing).toBe(MOTION.enter);
   });
@@ -249,10 +302,10 @@ describe('one motion contract for every section', () => {
 
 // ملاحظة المالك (#323): الشريط ظهر كاملًا فوق صفحة العمل وهي تغادر. يدخل ويخرج مع الصفحة بالعقد نفسه
 describe('the bottom bar follows the page motion contract', () => {
-  it('enters with the destination: fade + push in, same duration and curve', () => {
+  it('comes back with the page it belongs to, as the veil lifts: same duration and curve', () => {
     const nav = page();
     dockIn(nav, { doc: doc() });
-    expect(nav.anims[0].frames).toEqual([{ opacity: 0, scale: String(MOTION.push) }, { opacity: 1, scale: '1' }]);
+    expect(nav.anims[0].frames).toEqual([{ opacity: 0, scale: String(MOTION.push) }, { opacity: 0, scale: String(MOTION.push), offset: 0.6 }, { opacity: 1, scale: '1' }]);
     expect(nav.anims[0].opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
     expect(JSON.stringify(nav.anims[0].frames)).not.toMatch(/transform|translate/); // translate محجوز للوحة المفاتيح
   });
@@ -311,7 +364,7 @@ describe('the push is measured when the motion really starts (after the gate), n
     const { p, hero } = work();
     let open;
     const gate = new Promise((r) => { open = r; });
-    pageIn(p, { depth: true, gate, doc: doc() });
+    pageIn(p, { gate, doc: doc() });
     expect(hero.animate).not.toHaveBeenCalled();
     open();
     await gate; await Promise.resolve();
@@ -327,7 +380,7 @@ describe('no page is rebuilt while it moves (afterMotion)', () => {
     const ran = [];
     afterMotion(p, () => ran.push('still'));
     expect(ran).toEqual(['still']);
-    pageIn(p, { depth: true, doc: doc() });
+    pageIn(p, { doc: doc() });
     expect(motionActive(p)).toBe(true);
     afterMotion(p, () => ran.push('later'));
     expect(ran).toEqual(['still']);

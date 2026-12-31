@@ -1,6 +1,6 @@
 /**
  * كتالوجات الشخص على الرئيسيات الأربع: القوائم التي أضافها صفوفًا، وأي قائمة يعرضها بلاطة بصورتها. بلاطتان متجاورتان أو أكثر
- * تصيران صفًا واحدًا. الضغط على البلاطة يفتح صفحة القائمة، وصورتها تكبر من مكانها إلى رأس الصفحة (discover/routes.js).
+ * تصيران صفًا واحدًا. الضغط على البلاطة يفتح صفحة القائمة (discover/browse.js).
  * الاختيار والترتيب في «رئيسيتي»، والحفظ في lib/home-layout.js.
  */
 import { catalogChoices, readAddonRows } from '../lib/addon-rows.js';
@@ -69,7 +69,7 @@ export function paintArt(box, art) {
 
 /**
  * @param {{ section: string, el: Function, account: () => string|null, getRuntime?: Function, shaped: (shape: string, title: string, items: object[], opts?: object) => HTMLElement,
- *   adapt: (x: object) => object, openCatalog: (spec: object, from?: object) => void, works?: (spec: object) => object[] }} ctx
+ *   adapt: (x: object) => object, openCatalog: (spec: object) => void, works?: (spec: object) => object[] }} ctx
  */
 export function createHomeCatalogs(ctx) {
   const { section, el, shaped, adapt } = ctx;
@@ -87,7 +87,7 @@ export function createHomeCatalogs(ctx) {
   const keep = (id, stamp, make) => { const hit = kept.get(id); if (hit?.stamp === stamp) return hit.node; const node = make(); kept.set(id, { stamp, node }); return node; };
 
   // ───── البلاطة ─────
-  async function openAddon(id, title, from) {
+  async function openAddon(id, title) {
     // كل ضغطة لها جواب: الإضافات تأخذ لحظة بعد فتح التطبيق، وإضافة حُذفت يُقال إنها حُذفت. كانت البلاطة تسكت في الحالتين
     const slow = setTimeout(() => ctx.toast?.('نحضّر إضافاتك…'), 350);
     try {
@@ -96,7 +96,7 @@ export function createHomeCatalogs(ctx) {
       clearTimeout(slow);
       const addon = catalogChoices(runtime.registry.list(), section).find((c) => c.key === id);
       if (!addon) ctx.toast?.('إضافة هذا الكتالوج غير مثبّتة أو موقوفة');
-      if (addon) ctx.openCatalog({ world: section === 'unified' ? 'cinema' : section, title: title || addon.title, note: addon.addonName, addon }, from);
+      if (addon) ctx.openCatalog({ world: section === 'unified' ? 'cinema' : section, title: title || addon.title, note: addon.addonName, addon });
     } catch { clearTimeout(slow); ctx.toast?.('تعذّر فتح إضافاتك الآن. جرّب بعد لحظة'); }
   }
   function tile(id, plan) {
@@ -113,10 +113,10 @@ export function createHomeCatalogs(ctx) {
       if (art) paintArt(pic, art);
       b.append(pic, el('span', 'hc-shade'), name);
       b.onclick = () => {
-        const from = { node: b, art: pic, label: name }, look = art?.src || art?.alt ? { art: { src: artUrl(art.src) ?? art.alt, mark: pic.classList.contains('is-mark') } } : {};
+        const look = art?.src || art?.alt ? { art: { src: artUrl(art.src) ?? art.alt, mark: pic.classList.contains('is-mark') } } : {};
         const page = pageOf(section, id, { own: plan.own, title, works });
-        if (page) ctx.openCatalog({ ...page, ...look }, from);
-        else void openAddon(id, title, from).then(() => {});
+        if (page) ctx.openCatalog({ ...page, ...look });
+        else void openAddon(id, title);
       };
       return b;
     });

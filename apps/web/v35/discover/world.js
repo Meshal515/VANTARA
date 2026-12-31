@@ -8,13 +8,12 @@ import { glyph } from '../icons.js';
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
-import { ratioOf, knownRatio, track } from '../shared-element.js';
+import { track } from '../shared-element.js';
 import { DUR, SHIFT, reduced, reveal } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 import { createPick } from './pick.js';
-import { createRoutes, imageIn, poseOn } from './routes.js';
 import { createScene } from './scene.js';
 import { createSummit } from './summit.js';
 
@@ -30,33 +29,10 @@ export function createDiscoverWorld(ctx) {
   let world = 'all';
   try { const v = localStorage.getItem(WORLD_KEY); if (WORLDS.some(([w]) => w === v)) world = v; } catch { /* */ }
   let feed = null, ui = null, bodySig = '', offDepth = null, watcher = null, loading = false, failed = false;
-  const routes = createRoutes({ root: ctx.root, page: q });
-  /** يفتح العمل من حيث لمسته: الغلاف أو المشهد نفسه يعبر إلى صفحته، ويرجع إلى مكانه. */
-  const open = (x, node = null) => { routes.toWork(() => sourceOf(x, node)); ctx.openItem(x); };
-  /** ما فوق المشهد (تظليله ونصه): يخرج معه ويخفت، فلا يختفي الشعار فجأة ولا يسطع المشهد دفعة. */
-  function coverOf(node) {
-    const over = node.closest('.dw-scene, .dw-stage, .dw-best-b');
-    if (!over) return null;
-    const copy = () => {
-      const wrap = el('div', 'dw'), box = el('div', `jt-over ${over.className}`);
-      box.dataset.kind = over.dataset.kind ?? '';
-      wrap.append(box);
-      for (const n of over.querySelectorAll(':scope > .dw-shade, :scope > .dw-lift, :scope > .dw-veil, :scope > .dw-best-side, :scope > .dw-stage-info')) box.append(n.cloneNode(true));
-      return wrap;
-    };
-    // النص الحقيقي يختفي ما دام المشهد الطائر يحمل نسخته: الشعار والزر لا يُريان مرتين
-    copy.real = [...over.querySelectorAll(':scope > .dw-lift, :scope > .dw-best-side, :scope > .dw-stage-info')];
-    return copy;
-  }
-  function sourceOf(x, node) {
-    if (!node?.isConnected) return null;
-    const wide = x.wide && knownRatio(x.wide) ? { src: x.wide, a: knownRatio(x.wide), x: 0.5, y: 0.3 } : null;
-    if (node.joint) { const s = node.joint.source(); return s && { ...s, wide, veil: coverOf(node) }; }
-    const art = node.querySelector('[data-join-art]') ?? node, image = imageIn(art);
-    return image && { node: art, image, wide, pose: poseOn(art) };
-  }
+  /** فتح العمل صفحة كأي صفحة: انتقالها في page-motion.js وحده. */
+  const open = (x) => ctx.openItem(x);
   const shared = {
-    ...ctx, parts, open, routes, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
+    ...ctx, parts, open, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
     back: () => ctx.goBack(), openPick: () => pick.open(world, { now: true, fan: ui?.body.querySelector('.dw-fan') ?? null }),
     loadCatalog: (choice, world) => loadAddonCatalog(choice, ctx.addonRuntime, { section: world }).then((l) => unique(l.map((m) => (world === 'anime' && !/^tt\d+$/.test(m.id) ? fromAddonAnime(m) : fromCinema(m))).filter(Boolean))),
   };
@@ -93,7 +69,6 @@ export function createDiscoverWorld(ctx) {
       b.dataset.join = `still:${x.ref}`;
       const art = el('span', 'dw-still-art');
       art.dataset.joinArt = '';
-      void ratioOf(x.wide);
       const cover = el('span', 'dw-still-cover');
       if (x.kind === 'manga') { ctx.mangaCover(cover, x); art.append(parts.light(x.small ?? x.cover)); }
       else { art.append(parts.pic(x.wide ?? x.cover, '', { fallback: x.cover, at: x.wide ? null : '50% 22%' })); cover.append(parts.pic(x.small ?? x.cover)); }
@@ -116,12 +91,12 @@ export function createDiscoverWorld(ctx) {
     list.slice(0, 10).forEach((g) => {
       const face = faceOf(feed, world, g);
       const art = el('span', 'dw-door-art'), name = el('span', 'dw-door-t', genreAr(g));
-      const b = parts.btn('dw-door', null, () => { routes.toHead(b, { art, label: name }); browse.open({ world, genre: g, title: genreAr(g) }); });
+      const b = parts.btn('dw-door', null, () => browse.open({ world, genre: g, title: genreAr(g) }));
       b.dataset.join = `genre:${g}`;
       art.dataset.joinArt = '';
       name.dataset.joinText = '';
       b.append(art, name);
-      if (face) { art.append(parts.pic(face.src, '', { at: face.at })); void ratioOf(face.src); }
+      if (face) { art.append(parts.pic(face.src, '', { at: face.at })); }
       box.append(b);
     });
     s.append(box);
@@ -167,7 +142,7 @@ export function createDiscoverWorld(ctx) {
 
   /** باب كتالوج: ثلاثة أغلفة واقفة، والاسم كبير. */
   function catalogDoor(c, run) {
-    const b = parts.btn('dw-cat', null, () => { routes.toHead(b, { art: covers.firstChild, label: name }); run(); });
+    const b = parts.btn('dw-cat', null, run);
     b.dataset.join = `cat:${c.title}`;
     const covers = el('span', 'dw-cat-covers');
     for (const x of c.items.slice(0, 3)) { const p = el('span'); p.dataset.kind = x.kind; p.append(parts.pic(x.small ?? x.cover, '', { fallback: x.cover })); covers.append(p); }
@@ -356,7 +331,7 @@ export function createDiscoverWorld(ctx) {
     const bar = el('header', 'dw-bar');
     const worlds = parts.names(WORLDS, world, setWorld, { cls: 'dw-worlds', label: 'العالم' });
     // البحث صفحة وحده (قرار المالك: «اكتشف غير البحث»): هنا بابه فقط
-    const find = parts.btn('dw-side dw-find-open', 'بحث', () => { routes.toSearch(find); ctx.openSearch(); });
+    const find = parts.btn('dw-side dw-find-open', 'بحث', () => ctx.openSearch());
     find.innerHTML = glyph('search', { size: 22 });
     bar.append(el('i', 'dw-bar-bg'), el('h1', null, 'اكتشف'), worlds.nav, find);
     const body = el('div', 'dw-body');
@@ -378,13 +353,11 @@ export function createDiscoverWorld(ctx) {
     refreshNews() { if (ui && feed && ctx.currentPage() === 'discover' && scrollY < innerHeight * 0.4) paintBody(); },
     enter(w) { if (WORLDS.some(([k]) => k === w)) { world = w; try { localStorage.setItem(WORLD_KEY, w); } catch { /* */ } if (ui) { ui.worlds.set(w); ui.root.dataset.world = w; } } ctx.showPage('discover'); },
     browse: (spec) => { browse.open({ title: spec.genre ? genreAr(spec.genre) : 'الكل', ...spec }); },
-    /** كتالوج من الرئيسية: صورة بلاطته تكبر إلى رأس صفحته، وترجع إلى مكانها. */
-    catalog: (spec, from = null) => { if (from && imageIn(from.art)) routes.toHead(from.node, from); browse.open(spec); },
+    /** كتالوج من الرئيسية. */
+    catalog: (spec) => browse.open(spec),
     pick: (w) => pick.open(w ?? world, { now: true }),
-    /** القشرة تعلن تبديل الصفحة قبله وبعده: الوصل بين الصفحات (routes.js). */
-    leaving: (from, to, push) => routes.leaving(from, to, push), arrived: () => routes.arrived(),
     open,
     state: () => ({ world }),
-    destroy() { watcher?.disconnect(); offDepth?.(); browse.destroy(); routes.destroy(); summit.destroy(); },
+    destroy() { watcher?.disconnect(); offDepth?.(); browse.destroy(); summit.destroy(); },
   };
 }
