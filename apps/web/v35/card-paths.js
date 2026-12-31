@@ -84,7 +84,7 @@ export function installCardPaths(root, { el, glyph, life = null, back = () => {}
     const rtl = getComputedStyle(s).direction === 'rtl' ? -1 : 1;
     s.scrollBy({ left: dir * rtl * pageStep(m), behavior: isReduced() ? 'auto' : 'smooth' });
   }
-  const overflows = (s) => s.scrollWidth > s.clientWidth + 6 && /auto|scroll/.test(getComputedStyle(s).overflowX);
+  const overflows = (s) => s.scrollWidth > s.clientWidth + 6 && getComputedStyle(s).overflowX !== 'visible';
   function sync() {
     if (!shelf) return;
     const at = Math.abs(shelf.scrollLeft), max = shelf.scrollWidth - shelf.clientWidth;
@@ -183,14 +183,14 @@ export function installCardPaths(root, { el, glyph, life = null, back = () => {}
   let pads = 0, poll = 0, held = {}, wait = {};
   const press = {
     0: () => { const n = doc.activeElement; if (n && n !== doc.body) n.click(); else go([0, 1]); },
-    1: () => { if (life?.opened) life.close(); else back(); },
+    1: () => { if (life?.opened) life.dismiss(); else back(); },
     2: () => { const n = doc.activeElement; if (n?.matches?.(CARD)) void life?.open(n, { focus: true }); },
     4: () => { const s = doc.activeElement?.closest?.(SHELVES); if (s) turn(s, -1); },
     5: () => { const s = doc.activeElement?.closest?.(SHELVES); if (s) turn(s, 1); },
     12: () => arrowKey([0, -1]), 13: () => arrowKey([0, 1]), 14: () => arrowKey([-1, 0]), 15: () => arrowKey([1, 0]),
   };
   function arrowKey(dir) {
-    if (life?.opened?.contains(doc.activeElement)) { if (dir[0]) life.opened.step(-dir[0], true); else life.close(); return; }
+    if (life?.opened?.contains(doc.activeElement)) { if (dir[0]) life.opened.step(-dir[0], true); else life.dismiss(); return; }
     go(dir);
   }
   function read() {
