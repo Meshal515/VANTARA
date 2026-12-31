@@ -20,7 +20,7 @@ import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
-import { foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
+import { farRows, foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -720,6 +720,21 @@ await journey('صورة قُطعت شبكتها (31 ديسمبر): تظهر وح
   const seen = await page.evaluate(healPictures);
   if (!seen.during.there || seen.during.seen || !seen.seen || seen.asked !== 2 || seen.line < 100 || seen.row < 60) throw new Error('الصورة لم تتعافَ: ' + JSON.stringify(seen));
   return seen;
+});
+await journey('الصفوف البعيدة (31 ديسمبر): نائمة خارج الشاشة، وتظهر بأغلفتها حين تصلها، وموضعك لا يتحرك بعد الرجوع إليه', async () => {
+  const out = {};
+  for (const section of ['anime', 'cinema']) {
+    await device.shell(`am force-stop ${PKG}`);
+    await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+    const page = await appPage(device, PKG, 60_000);
+    await boot(page, { section, demo: true });
+    await page.waitForFunction((s) => document.querySelectorAll(`#${s}Home section img`).length > 12, section, { timeout: 45_000 });
+    await new Promise((r) => setTimeout(r, 1500));
+    const seen = out[section] = await page.evaluate(farRows, { section, visibleSrc: VISIBLE_FN });
+    await page.screenshot({ path: join(OUT, `far-rows-${section}.png`) }).catch(() => {});
+    if (seen.mode !== 'auto' || !seen.woke || !seen.seen || !seen.asleep || Math.abs(seen.y) > 2 || Math.abs(seen.moved) > 2) throw new Error('الصفوف البعيدة: ' + JSON.stringify(out));
+  }
+  return out;
 });
 await journey('البحث (31 ديسمبر): يفتح على القسم الذي أنت فيه، وفيه عشرة أعمال وأبواب قبل أن تكتب، ولو كان التخزين ممتلئًا والمصدر لا يرد', async () => {
   const page = await appPage(device, PKG, 60_000);

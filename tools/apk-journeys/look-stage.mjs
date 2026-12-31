@@ -87,3 +87,25 @@ export async function healPictures() {
     return { during, asked, ms, seen: seenNow(), line: Math.round(line.width), row: Math.round(row.height) };
   } finally { Object.defineProperty(HTMLImageElement.prototype, 'src', real); stage.remove(); }
 }
+
+/**
+ * الصفوف البعيدة في الرئيسية نائمة (core.css، ذاكرة رسم WebView): الأخير لا يُرسم وأنت فوق، ويظهر بأغلفته حين تصله، وينام حين
+ * تتركه، وحين ترجع إلى موضعك تجد الصف نفسه في مكانه نفسه.
+ */
+export async function farRows({ section, visibleSrc }) {
+  const visible = new Function(`return (${visibleSrc})`)(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), slept = new Map();
+  const root = document.querySelector(`#${section}Home`), rows = () => [...root.querySelectorAll('section:not(.ah-hero):not(.cn-bill)')].filter((n) => n.getBoundingClientRect().height > 40);
+  document.addEventListener('contentvisibilityautostatechange', (e) => slept.set(e.target, e.skipped), true);
+  const to = async (y) => { scrollTo({ top: y, behavior: 'instant' }); await wait(900); };
+  const last = rows().filter((n) => n.querySelector('img')).at(-1), name = last.querySelector('h2, h3')?.textContent.trim() ?? last.className;
+  const mode = getComputedStyle(last).contentVisibility;
+  await to(scrollY + last.getBoundingClientRect().top - 160);
+  // الصف يأخذ مقاسه الحقيقي حين يُرسم، فيُقصد مرة ثانية من مكانه الجديد
+  await to(scrollY + last.getBoundingClientRect().top - 160);
+  const here = scrollY, top = Math.round(last.getBoundingClientRect().top), woke = slept.get(last) !== true;
+  let seen = 0; for (let i = 0; i < 30 && !seen; i++) { seen = [...last.querySelectorAll('img')].filter(visible).length; if (!seen) await wait(100); }
+  await to(0);
+  const asleep = slept.get(last) === true;
+  await to(here);
+  return { rows: rows().length, name, mode, woke, seen, asleep, y: Math.round(scrollY - here), moved: Math.round(last.getBoundingClientRect().top) - top };
+}

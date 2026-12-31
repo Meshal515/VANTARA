@@ -13,7 +13,9 @@ export async function mountBanner() {
   stage.id = 'designStage';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   const host = el('div');
-  stage.append(host);
+  // ما تحت المسرح لا يُرسم: جدار الترحيب يتحرك خلف البنر، ولا يجتمعان في التطبيق، وعلى محاكٍ بلا كرت شاشة ينزل الرسم إلى إطار في
+  // الثانية فلا تصل حركة الإصبع إلى الصفحة أصلًا (31 ديسمبر 2026)
+  stage.append(el('style', null, '#root { display: none !important }'), host);
   document.body.append(stage);
   const seen = (window.__banner = { opened: 0, peeked: 0, followed: 0, view: null });
   const works = ['A', 'B', 'C'].map((title, i) => ({ id: i + 1, title, poster: art(i * 110), score: 8, genres: [] }));
@@ -53,6 +55,7 @@ export async function mountMangaBanner() {
   stage.dataset.section = 'manga';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   stage.innerHTML = '<section class="mg-hero" data-k="hero"><div class="mg-amb" data-k="heroAmb"></div><div class="mg-stage" data-k="heroTrack"></div><div class="mg-copy" data-k="heroCopy"></div></section>';
+  stage.append(el('style', null, '#root { display: none !important }')); // كما في mountBanner
   document.body.append(stage);
   const q = (k) => stage.querySelector(`[data-k="${k}"]`);
   const state = { heroIndex: 0, heroTimer: null, heroItems: [0, 1, 2, 3, 4].map((i) => ({ id: i + 1, title: `W${i}`, genres: [], cover: art(i * 70) })) };
