@@ -7,6 +7,7 @@
  * الطبقات، والأقرب يغلب: هذا العمل، ثم الجهاز، ثم الحساب، ثم ما يقترحه الخادم، ثم الافتراضي. الخادم يقترح ولا يفرض. وما يأتي من خادم أو من
  * «شكل» شاركه أحد غير موثوق: لا يُقبل إلا ضبط معرّف هنا بقيمة من نوعه، ولا كود ولا أسرار (المفاتيح ليست ضبطًا).
  */
+import { saveWithRelief } from './storage-relief.js';
 const KEY = 'vantara.prefs.v1';
 /** «لهذا العمل وحده»: لكل حساب جدوله على هذا الجهاز، وأقدمها يُنسى بعد السقف. */
 const WORKS = 'vantara.prefs.works.v1';
@@ -59,13 +60,15 @@ function workValues() {
   try { works = new Map(Object.entries(plain(JSON.parse(localStorage.getItem(worksKey()) ?? '{}')))); } catch { works = new Map(); }
   return works;
 }
+/** اختيار بيد الشخص: الذاكرات المؤقتة تُفسح له قبل أن يُقال «لم يُحفظ». */
+const small = () => { try { return localStorage; } catch { return null; } };
 function writeWork(work, id, value, title) {
   const all = workValues(), old = all.get(work), values = { ...plain(old?.values) };
   if (value === undefined) delete values[id]; else values[id] = value;
   all.delete(work);
   if (Object.keys(values).length) all.set(work, { title: title ?? old?.title ?? null, values });
   while (all.size > MAX_WORKS) all.delete(all.keys().next().value);
-  try { localStorage.setItem(worksKey(), JSON.stringify(Object.fromEntries(all))); return true; } catch { return false; }
+  return saveWithRelief(small(), worksKey(), JSON.stringify(Object.fromEntries(all)));
 }
 /** الأعمال التي لها قيمة خاصة لأحد هذه الضبوط، الأحدث أولًا: `[{ work, title, values }]`. */
 export const workPrefs = (idList) => [...workValues()].map(([work, w]) => ({ work, title: w?.title ?? null, values: Object.fromEntries(Object.entries(plain(w?.values)).map(([id, v]) => [id, clean(defs.get(id), v)]).filter(([id, v]) => idList.includes(id) && v !== undefined)) }))
@@ -93,7 +96,7 @@ function write(layer, patch) {
   if (layer === 'account' && account) { account.write(patch); return true; }
   const next = deviceValues();
   for (const [id, v] of Object.entries(patch)) if (v === undefined) delete next[id]; else next[id] = v;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); return true; } catch { return false; }
+  return saveWithRelief(small(), KEY, JSON.stringify(next));
 }
 /** @param {{ layer?: 'device'|'account', work?: string, title?: string }} [o] ‏«هذا الجهاز فقط» يكتب فوق ما يتبع الحساب، وwork لعمل واحد */
 export function setPref(id, value, { layer = defs.get(id)?.scope, work = null, title = null } = {}) {

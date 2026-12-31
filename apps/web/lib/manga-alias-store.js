@@ -7,6 +7,7 @@
  * (`canonicalIndex` في catalog.js)، ومنها تُربط المراجع القديمة بالعمل.
  */
 
+import { storageFor } from './roomy-storage.js';
 import { saveWithRelief } from './storage-relief.js';
 import { RANK, createIdentityGraph } from './work-identity.js';
 
@@ -17,7 +18,7 @@ const MAX_LEARNED = 4000;
 
 const read = (key) => {
   try {
-    return JSON.parse(globalThis.localStorage?.getItem(key) ?? 'null') ?? {};
+    return JSON.parse(storageFor(key)?.getItem(key) ?? 'null') ?? {};
   } catch {
     return {};
   }
@@ -27,7 +28,7 @@ const read = (key) => {
 export let storageFailures = 0;
 const write = (key, value) => {
   // الكاش يُفسح أولًا (lib/storage-relief.js)، والإعلان فقط إن بقي ممتلئًا
-  const ok = saveWithRelief(globalThis.localStorage, key, JSON.stringify(value));
+  const ok = saveWithRelief(storageFor(key), key, JSON.stringify(value));
   if (!ok) storageFailures++;
   return ok;
 };

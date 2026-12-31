@@ -18,6 +18,7 @@ import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, m
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
+import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
@@ -1279,6 +1280,29 @@ await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خط
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return backJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
+});
+
+await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه التطبيق ينتقل كاملًا إلى القاعدة الكبيرة عند الإقلاع، والإعداد الذي كان يُرفض يُحفظ ويبقى بعد إعادة التشغيل', async () => {
+  const start = async () => {
+    // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق
+    await device.shell('input keyevent KEYCODE_HOME'); await new Promise((r) => setTimeout(r, 3000));
+    await device.shell(`am force-stop ${PKG}`);
+    await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+    const page = await appPage(device, PKG, 60_000);
+    await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    return page;
+  };
+  const full = await (await appPage(device, PKG, 60_000)).evaluate(fillStorage);
+  if (!full.refused) throw new Error('المساحة لم تمتلئ، فلا يثبت شيء: ' + JSON.stringify(full));
+  let page = await start();
+  const moved = await page.evaluate(readAfterMove, { save: true });
+  if (moved.movedMs == null || moved.first !== 'Journey 0' || moved.last !== 'Journey 2499' || moved.fill !== full.fill) throw new Error('النقل ناقص: ' + JSON.stringify({ full, moved }));
+  if (!moved.saved || moved.skip !== 45 || moved.warned) throw new Error('الإعداد لم يُحفظ بعد النقل: ' + JSON.stringify(moved));
+  page = await start();
+  const again = await page.evaluate(readAfterMove, { save: false });
+  if (again.skip !== 45 || again.last !== 'Journey 2499') throw new Error('لم يبقَ بعد إعادة التشغيل: ' + JSON.stringify(again));
+  await page.evaluate(emptyStorage);
+  return { full, moved, again };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
