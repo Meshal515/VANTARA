@@ -13,6 +13,7 @@ import { createWorkFlow } from '../flow.js';
 import { heroDots } from '../home-look.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
 import { KIND } from './parts.js';
+import { healImage } from '../../lib/image-heal.js';
 
 const WIDE = '(min-width: 700px)';
 const wide = () => Boolean(globalThis.matchMedia?.(WIDE).matches);
@@ -82,8 +83,9 @@ export function createScene(ctx) {
   }
   /** ما عندنا الآن بلا انتظار: صورة المصغّرة أو الغلاف، ثم يتضح في مكانه. */
   const quick = (x) => {
-    for (const src of [x.wide, x.cover, x.small]) if (src && knownRatio(src)) return { extra: null, image: { ...imageOf(x, null), src, a: knownRatio(src) }, rough: true };
-    return null;
+    for (const src of [x.wide, x.cover, x.small]) if (src && knownRatio(src)) return { extra: null, image: { ...imageOf(x, null), src }, rough: true };
+    // لم تُحمَّل منه صورة بعد (شبكة بطيئة): الاسم والأزرار الآن، وصورته تصل فوق ما قبلها. كان هيكلًا بلا كلمة حتى تنزل الكبيرة كاملة
+    return { extra: null, image: imageOf(x, null), rough: true };
   };
 
   function textOf(x, extra) {
@@ -127,13 +129,21 @@ export function createScene(ctx) {
     const layer = el('div', `dw-shot ${x.kind === 'manga' ? 'is-book' : 'is-full'}`);
     const pic = Object.assign(el('img', x.kind === 'manga' ? 'dw-book' : 'dw-full'), { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', src: image.src });
     pic.style.objectPosition = `${image.x * 100}% ${image.y * 100}%`;
+    // رابط فشل: بديله، ثم يُطلب من جديد وحده (lib/image-heal.js). كانت تبقى سوداء تحت الاسم حتى يُقفل التطبيق
+    const others = [x.cover, x.small].filter((s) => s && s !== image.src);
+    const seen = new Promise((ok) => {
+      const drawn = () => void (pic.decode?.() ?? Promise.resolve()).then(ok, ok);
+      pic.addEventListener('load', drawn, { once: true });
+      pic.addEventListener('error', () => { const next = others.shift(); if (next) { pic.src = next; return; } ok(); healImage(pic, [image.src, x.cover]); });
+      if (pic.complete && pic.naturalWidth) drawn();
+    });
     if (x.kind === 'manga') layer.append(parts.light(x.small ?? x.cover));
     layer.append(pic);
-    return { layer, pic };
+    return { layer, pic, seen };
   }
   function build(ref) {
     const x = workOf(ref), data = prepare(x).value ?? quick(x);
-    const { layer, pic } = pictureOf(x, data.image), root = textOf(x, data.extra);
+    const { layer, pic, seen } = pictureOf(x, data.image), root = textOf(x, data.extra);
     // ظهر بما عندنا، وفنه يصل بعده: يتضح في مكانه
     if (data.rough) void prepare(x).then((d) => {
       if (!layer.isConnected || d.image.src === data.image.src) return;
@@ -141,7 +151,7 @@ export function createScene(ctx) {
       fine.style.objectPosition = `${d.image.x * 100}% ${d.image.y * 100}%`;
       void (fine.decode?.() ?? Promise.resolve()).then(() => { if (layer.isConnected) { pic.after(fine); run(fine, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move, fill: 'none', onDone: () => pic.remove() }); } }, () => {});
     });
-    return { art: layer, root, copy: [...root.children], steady: [], shown: pic.decode?.().catch(() => {}) };
+    return { art: layer, root, copy: [...root.children], steady: [], shown: seen };
   }
   const byRef = { layers: (a, b) => dots.layers(...[a, b].map((r) => Math.max(0, list.findIndex((x) => x.ref === r)))), set: (r) => dots.set(Math.max(0, list.findIndex((x) => x.ref === r))) };
   const flow = createWorkFlow({

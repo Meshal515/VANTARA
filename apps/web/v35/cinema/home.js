@@ -72,7 +72,8 @@ export function createCinemaHome(ctx) {
 
   // صف المتابعة ظاهر، وما يقوله هو و«أتابعها»، والبيانات التي رُسمت منها الرئيسية (anime/home.js: refreshHome)
   let contRow = null, contSays = '', painted = null;
-  const saysOf = () => JSON.stringify([ctx.state.kind, continuing()]);
+  const saysOf = () => JSON.stringify([ctx.state.kind, continuing()]), newsOf = () => (ctx.state.updates ?? []).map((g) => `${g.ref ?? g.id}#${g.key ?? g.label ?? ''}`).join();
+  let paintedNews = '';
   const continueRow = (cont, plan) => {
     if (!cont.length) return null;
     const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
@@ -81,8 +82,10 @@ export function createCinemaHome(ctx) {
   function refreshHome(data) {
     if (!data) return;
     const says = saysOf(), k = ctx.state.kind;
-    if (data === painted && says === contSays) return;
-    if (data !== painted || !contRow?.isConnected) return void renderHome(data);
+    // «آخر التحديثات» وصلت بعد الرسم: كانت لا تظهر في الجلسة كلها
+    const fresh = newsOf() !== paintedNews;
+    if (data === painted && says === contSays && !fresh) return;
+    if (data !== painted || fresh || !contRow?.isConnected) return void renderHome(data);
     const next = continueRow(continuing().filter((w) => k === 'all' || k === w.type), homePlan('cinema', deps.sync?.user?.userId ?? null));
     if (next) contRow.replaceWith(next); else contRow.remove();
     contRow = next;
@@ -110,6 +113,7 @@ export function createCinemaHome(ctx) {
     contSays = saysOf();
     contRow = continueRow(cont, plan);
     painted = data;
+    paintedNews = newsOf();
     if (contRow) rows.push(['continue', contRow]);
     const later = shelf('later').filter((x) => !x.type || wants(x.type));
     list('later', 'أتابعها', later.slice(0, 16), { more: () => openLibrary('later') });

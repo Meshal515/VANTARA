@@ -810,7 +810,8 @@ export function createCinema(deps) {
       });
       return;
     }
-    if (deps.currentPage() !== 'cinema') return;
+    // غادرها قبل أن تصل: تُرسم حين يعود. كانت تبقى هيكلًا بلا مواسم ولا زر
+    if (deps.currentPage() !== 'cinema') { state.whenBack = () => { if (token !== state.token) return; renderDetail(full); if (!local) void similar(full, token); }; return; }
     // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
     const late = deps.workShown?.() ?? false;
     renderDetail(full);
@@ -1527,5 +1528,7 @@ export function createCinema(deps) {
       return { unseen: aired.length - seen, minutes: Number.parseInt(m.runtime, 10) || null, started: seen > 0 };
     } };
   };
-  return { show, back, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
+  const returned = () => { const paint = state.whenBack; state.whenBack = null; paint?.(); };
+  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

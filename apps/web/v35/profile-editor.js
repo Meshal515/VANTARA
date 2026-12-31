@@ -362,7 +362,7 @@ export function openProfileEditor(ctx) {
     cropping = false;
     if (!crop) return;
     if (crop.error) return void showError('تعذّر على الجهاز فتح هذه الصورة. جرّب صيغة أخرى مثل JPG أو PNG أو GIF.');
-    let blob;
+    let blob, why = '';
     preparing = true;
     refresh();
     try {
@@ -373,17 +373,17 @@ export function openProfileEditor(ctx) {
         blob = await encodeStatic(drawCrop(crop.img, crop.rect, TARGETS[kind]), TARGETS[kind].budget);
       }
     } catch (error) {
-      showError(
-        error instanceof MediaError && error.code === 'too_large'
-          ? 'الصورة كبيرة حتى بعد الضغط. جرّب مقطعًا أقصر أو صورة أصغر.'
-          : 'تعذّر تجهيز الصورة. جرّب صورة أخرى.',
-      );
+      why = error instanceof MediaError && error.code === 'too_large'
+        ? 'الصورة كبيرة حتى بعد الضغط. جرّب مقطعًا أقصر أو صورة أصغر.'
+        : 'تعذّر تجهيز الصورة. جرّب صورة أخرى.';
       return;
     } finally {
       URL.revokeObjectURL(crop.url);
       preparing = false;
       showNote('');
       refresh();
+      // بعد مسح «نجهّز…»: العنصر واحد، فكان السبب يُمسح لحظة ظهوره
+      if (why) showError(why);
     }
     if (kind === 'avatar') draft.avatarBlob = blob;
     else draft.bannerBlob = blob;

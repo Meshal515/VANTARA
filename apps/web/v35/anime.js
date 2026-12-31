@@ -556,6 +556,7 @@ export function createAnime(deps) {
     paintHero(state.detail ?? m);
     // لمسة أو عجلة أثناء التحميل = المستخدم يتصفّح؛ لا نعيده للأعلى بعدها
     let userScrolled = false;
+    const returning = Boolean(deps.isReopening?.());
     const touched = () => (userScrolled = true);
     const INPUT = ['touchstart', 'wheel', 'keydown'];
     for (const ev of INPUT) window.addEventListener?.(ev, touched, { once: true, passive: true });
@@ -570,7 +571,9 @@ export function createAnime(deps) {
       if (episode) state.episodeRange = Math.floor((episode - 1) / animeEpisodesSection().EP_PAGE);
       // لا يُعاد بناء الصفحة وهي تتحرك (تدخل أو تغادر): الملء بعد انتهاء الحركة، ولا ملء لصفحة غادرها المستخدم
       const fill = () => {
-        if (token !== state.detailToken || deps.currentPage() !== 'anime') return;
+        if (token !== state.detailToken) return;
+        // غادرها قبل أن تصل (إعدادات، ملف): تُملأ حين يعود. كانت تبقى هيكلًا بلا حلقات
+        if (deps.currentPage() !== 'anime') { state.whenBack = fill; return; }
         // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
         const late = deps.workShown?.() ?? false;
         fillWork(full);
@@ -582,7 +585,8 @@ export function createAnime(deps) {
       else fill();
       if (!local) void locateWork(full, token);
       // لحظة أرسلها صديق: ورقة سيرفرات الحلقة جاهزة من ثانيتها
-      if (episode && (position != null || play)) playEpisode(full, episode, { position, clip });
+      // ومن رجع قبل أن تصل التفاصيل لا تنفتح له الورقة فوق الرئيسية أو المحادثة
+      if (episode && (position != null || play) && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip });
       // الحلقة المقصودة تُعلَّم في القائمة؛ لا ننزلق إليها إلا لمن طلب قائمة الحلقات صراحة
       const target = episode ? q('anime').querySelector(`[data-ep="${episode}"]`) : null;
       if (target) {
@@ -591,7 +595,8 @@ export function createAnime(deps) {
       }
       if (deps.currentPage() === 'anime') {
         if (target && focusEpisodes) target.scrollIntoView({ block: 'center' });
-        else if (window.scrollY > 0 && !userScrolled) window.scrollTo?.({ top: 0, behavior: 'instant' });
+        // رجوع إلى عمل كان مفتوحًا: موضعه يعيده الرجوع، ولا تقفز صفحته إلى أعلاها
+        else if (window.scrollY > 0 && !userScrolled && !returning) window.scrollTo?.({ top: 0, behavior: 'instant' });
       }
       // عناوين الحلقات من MAL: تُكتب في صفوفها، وتدعم الأعمال الطويلة (>100 حلقة) بجلب الصفحة المناسبة
       const targetEp = episode || resumePoint(full)?.episode || 1;
@@ -1988,5 +1993,7 @@ export function createAnime(deps) {
     if (!m || isMovie(m)) return null;
     return { idMal: m.idMal ?? null, left: () => { const seen = seenCountOf(m); return { unseen: Math.max(0, episodeCount(m) - seen), minutes: m.duration ?? null, started: seen > 0 }; } };
   };
-  return { show, back, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
+  const returned = () => { const fill = state.whenBack; state.whenBack = null; fill?.(); };
+  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

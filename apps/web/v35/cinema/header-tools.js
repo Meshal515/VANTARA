@@ -454,6 +454,7 @@ export function createCinemaHeaderTools(ctx) {
       }
       const similarHost = el('div', 'cn-similar');
       similarHost.id = 'cinemaSimilar';
+      if (alike?.id === m.id && alike.list.length) similarHost.append(rail('قد يعجبك', alike.list.map(slim), undefined, { shelf: null }));
       body.append(similarHost);
     } else {
       body.append(el('div', 'cn-skel cn-skel-btn'), el('div', 'cn-skel cn-skel-line'), el('div', 'cn-skel cn-skel-line short'));
@@ -491,6 +492,7 @@ export function createCinemaHeaderTools(ctx) {
   }
 
   /** «قد يعجبك»: الأشهر من نفس النوع الأول، بلا العمل نفسه. */
+  let alike = null; // آخر «قد يعجبك» وعمله: الصفحة يُعاد رسمها بعد إغلاق المشغّل فكان الصف يختفي
   async function similar(m, token) {
     const genre = m.genres?.[0];
     if (!genre) return;
@@ -498,6 +500,7 @@ export function createCinemaHeaderTools(ctx) {
       const list = (await catalog(m.type, 'top', { genre })).filter((x) => x.id !== m.id).slice(0, 14);
       if (token !== ctx.state.token) return;
       const host = q('cinemaSimilar');
+      alike = { id: m.id, list };
       if (host && list.length) host.replaceChildren(rail('قد يعجبك', list.map(slim), undefined, { shelf: null }));
     } catch {
       // إضافة لا تُفشل الصفحة

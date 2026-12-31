@@ -2816,6 +2816,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       });
     }
     if (id === 'home' && from !== 'home') afterDock(homeBack);
+    if (from !== id && id === 'anime') afterDock(() => anime.returned?.());
+    if (from !== id && id === 'cinema') afterDock(() => cinema.returned?.());
     sectionOf.set(id, root.dataset.section);
     // رفيق بلا شريط سفلي: لا مساحة محجوزة له تحت خانة الكتابة
     root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
@@ -4549,7 +4551,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
