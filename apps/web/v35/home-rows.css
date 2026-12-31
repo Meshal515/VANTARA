@@ -1,22 +1,22 @@
 /* الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css). */
-.v35 .hr-wide { flex: 0 0 auto; width: 272px; display: grid; gap: 4px; padding: 0; border: 0; background: none; color: var(--text-1); font-family: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.v35 .hr-wide-art { display: block; aspect-ratio: 16 / 9; margin-bottom: 5px; border-radius: 16px; overflow: hidden; background: var(--surface-2); }
-.v35 .cinema-home .hr-wide-art { border-radius: 6px; }
+.v35 .hr-wide { flex: 0 0 auto; width: 272px; display: grid; gap: var(--sp-4); padding: 0; border: 0; background: none; color: var(--text-1); font-family: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .hr-wide-art { display: block; aspect-ratio: 16 / 9; margin-bottom: var(--sp-6); border-radius: var(--r-lg); overflow: hidden; background: var(--surface-2); }
+.v35 .cinema-home .hr-wide-art { border-radius: var(--r-cinema); }
 .v35 .hr-wide-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.v35 .hr-wide strong { font-size: 15px; font-weight: 700; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
-.v35 .hr-wide small { font-size: 13px; font-weight: 500; color: var(--text-3); }
-.v35 .hr-strip { display: flex; gap: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+.v35 .hr-wide strong { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); line-height: var(--lh-body); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.v35 .hr-wide small { font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-3); }
+.v35 .hr-strip { display: flex; gap: var(--sp-12); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
 /* الموحدة: العريض شريط، والمرقّم رقم فوق الغلاف كقوائم الأقسام */
 .v35 .uv-ranked .uv-po { position: relative; }
 .v35 .uv-rank { display: block; margin-bottom: var(--sp-6); font-size: var(--fs-title-lg); line-height: 1; font-weight: var(--fw-title); font-variant-numeric: tabular-nums; color: var(--text-1); }
 .v35 .uv-sec.cn-addon-row > .cn-note { margin: 0 var(--uv-g); }
 .v35 :is(.an-home, .uv) .cn-addon-row > :is(.cn-note, .cn-skel-line) { margin-inline: var(--uv-g, var(--gutter)); text-align: start; }
 /* ───── كتالوج بلاطةً (home-catalogs.js): صورته واسمه كبيرًا عليها. وحدها بعرض الصفحة، ومع جاراتها صف واحد ───── */
-.v35 .hc-row { --hc-r: 22px; display: flex; gap: 12px; margin-block: 34px 6px; padding-inline: var(--uv-g, var(--gutter)); scroll-padding-inline: var(--uv-g, var(--gutter)); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.v35 .hc-row { --hc-r: var(--r-pill); display: flex; gap: var(--sp-12); margin-block: var(--sp-32) var(--sp-6); padding-inline: var(--uv-g, var(--gutter)); scroll-padding-inline: var(--uv-g, var(--gutter)); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .v35 .hc-row::-webkit-scrollbar { display: none; }
-.v35 .cinema-home .hc-row { --hc-r: 8px; }
-.v35 #mangaHome .hc-row { --hc-r: 14px; }
-.v35 .hc-tile { all: unset; box-sizing: border-box; position: relative; flex: 0 0 64%; max-width: 420px; aspect-ratio: 4 / 5; scroll-snap-align: start; display: flex; align-items: flex-end; border-radius: var(--hc-r, 22px); overflow: hidden; isolation: isolate; background: var(--surface-1); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .cinema-home .hc-row { --hc-r: var(--r-sm); }
+.v35 #mangaHome .hc-row { --hc-r: var(--r-lg); }
+.v35 .hc-tile { all: unset; box-sizing: border-box; position: relative; flex: 0 0 64%; max-width: 420px; aspect-ratio: 4 / 5; scroll-snap-align: start; display: flex; align-items: flex-end; border-radius: var(--hc-r, var(--r-xl)); overflow: hidden; isolation: isolate; background: var(--surface-1); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .hc-tile:active { transform: scale(0.98); }
 .v35 .hc-tile:focus-visible { outline: 3px solid var(--text-1); outline-offset: 3px; }
 .v35 .hc-row--one { overflow: visible; }
@@ -27,20 +27,20 @@
 .v35 .hc-art.is-mark { inset: 12% 12% 30%; }
 .v35 .hc-art.is-mark :is(img, canvas) { object-fit: contain; }
 .v35 .hc-shade { position: absolute; inset: 45% 0 0; z-index: -1; background: linear-gradient(to top, rgb(var(--ink) / 0.82), rgb(var(--ink) / 0.45) 46%, transparent); }
-.v35 .hc-name { padding: 0 20px 16px; color: var(--text-1); font-size: 26px; font-weight: 800; line-height: 1.35; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.v35 .hc-row--one .hc-name { font-size: 32px; padding: 0 22px 18px; }
+.v35 .hc-name { padding: 0 var(--sp-20) var(--sp-16); color: var(--text-1); font-size: var(--fs-title-lg); font-weight: var(--fw-title); line-height: var(--lh-title); text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.v35 .hc-row--one .hc-name { font-size: var(--fs-display); padding: 0 var(--sp-20) var(--sp-20); }
 /* صف أضافه ولم يصل بعد، أو لا أعمال فيه */
-.v35 .hc-wait { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; margin-top: 34px; padding-inline: var(--uv-g, var(--gutter)); }
-.v35 .hc-wait i { grid-column: 1 / -1; width: 42%; height: 22px; border-radius: 8px; background: var(--surface-2); }
-.v35 .hc-wait span { aspect-ratio: 2 / 3; border-radius: 12px; background: var(--surface-2); }
-.v35 .hc-note { margin-top: 34px; padding-inline: var(--uv-g, var(--gutter)); }
-.v35 .hc-note h2 { margin: 0 0 4px; font-size: 21px; font-weight: 800; line-height: 1.5; }
-.v35 .hc-note p { margin: 0; font-size: 15px; line-height: 1.7; color: var(--text-3); }
-.v35 .hc-note button { all: unset; padding: 8px 4px; color: var(--text-1); font-weight: 700; cursor: pointer; }
+.v35 .hc-wait { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-16) var(--sp-8); margin-top: var(--sp-32); padding-inline: var(--uv-g, var(--gutter)); }
+.v35 .hc-wait i { grid-column: 1 / -1; width: 42%; height: 22px; border-radius: var(--r-sm); background: var(--surface-2); }
+.v35 .hc-wait span { aspect-ratio: 2 / 3; border-radius: var(--r-md); background: var(--surface-2); }
+.v35 .hc-note { margin-top: var(--sp-32); padding-inline: var(--uv-g, var(--gutter)); }
+.v35 .hc-note h2 { margin: 0 0 var(--sp-4); font-size: var(--fs-title); font-weight: var(--fw-title); line-height: var(--lh-body); }
+.v35 .hc-note p { margin: 0; font-size: var(--fs-body-lg); line-height: var(--lh-read); color: var(--text-3); }
+.v35 .hc-note button { all: unset; padding: var(--sp-8) var(--sp-4); color: var(--text-1); font-weight: var(--fw-strong); cursor: pointer; }
 .v35 .dw-head-mark { position: absolute; inset: calc(var(--safe-top) + 34px) 18% 92px; width: 64%; height: calc(100% - var(--safe-top) - 126px); object-fit: contain; }
-@media (min-width: 700px) { .v35 .hc-tile { flex-basis: 36%; } .v35 .hc-row--one .hc-tile { aspect-ratio: 21 / 9; } .v35 .hc-row--one .hc-name { font-size: 40px; padding: 0 30px 26px; } }
+@media (min-width: 700px) { .v35 .hc-tile { flex-basis: 36%; } .v35 .hc-row--one .hc-tile { aspect-ratio: 21 / 9; } .v35 .hc-row--one .hc-name { font-size: var(--fs-hero); padding: 0 var(--sp-32) var(--sp-24); } }
 @media (min-width: 1024px) and (pointer: fine) {
-  .v35 .hc-row { display: grid; grid-template-columns: repeat(var(--hc-n, 3), minmax(0, 1fr)); gap: 18px; overflow: visible; }
+  .v35 .hc-row { display: grid; grid-template-columns: repeat(var(--hc-n, 3), minmax(0, 1fr)); gap: var(--sp-16); overflow: visible; }
   .v35 .hc-row[data-count='1'] { --hc-n: 1; } .v35 .hc-row[data-count='2'] { --hc-n: 2; } .v35 .hc-row[data-count='4'] { --hc-n: 4; }
   .v35 .hc-tile { max-width: none; aspect-ratio: 16 / 10; }
   .v35 .hc-row[data-count='4'] .hc-tile { aspect-ratio: 4 / 5; }

@@ -289,12 +289,12 @@
 .v35 .tg-stage-copy { position: absolute; inset: auto 16px 14px; display: grid; padding-inline-end: 104px; }
 .v35 .tg-stage--book { aspect-ratio: auto; height: 196px; }
 .v35 .tg-stage--book .tg-stage-art::after { background: linear-gradient(to left, rgb(var(--ink) / 0.3), rgb(var(--ink) / 0.62)); }
-.v35 .tg-stage-book { position: absolute; inset-block: 16px; right: 16px; width: auto; height: calc(100% - 32px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px 10px 10px 4px; box-shadow: var(--shadow-3); }
-.v35 .tg-stage--book .tg-stage-copy { inset: 24px 142px auto 16px; padding: 0; gap: 4px; }
+.v35 .tg-stage-book { position: absolute; inset-block: 16px; right: 16px; width: auto; height: calc(100% - 32px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-xs) var(--r-md) var(--r-md) var(--r-xs); box-shadow: var(--shadow-3); }
+.v35 .tg-stage--book .tg-stage-copy { inset: 24px 142px auto 16px; padding: 0; gap: var(--sp-4); }
 .v35 .tg-stage--book .tg-stage-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }
-.v35 .tg-stage-title { overflow: hidden; font-size: 21px; font-weight: 800; line-height: 1.35; color: var(--text-1); text-align: right; white-space: nowrap; text-overflow: ellipsis; }
-.v35 .tg-stage-unit { overflow: hidden; font-size: 14.5px; font-weight: 600; line-height: 1.5; color: var(--text-1); white-space: nowrap; text-overflow: ellipsis; }
-.v35 .tg-steps { position: absolute; inset-inline-end: 12px; bottom: 14px; display: flex; gap: 6px; }
+.v35 .tg-stage-title { overflow: hidden; font-size: var(--fs-title); font-weight: var(--fw-title); line-height: var(--lh-title); color: var(--text-1); text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+.v35 .tg-stage-unit { overflow: hidden; font-size: var(--fs-body-lg); font-weight: var(--fw-label); line-height: var(--lh-body); color: var(--text-1); white-space: nowrap; text-overflow: ellipsis; }
+.v35 .tg-steps { position: absolute; inset-inline-end: 12px; bottom: 14px; display: flex; gap: var(--sp-6); }
 .v35 .tg-step { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--shade-4); color: var(--text-1); cursor: pointer; }
 .v35 .tg-label { margin: var(--sp-20) 0 var(--sp-8); font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
 .v35 .tg-guests > span:last-child { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); color: var(--text-1); }

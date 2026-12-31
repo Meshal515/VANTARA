@@ -11,15 +11,15 @@
  */
 @media (min-width: 700px) {
   .v35 { --card-title-size: 14px; --card-title-line: 20px; --card-sub-size: 12.5px; --card-sub-line: 18px; }
-  .v35 [data-world='anime'] { --card-r: 16px; }
-  .v35 [data-world='manga'] { --card-r: 10px; }
-  .v35 [data-world='cinema'] { --card-r: 6px; }
+  .v35 [data-world='anime'] { --card-r: var(--r-lg); }
+  .v35 [data-world='manga'] { --card-r: var(--r-md); }
+  .v35 [data-world='cinema'] { --card-r: var(--r-cinema); }
 
   /* ───── الصف ───── */
   .v35 :is(.an-rail, .cn-rail, .uv-sec, .ul-sec, .dw-because, .hr-rail--wide, #homeSections .section),
   .v35 :is(div, section):has(> .an-strip, > .cn-strip, > .card-strip) { container-type: inline-size; position: relative; }
   :is(.v35, #cl #cl) [data-shelf] {
-    --gap: 20px;
+    --gap: var(--sp-20);
     --lift: 16px;
     /* القليل: قيم فارغة تفعّلها --few حين لا تملأ البطاقات سطرها (أسفل)، وبدونها تسقط كلها إلى ما بعد الفاصلة */
     --thumb: var(--few) var(--thumb-w, 104px);
@@ -151,17 +151,17 @@
     -webkit-line-clamp: 2;
     height: auto;
     min-height: 0;
-    margin: 11px 0 0;
+    margin: var(--sp-12) 0 0;
     padding: 0;
     font-size: var(--card-title-size);
     line-height: var(--card-title-line);
-    font-weight: 700;
+    font-weight: var(--fw-strong);
     white-space: normal;
     text-align: right;
     overflow: hidden;
   }
-  :is(.v35, #cl #cl) [data-shelf] > * > :is(.work-meta, .an-card-meta, .cn-poster-meta, .uv-t2, .uv-rv-s, .dw-sub, .ul-eyebrow) { height: auto; margin: 3px 0 0; font-size: var(--card-sub-size); line-height: var(--card-sub-line); color: var(--text-3); }
-  :is(.v35, #cl #cl) [data-shelf] > * > .work-facts { margin-top: 2px; }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.work-meta, .an-card-meta, .cn-poster-meta, .uv-t2, .uv-rv-s, .dw-sub, .ul-eyebrow) { height: auto; margin: var(--sp-4) 0 0; font-size: var(--card-sub-size); line-height: var(--card-sub-line); color: var(--text-3); }
+  :is(.v35, #cl #cl) [data-shelf] > * > .work-facts { margin-top: var(--sp-2); }
   :is(.v35, #cl #cl) [data-shelf] > * > .work-facts:empty, :is(.v35, #cl #cl) [data-shelf] > * > .work-meta:empty { display: none; }
   /* العمل نفسه مرقّمًا: الرقم بجانب غلافه، والاسم تحتهما */
   :is(.v35, #cl #cl) [data-shelf='rank'] > .an-card--ranked > .an-ranked-row { align-items: flex-end; height: auto; }
@@ -177,7 +177,7 @@
       grid-template-rows: none;
       grid-auto-rows: 1fr;
       grid-auto-columns: auto;
-      gap: 22px 18px;
+      gap: var(--sp-24) var(--sp-16);
       margin: 0;
       padding: 0;
       overflow: visible;
@@ -197,27 +197,27 @@
     :is(.v35, #cl #cl) .hs-resume > [data-shelf]:not(:has(> :nth-child(4))) { --side: 1; }
     .v35.v35 .hs-resume:has(> [data-shelf][hidden]) > .hs-lead-box { grid-column: 1 / -1; }
     /* المانجا: الكتاب الكبير وبجانبه أربعة أسطر، أو أقل بأغلفة أكبر، على ارتفاع الكتاب نفسه */
-    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; align-content: stretch; gap: 12px; }
+    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; align-content: stretch; gap: var(--sp-12); }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume > .work-card { height: 100%; align-content: center; --rc: 62px; grid-template-columns: var(--rc) minmax(0, 1fr) auto; }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(4))) > .work-card { --rc: 92px; }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(3))) > .work-card { --rc: 140px; }
-    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(3))) .work-title { font-size: 20px; line-height: 1.35; -webkit-line-clamp: 3; }
+    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(3))) .work-title { font-size: var(--fs-title); line-height: var(--lh-title); -webkit-line-clamp: 3; }
   }
 
   /* ما تحت الصورة في البطاقات العريضة: بمسافة الأسماء نفسها */
-  :is(.v35, #cl #cl) [data-shelf] > * > :is(.uv-slot-line, .cw-name) { margin-top: 10px; }
-  :is(.v35, #cl #cl) [data-shelf] > * > .uv-slot-title { margin-top: 2px; }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.uv-slot-line, .cw-name) { margin-top: var(--sp-12); }
+  :is(.v35, #cl #cl) [data-shelf] > * > .uv-slot-title { margin-top: var(--sp-2); }
 
   /* تشكيلة اليوم تحت بنر الأنمي: أعمدة كاملة على هامش الصفحة. وحين يتسع نصيب الغلاف يقف اسمه بجانبه بدل أن يتضخم */
   .v35 .ah-cover-name { display: none; }
   :is(.v35, #cl #cl) .ah-lineup {
-    --gap: 14px;
+    --gap: var(--sp-12);
     container: lineup / inline-size;
     display: flex;
     gap: var(--gap);
     width: auto;
     margin-inline: calc(var(--gutter) - 8px);
-    padding-inline: 8px;
+    padding-inline: var(--sp-8);
     overflow: auto hidden;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: 8px;
@@ -235,16 +235,16 @@
   @container lineup (min-width: 2500px) { .v35 .ah-lineup > .ah-cover { --cols: 18; } }
   .v35 .ah-cover .ah-cover-img { width: 100%; height: auto; aspect-ratio: 2 / 3; }
   @container cover (min-width: 225px) {
-    .v35 .ah-cover .ah-cover-img { float: right; width: 116px; margin: 3px 0 3px 16px; }
-    .v35 .ah-cover .ah-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 10px; font-size: 14px; line-height: 20px; font-weight: 700; text-align: right; color: var(--text-1); }
+    .v35 .ah-cover .ah-cover-img { float: right; width: 116px; margin: var(--sp-4) 0 var(--sp-4) var(--sp-16); }
+    .v35 .ah-cover .ah-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: var(--sp-12); font-size: var(--fs-body); line-height: 20px; font-weight: var(--fw-strong); text-align: right; color: var(--text-1); }
   }
   /* جدول البث: عمود يسع الاسم كاملًا، وما ينزل قليلًا في يومه يملأ السطر */
   .v35 .ah-wk .ah-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 
   /* مصادر المانجا: مصدران أو أكثر جنبًا إلى جنب بأربعة أغلفة لكل واحد. كان المصدر يأخذ السطر ونصفه فارغ */
-  .v35 .mg-sources__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 32px 40px; }
+  .v35 .mg-sources__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: var(--sp-32) var(--sp-40); }
   .v35 .mg-src { container-type: inline-size; }
-  .v35 .mg-src__covers { gap: 14px; }
+  .v35 .mg-src__covers { gap: var(--sp-12); }
   @container (max-width: 599px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(4, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 5), .v35 .mg-src .mg-src__covers > :nth-child(4n + 5):nth-last-child(-n + 3), .v35 .mg-src .mg-src__covers > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 4) { border-top: 0; } }
   @container (min-width: 600px) and (max-width: 899px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(5, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 6), .v35 .mg-src .mg-src__covers > :nth-child(5n + 6):nth-last-child(-n + 4), .v35 .mg-src .mg-src__covers > :nth-child(5n + 6):nth-last-child(-n + 4) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 5) { border-top: 0; } }
   @container (min-width: 900px) and (max-width: 1199px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(6, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 7), .v35 .mg-src .mg-src__covers > :nth-child(6n + 7):nth-last-child(-n + 5), .v35 .mg-src .mg-src__covers > :nth-child(6n + 7):nth-last-child(-n + 5) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 6) { border-top: 0; } }
@@ -262,7 +262,7 @@
 
   /* شاشة صغيرة والشريط الجانبي مفتوح: المشهد بعرضه، ومن معه صف تحته لا مربعات بحجم الإصبع */
   @media (min-width: 1024px) and (max-width: 1191px) and (hover: hover) and (pointer: fine) {
-    .v35.v35:not(.rail-collapsed) .hs-resume { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+    .v35.v35:not(.rail-collapsed) .hs-resume { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-20); }
     .v35.v35:not(.rail-collapsed) .hs-resume > .hs-lead-box { aspect-ratio: 16 / 7.5; min-height: 0; }
     :is(.v35, #cl #cl):not(#cl):not(.rail-collapsed) .hs-resume > [data-shelf] { --side: 3; grid-auto-rows: auto; }
     :is(.v35, #cl #cl):not(#cl):not(.rail-collapsed) .hs-resume > [data-shelf] > * > :is(.ah-cw-img, .cn-wide-art) { flex: none; aspect-ratio: 16 / 9; }
@@ -306,9 +306,9 @@
 }
 
 /* ───── النافذة ───── */
-.v35 .cl-air, .uv-page .cl-air { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 56; direction: rtl; --cl-r: 14px; }
-.cl-air--anime { --cl-r: 20px; }
-.cl-air--cinema { --cl-r: 8px; }
+.v35 .cl-air, .uv-page .cl-air { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 56; direction: rtl; --cl-r: var(--r-lg); }
+.cl-air--anime { --cl-r: var(--r-xl); }
+.cl-air--cinema { --cl-r: var(--r-sm); }
 .cl-air > * { position: absolute; }
 .cl-air.is-closing { pointer-events: none; }
 .cl-air .jt { cursor: pointer; transform-origin: 50% 50%; }
@@ -340,26 +340,26 @@
 .cl-air[data-side='left'] > .cl-page .cl-fold::after { right: 0; }
 .cl-air[data-side='right'] > .cl-page .cl-fold::after { left: 0; transform: scaleX(-1); }
 
-.cl-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 9px; padding: 20px 22px; cursor: pointer; text-align: right; color: var(--text-1); }
+.cl-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: var(--sp-8); padding: var(--sp-20) var(--sp-20); cursor: pointer; text-align: right; color: var(--text-1); }
 .cl-copy > * { max-width: 100%; margin: 0; }
 .cl-logo { display: block; max-width: 68%; max-height: 78px; object-fit: contain; object-position: right bottom; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6)); }
 .cl-logo.is-dark { filter: brightness(0) invert(1); }
-.cl-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 25px; line-height: 1.24; font-weight: 800; text-align: right; text-wrap: balance; }
-.cl-name--long { font-size: 20px; line-height: 1.32; }
-.cl-name--under { font-size: 14px; line-height: 20px; font-weight: 700; -webkit-line-clamp: 2; }
-.cl-facts { min-height: 20px; display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.cl-facts > * + *::before { content: ''; display: inline-block; width: 3px; height: 3px; margin-inline: 8px; border-radius: 50%; background: currentColor; opacity: 0.6; vertical-align: middle; }
-.cl-score { display: inline-flex; align-items: center; gap: 4px; color: var(--text-1); }
+.cl-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: var(--fs-title-lg); line-height: var(--lh-tight); font-weight: var(--fw-title); text-align: right; text-wrap: balance; }
+.cl-name--long { font-size: var(--fs-title); line-height: var(--lh-title); }
+.cl-name--under { font-size: var(--fs-body); line-height: 20px; font-weight: var(--fw-strong); -webkit-line-clamp: 2; }
+.cl-facts { min-height: 20px; display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--sp-2); font-size: var(--fs-meta); line-height: 20px; font-weight: var(--fw-label); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cl-facts > * + *::before { content: ''; display: inline-block; width: 3px; height: 3px; margin-inline: var(--sp-8); border-radius: 50%; background: currentColor; opacity: 0.6; vertical-align: middle; }
+.cl-score { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-1); }
 .cl-air .cl-score .icon { width: 14px; height: 14px; color: var(--gold); }
-.cl-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; align-self: stretch; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-1); }
-.cl-bar { position: relative; flex: 1 1 60px; max-width: 150px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--veil-4); }
+.cl-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); align-self: stretch; font-size: var(--fs-meta); line-height: 20px; font-weight: var(--fw-label); color: var(--text-1); }
+.cl-bar { position: relative; flex: 1 1 60px; max-width: 150px; height: 4px; border-radius: var(--r-xs); overflow: hidden; background: var(--veil-4); }
 .cl-bar > i { position: absolute; inset: 0; background: var(--paint); transform-origin: 100% 50%; }
-.cl-state { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
-.cl-acts { display: flex; align-items: center; gap: 10px; padding-top: 5px; }
-.cl-acts button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px; font: inherit; cursor: pointer; transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms cubic-bezier(0.16, 1, 0.3, 1); }
-.cl-acts .cl-go { min-width: 124px; padding-inline: 20px 24px; background: var(--paint); color: var(--on-paint); font-size: 15px; font-weight: 800; white-space: nowrap; }
+.cl-state { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-2); }
+.cl-acts { display: flex; align-items: center; gap: var(--sp-8); padding-top: var(--sp-6); }
+.cl-acts button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); font: inherit; cursor: pointer; transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-acts .cl-go { min-width: 124px; padding-inline: var(--sp-20) var(--sp-24); background: var(--paint); color: var(--on-paint); font-size: var(--fs-body-lg); font-weight: var(--fw-title); white-space: nowrap; }
 .cl-acts .cl-ic { width: 44px; background: var(--veil-3); color: var(--text-1); }
-.cl-air--cinema .cl-acts button { border-radius: 6px; }
+.cl-air--cinema .cl-acts button { border-radius: var(--r-cinema); }
 .cl-acts button:active { transform: scale(0.95); }
 @media (hover: hover) {
   .cl-acts .cl-go:hover { background: var(--paint-press); }
@@ -377,10 +377,10 @@
     place-items: center;
     width: 48px;
     height: 76px;
-    margin: -38px 0 0;
+    margin: calc(-1 * var(--sp-40)) 0 0;
     padding: 0;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     background: var(--shade-5);
     box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-2);
     color: var(--text-1);
