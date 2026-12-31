@@ -65,6 +65,21 @@ describe('الخوادم', () => {
     document.querySelector('.gate__enter').click();
     expect(document.querySelector('.vacct')?.textContent).toMatch(/ادخل خادمًا موجودًا.*أنشئ خادمًا جديدًا/);
   });
+
+  // «لا تخلي ما له زر… كبّر حجم الزر وخل الانتقال سلس بدل فراغ» (المالك، 31 ديسمبر 2026)
+  it('وجه بلا فعل ثانٍ تحته: زره يكبر فيأخذ مكانه والفعل يغيب معه، ويرجعان حين يعود إلى خادمه', () => {
+    saveServer({ ...SERVER, membershipStatus: 'ACTIVE' });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    document.documentElement.dataset.motion = 'off';
+    gate();
+    const more = document.querySelector('.gate__subactions'), state = () => [Number(document.querySelector('.gate__enter').style.getPropertyValue('--grow')), Number(more.style.opacity), Boolean(more.inert)];
+    const go = (key) => { const e = new document.defaultView.Event('keydown', { bubbles: true, cancelable: true }); Object.assign(e, { key }); document.querySelector('[role="listbox"]').dispatchEvent(e); };
+    expect(state()).toEqual([0, 1, false]);
+    go('ArrowLeft');
+    expect([text('.gate__name'), ...state()]).toEqual(['خادم آخر', 1, 0, true]);
+    go('ArrowRight');
+    expect([text('.gate__name'), ...state()]).toEqual(['العيال', 0, 1, false]);
+  });
 });
 
 describe('من قُبل للتو', () => {

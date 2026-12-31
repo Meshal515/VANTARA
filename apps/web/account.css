@@ -397,6 +397,26 @@
 .vacct .vacct__create:disabled { opacity: 1; background: var(--surface-3); color: var(--text-2); cursor: default; }
 .gate .gate__enter--quiet,
 .gate .gate__create { background: var(--surface-3); color: var(--text-1); }
+/* زر بلا فعل تحته يكبر فيأخذ مكانه: طبقة لونه وحدها تطول بـtransform، وزواياه تبقى مستديرة بمقاسها (gate-carousel.js: grow) */
+@property --grow { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.gate .gate__enter { position: relative; isolation: isolate; }
+.gate .gate__enter::before {
+  --grow: inherit;
+  --more: inherit;
+  --tall: calc(1 + var(--grow) * var(--more) / 54);
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: calc(var(--r-xl) + var(--sp-4)) / calc((var(--r-xl) + var(--sp-4)) / var(--tall));
+  background: inherit;
+  transform: scaleY(var(--tall));
+  transform-origin: 50% 0;
+}
+.gate .gate__enter > * { --grow: inherit; --more: inherit; transform: translateY(calc(var(--grow) * var(--more) * 0.5px)) scale(calc(1 + var(--grow) * 0.12)); }
+/* رسالة تحت الزر (خطأ، انتظار): مكانها لها */
+.gate .gate__enter:has(+ .gate__message:not(:empty)) { --grow: 0 !important; }
 .gate .gate__enter--quiet:active:not(:disabled) { background: var(--veil-3); }
 .gate .gate__create {
   flex: none;

@@ -75,6 +75,7 @@ function build({
   renderSelected,
   onChoose,
   subActions = [],
+  hasMore = () => true,
   activeSession = null,
   onResumeActive = null,
 }, quiet) {
@@ -264,7 +265,24 @@ function build({
   const lineNow = () => LINE[faceOfItem ? 'card' : wide ? 'wide' : 'phone'];
   const pitch = () => width * lineNow().at[1];
 
+  /**
+   * ما ليس له فعل ثانٍ تحت زره (حساب على الجهاز، «خادم آخر»): الزر نفسه يكبر فيأخذ مكانه، بمقدار ما سحب الإصبع، والفعل يتلاشى معه.
+   * كان المكان يفرغ فتقع الشاشة كلها 52px، ثم حُجز فارغًا (المالك، 31 ديسمبر 2026: «كبّر حجم الزر وخل الانتقال سلس… بدل فراغ»).
+   */
+  let taller = 0;
+  const alone = (i) => { const item = ring[((i % count) + count) % count]; return !item || item.ghost || !hasMore(item) ? 1 : 0; };
+  function grow() {
+    if (subBar.hidden || !count) return;
+    const from = Math.floor(pos + 1e-6), t = grid ? 0 : Math.max(0, pos - from), g = alone(from) * (1 - t) + (t > 0 ? alone(from + 1) * t : 0);
+    if (g > 0 && !taller) taller = Math.max(0, subBar.offsetTop + subBar.offsetHeight - 14 - enter.offsetTop - enter.offsetHeight); // إلى آخر كلام السطر، لا آخر مساحة لمسه
+    enter.style.setProperty('--grow', g.toFixed(3));
+    enter.style.setProperty('--more', String(taller));
+    subBar.style.opacity = String(Math.max(0, 1 - g * 1.6).toFixed(3));
+    subBar.inert = g > 0.5;
+  }
+
   function paint() {
+    grow();
     if (grid) { // التخطيط لـCSS، والمختار علامة لا مكان
       const now = indexAt(pos);
       faces.forEach((card, i) => { card.classList.toggle('gate-card--center', i === now); card.setAttribute('aria-selected', String(i === now)); });
@@ -327,9 +345,7 @@ function build({
       enter.classList.remove('gate__enter--locked');
       enter.innerHTML = `<span>${addLabel}</span>`;
       enter.setAttribute('aria-label', addLabel);
-      subBar.style.visibility = 'hidden'; // مكانه محجوز، فلا يتحرك ما فوقه
     } else {
-      subBar.style.visibility = '';
       renderSelected?.(item, ui());
     }
     if (changed && !faceOfItem) fitName();
@@ -371,6 +387,7 @@ function build({
   }
 
   function measure() {
+    taller = 0;
     wide = wideQuery();
     if (inGrid() !== grid) { // انقلب الجهاز أو تغيّر عرض النافذة
       grid = !grid;

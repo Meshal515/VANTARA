@@ -38,6 +38,10 @@ export async function runNoJump() {
     localStorage.setItem('vantara.servers.v1', JSON.stringify([srv('s0'), srv('s1', { membershipStatus: 'PENDING', requestId: 'req-journey', requestSecret: 's' }), srv('s2', { membershipStatus: 'ENDED', requestOutcome: 'REJECTED' }), srv('s3', { online: false, stale: true })]));
     screenServersGate({ mount, onEnterServer() {}, onJoinServer() {}, onCreateServer() {}, onCancelPending() {}, onCheckPending() {} });
     out.servers = await walk(5);
+    // «+» بلا فعل ثانٍ: زره كبر إلى آخر الكلام الذي كان تحته، ولمسة في ذلك المكان تصيبه (كان فراغًا)
+    for (let i = 0; i < 5 && stage.querySelector('.gate__name').textContent !== 'خادم آخر'; i += 1) { stage.querySelector('[role="listbox"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await wait(900); }
+    const sub = stage.querySelector('.gate__subactions').getBoundingClientRect(), hit = document.elementFromPoint(sub.left + sub.width / 2, sub.top + 14);
+    out.fills = { at: stage.querySelector('.gate__name').textContent, hit: hit?.closest('button')?.className ?? hit?.className ?? null, tall: Number(new DOMMatrix(getComputedStyle(stage.querySelector('.gate__enter'), '::before').transform).d.toFixed(2)) };
     out.moved = [...moved(out.accounts).map((k) => `الحسابات: ${k}`), ...moved(out.servers).map((k) => `الخوادم: ${k}`)];
   } finally {
     if (kept === null) localStorage.removeItem('vantara.servers.v1'); else localStorage.setItem('vantara.servers.v1', kept);

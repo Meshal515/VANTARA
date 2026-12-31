@@ -1513,6 +1513,7 @@ await journey('الدخول والخوادم (31 ديسمبر): لا قفزة ب
   await page.evaluate(closeEntryStage);
   const join = await page.evaluate(runJoinAndInvite);
   await page.evaluate(closeEntryStage);
+  if (still.fills.at !== 'خادم آخر' || !/gate__enter/.test(still.fills.hit ?? '') || !(still.fills.tall > 1.5)) throw new Error('زر بلا فعل تحته ترك مكانه فارغًا: ' + JSON.stringify(still.fills));
   if (still.moved.length || !faces.shownMs || faces.shownMs > 1000 || !faces.same) throw new Error(JSON.stringify({ still, faces }));
   if (Object.values(join.asked).includes(false) || join.sendBefore || !join.sendAfter || join.answersAfter || !join.qr) throw new Error(JSON.stringify(join));
   return { still, faces, join };

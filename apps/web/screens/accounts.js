@@ -1159,6 +1159,7 @@ export function screenSavedAccountsGate({
     onBack,
     backLabel: 'رجوع',
     subActions,
+    hasMore: (item) => item.kind === 'cloud', // «إزالة من القائمة» لحساب خادم وحده (لا يحذف الحساب الحقيقي!)
     activeSession,
     onResumeActive,
     decorateCard(card, item) {
@@ -1175,8 +1176,6 @@ export function screenSavedAccountsGate({
         : item.kind === 'cloud' && item.membershipStatus === 'ENDED' ? `${where} · انتهت العضوية` : where;
       ui.enter.disabled = item.kind === 'cloud' && item.membershipStatus === 'ENDED';
       ui.enter.innerHTML = `<span>${item.isCurrent ? 'ارجع إلى حسابك' : signedOut ? 'ادخل' : 'بدّل إليه'}</span>`;
-      // زر «إزالة من القائمة» يظهر فقط للحسابات السحابية المضافة للاختصار (لا يحذف الحساب الحقيقي!)
-      ui.subBar.style.visibility = item.kind === 'cloud' ? '' : 'hidden'; // مكانه محجوز: لا يرتفع ما فوقه
     },
     onChoose: async (item) => {
       if (!item) return;
