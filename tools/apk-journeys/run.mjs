@@ -16,6 +16,7 @@ import { closeFriends, openLongGroup, mountFriends, readFriends } from './friend
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
@@ -881,7 +882,7 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
-  const screen = async () => { await device.shell('uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
+  const screen = async () => { await device.shell('rm -f /sdcard/tune.xml; uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
   const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
   const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
   const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
@@ -890,6 +891,12 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     await page.evaluate(playLanguages, { video, episode });
     const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
     await wait(5_000);
+    // قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة
+    const mid = Math.round(size[0] / 2);
+    for (let i = 0; i < 4 && !(await screen()).some((x) => x.text === 'تشغيل'); i++) {
+      await device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`); await wait(500);
+      await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
+    }
     await press('الصوت');
     const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
     await device.screenshot({ path: join(OUT, `${shot}.png`) });
@@ -940,7 +947,8 @@ await journey('أزرار الصوت في القراءة (31 ديسمبر): زر
     const turns = await page.evaluate(volumeTurns), after = await level();
     if (turns.join() !== '1,-1,1' || before !== after) throw new Error('التقليب بأزرار الصوت: ' + JSON.stringify({ turns, before, after }));
     await page.evaluate(releaseVolume); await wait(400);
-    await press(25);
+    // بلا صوت يعمل: أندرويد يجعل الضغطة الأولى تُظهر لوحة الصوت وحدها، والتي بعدها تغيّره
+    await press(25); await press(25); await press(25);
     const later = await page.evaluate(volumeTurns), quieter = await level();
     if (later.length !== 3 || (before !== null && quieter === before)) throw new Error('الأزرار لم تعد للصوت بعد الخروج: ' + JSON.stringify({ later, before, quieter }));
     return { turns, before, quieter };
@@ -1244,6 +1252,12 @@ await journey('تبديل الحساب عشر مرات (30 ديسمبر): الو
   await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return switchTenTimes(page, 'Journey', { snapshot: (text) => writeFileSync(join(OUT, 'after-switches.heapsnapshot'), text) });
+});
+
+await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return backJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
