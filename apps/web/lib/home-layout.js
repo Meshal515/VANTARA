@@ -137,7 +137,7 @@ export function homeRows(section, account, { choices = [], storage = globalThis.
   const addon = takes ? [...chosen.filter((k) => known.has(k)), ...choices.map((c) => c.key).filter((k) => !chosen.includes(k))] : [];
   const rows = new Map([
     ...HOME_ROWS[section].map((r) => [r.id, { ...r, hidden: layout.hidden.includes(r.id) }]),
-    ...layout.own.map((c) => [c.id, { id: c.id, title: c.title, note: 'أضفته أنت', own: c.spec, shape: 'covers', hidden: false }]),
+    ...layout.own.map((c) => [c.id, c.spec.folders ? { id: c.id, title: c.title, note: 'مجموعة', own: c.spec, set: true, hidden: false } : { id: c.id, title: c.title, note: 'أضفته أنت', own: c.spec, shape: 'covers', hidden: false }]),
     ...addon.map((k) => { const c = known.get(k); return [k, { id: k, title: c.title, note: c.addonName, kind: c.type, addon: true, shape: 'covers', hero: true, hidden: !chosen.includes(k) }]; }),
   ]);
   return orderIds([...rows.keys()], layout.order).map((id) => {
@@ -163,6 +163,15 @@ export function addOwnCatalog(section, account, { title, spec }, storage = globa
   if (own.length >= MAX_OWN || !cleanOwn([next]).length) return null;
   return patchHomeLayout(section, account, (l) => ({ own: [...l.own, next], ...(l.order.length && { order: [...l.order, next.id] }) }), storage) ? next.id : null;
 }
+/** يبدّل محتوى مجموعة واسمها، ومكانها كما هو. */
+export function editOwnCatalog(section, account, id, { title, spec }, storage = globalThis.localStorage) {
+  const next = { id, title, spec };
+  if (!cleanOwn([next]).length) return false;
+  return patchHomeLayout(section, account, (l) => ({ own: l.own.map((c) => (c.id === id ? next : c)), names: Object.fromEntries(Object.entries(l.names).filter(([k]) => k !== id)) }), storage);
+}
+/** كم يأخذ الترتيب كله من حد الخادم (32KB لكل ضبط): مجموعة تتجاوزه لا تصل لبقية الأجهزة، فتُمنع قبل أن تُحفظ. */
+export const LAYOUT_LIMIT = 30_000;
+export const layoutSize = (account, storage = globalThis.localStorage) => new TextEncoder().encode(JSON.stringify(layoutPayload(account, storage))).length;
 export function removeOwnCatalog(section, account, id, storage = globalThis.localStorage) {
   return patchHomeLayout(section, account, (l) => {
     const drop = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== id));

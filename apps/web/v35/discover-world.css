@@ -147,6 +147,12 @@
 /* ── المقاطع ── */
 .v35 .dw-results, .v35 .dw-grid { position: relative; }
 .v35 .dw-was { position: absolute; inset-inline: 0; pointer-events: none; }
+.v35 .dw-grid.dw-grid--rows { display: block; padding-inline: 0; }
+.v35 .dw-shelves > .dw-sec:first-child { padding-top: var(--sp-16); }
+.v35 .dw-shelves > .dw-sec { padding-top: var(--sp-32); }
+/* اسم الكتالوج كما سمّته إضافته، كاملًا في سطرين إن طال */
+.v35 .dw-shelves .dw-sh h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }
+.v35 .dw-shelves .dw-sh > div { min-width: 0; }
 .v35 .dw-grid.is-held { opacity: 0.4; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .dw-stage-text { grid-area: 1 / 1; display: grid; justify-items: start; }
 .v35 .dw-body { position: relative; padding-bottom: var(--sp-16); } /* مكان الشريط السفلي من ‎.app وحدها (core.css): كان يُحسب مرتين فينتهي «اكتشف» بفراغ */

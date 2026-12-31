@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { addonRowsKey, catalogKey, readAddonRows } from '../../lib/addon-rows.js';
-import { readHomeLayout } from '../../lib/home-layout.js';
+import { addOwnCatalog, readHomeLayout } from '../../lib/home-layout.js';
 import { offerCatalogs, renderHomeStudio } from './home-studio.js';
 
 let doc; let store; let storage; let refuse;
@@ -114,4 +114,62 @@ it('الموحدة: تبويبها أول ما يُرى حين يُفعَّل ا
   body.querySelector('.hs-offer').onclick();
   expect(readAddonRows('me', storage, 'unified')).toEqual([key(0), key(1)]);
   expect(readAddonRows('me', storage)).toEqual([key(0)]);
+});
+
+it('مجموعة جديدة: اسم، ومجلد باسمه وكتالوجاته بترتيب اختيارها، فتصير بعد ما تتابعه. وتُعدَّل وتُحذف', async () => {
+  globalThis.CSS ??= { escape: (x) => x };
+  const body = doc.createElement('div'), sheet = doc.createElement('div'); doc.body.append(body);
+  const closeSheet = vi.fn(() => sheet.replaceChildren()), toast = vi.fn();
+  renderHomeStudio(body, { el, glyph, storage, toast, onChange: vi.fn(), section: 'cinema', account: 'me', getRuntime, genreAr: (g) => g, openSheet: (build) => { sheet.replaceChildren(); build(sheet); }, closeSheet });
+  body.querySelector('.ls-section[data-arg="cinema"]').onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  const press = (text, at = sheet) => [...at.querySelectorAll('button')].find((b) => (b.querySelector('strong') ?? b.querySelector('span') ?? b).textContent === text).onclick();
+  const type = (label, v) => { const i = [...sheet.querySelectorAll('input')].find((x) => x.getAttribute('aria-label').startsWith(label)); i.value = v; i.oninput(); };
+  const go = () => sheet.querySelector('.hc-setter-foot button');
+  const draw = () => new Promise((r) => setTimeout(r, 0));
+  press('مجموعة جديدة', body);
+  expect(go().disabled).toBe(true);
+  type('اسم المجموعة', 'نجم');
+  press('أول مجلد');
+  type('اسم المجلد', 'أفلام السهرة');
+  expect(go().disabled).toBe(true);
+  press('كتالوج 3'); press('كتالوج 0'); press('كتالوج 5'); press('كتالوج 3');
+  expect([...sheet.querySelectorAll('.hc-setter-list .hs-pick[aria-pressed="true"]')].map((b) => `${b.querySelector('strong').textContent}:${b.querySelector('.hs-plus').textContent}`)).toEqual(['كتالوج 0:1', 'كتالوج 5:2']);
+  go().onclick();
+  // أُغلقت الورقة قبل الحفظ: المسودة كما تركها
+  closeSheet();
+  press('مجموعة جديدة', body);
+  expect([sheet.querySelector('.st-field').value, sheet.querySelectorAll('.hc-folders .hc-tile').length]).toEqual(['نجم', 1]);
+  await go().onclick(); await draw();
+  const { own: [set], order } = readHomeLayout('cinema', 'me', storage);
+  expect([set.title, set.spec.addons, set.spec.folders[0].title, set.spec.folders[0].parts.map((p) => p.id)]).toEqual(['نجم', ['k'], 'أفلام السهرة', ['c0', 'c5']]);
+  expect(order.slice(0, 2)).toEqual(['continue', set.id]);
+  const row = () => [...body.querySelectorAll('.hs-item[data-id]')].find((n) => n.dataset.id === set.id);
+  expect(row().querySelector('small').textContent).toBe('مجموعة · مجلد واحد');
+  row().querySelector('.hs-main').onclick();
+  press('عدّل اسمها ومجلداتها', row());
+  type('اسم المجموعة', 'نجمي');
+  await go().onclick(); await draw();
+  expect(readHomeLayout('cinema', 'me', storage).own.map((c) => [c.id, c.title])).toEqual([[set.id, 'نجمي']]);
+  row().querySelector('.hs-main').onclick();
+  press('احذفها من رئيسيتي', row());
+  expect(readHomeLayout('cinema', 'me', storage).own).toEqual([]);
+});
+
+it('صورة مجلد من هذا الجهاز يُحفظ معها بديل من أعماله، فلا يظهر على أجهزته الأخرى بلا صورة', async () => {
+  globalThis.CSS ??= { escape: (x) => x };
+  const local = 'local:0123456789abcdef', spec = { addons: ['k'], folders: [{ id: 'a', title: 'سهرة', view: 'rows', all: true, art: { src: local, kind: 'image', from: 'device' }, parts: [{ on: 0, type: 'movie', id: 'c0', world: 'cinema', title: 'كتالوج 0' }] }] };
+  const id = addOwnCatalog('cinema', 'me', { title: 'نجم', spec }, storage);
+  const body = doc.createElement('div'), sheet = doc.createElement('div'); doc.body.append(body);
+  const runtime = { ...await getRuntime(), adapter: () => ({ catalog: async () => [{ id: 'tt1', type: 'movie', name: 'فيلم', poster: 'https://p.example/a.jpg', background: 'https://p.example/wide.jpg' }] }) };
+  renderHomeStudio(body, { el, glyph, storage, toast: vi.fn(), onChange: vi.fn(), section: 'cinema', account: 'me', getRuntime: async () => runtime, genreAr: (g) => g, openSheet: (build) => { sheet.replaceChildren(); build(sheet); }, closeSheet: vi.fn() });
+  body.querySelector('.ls-section[data-arg="cinema"]').onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  const row = [...body.querySelectorAll('.hs-item[data-id]')].find((n) => n.dataset.id === id);
+  row.querySelector('.hs-main').onclick();
+  [...body.querySelectorAll('.hs-do')].find((b) => b.textContent === 'عدّل اسمها ومجلداتها').onclick();
+  sheet.querySelector('.hc-folders .hc-tile').onclick();
+  sheet.querySelector('.hc-setter-foot button').onclick();
+  await sheet.querySelector('.hc-setter-foot button').onclick();
+  expect(readHomeLayout('cinema', 'me', storage).own[0].spec.folders[0].art).toMatchObject({ src: local, from: 'device', alt: 'https://p.example/wide.jpg' });
 });

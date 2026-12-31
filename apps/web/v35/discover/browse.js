@@ -1,8 +1,10 @@
 /**
  * صفحة تصنيف أو كتالوج: مشهد باسمه، والعوالم تحته، وثلاثة ترتيبات، ثم شبكة بلا نهاية يكسرها مشهد عريض كل بضعة
  * صفوف. التصنيف نفسه في عالم آخر بلمسة، بلا مغادرة الصفحة.
+ * ومجلد من مجموعة كتالوجات (lib/catalog-sets.js): تبويب لكل كتالوج فيه، و«الكل» كلها صفوفًا أو قائمة واحدة.
  */
-import { GENRES, browse, faceOf, unique } from '../../lib/discover-feed.js';
+import { gather } from '../../lib/catalog-sets.js';
+import { GENRES, browse, faceOf, unique, weave } from '../../lib/discover-feed.js';
 import { reveal } from '../motion-system.js';
 import { afterMotion } from '../page-motion.js';
 import { WORLDS } from './parts.js';
@@ -18,13 +20,39 @@ const yearRange = (v) => (v === 'old' ? { yearTo: 1999 } : v ? { yearFrom: Numbe
 export function createBrowse(ctx) {
   const { el, glyph, parts, q, genreAr, open, feed, loadCatalog } = ctx;
   let spec = null, token = 0, io = null;
+  let set = null, tab = 'all', setNav = null, shelves = null; // المجلد المفتوح، وتبويبه، وصفوفه المبنية
   const filtersOn = () => Boolean(spec.pick && (spec.pick.year || spec.pick.score || spec.pick.status || spec.pick.also?.length));
 
   /** وصف الطلب من الوصف الأصلي وما اختاره المستخدم فوقه. */
-  function request() {
+  function request(spec) {
     const p = spec.pick ?? {};
     const genres = [...(spec.genre ? [spec.genre] : []), ...(p.also ?? [])];
     return { ...spec, filters: { ...(spec.filters ?? {}), ...(genres.length ? { genres } : {}), ...yearRange(p.year), ...(p.score ? { minScore: Number(p.score) } : {}), ...(p.status && spec.world !== 'cinema' ? { status: p.status } : {}) } };
+  }
+
+  /** صفحة من مصدر الوصف أيًا كان: كتالوج إضافة، أو قائمة جاهزة، أو تصنيف، أو كل ما في المجلد. */
+  function puller(s) {
+    if (s.every) return gather(s.every, (part, page) => pull(part, page), weave);
+    let page = 0;
+    // ما تعذّر يُطلب ثانية بصفحته نفسها، لا التي بعدها
+    return async () => { const out = await pull(s, page + 1); page += 1; return out; };
+  }
+  const pull = (s, page) => (s.addon || s.addonKey ? loadCatalog(s, page) : s.list ? Promise.resolve({ items: page === 1 ? s.list : [], hasNext: false }) : browse(request(s), page));
+
+  /** ما يعرضه تبويب المجلد الآن. الاسم والصورة للمجلد كله، والبقية من كتالوج التبويب. */
+  const partOf = (id) => (id === 'all' ? { every: set.parts, rows: set.view === 'rows' } : set.parts[Number(id)]);
+  function pickTab(id) {
+    if (id === tab) return;
+    tab = id;
+    setNav?.set(id);
+    setNav?.nav.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    const { title, art, note, items } = spec;
+    spec = { sort: 'popular', ...partOf(id), title, art, note, items };
+    paintTools();
+    // نزل في الصفوف ثم فتح أحدها: قائمته تبدأ من أولها، تحت التبويبات
+    const top = tools.getBoundingClientRect().top + scrollY - (setNav?.nav.offsetHeight ?? 0) - 24;
+    if (scrollY > top) scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+    void load();
   }
 
   function openFilters() {
@@ -59,8 +87,9 @@ export function createBrowse(ctx) {
   function paintTools() {
     if (!tools) return;
     const bits = [];
-    if (!spec.addon && !spec.list && !spec.fixedSort) bits.push(parts.names(SORTS, spec.sort ?? 'popular', (v) => { spec.sort = v; paintTools(); void load(); }, { cls: 'dw-names--sm', label: 'الترتيب' }).nav);
-    if (!spec.addon && !spec.list) {
+    const listed = spec.addon || spec.addonKey || spec.list || spec.every;
+    if (!listed && !spec.fixedSort) bits.push(parts.names(SORTS, spec.sort ?? 'popular', (v) => { spec.sort = v; paintTools(); void load(); }, { cls: 'dw-names--sm', label: 'الترتيب' }).nav);
+    if (!listed) {
       const f = parts.btn(`dw-side dw-filter${filtersOn() ? ' on' : ''}`, filtersOn() ? 'فلترة، مفعّلة' : 'فلترة', openFilters);
       f.innerHTML = glyph('filter', { size: 20 });
       bits.push(f);
@@ -93,7 +122,12 @@ export function createBrowse(ctx) {
     h.dir = 'auto';
     copy.append(h);
     // الكتالوج من عالم واحد بطبيعته؛ التصنيف وحده يعبر العوالم
-    if (spec.genre) {
+    if (set) {
+      const names = [...(set.view === 'rows' || (set.all && set.parts.length > 1) ? [['all', 'الكل']] : []), ...set.parts.map((p, i) => [String(i), p.title])];
+      setNav = parts.names(names, tab, pickTab, { cls: 'dw-set-names', label: 'كتالوجات المجلد' });
+      for (const b of setNav.nav.children) b.dir = 'auto';
+      if (names.length > 1) copy.append(setNav.nav);
+    } else if (spec.genre) {
       const has = WORLDS.filter(([w]) => GENRES[w].includes(spec.genre));
       const nav = parts.names(has, spec.world, (w) => { if (w === spec.world) return; const dir = has.findIndex(([k]) => k === w) > has.findIndex(([k]) => k === spec.world) ? 1 : -1; spec.world = w; if (spec.pick) spec.pick.also = []; nav.set(w); page.dataset.world = w; paintHead(dir); void load(); }, { label: 'العالم' });
       if (has.length > 1) copy.append(nav.nav);
@@ -108,10 +142,52 @@ export function createBrowse(ctx) {
     paintTools();
   }
 
+  /** صفوف المجلد: عنوان كل كتالوج وأعماله، ويُطلب حين يقترب من الشاشة. تُبنى مرة، والرجوع إليها من تبويب يجدها كما تركها. */
+  function buildShelves() {
+    const box = el('div', 'dw-shelves');
+    set.parts.forEach((part, i) => {
+      const s = parts.section('dw-shelf', part.title, { more: () => pickTab(String(i)) });
+      s.querySelector('h2').dir = 'auto';
+      s.dataset.part = String(i);
+      const rail = el('div', 'dw-rail');
+      rail.dataset.shelf = 'cover';
+      rail.append(...parts.skeleton(5, 'dw-po'));
+      s.append(rail);
+      const fill = async () => {
+        try {
+          const items = unique((await pull(part, 1)).items).slice(0, 24);
+          await new Promise((r) => afterMotion(q('discoverList'), r));
+          if (!s.isConnected && shelves !== box) return;
+          if (!items.length) return void rail.replaceWith(parts.note('لا أعمال فيها الآن', ''));
+          if (!headSrc && items.some((x) => x.wide)) { spec.items = items; paintHead(); }
+          const nodes = items.map((x) => parts.poster(x, open, { key: `shelf${i}` }));
+          rail.replaceChildren(...nodes);
+          reveal(nodes.slice(0, 4));
+        } catch (error) {
+          rail.replaceWith(parts.note(error?.code === 'gone' ? 'إضافته غير مثبّتة أو موقوفة' : 'تعذّر جلبه', '', error?.code === 'gone' ? undefined : { label: 'أعد المحاولة', run: () => { s.replaceChildren(s.firstChild, rail); void fill(); } }));
+        }
+      };
+      s.fill = fill;
+      box.append(s);
+    });
+    const near = globalThis.IntersectionObserver ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); void e.target.fill(); } }, { rootMargin: '600px 0px' }) : null;
+    for (const s of box.children) if (near) near.observe(s); else void s.fill();
+    return box;
+  }
+
   async function load() {
     const mine = ++token;
-    const want = request();
+    const next = puller(spec), want = spec;
     io?.disconnect();
+    if (spec.rows) {
+      shelves ??= buildShelves();
+      grid.classList.remove('is-held');
+      tail.replaceChildren();
+      const show = () => { grid.replaceChildren(shelves); grid.classList.add('dw-grid--rows'); };
+      if (grid.childElementCount) parts.join(grid, show); else show();
+      return;
+    }
+    if (grid.classList.contains('dw-grid--rows')) { grid.classList.remove('dw-grid--rows'); grid.replaceChildren(); }
     // تبديل عالم أو ترتيب: الشبكة تخفت وتبقى حتى يصل بديلها، فيمشي المشترك إلى مكانه. الهيكل لأول فتح وحده
     const held = Boolean(grid.querySelector('[data-ref]'));
     grid.classList.toggle('is-held', held);
@@ -138,7 +214,7 @@ export function createBrowse(ctx) {
         // الفلاتر قد تُسقط صفحة كاملة: نتابع قليلًا قبل أن نقول لا نتائج
         while (!items.length && !done && hops < 4) {
           page += 1; hops += 1;
-          const r = spec.addon ? await loadCatalog(spec.addon, spec.world).then((list) => ({ items: list, hasNext: false })) : spec.list ? { items: spec.list, hasNext: false } : await browse(want, page);
+          const r = await next();
           if (mine !== token) return;
           items = unique(r.items, seen);
           items.forEach((x) => seen.add(x.ref));
@@ -154,11 +230,13 @@ export function createBrowse(ctx) {
         const nodes = lay(items);
         const first = page === hops;
         if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
-        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note(spec.list || spec.addon ? 'لا أعمال فيها الآن' : 'لا أعمال بهذه الشروط', spec.list ? 'تظهر هنا أعمالك حين تضيفها.' : spec.addon ? 'لم ترسل الإضافة أعمالًا لهذا الكتالوج.' : 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
+        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note(spec.list || spec.addon || spec.addonKey || spec.every ? 'لا أعمال فيها الآن' : 'لا أعمال بهذه الشروط', spec.list ? 'تظهر هنا أعمالك حين تضيفها.' : spec.addon ? 'لم ترسل الإضافة أعمالًا لهذا الكتالوج.' : 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
       } catch (error) {
         if (mine !== token) return;
         page -= 1;
         grid.classList.remove('is-held');
+        // إضافة حُذفت أو أُوقفت: لا تنفع الإعادة، والبقية في تبويباتها
+        if (error?.code === 'gone') { if (!seen.size) grid.replaceChildren(); tail.replaceChildren(parts.note('إضافته غير مثبّتة أو موقوفة', 'ثبّتها من «الإضافات»، فترجع أعماله هنا.')); done = true; return; }
         if (!seen.size) grid.replaceChildren();
         const again = () => { clearTimeout(retry); if (mine !== token) return; tail.replaceChildren(); busy = false; void more(); };
         // المصدر مزدحم لحظات (حد الطلبات لعنوان الجوال المشترك): نعيد وحدنا، ومن أراد لا ينتظر
@@ -179,7 +257,11 @@ export function createBrowse(ctx) {
 
   return {
     open(next) {
-      spec = { sort: 'popular', ...next };
+      set = next.set ?? null;
+      shelves = null;
+      setNav = null;
+      tab = set && !(set.view === 'rows' || (set.all && set.parts.length > 1)) ? '0' : 'all';
+      spec = { sort: 'popular', ...next, ...(set ? { ...partOf(tab), title: next.title, art: next.art, note: next.note } : {}) };
       build();
       ctx.showPage('discoverList');
       void load();

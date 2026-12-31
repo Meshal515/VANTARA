@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { packSet } from '../lib/catalog-sets.js';
 import { addOwnCatalog, homePlan, patchHomeLayout, setRowVisible } from '../lib/home-layout.js';
 
 const asked = vi.hoisted(() => []);
@@ -47,6 +48,18 @@ describe('الرئيسية بكتالوجاته', () => {
     b.onclick();
     const [spec, ...rest] = opened[0];
     expect([spec.world, spec.title, spec.art.src, rest.filter(Boolean)]).toEqual(['anime', 'الأفضل هذا الموسم', 'https://x.y/s.webp', []]);
+  });
+  // «نجم» وتحته صورة تفتح كتالوجات إضافاته صفوفًا (المالك، 31 ديسمبر 2026)
+  it('مجموعة: اسمها عنوان، وتحته صورة لكل مجلد، والضغط يفتح كتالوجاته بصورته ولا يُطلب شيء قبله', () => {
+    const part = { addonKey: 'https://c.example|anime', type: 'series', id: 'action', world: 'anime', title: 'Action' };
+    const id = addOwnCatalog('anime', 'me', { title: 'نجم', spec: packSet([{ id: 'a', title: 'anime', view: 'rows', all: true, art: { src: 'https://x.y/me.jpg', kind: 'image', from: 'link' }, parts: [part, { ...part, id: 'top', title: 'Top' }] }, { id: 'b', title: 'سهرة', view: 'tabs', all: true, parts: [part] }]) });
+    const h = home(), box = h.arrange(homePlan('anime', 'me'), [row('season')]).at(-1), tiles = [...box.querySelectorAll('.hc-tile')];
+    expect([box.dataset.row, box.querySelector('h2').textContent, tiles.map((t) => t.textContent)]).toEqual([id, 'نجم', ['anime', 'سهرة']]);
+    expect([box.querySelector('.hc-set-row').dataset.count, tiles[0].querySelector('img').getAttribute('src'), asked.length]).toEqual(['2', 'https://x.y/me.jpg', 0]);
+    tiles[0].onclick();
+    const [spec] = opened[0];
+    expect([spec.title, spec.note, spec.art.src, spec.set.view, spec.set.parts.map((p) => p.title)]).toEqual(['anime', 'نجم', 'https://x.y/me.jpg', 'rows', ['Action', 'Top']]);
+    expect(h.arrange(homePlan('anime', 'me'), [row('season')]).at(-1)).toBe(box);
   });
   it('بلاطتان متجاورتان صف واحد، وصف بينهما يفرقهما', () => {
     tile('season'); tile('trending'); tile('top');

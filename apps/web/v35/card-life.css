@@ -16,7 +16,7 @@
   .v35 [data-world='cinema'] { --card-r: var(--r-cinema); }
 
   /* ───── الصف ───── */
-  .v35 :is(.an-rail, .cn-rail, .uv-sec, .ul-sec, .dw-because, .hr-rail--wide, #homeSections .section),
+  .v35 :is(.an-rail, .cn-rail, .uv-sec, .ul-sec, .dw-because, .dw-shelf, .hr-rail--wide, #homeSections .section),
   .v35 :is(div, section):has(> .an-strip, > .cn-strip, > .card-strip) { container-type: inline-size; position: relative; }
   :is(.v35, #cl #cl) [data-shelf] {
     --gap: var(--sp-20);

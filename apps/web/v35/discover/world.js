@@ -5,8 +5,9 @@
  * كل مقطع بتركيب مختلف عمدًا: لا رف أغلفة يتكرر. والبحث صفحة وحده (search.js).
  */
 import { glyph } from '../icons.js';
-import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
-import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
+import { addonPages } from '../../lib/addon-pages.js';
+import { catalogKey, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
+import { GENRES, catalogsOf, faceOf, fresh, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
 import { DUR, EASE, SHIFT, reduced, reveal, run } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
@@ -18,9 +19,6 @@ import { createSummit } from './summit.js';
 
 const WORLD_KEY = 'vantara.discover.world.v1';
 export const DICE = glyph('shuffle', { size: 22 });
-
-/** عمل أنمي من إضافة: صفحته بمعرّف AniList، وقد يُربط حين يُفتح. */
-const fromAddonAnime = (m) => ({ kind: 'anime', ref: typeof m.id === 'number' ? `anime:${m.id}` : `addon:${m.id}`, n: m.id, addonWork: typeof m.id === 'number' ? null : m, title: m.title, cover: m.poster, small: m.poster, wide: m.banner, logo: m.logo, color: null, genres: (m.genres ?? []).slice(0, 5), score: m.score ?? null, year: m.year ?? null, form: 'أنمي', count: null, status: null, popularity: 0, text: m.description ?? '' });
 
 /** عمل واحد في البنر لكل سلسلة وكل صورة: موسمان متتاليان بالصورة نفسها يبدوان بنرًا لا يتحرك (Black Clover 2017 و2026). */
 export function oncePerShow(list) {
@@ -45,7 +43,7 @@ export function createDiscoverWorld(ctx) {
   const shared = {
     ...ctx, parts, open, dice: DICE, random: ctx.random ?? Math.random, feed: () => (feed ??= savedFeed()),
     back: () => ctx.goBack(), openPick: () => pick.open(world, { now: true, fan: ui?.body.querySelector('.dw-fan') ?? null }),
-    loadCatalog: (choice, world) => loadAddonCatalog(choice, ctx.addonRuntime, { section: world }).then((l) => unique(l.map((m) => (world === 'anime' && !/^tt\d+$/.test(m.id) ? fromAddonAnime(m) : fromCinema(m))).filter(Boolean))),
+    loadCatalog: addonPages(() => ctx.addonRuntime()),
   };
   const browse = createBrowse(shared);
   const pick = createPick(shared);

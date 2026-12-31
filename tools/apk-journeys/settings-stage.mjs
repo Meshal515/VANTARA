@@ -100,4 +100,45 @@ export async function seeTile({ visibleSrc }) {
   home.destroy(); stage.remove();
   return { ...seen, opened };
 }
+const SET_ADDON = 'https://journey-catalogs.invalid|journey.catalogs';
+/** مجموعة «نجم»: مجلد بصورة من جهازه وكتالوجين من إضافة، ومجلد ثانٍ تبويبات (المالك، 31 ديسمبر 2026). */
+export async function placeSet({ addon }) {
+  const [{ addOwnCatalog }, { packSet }, { artFromFile }] = await Promise.all([import('/lib/home-layout.js'), import('/lib/catalog-sets.js'), import('/lib/catalog-art.js')]);
+  const paint = (fill) => new File([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="${fill}"/></svg>`], 'mine.svg', { type: 'image/svg+xml' });
+  const part = (id, title) => ({ addonKey: addon, type: 'series', id, world: 'cinema', title });
+  return addOwnCatalog('anime', 'journey-settings', { title: 'نجم', spec: packSet([
+    { id: 'one', title: 'anime', view: 'rows', all: true, art: await artFromFile(paint('#1f7ae0')), parts: [part('action', 'Action'), part('gone', 'Gone')] },
+    { id: 'two', title: 'سهرة', view: 'tabs', all: true, art: await artFromFile(paint('#2fae66')), parts: [part('action', 'Action'), part('top', 'Top')] },
+  ]) });
+}
+/** بعد إعادة التشغيل: العنوان وتحته الصورتان، والضغط يفتح صفوف الكتالوجات، وكتالوج أزيل من إضافته يقول ذلك ولا يعطل جاره. */
+export async function seeSet({ visibleSrc, addon }) {
+  const visible = new Function(`return (${visibleSrc})`)(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const [{ createHomeCatalogs }, { homePlan }, { createBrowse }, { createParts }, { addonPages }, { glyph }] = await Promise.all([import('/v35/home-catalogs.js'), import('/lib/home-layout.js'), import('/v35/discover/browse.js'), import('/v35/discover/parts.js'), import('/lib/addon-pages.js'), import('/v35/icons.js')]);
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const cover = (fill) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="${fill}"/></svg>`)}`;
+  const runtime = async () => ({ ready: Promise.resolve(), registry: { list: () => [{ key: addon, name: 'Journey', protocol: 'stremio', enabled: true, catalogs: [{ type: 'series', id: 'action', name: 'Action' }, { type: 'series', id: 'top', name: 'Top' }] }] }, adapter: () => ({ catalog: async ({ id }) => Array.from({ length: 12 }, (_, i) => ({ id: `tt9${id === 'top' ? 1 : 2}${String(i).padStart(5, '0')}`, type: 'series', name: `${id} ${i}`, poster: cover(id === 'top' ? '#884422' : '#224488') })) }) });
+  const stage = el('div', 'v35'), page = el('section', 'page active'), list = el('div');
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000;overflow:auto';
+  page.id = 'journeySetPage'; page.append(list); page.hidden = true;
+  document.body.append(stage);
+  const parts = createParts({ el, glyph, genreAr: (g) => g });
+  const browse = createBrowse({ el, glyph, parts, root: stage, q: (id) => (id === 'discoverList' ? page : list), genreAr: (g) => g, open() {}, feed: () => null, loadCatalog: addonPages(runtime), back() {}, dice: '', openSheet() {}, closeSheet() {}, showPage: () => { page.hidden = false; }, currentPage: () => 'discoverList' });
+  let asked = 0;
+  const home = createHomeCatalogs({ section: 'anime', el, account: () => 'journey-settings', shaped: () => el('i'), adapt: (x) => x, openCatalog: (spec) => { asked += 1; page.hidden = false; for (const n of [...stage.children]) if (n !== page) n.hidden = true; browse.open(spec); } });
+  stage.append(...home.arrange(homePlan('anime', 'journey-settings'), []), page);
+  const box = stage.querySelector('.hc-set'), tiles = [...(box?.querySelectorAll('.hc-tile') ?? [])];
+  box?.scrollIntoView({ block: 'center' });
+  for (let i = 0; i < 80 && !tiles.every((t) => t.querySelector('img')?.naturalWidth); i++) await wait(50);
+  const row = { title: box?.querySelector('h2')?.textContent, names: tiles.map((t) => t.textContent), visible: tiles.map((t) => visible(t)), images: tiles.map((t) => Boolean(t.querySelector('img')?.naturalWidth)), side: tiles.length === 2 && Math.abs(tiles[0].getBoundingClientRect().top - tiles[1].getBoundingClientRect().top) < 2 };
+  tiles[0]?.click();
+  const posters = () => [...page.querySelectorAll('.dw-shelf .dw-po:not(.dw-sk)')];
+  for (let i = 0; i < 100 && !(posters().length && page.textContent.includes('غير مثبّتة')); i++) await wait(50);
+  await wait(700);
+  const first = posters()[0], r = first?.getBoundingClientRect(), hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, innerHeight - r.top - 10));
+  const opened = { asked, title: page.querySelector('h1')?.textContent, shelves: [...page.querySelectorAll('.dw-shelf')].map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.dw-po:not(.dw-sk)').length, s.textContent.includes('غير مثبّتة')]), seen: Boolean(first && (first === hit || first.contains(hit))) };
+  home.destroy(); browse.destroy?.(); stage.remove();
+  return { row, opened };
+}
+export const SET_JOURNEY = Object.freeze({ addon: SET_ADDON });
 export const forgetArranged = () => { for (const k of Object.keys(localStorage)) if (k.includes('journey-settings')) localStorage.removeItem(k); };

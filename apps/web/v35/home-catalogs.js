@@ -49,6 +49,9 @@ function animate(img, box, url) {
     box.classList.toggle('is-moving', on);
   }, { rootMargin: '40px' }).observe(box);
 }
+/** صفحة مجلد من مجموعة: ما يفتحه الضغط على صورته. */
+export const folderPage = (set, folder, { section, works } = {}) => browseSpec({ set, folder }, { section, works });
+
 /** يملأ إطارًا بصورة البلاطة. الملف الغائب عن هذا الجهاز، أو رابط لا يعمل، يحل محله بديله. */
 export function paintArt(box, art) {
   const put = (src, next) => {
@@ -102,23 +105,40 @@ export function createHomeCatalogs(ctx) {
   function tile(id, plan) {
     const art = plan.art(id), base = HOME_ROWS[section].find((r) => r.id === id)?.title ?? plan.own.find((c) => c.id === id)?.title ?? art?.name ?? '';
     const title = plan.title(id, base);
-    return keep(`tile:${id}`, JSON.stringify([title, art]), () => {
-      const b = el('button', 'hc-tile'), pic = el('span', 'hc-art'), name = el('span', 'hc-name', title);
-      b.type = 'button';
-      b.dataset.row = id;
-      b.dataset.join = `home:${id}`;
-      pic.dataset.joinArt = '';
-      name.dataset.joinText = '';
-      name.dir = 'auto';
-      if (art) paintArt(pic, art);
-      b.append(pic, el('span', 'hc-shade'), name);
-      b.onclick = () => {
-        const look = art?.src || art?.alt ? { art: { src: artUrl(art.src) ?? art.alt, mark: pic.classList.contains('is-mark') } } : {};
-        const page = pageOf(section, id, { own: plan.own, title, works });
-        if (page) ctx.openCatalog({ ...page, ...look });
-        else void openAddon(id, title);
-      };
-      return b;
+    return keep(`tile:${id}`, JSON.stringify([title, art]), () => face(id, title, art, (look) => {
+      const page = pageOf(section, id, { own: plan.own, title, works });
+      if (page) ctx.openCatalog({ ...page, ...look });
+      else void openAddon(id, title);
+    }));
+  }
+  /** صورة عليها اسم. `run(look)` يأخذ معه الصورة نفسها لرأس الصفحة التي تُفتح. */
+  function face(id, title, art, run) {
+    const b = el('button', 'hc-tile'), pic = el('span', 'hc-art'), name = el('span', 'hc-name', title);
+    b.type = 'button';
+    b.dataset.row = id;
+    b.dataset.join = `home:${id}`;
+    pic.dataset.joinArt = '';
+    name.dataset.joinText = '';
+    name.dir = 'auto';
+    if (art) paintArt(pic, art);
+    b.append(pic, el('span', 'hc-shade'), name);
+    b.onclick = () => run(art?.src || art?.alt ? { art: { src: artUrl(art.src) ?? art.alt, mark: pic.classList.contains('is-mark') } } : {});
+    return b;
+  }
+
+  // ───── المجموعة: اسمها عنوان، وتحته صور مجلداتها ─────
+  function setRow(entry, plan) {
+    const title = plan.title(entry.id, entry.title);
+    return keep(entry.id, JSON.stringify([title, entry.spec]), () => {
+      const box = el('section', 'hc-set'), h = el('h2', null, title), row = el('div', 'hc-set-row'), { folders } = entry.spec;
+      h.dir = 'auto';
+      row.dataset.count = String(Math.min(folders.length, 4));
+      row.append(...folders.map((f) => face(`${entry.id}:${f.id}`, f.title, f.art, (look) => {
+        const page = folderPage(entry.spec, f, { section, works });
+        ctx.openCatalog({ ...page, note: title, ...look });
+      })));
+      box.append(h, row);
+      return box;
     });
   }
 
@@ -169,7 +189,7 @@ export function createHomeCatalogs(ctx) {
     const isTile = (id) => plan.shape(id) === 'tile';
     const list = built.map(([id, node]) => (isTile(id) && node ? [id, tile(id, plan)] : [id, node]));
     if (ctx.getRuntime) for (const id of readAddonRows(ctx.account(), undefined, section)) if (isTile(id)) list.push([id, tile(id, plan)]);
-    for (const c of plan.own) if (!list.some(([id]) => id === c.id)) list.push([c.id, isTile(c.id) ? tile(c.id, plan) : ownRow(c, plan)]);
+    for (const c of plan.own) if (!list.some(([id]) => id === c.id)) list.push([c.id, c.spec.folders ? setRow(c, plan) : isTile(c.id) ? tile(c.id, plan) : ownRow(c, plan)]);
     for (const id of [...kept.keys()]) if (id.startsWith('own:') && !plan.own.some((c) => c.id === id)) { kept.delete(id); rows.delete(id); }
     const out = [];
     let strip = null;

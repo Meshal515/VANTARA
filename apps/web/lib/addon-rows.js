@@ -46,7 +46,7 @@ export function catalogChoices(addons, section = 'cinema') {
       if (!TYPES[section]?.includes(catalog.type) || (section === 'anime' && !isAnime(addon, catalog))) continue;
       const extra = requiredExtras(catalog);
       if (!extra) continue;
-      out.push({ key: catalogKey(addon.key, catalog.type, catalog.id), addonKey: addon.key, addonName: addon.name, type: catalog.type, id: catalog.id, title: catalog.name || addon.name, extra });
+      out.push({ key: catalogKey(addon.key, catalog.type, catalog.id), addonKey: addon.key, addonName: addon.name, type: catalog.type, id: catalog.id, title: catalog.name || addon.name, extra, ...((catalog.extra ?? []).some((x) => x.name === 'skip') && { pages: true }) });
     }
   }
   return out;
@@ -124,9 +124,17 @@ export async function loadAddonRows({ runtime, account, signal, onRow, storage =
 }
 
 /** كتالوج واحد عند فتحه من «اكتشف»: أعمال خام كما ردّت الإضافة بعد الترشيح نفسه. */
-export async function loadAddonCatalog(choice, getRuntime, { timeoutMs = ROW_TIMEOUT_MS, section = 'cinema' } = {}) {
+export async function loadAddonCatalog(choice, getRuntime, options = {}) { return (await loadAddonPage(choice, getRuntime, options)).works; }
+/** صفحة منه: `skip` كم عملًا سبقها (مواصفة Stremio)، و`raw` كم أرسلت الإضافة قبل الترشيح فتُحسب التالية منه. */
+export async function loadAddonPage(choice, getRuntime, { timeoutMs = ROW_TIMEOUT_MS, section = 'cinema', skip = 0 } = {}) {
   const runtime = await getRuntime();
   await runtime.ready;
-  const metas = await withDeadline((signal) => runtime.adapter(choice.addonKey).catalog({ type: choice.type, id: choice.id, extra: choice.extra, signal }), timeoutMs);
-  return (metas ?? []).map(section === 'cinema' ? normalize : normalizeAddonMeta).filter((w) => w && !adultTitle(w.title) && !adultGenre(w.genres));
+  const metas = await withDeadline((signal) => runtime.adapter(choice.addonKey).catalog({ type: choice.type, id: choice.id, extra: skip ? { ...choice.extra, skip: String(skip) } : choice.extra, signal }), timeoutMs) ?? [];
+  return { raw: metas.length, works: metas.map(section === 'cinema' ? normalize : normalizeAddonMeta).filter((w) => w && !adultTitle(w.title) && !adultGenre(w.genres)) };
+}
+
+/** كل كتالوج يصلح جزءًا من مجموعة: كتالوج أنمي يُقرأ أنمي أينما وُضعت مجموعته، وغيره سينما. */
+export function setChoices(addons) {
+  const anime = catalogChoices(addons, 'anime').map((c) => ({ ...c, world: 'anime' })), known = new Set(anime.map((c) => c.key));
+  return [...anime, ...catalogChoices(addons, 'cinema').filter((c) => !known.has(c.key)).map((c) => ({ ...c, world: 'cinema' }))];
 }

@@ -2,6 +2,7 @@
  * كتالوجات يضعها الشخص على رئيسيته غير كتالوجات إضافاته: تصنيف، أو قائمة جاهزة، أو قائمة من اختياره. ومعها صورة أي
  * كتالوج حين يُعرض بلاطة. تُحفظ مع ترتيبه (home-layout.js) فتتبع حسابه، ووصف القائمة يُحسب وقت فتحها فلا يشيخ («أنمي هذا الموسم»).
  */
+import { cleanSet, partsOf } from './catalog-sets.js';
 import { GENRES, catalogSpecs } from './discover-feed.js';
 
 export const MAX_OWN = 24;
@@ -15,6 +16,7 @@ const REF = /^(?:anime:\d+|cinema:tt\d+|ext:\S{1,300})$/;
 const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 function cleanSpec(s) {
   if (!s || typeof s !== 'object') return null;
+  if (s.folders) return cleanSet(s, { cleanSpec, cleanArt });
   if (s.genre) return WORLD.unified.includes(s.world) && GENRES[s.world].includes(s.genre) ? { world: s.world, genre: s.genre } : null;
   if (s.list) return catalogSpecs().some((c) => c.key === s.list) ? { list: s.list } : null;
   if (s.shelf) return SHELVES[s.shelf] ? { shelf: s.shelf } : null;
@@ -60,6 +62,11 @@ export function ownChoices(section, { genreAr = (g) => g, taken = [], shelves = 
 
 /** ما تطلبه صفحة الكتالوج (discover/browse.js) من هذا الوصف الآن. `works(refs|shelf)` أعمال مكتبته. */
 export function browseSpec(entry, { section, works = () => [] } = {}) {
+  if (entry.folder) {
+    const { set, folder } = entry;
+    const parts = partsOf(set, folder).map((p) => (p.spec ? browseSpec({ title: p.title, spec: p.spec }, { section, works }) : p)).filter(Boolean);
+    return { world: parts[0]?.world ?? section, title: folder.title, set: { id: folder.id, view: folder.view, all: folder.all, parts } };
+  }
   const { spec } = entry, title = entry.name || entry.title;
   if (spec.genre) return { world: spec.world, genre: spec.genre, title };
   if (spec.list) { const { key, note, ...c } = catalogSpecs().find((x) => x.key === spec.list) ?? {}; return c.world ? { ...c, title, note, fixedSort: Boolean(c.sort) } : null; }

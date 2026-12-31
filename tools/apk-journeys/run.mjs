@@ -29,7 +29,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, placeTile, readArranged, seeTile } from './settings-stage.mjs';
+import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, placeSet, placeTile, readArranged, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -1139,6 +1139,7 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
   const saved = await page.evaluate(arrangeHome);
   await page.evaluate(placeTile);
+  await page.evaluate(placeSet, SET_JOURNEY);
   // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
   await device.shell('input keyevent HOME');
   await new Promise((r) => setTimeout(r, 2500));
@@ -1149,9 +1150,12 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   const read = await page.evaluate(readArranged);
   const tile = await page.evaluate(seeTile, { visibleSrc: VISIBLE_FN });
   if (tile.name !== 'ليالي الرعب' || !tile.visible || !tile.image || tile.height < 100 || tile.script !== null || tile.opened?.genre !== 'Horror' || !tile.opened.art) throw new Error('بلاطة الكتالوج بعد إعادة التشغيل: ' + JSON.stringify(tile));
+  const set = await page.evaluate(seeSet, { visibleSrc: VISIBLE_FN, ...SET_JOURNEY });
+  if (set.row.title !== 'نجم' || set.row.names.join() !== 'anime,سهرة' || !set.row.side || !set.row.visible.every(Boolean) || !set.row.images.every(Boolean)) throw new Error('مجموعة الكتالوجات بعد إعادة التشغيل: ' + JSON.stringify(set));
+  if (set.opened.title !== 'anime' || !set.opened.seen || JSON.stringify(set.opened.shelves) !== JSON.stringify([['Action', 12, false], ['Gone', 0, true]])) throw new Error('صفحة المجلد: ' + JSON.stringify(set));
   await page.evaluate(forgetArranged);
   if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
-  return { look, after, read };
+  return { look, after, read, set };
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {

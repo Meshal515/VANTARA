@@ -2,16 +2,18 @@
  * «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شكله، ويصير مصدر
  * البنر. المعاينة الحية بجانب القائمة ترسم الرئيسية نفسها بهذا الترتيب، وتنزل إلى الصف الذي تلمسه.
  */
-import { HERO_BASE, SHAPE_NAMES, addOwnCatalog, homeRows, layoutChanged, patchHomeLayout, readHomeLayout, removeOwnCatalog, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
+import { HERO_BASE, LAYOUT_LIMIT, SHAPE_NAMES, addOwnCatalog, editOwnCatalog, homeRows, layoutChanged, layoutSize, patchHomeLayout, readHomeLayout, removeOwnCatalog, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
 import { MAX_OWN, worldsOf } from '../../lib/home-catalogs.js';
 import { artUrls } from '../../lib/catalog-art.js';
-import { MAX_ADDON_ROWS, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
+import { MAX_ADDON_ROWS, catalogChoices, readAddonRows, setChoices } from '../../lib/addon-rows.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
 import { readStructure } from '../experience.js';
 import { artEditor, openCatalogPicker, wideArts } from './catalog-picker.js';
+import { draftOf, openSetEditor } from './set-editor.js';
 import { SECTIONS, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 
 const KIND = { movie: 'أفلام', series: 'مسلسلات', anime: 'أنمي' };
+const foldersAr = (n) => (n === 1 ? 'مجلد واحد' : n === 2 ? 'مجلدان' : n <= 10 ? `${n} مجلدات` : `${n} مجلدًا`);
 
 /** @param {{ el, glyph, toast, storage, section, account, getRuntime, onChange, wide }} ctx */
 export function renderHomeStudio(body, ctx) {
@@ -60,6 +62,34 @@ export function renderHomeStudio(body, ctx) {
       el, glyph, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, section, genreAr: ctx.genreAr, taken: ownOf(), shelves: ctx.shelfSizes?.(worlds) ?? {},
       library: (ctx.catalogWorks?.({ shelf: 'all' }) ?? []).filter((x) => worlds.includes(x.kind)),
       add: (c) => { const id = addOwnCatalog(section, account, c, storage); expanded = id; commit(Boolean(id), id); if (id) list.querySelector(`.hs-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' }); },
+    });
+  }
+
+  const drafts = new Map(); // مجموعة بدأها ولم يحفظها، لكل قسم
+  /** مجموعة جديدة، أو تعديل `row`. */
+  function openSet(row = null) {
+    const at = section;
+    if (!row && ownOf().length >= MAX_OWN) return ctx.toast(`الحد ${MAX_OWN} كتالوجًا في كل قسم.`);
+    const draft = row ? draftOf({ title: row.title, spec: row.own }, row.name) : drafts.get(at) ?? drafts.set(at, draftOf()).get(at);
+    openSetEditor({
+      el, glyph, toast: ctx.toast, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, section, genreAr: ctx.genreAr, shelves: ctx.shelfSizes?.(worldsOf(section)) ?? {},
+      works: (spec) => ctx.catalogWorks?.(spec) ?? [], getRuntime: ctx.getRuntime, choices: setChoices(addons), draft, isNew: !row,
+      save: (c) => {
+        const grows = new TextEncoder().encode(JSON.stringify(c.spec)).length - (row ? new TextEncoder().encode(JSON.stringify(row.own)).length : 0);
+        if (layoutSize(account, storage) + grows > LAYOUT_LIMIT) { ctx.toast('رئيسيتك كبرت عن حد المزامنة. قلّل المجلدات أو كتالوجاتها.'); return false; }
+        const id = row ? (editOwnCatalog(at, account, row.id, c, storage) ? row.id : null) : addOwnCatalog(at, account, c, storage);
+        if (!saved(Boolean(id))) return false;
+        drafts.delete(at);
+        expanded = null;
+        // مكانها أول الرئيسية بعد ما تتابعه، لا آخرها تحت كل الصفوف. ويسحبها حيث يشاء
+        if (!row) {
+          const ids = shown().map((r) => r.id).filter((x) => x !== id), after = ids.findIndex((x) => ['continue', 'history', 'recent'].includes(x));
+          ids.splice(after + 1, 0, id);
+          patchHomeLayout(at, account, (l) => ({ order: [...ids, ...l.order.filter((x) => !ids.includes(x))] }), storage);
+        }
+        commit(true, id);
+        return true;
+      },
     });
   }
 
@@ -143,9 +173,22 @@ export function renderHomeStudio(body, ctx) {
     });
   }
 
-  const noteOf = (r) => (r.renamed ? r.title : r.addon ? `${r.note} · ${KIND[r.kind] ?? ''}` : r.note);
+  const noteOf = (r) => (r.set ? `مجموعة · ${foldersAr(r.own.folders.length)}` : r.renamed ? r.title : r.addon ? `${r.note} · ${KIND[r.kind] ?? ''}` : r.note);
   function editor(r) {
     const box = el('div', 'hs-edit');
+    if (r.set) {
+      const change = el('button', 'hs-do'), drop = el('button', 'hs-do'), acts = el('div', 'hs-acts');
+      change.type = drop.type = 'button';
+      change.innerHTML = glyph('edit', { size: 18 });
+      change.append(el('span', null, 'عدّل اسمها ومجلداتها'));
+      change.onclick = () => openSet(r);
+      drop.innerHTML = glyph('trash', { size: 18 });
+      drop.append(el('span', null, 'احذفها من رئيسيتي'));
+      drop.onclick = () => show(r, false);
+      acts.append(change, drop);
+      box.append(acts);
+      return box;
+    }
     const name = el('input', 'hs-title');
     name.value = r.renamed ? r.name : '';
     name.placeholder = r.title;
@@ -319,7 +362,18 @@ export function renderHomeStudio(body, ctx) {
     }
     // الإضافة أول ما تراه: كانت بعد كل الصفوف فلا يُعرف أنها موجودة («وين الكتالوجات؟»، المالك، 31 ديسمبر 2026)
     const nodes = [head];
-    if (ctx.openSheet) { const b = el('button', 'tn-add hs-add'); b.type = 'button'; b.innerHTML = glyph('plus', { size: 20 }); b.append(el('span', null, 'أضف كتالوجًا')); b.onclick = addCatalog; nodes.push(b); }
+    if (ctx.openSheet) {
+      const adds = el('div', 'hs-adds');
+      for (const [title, note, icon, run] of [['مجموعة جديدة', 'اسم، وتحته صور تفتح كتالوجاتك', 'layers', () => openSet()], ['أضف كتالوجًا', 'صف واحد جاهز', 'plus', addCatalog]]) {
+        const b = el('button', 'hs-add-card');
+        b.type = 'button';
+        b.innerHTML = glyph(icon, { size: 22 });
+        b.append(el('strong', null, title), el('small', null, note));
+        b.onclick = run;
+        adds.append(b);
+      }
+      nodes.push(adds);
+    }
     nodes.push(heroItem(rows), ...on.filter((r) => !r.quiet).map(item));
     if (off.length) nodes.push(Object.assign(el('div', 'hs-head'), {}), ...off.map(offer));
     if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));

@@ -308,3 +308,63 @@ it('نتائج تتبدل: ما بقي في مكانه لا يُمس، وما ن
   expect(JSON.stringify(ran)).not.toMatch(/transform|translate|scale/);
   vi.unstubAllGlobals();
 });
+
+describe('مجلد من مجموعة كتالوجات', () => {
+  const catalogs = [['action', 'Action'], ['detective', 'Detective']].map(([id, name]) => ({ type: 'series', id, name, extra: [{ name: 'skip' }] }));
+  const metas = (id, from, n) => Array.from({ length: n }, (_, i) => ({ id: `tt${id === 'action' ? 1 : 2}00${String(from + i).padStart(4, '0')}`, type: 'series', name: `${id} ${from + i}`, poster: 'https://p.example/a.jpg' }));
+  const open = async (over = {}, installed = catalogs) => {
+    const s = setup(), asked = [];
+    s.ctx.addonRuntime = async () => ({ ready: Promise.resolve(), registry: { list: () => [{ key: 'https://c.example|anime', name: 'Catalogs', protocol: 'stremio', enabled: true, catalogs: installed }] }, adapter: () => ({ catalog: async ({ id, extra }) => { asked.push(`${id}:${extra.skip ?? 0}`); return metas(id, Number(extra.skip ?? 0), extra.skip ? 3 : 20); } }) });
+    const parts = catalogs.map((c) => ({ addonKey: 'https://c.example|anime', type: c.type, id: c.id, world: 'cinema', title: c.name }));
+    s.world.catalog({ world: 'cinema', title: 'anime', note: 'نجم', art: { src: 'blob:mine' }, set: { id: 'a', view: 'rows', all: true, parts, ...over } });
+    const page = document.getElementById('discoverList'), wait = () => new Promise((r) => setTimeout(r, 20));
+    await wait();
+    return { ...s, asked, page, wait, tabs: () => [...page.querySelectorAll('.dw-set-names .dw-n')], titles: () => [...page.querySelectorAll('.dw-grid [data-ref]')].map((n) => /(?:action|detective) \d+/.exec(n.textContent)?.[0]) };
+  };
+  it('صفوفًا: كل كتالوج باسمه وأعماله تحت صورته، و«الكل» يفتح قائمته كاملة بصفحاتها، والرجوع إلى الصفوف لا يطلبها ثانية', async () => {
+    const m = await open();
+    expect([m.page.querySelector('h1').textContent, m.page.querySelector('.dw-why').textContent, m.tabs().map((b) => b.textContent)]).toEqual(['anime', 'نجم', ['الكل', 'Action', 'Detective']]);
+    const shelves = () => [...m.page.querySelectorAll('.dw-shelf')];
+    expect(shelves().map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.dw-po:not(.dw-sk)').length])).toEqual([['Action', 20], ['Detective', 20]]);
+    expect(m.asked).toEqual(['action:0', 'detective:0']);
+    shelves()[1].querySelector('.dw-more').onclick();
+    await m.wait();
+    expect(m.tabs()[2].classList.contains('on')).toBe(true);
+    // الصفحة الثانية تُطلب بعدد ما أرسلته الإضافة
+    expect(m.asked.slice(2)).toEqual(['detective:0', 'detective:20']);
+    expect(new Set(m.titles()).size).toBe(23);
+    const before = m.asked.length;
+    m.tabs()[0].onclick();
+    await m.wait();
+    expect([shelves().length, m.asked.length]).toEqual([2, before]);
+    m.world.destroy();
+  });
+  it('تبويبات: «الكل» قائمة واحدة من الكتالوجين بالتناوب، وبلا «الكل» يبدأ من أول كتالوج', async () => {
+    const m = await open({ view: 'tabs' });
+    expect(m.titles().slice(0, 4).map((t) => t.split(' ')[0])).toEqual(['action', 'detective', 'action', 'detective']);
+    m.world.destroy();
+    const one = await open({ view: 'tabs', all: false });
+    expect(one.tabs().map((b) => [b.textContent, b.classList.contains('on')])).toEqual([['Action', true], ['Detective', false]]);
+    expect(one.titles().every((t) => t.startsWith('action'))).toBe(true);
+    one.world.destroy();
+  });
+  it('إضافة حُذف منها كتالوج: صفه يقول ذلك، وجاره كما هو', async () => {
+    const m = await open({}, catalogs.slice(0, 1));
+    const [first, second] = m.page.querySelectorAll('.dw-shelf');
+    expect([first.querySelectorAll('.dw-po:not(.dw-sk)').length, second.textContent]).toEqual([20, expect.stringContaining('إضافته غير مثبّتة أو موقوفة')]);
+    m.world.destroy();
+  });
+});
+
+it('قائمة تعذّرت صفحتها الأولى: الإعادة تطلب الأولى نفسها، لا الثانية فتضيع عشرون عملًا', async () => {
+  const s = setup(), asked = [];
+  net.browse = async (spec, page) => { asked.push(page); if (asked.length === 1) throw new Error('offline'); return { items: many('anime', 900, 6), hasNext: false }; };
+  try {
+    s.world.catalog({ world: 'anime', genre: 'Horror', title: 'رعب' });
+    const page = document.getElementById('discoverList');
+    await vi.waitFor(() => expect(page.textContent).toContain('المصدر مزدحم الآن'));
+    [...page.querySelectorAll('.dw-note button')].find((b) => b.textContent === 'أعد الآن').onclick();
+    await vi.waitFor(() => expect(page.querySelectorAll('.dw-grid [data-ref]').length).toBeGreaterThan(3));
+    expect(asked).toEqual([1, 1]);
+  } finally { net.browse = async () => ({ items: [], hasNext: false }); s.world.destroy(); }
+});
