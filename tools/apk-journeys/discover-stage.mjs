@@ -1,5 +1,5 @@
 /**
- * مسرح رحلة «اكتشف» (30 ديسمبر 2026): بنر الصفحة بوحداته وأساليبه نفسها (scene.js وshared-element.js) وأعمال ثابتة بلا
+ * مسرح رحلة «اكتشف» (30 ديسمبر 2026): بنر الصفحة بوحداته وأساليبه نفسها (scene.js وflow.js) وأعمال ثابتة بلا
  * شبكة. كل دالة تُرسل للصفحة كما هي: لا تعتمد على شيء خارجها.
  */
 export async function mountDiscover() {
@@ -15,7 +15,7 @@ export async function mountDiscover() {
   const page = el('div', 'dw');
   stage.append(page);
   document.body.append(stage);
-  const seen = (window.__discover = { opened: 0, others: 0, moved: 0, leaned: 0, home: null });
+  const seen = (window.__discover = { opened: 0, others: 0, moved: 0, layers: 0, home: null });
   const work = (i, kind) => ({ ref: `${kind}:${i}`, kind, type: 'movie', form: 'فيلم', title: `W${i}`, score: 8, year: 2026, genres: [], cover: art(i * 110, 200), small: art(i * 110, 200), wide: art(i * 110, 480) });
   const list = [work(1, 'cinema'), work(2, 'manga'), work(3, 'cinema')];
   const parts = createParts({ el, glyph, genreAr: (g) => g });
@@ -24,29 +24,31 @@ export async function mountDiscover() {
   scene.set(list);
   const watch = () => {
     if (!stage.isConnected) return;
-    const win = scene.host.querySelector('.jt');
-    if (win && seen.home) {
-      // العمل الغالب على النافذة الآن: آخر لوح شفافيته فوق النصف
-      const top = [...win.querySelectorAll('.jt-plate')].filter((n) => Number(getComputedStyle(n).opacity) > 0.5).pop()?.firstElementChild.src;
-      if (top && top !== seen.home) seen.others += 1;
-      const m = new DOMMatrix(getComputedStyle(win).transform);
-      seen.leaned = Math.max(seen.leaned, Math.abs(m.m13));
-      seen.moved = Math.max(seen.moved, Math.abs(1 - win.getBoundingClientRect().width / stage.clientWidth));
+    if (seen.home) {
+      // عمل غير الذي بدأنا به يُرى فوق النصف، وكم مشى كلام العمل الأول مع الإصبع من عرض الشاشة
+      const other = [...scene.host.querySelectorAll('.dw-shot:not(.flow-off)')].some((n) => n !== seen.home && Number(getComputedStyle(n).opacity) > 0.5);
+      if (other) seen.others += 1;
+      const line = seen.text?.firstElementChild;
+      if (line) seen.moved = Math.max(seen.moved, Math.abs(new DOMMatrix(getComputedStyle(line).transform).m41) / stage.clientWidth);
+      seen.layers = Math.max(seen.layers, scene.host.querySelectorAll('.dw-shot').length);
     }
     requestAnimationFrame(watch);
   };
   requestAnimationFrame(watch);
-  for (let i = 0; i < 40 && !scene.host.querySelector('.jt-plate img')?.naturalWidth; i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 40 && !scene.host.querySelector('.dw-shot:not(.flow-off) img')?.naturalWidth; i++) await new Promise((r) => setTimeout(r, 50));
   await new Promise((r) => setTimeout(r, 700));
   return { x: innerWidth * 0.4, y: innerHeight * 0.35, dpr: devicePixelRatio };
 }
 /** يصفّر العدّ على العمل الظاهر الآن. */
-export function armDiscover() { Object.assign(window.__discover, { others: 0, moved: 0, leaned: 0, home: document.querySelector('#discoverStage .jt-plate:last-of-type img')?.src }); }
+export function armDiscover() {
+  const root = document.querySelector('#discoverStage');
+  Object.assign(window.__discover, { others: 0, moved: 0, layers: 0, home: root.querySelector('.dw-shot:not(.flow-off)'), text: [...root.querySelectorAll('.dw-text')].find((n) => !n.inert) });
+}
 export function readDiscover() {
-  const root = document.querySelector('#discoverStage'), win = root.querySelector('.jt'), b = win.getBoundingClientRect();
-  const { opened, others, moved, leaned } = window.__discover;
-  return { on: root.querySelector('.dw-text:last-child')?.dataset.ref, opened, others, moved: Number(moved.toFixed(3)), leaned: Number(leaned.toFixed(3)),
-    windows: root.querySelectorAll('.jt').length, plates: root.querySelectorAll('.jt-plate').length, texts: root.querySelectorAll('.dw-text').length, book: win.classList.contains('is-book'), width: Math.round((b.width / innerWidth) * 100) };
+  const root = document.querySelector('#discoverStage'), shown = [...root.querySelectorAll('.dw-shot:not(.flow-off)')], texts = [...root.querySelectorAll('.dw-text')].filter((n) => !n.inert);
+  const pic = shown[0]?.querySelector('.dw-book, .dw-full'), b = pic?.getBoundingClientRect(), { opened, others, moved, layers } = window.__discover;
+  return { on: texts[0]?.dataset.ref ?? null, opened, others, moved: Number((moved ?? 0).toFixed(3)), layers, shots: shown.length, texts: texts.length, book: Boolean(shown[0]?.classList.contains('is-book')), width: b ? Math.round((b.width / innerWidth) * 100) : 0,
+    drawn: Boolean(pic?.naturalWidth), rest: !root.querySelector('.dw-texts').classList.contains('flowing') };
 }
 export function closeDiscover() { document.querySelector('#discoverStage')?.remove(); delete window.__discover; }
 
@@ -69,4 +71,22 @@ export async function searchWithoutNet() {
     const top = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return { text: note?.innerText ?? document.querySelector('#worldSearch .dw-results')?.innerText.slice(0, 200) ?? null, kept: input.value, retry: Boolean(button && (top === button || button.contains(top))), height: r ? Math.round(r.height) : 0 };
   } finally { window.fetch = real; }
+}
+
+/**
+ * البحث من داخل قسم، والتخزين يرفض كل كتابة، والمصدر لا يرد: كان يفتح على «الكل» وفارغًا (المالك، 31 ديسمبر 2026). يُقرأ
+ * ما يراه: القسم المختار، والأغلفة العشرة، والأبواب، والحقل بنصه.
+ */
+export async function searchOnSection() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), real = window.fetch, write = Storage.prototype.setItem;
+  localStorage.removeItem('vantara.discover.feed.v1');
+  window.fetch = async (u, ...rest) => { if (/anilist|cinemeta/.test(String(u?.url ?? u))) throw new TypeError('Failed to fetch'); return real(u, ...rest); };
+  Storage.prototype.setItem = function full() { throw new DOMException('full', 'QuotaExceededError'); };
+  try {
+    document.querySelector('#bottomNav [data-arg="search"]').click();
+    let ten = [];
+    for (let i = 0; i < 80 && ten.length < 8; i += 1) { await wait(100); ten = [...document.querySelectorAll('#worldSearch .dw-ten-b[data-ref]')]; }
+    const input = document.querySelector('#worldSearch .dw-input'), r = input.getBoundingClientRect();
+    return { on: document.querySelector('#worldSearch .dw-worlds .on')?.textContent.trim(), ten: ten.length, kinds: [...new Set(ten.map((n) => n.dataset.kind))], doors: document.querySelectorAll('#worldSearch .dw-ask-b').length, field: r.width > 100 && Boolean(input.placeholder) };
+  } finally { window.fetch = real; Storage.prototype.setItem = write; }
 }
