@@ -28,7 +28,7 @@ const g = (name, size = 22) => glyph(name, { size, cls: 'eicon' });
 export const ICON = Object.freeze({
   plus: g('plus'), plusBig: g('plus', 40), back: g('back'), close: g('close', 20), chevron: g('chevron', 18), lock: g('lock', 14), device: g('device', 16),
   server: g('server'), link: g('link'), person: g('user'), camera: g('camera', 18), save: g('download'), key: g('key'), friend: g('friends'), check: g('check', 18),
-  external: g('external', 18), eye: g('eye', 20), eyeOff: g('eyeOff', 20), backspace: g('backspace', 30),
+  external: g('external', 18), more: g('more', 22), trash: g('trash'), eye: g('eye', 20), eyeOff: g('eyeOff', 20), backspace: g('backspace', 30),
 });
 
 /** أول حرف من الاسم؛ و«ال» التعريف ليست منه: «العيال» ← ع. */
@@ -120,8 +120,8 @@ export function slideSheet(root, panel) {
   let top = null;
   let height = 0;
   const observer = new ResizeObserver((entries) => {
-    // قبل أول رسم: المحتوى أطول من الشاشة، فيقصر الشريط فوقه (.vacct--tight)
-    if (!root.classList.contains('vacct--tight') && root.scrollHeight > root.clientHeight + 4) root.classList.add('vacct--tight');
+    // قبل أول رسم: المحتوى أطول من الشاشة، فيقصر الشريط فوقه (.vacct--tight). من التخطيط لا من scrollHeight: حركة الدخول تزيده
+    if (!root.classList.contains('vacct--tight') && panel.offsetTop + panel.offsetHeight > root.clientHeight + 4) root.classList.add('vacct--tight');
     const now = panel.offsetTop - root.scrollTop;
     const by = top === null ? 0 : top - now;
     const grew = panel.offsetHeight !== height;
@@ -140,7 +140,9 @@ export function slideSheet(root, panel) {
  * Escape يغلق، وTab يبقى داخلها، والتركيز يرجع لمن فتحها.
  */
 export function openWindow({ kind = 'sheet', label, mount = document.body, tag = 'div', onClose = null, canClose = () => true, role = 'dialog', dismissOutside = kind === 'sheet' }) {
-  const root = el('div', `vacct vacct--${kind}`);
+  // على الكمبيوتر تقف الورقة في اللوحة الجانبية؛ وفوق شاشة بعرض الجهاز (شكل «بطاقة» للخوادم) في وسطها
+  const mid = kind === 'sheet' && document.querySelector('.gate--cards');
+  const root = el('div', `vacct vacct--${kind}${mid ? ' vacct--mid' : ''}`);
   root.setAttribute('role', role);
   root.setAttribute('aria-modal', 'true');
   if (label) root.setAttribute('aria-label', label);
@@ -155,13 +157,15 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
 
   // صفحة الكتابة تقف في العالم نفسه: ما تحتها يختفي والفن يبقى ويقترب
   let uncover = null;
+  // صفحة فوق صفحة (حسابك في خادمك، من معالج الخادم): ما تحتها يغيب ولا يُرى من خلالها
+  const under = kind === 'page' ? [...document.querySelectorAll('.vacct--page:not(.vacct--under)')] : [];
   let settle = null;
   let gone = false;
   function dismiss(now = false) {
     if (gone) return;
     gone = true;
     settle?.();
-    const reveal = () => { uncover?.(); root.classList.remove('vacct--in'); };
+    const reveal = () => { uncover?.(); for (const n of under) n.classList.remove('vacct--under'); root.classList.remove('vacct--in'); };
     // من فتحها يستعيد التركيز، إلا إن أُغلقت لتُفتح شاشة أخرى مكانه
     if (opener?.isConnected && root.contains?.(document.activeElement)) opener.focus?.({ preventScroll: true });
     if (now === true) { reveal(); return root.remove(); }
@@ -185,7 +189,7 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
   if (kind === 'page') {
     settle = slideSheet(root, panel);
     // ما تحتها يذهب مع أول إطار من دخولها، لا قبله ولا بعده (page-motion.js: stageIn)
-    stageIn(root, { begin: () => { if (!gone) uncover = coverWorld('page'); arrive(); } });
+    stageIn(root, { begin: () => { if (!gone) { uncover = coverWorld('page'); for (const n of under) n.classList.add('vacct--under'); } arrive(); } });
   } else (globalThis.requestAnimationFrame ?? setTimeout)(arrive);
   return { root, panel, close, dismiss, cancel };
 }

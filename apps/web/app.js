@@ -223,6 +223,7 @@ function swapScreen(node) {
   const route = state.route, was = shownRoute, old = root.querySelector(':scope > :is(.gate, .vwel, .v35)');
   shownRoute = route;
   node.inert = false;
+  if (old === node && root.childElementCount === 1) return; // حدّثت نفسها في مكانها: لا تُنزع وتُعاد
   // من الرئيسية إلى الحسابات فتحٌ كغيره: كانت تختفي في إطار واحد
   const fresh = was?.name in ENTRY_DEPTH ? was === route || was.name !== route.name : old?.classList.contains('v35');
   const moved = old && old !== node && route?.name in ENTRY_DEPTH && fresh;

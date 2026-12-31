@@ -826,15 +826,15 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
 /* الكمبيوتر وويندوز (ملاحظة المالك: «ما في زر رجوع واضح»): الرجوع حبة داكنة واضحة بسهمها وكلمة «رجوع»،
  * في مكانه نفسه (أول الرأس)، بلا تغيير سلوك */
 @media (min-width: 1024px) {
-  .v35 .icon-btn[data-act="goBack"] {
+  :is(.v35, .gate--cards) .icon-btn[data-act="goBack"] {
     width: auto; min-width: 0; height: 40px; padding: 0 var(--sp-12) 0 var(--sp-16); gap: var(--sp-6); border-radius: var(--r-pill);
     display: inline-flex; align-items: center; background: var(--surface-1); color: var(--text-1); font-weight: var(--fw-label); font-size: var(--fs-body); line-height: 1;
     transition: background-color 200ms ease, transform 120ms ease;
   }
-  .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: var(--fs-body); font-weight: var(--fw-label); }
-  .v35 .icon-btn[data-act="goBack"] .icon { width: 20px; height: 20px; }
-  .v35 .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
+  :is(.v35, .gate--cards) .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: var(--fs-body); font-weight: var(--fw-label); }
+  :is(.v35, .gate--cards) .icon-btn[data-act="goBack"] .icon { width: 20px; height: 20px; }
+  :is(.v35, .gate--cards) .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
 }
 @media (min-width: 1024px) and (hover: hover) {
-  .v35 .icon-btn[data-act="goBack"]:hover { background: var(--surface-3); }
+  :is(.v35, .gate--cards) .icon-btn[data-act="goBack"]:hover { background: var(--surface-3); }
 }

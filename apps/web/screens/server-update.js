@@ -72,7 +72,7 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
   wrap.append(input, revealToggle(input, 'الرمز'));
   field.append(el('span', 'vacct__label', 'رمز Cloudflare'), wrap);
   const remember = el('label', 'vacct__sec-row');
-  const box = el('input');
+  const box = el('input', 'switch-input');
   box.type = 'checkbox';
   box.setAttribute('role', 'switch');
   const copy = el('div', 'vacct__sec-copy');

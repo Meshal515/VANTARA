@@ -3,6 +3,7 @@
  * القاعدة: لا نقول «لا يوجد» إلا إذا ردّ الخادم فعلًا، ولا «تم» إلا إذا نجح. الفشل يُذكر بسببه ومعه «حاول مجددًا».
  */
 import { countLabel } from '../plural.js';
+import { qrCanvas } from '../../lib/qr.js';
 import { requestNumber } from '../../lib/request-number.js';
 
 /** نتيجة أي طلب إدارة بلا رمي: انقطاع الشبكة يصير { ok: false, status: 0 }. */
@@ -58,33 +59,46 @@ export function createServerManage(ctx) {
   /** قائمة من الخادم: { items } أو { error }. الفراغ لا يُصدَّق إلا من رد ناجح (strict). */
   const fetchList = (load) => Promise.resolve().then(() => load({ strict: true })).then((items) => ({ items: Array.isArray(items) ? items : [] }), (error) => ({ error: { status: error?.status ?? 0 } }));
 
+  /** آخر رد من الخادم لهذه القائمة: يُرى من أول إطار، والرد الجديد يحل محله إن اختلف. لا «نجلب…» فوق ما نعرفه. */
+  const last = { invites: null, requests: null };
+  const known = (key) => (last[key]?.server === serverUrl() ? last[key].items : null);
+  const keep = (key, items) => { const same = JSON.stringify(known(key)) === JSON.stringify(items); last[key] = { server: serverUrl(), items }; return same; };
+
   function openServerInvitesSheet() {
     if (!canManage()) return;
     const srvUrl = serverUrl();
     openSheet((body) => {
-      const wrap = sheetHead('روابط الدعوة والمشاركة', 'شارك عنوان الخادم أو أنشئ رابط دعوة مؤقتًا للأعضاء الجدد.');
-      const actions = el('div', 'sheet-actions');
-      const copyLink = async (link, done) => {
+      const wrap = sheetHead('روابط الدعوة', 'يصوّر صاحبك الرمز، أو ترسل له الرابط.');
+      const share = el('div', 'sm-share');
+      const qr = el('div', 'sm-qr');
+      const side = el('div', 'sm-share-side');
+      const terms = el('p', 'sm-terms');
+      const card = el('div', 'vs-code-card');
+      const code = el('code');
+      code.dir = 'ltr';
+      card.append(code);
+      let link = srvUrl;
+      const show = (next, says) => {
+        link = next;
+        code.textContent = next;
+        terms.textContent = says;
+        const art = qrCanvas(next);
+        qr.hidden = !art;
+        qr.replaceChildren(...(art ? [art] : []));
+      };
+      const copyLink = async (done) => {
         try { await navigator.clipboard.writeText(link); toast(done); }
-        catch { toast('انسخ الرابط يدويًا'); outBox.replaceChildren(linkCard(link)); }
+        catch { toast('انسخ الرابط يدويًا'); }
       };
-      const linkCard = (link) => {
-        const card = el('div', 'vs-code-card');
-        const code = el('code', null, link);
-        code.dir = 'ltr';
-        card.append(code);
-        return card;
-      };
-      const newInvite = button('btn btn-primary', 'إنشاء رابط دعوة');
-      actions.append(button('btn btn-secondary', 'نسخ رابط الخادم', () => void copyLink(srvUrl, 'نُسخ رابط الخادم ✓')), newInvite);
-      const outBox = el('div');
+      const newInvite = button('btn btn-secondary', 'إنشاء رابط دعوة');
+      const actions = el('div', 'sheet-actions');
+      actions.append(button('btn btn-primary', 'انسخ الرابط', () => void copyLink('نُسخ الرابط ✓')), newInvite);
+      side.append(terms, card, actions);
+      share.append(qr, side);
       const list = el('div', 'vs-list');
 
-      const load = async () => {
-        list.replaceChildren(el('p', 'vs-empty', 'نجلب الروابط النشطة…'));
-        const { items, error } = await fetchList(sync.listServerInvites);
-        if (error) return failed(list, error, () => void load());
-        if (!items.length) return list.replaceChildren(el('p', 'vs-empty', 'لا توجد روابط دعوة نشطة حاليًا.'));
+      const paint = (items) => {
+        if (!items.length) return list.replaceChildren(el('p', 'vs-empty', 'لا توجد روابط دعوة نشطة. رابط الخادم أعلاه يعمل دائمًا.'));
         list.replaceChildren(...items.map((inv) => {
           const item = el('div', 'vs-row');
           const copy = el('div', 'vs-row-copy');
@@ -98,12 +112,20 @@ export function createServerManage(ctx) {
             finalLabel: 'ألغِ الرابط',
             run: async () => {
               const out = await settle(sync.revokeServerInvite(inv.invite_id));
+              if (out.ok) last.invites = null;
               toast(out.ok ? 'أُلغيت الدعوة' : manageError(out, 'تعذّر إلغاء الدعوة. الرابط ما زال يعمل'));
             },
             onDone: openServerInvitesSheet,
           })));
           return item;
         }));
+      };
+      const load = async () => {
+        const seen = known('invites');
+        if (seen) paint(seen); else list.replaceChildren(el('p', 'vs-empty', 'نجلب الروابط النشطة…'));
+        const { items, error } = await fetchList(sync.listServerInvites);
+        if (error) return failed(list, error, () => void load());
+        if (!keep('invites', items) || !seen) paint(items);
       };
 
       newInvite.onclick = async () => {
@@ -116,13 +138,13 @@ export function createServerManage(ctx) {
           toast(out.status === 404 ? 'روابط الدعوة تحتاج تحديث الخادم. يمكنك نسخ رابط الخادم مباشرة' : manageError(out, 'تعذّر إنشاء الدعوة'));
           return;
         }
-        const link = `${srvUrl}/?invite=${out.data.token}`;
-        outBox.replaceChildren(linkCard(link));
-        await copyLink(link, 'أُنشئ رابط الدعوة ونُسخ ✓');
+        show(`${srvUrl}/?invite=${out.data.token}`, 'دعوة لخمسة أشخاص، وتنتهي خلال 7 أيام.');
+        await copyLink('أُنشئ رابط الدعوة ونُسخ ✓');
         await load();
       };
 
-      wrap.append(actions, outBox, list);
+      show(srvUrl, 'رابط خادمك الدائم: من يفتحه يصلك طلبه.');
+      wrap.append(share, list);
       body.append(wrap);
       void load();
     });
@@ -130,45 +152,54 @@ export function createServerManage(ctx) {
 
   function openMembershipRequestsSheet({ onChange = null } = {}) {
     openSheet((body) => {
-      const wrap = sheetHead('طلبات الانضمام', 'راجع طلبات الأعضاء الجدد واقبلها أو ارفضها.');
-      const host = el('div', 'vs-list');
+      const wrap = sheetHead('طلبات الانضمام', 'طابق الرقم مع ما يظهر على جهازه قبل أن تقبل.');
+      const host = el('div', 'sm-asks');
       wrap.append(host);
       body.append(wrap);
 
-      const load = async () => {
-        if (!host.childNodes.length) host.append(el('p', 'vs-empty', 'نفحص الطلبات المعلّقة…'));
-        const { items, error } = await fetchList(sync.pendingMembershipRequests);
-        if (error) return failed(host, error, () => void load());
-        counted = { at: Date.now(), server: serverUrl(), n: items.length };
-        onChange?.(items.length);
+      const paint = (items) => {
         if (!items.length) return host.replaceChildren(el('p', 'vs-empty', 'لا توجد طلبات معلّقة حاليًا.'));
         // القبول يُدخل الجهاز للخادم؛ صاحبه بعده ينشئ حسابه أو يدخل حسابه (بأقوى رمز عليه، وبلا رمز مباشرة).
         host.replaceChildren(...items.map((r) => {
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
+          const item = el('article', 'sm-ask');
+          const copy = el('div', 'sm-ask-copy');
           const name = el('strong', null, r.display_name);
           name.dir = 'auto';
-          copy.append(name, el('small', null, r.bio || 'بانتظار موافقة المالك'));
+          copy.append(name);
+          for (const words of [r.bio, r.message && `«${r.message}»`].filter(Boolean)) { const line = el('small', null, words); line.dir = 'auto'; copy.append(line); }
+          if (!r.bio && !r.message) copy.append(el('small', null, 'لم يكتب عن نفسه شيئًا'));
+          const head = el('div', 'sm-ask-head');
+          head.append(avatarNode({ displayName: r.display_name }, 48), copy);
           // الرقم نفسه على الجهاز الذي أرسل الطلب: المالك يقبل الجهاز الذي أمامه لا غيره
           const number = requestNumber(r.request_id);
-          if (number) copy.append(el('small', null, `رقم الطلب ${number}`));
-          if (r.message) copy.append(el('small', null, `«${r.message}»`));
-          const btns = el('div', 'vs-row-actions');
+          if (number) { const box = el('span', 'sm-ask-number'); box.append(el('small', null, 'رقمه'), el('b', null, number)); head.append(box); }
+          const btns = el('div', 'sm-ask-actions');
           const decide = async (decision, done, fallback) => {
             // الزران معًا: ضغطة ثانية على الآخر كانت ترسل قرارين متعاكسين
             for (const b of btns.children) b.disabled = true;
             const out = await settle(sync.decideMembershipRequest(r.request_id, decision));
             toast(out.ok ? done : manageError(out, fallback));
-            if (out.ok || out.status === 409) return void (await load());
+            if (out.ok || out.status === 409) { last.requests = null; return void (await load()); }
             for (const b of btns.children) b.disabled = false;
           };
           btns.append(
-            button('vs-pill-btn vs-pill-btn--primary', 'قبول', () => void decide('approve', `قُبل ${r.display_name} في الخادم ✓`, 'تعذّر القبول. حاول مجددًا')),
-            button('vs-pill-btn', 'رفض', () => void decide('reject', 'رُفض الطلب', 'تعذّر الرفض. الطلب ما زال معلّقًا')),
+            button('btn btn-primary', 'قبول', () => void decide('approve', `قُبل ${r.display_name} في الخادم ✓`, 'تعذّر القبول. حاول مجددًا')),
+            button('sm-ask-no', 'رفض', () => void decide('reject', 'رُفض الطلب', 'تعذّر الرفض. الطلب ما زال معلّقًا')),
           );
-          item.append(avatarNode({ displayName: r.display_name }, 38), copy, btns);
+          item.append(head, btns);
           return item;
         }));
+      };
+      const load = async () => {
+        const seen = known('requests');
+        if (seen && !host.childNodes.length) paint(seen);
+        else if (!host.childNodes.length) host.append(el('p', 'vs-empty', 'نفحص الطلبات المعلّقة…'));
+        const { items, error } = await fetchList(sync.pendingMembershipRequests);
+        if (error) return failed(host, error, () => void load());
+        counted = { at: Date.now(), server: serverUrl(), n: items.length };
+        onChange?.(items.length);
+        const same = keep('requests', items);
+        if (!same || !seen || host.querySelector('.vs-failed')) paint(items);
       };
       void load();
     });
@@ -179,7 +210,7 @@ export function createServerManage(ctx) {
   function pendingCount(now = Date.now()) {
     const server = serverUrl();
     if (counted.server !== server || now - counted.at >= 60_000) {
-      counted = { at: now, server, n: fetchList(sync.pendingMembershipRequests).then((out) => out.items?.length ?? null) };
+      counted = { at: now, server, n: fetchList(sync.pendingMembershipRequests).then((out) => { if (out.items) keep('requests', out.items); return out.items?.length ?? null; }) };
     }
     return Promise.resolve(counted.n);
   }
