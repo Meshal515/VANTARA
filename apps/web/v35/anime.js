@@ -479,7 +479,7 @@ export function createAnime(deps) {
   function setSeen() { return animeWorkPageSection().setSeen.apply(this, arguments); }
   function settleWork() { return animeWorkPageSection().settleWork.apply(this, arguments); }
 
-  async function openAnime(m, { episode = null, position = null, clip = null, play = false, focusEpisodes = false, preserveEpisodeControls = false, local = null } = {}) {
+  async function openAnime(m, { episode = null, position = null, clip = null, play = false, focusEpisodes = false, preserveEpisodeControls = false, local = null, tries = 0 } = {}) {
     // محذوف من التطبيق: لا يُفتح (ولا من رابط أو سجل قديم)، بلا ذكر لسبب
     if (removedAnime(m)) { deps.toast?.('هذا العمل غير متاح'); return; }
     const token = ++state.detailToken;
@@ -615,10 +615,17 @@ export function createAnime(deps) {
         setTimeout(() => {
           if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local });
         }, wait);
-      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        eps?.replaceChildren(el('p', 'an-note', 'لا اتصال بالإنترنت. تحقّق منه وافتح العمل من جديد.'));
       } else {
-        eps?.replaceChildren(el('p', 'an-note', 'تعذّر جلب تفاصيل الأنمي. حاول من جديد بعد لحظات.'));
+        // الصفحة لا تنتهي إلى جملة وهيكل تحميل (المالك، 31 ديسمبر 2026): نعيد وحدنا ثلاث مرات ومع عودة الشبكة، ومعها زر
+        const again = () => { if (token === state.detailToken && deps.currentPage() === 'anime') void openAnime(m, { episode, position, clip, play, focusEpisodes, preserveEpisodeControls, local, tries: tries + 1 }); };
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const retry = el('button', 'aw-link an-retry', 'أعد المحاولة');
+        retry.type = 'button';
+        retry.onclick = again;
+        eps?.replaceChildren(el('p', 'an-note', offline ? 'لا اتصال بالإنترنت. نكمل وحدنا حين يعود.' : tries < 3 ? 'التفاصيل تأخرت. نعيد المحاولة وحدنا…' : 'تعذّر جلب تفاصيل الأنمي.'), retry);
+        for (const n of q('anime').querySelectorAll('.an-skel, .wl-desc--wait')) n.remove();
+        if (offline) globalThis.addEventListener?.('online', again, { once: true });
+        else if (tries < 3) setTimeout(again, [3000, 9000, 25_000][tries]);
       }
     } finally {
       untouch();

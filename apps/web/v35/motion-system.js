@@ -255,7 +255,9 @@ export function hold(roots, { dir = 0 } = {}) {
     // ما دخل: معه بالتقدّم نفسه. والتبويب يُدخل المحتوى كله من جهته
     // صورة حلّت محل صورة: الجديدة كاملة تحت القديمة وهي تذوب، فلا تُرى الخلفية من بينهما
     const covers = (n) => n.matches('img') && ghosts.some((g) => { const a = after.get(n).r, b = before.get(g).r; return g.matches('img') && Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
-    const enter = (n) => (covers(n) ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: 1, transform: 'none' }], time));
+    // مخفي بأسلوبه (بند قائمة مغلقة، صورة لم تُحمَّل): حركة ظهوره تغلب إخفاءه، فكان بند «الترجمة التلقائية» يطفو فوق عدد الفصول
+    const hidden = (n) => Number(getComputedStyle(n).opacity) < 0.05;
+    const enter = (n) => (hidden(n) || covers(n) ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: 1, transform: 'none' }], time));
     const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n)).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
     swapped.forEach(enter);
     const inside = new Set(swapped);
