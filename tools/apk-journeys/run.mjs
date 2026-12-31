@@ -81,12 +81,22 @@ const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
 async function journey(name, run) {
   if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
+  await attempt(name, run);
+}
+async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
     const detail = await run();
     results.push({ name, ok: true, ms: Date.now() - started, ...detail });
     console.log(`✓ ${name} (${Date.now() - started}ms)`);
   } catch (error) {
+    // خدمات جوجل تحدّث نفسها على المحاكي فيغلق النظام من يتصل بها: ليس حال التطبيق. الرحلة تُعاد مرة، والسبب يُكتب
+    const killed = retry ? '' : (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
+    if (killed && Number(killed.split('.')[0]) * 1000 >= started - 2000) {
+      console.log(`  أغلقه النظام مع خدمات جوجل، تُعاد: ${name.slice(0, 60)}`);
+      await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+      return attempt(name, run, true);
+    }
     results.push({ name, ok: false, ms: Date.now() - started, error: String(error?.message ?? error) });
     console.log(`✗ ${name}: ${error?.message ?? error}`);
     await evidence(results.length);
@@ -928,6 +938,9 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
   if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
+  // القشرة تُبنى هنا: الرحلة لا تعتمد على ما تركته التي قبلها
+  await boot(page, { section: 'manga' });
+  await page.waitForFunction(() => document.querySelector('#bottomNav [data-arg="settings"]'), null, { timeout: 30_000 });
   const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
   if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const saved = await page.evaluate(arrangeHome);

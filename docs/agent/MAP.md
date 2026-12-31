@@ -111,6 +111,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlayerRules.kt` ~50L — exports: TextTrackHold, SubtitlePick, NextCountdown, PlayerRules
 - `PlayerViews.kt` ~200L — exports: SkipPill, SpeedWheel
 - `PreviewPlan.kt` ~50L — exports: PreviewPlan
+- `PreviewShelf.kt` ~50L — exports: PreviewShelf
 - `RangeLoadControl.kt` ~30L — exports: RangeLoadControl
 - `RouteGroups.kt` ~30L — exports: RouteGroups
 - `SeekGuardPlayer.kt` ~20L — exports: SeekGuardPlayer
@@ -395,6 +396,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `net-unblock.mjs` ~200L — تجاوز الحجب في ويندوز بنفس سلوك الـAPK (AnimeDns + SniFragment + AnimeHostRouter.describe). — exports: DOH_RESOLVERS, SPLIT_OFFSET, isSinkhole, dohQuery, createUnblockingLookup, looksLikeSniReset, fragmentingStream, FragmentingAgent +1 — tests: net-unblock.test.mjs, services.test.mjs
 - `playback-budget.mjs` ~20L — APK PlaybackBudgets parity. Starts before engine/metadata; progress cannot renew startup. — exports: createPlaybackBudget — tests: playback-budget.test.mjs
 - `player-tune.mjs` ~60L — ما ضبطه الشخص كما ترسله الواجهة مع كل تشغيل (apps/web/lib/tune/player.js). يُنظَّف هنا قبل أن يصل أوامر mpv. — exports: readTune, mpvLanguages, subtitleStyle — tests: player-tune.test.mjs
+- `preview-process.mjs` ~150L — صور معاينة شريط التقدم على ويندوز من مشغّل صامت واحد يبقى مفتوحًا ما دام الفيديو. — exports: createPreviewProcess — tests: preview-process.test.mjs
 - `resume-points.mjs` ~70L — exports: resumePoint, prewarmRanges, createResumePoints — tests: resume-points.test.mjs
 - `services.mjs` ~1.6kL — exports: engineArgs, libtorrentArgs, engineOrder, selectTorrentFile, validateResourceRequest, resolvePublicURL, validateCandidate, PUBLIC_TRACKERS +17 — tests: moment.integration.test.mjs, playback-budget.test.mjs, resource.test.mjs, services.integration.test.mjs +4
 - `startup-trace.mjs` ~20L — exports: createStartupTrace — tests: startup-trace.test.mjs

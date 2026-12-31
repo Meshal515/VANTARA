@@ -96,7 +96,8 @@ export function createHome(ctx) {
    */
   const roomy = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 500px)') ?? null;
   const staged = () => Boolean(roomy?.matches);
-  roomy?.addEventListener?.('change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
+  // `listen` القشرة: تُلغى مع القشرة. مراقبة بلا إلغاء أبقت كل واجهة قديمة في الذاكرة بعد تبديل الحساب
+  ctx.listen(roomy, 'change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
   /**
    * القسم بمشهده: «تابع القراءة» آخر عمل قرأته كبيرًا فوق البقية، والصف المرقّم («الأكثر قراءة» كما صُمّم) الأول مشهدًا برقمه والقائمة من الثاني.
    * بطاقة المشهد هي بطاقة العمل نفسها في شريط من واحدة، فتُحدَّث بالمطابقة كغيرها ولا تُعاد من جديد.

@@ -753,6 +753,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function homeSection() {
     return (homeSection$ ??= createHome({
       get el() { return el; },
+      get listen() { return listen; },
       get openCollection() { return openCollection; },
       get renderStrip() { return renderStrip; },
       get sync() { return sync; },
