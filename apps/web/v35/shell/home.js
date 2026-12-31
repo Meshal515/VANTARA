@@ -4,7 +4,7 @@ import { glyph } from '../icons.js';
 import { available, browseLive, displayName, isAdult, mergeWorkPages } from '../works.js';
 import { readKv, writeKv } from '../../lib/chapter-store.js';
 import engine from '../../lib/extension-engine.js';
-import { countLabel } from '../plural.js';
+import { countLabel, wideCards } from '../plural.js';
 import { rankFriendsReading } from '../friends-reading.js';
 import { createFeedSnapshot } from '../feed-snapshot.js';
 import { mergeEditions } from '../work-ref.js';
@@ -82,8 +82,9 @@ export function createHome(ctx) {
       h.append(b);
     }
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
+    if (spec.layout === 'covers') { strip.dataset.shelf = 'cover'; if (!kind) strip.dataset.shelfAll = ''; }
     // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
-    strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
+    strip.dataset.limit = String(layoutKind === 'recent' && !wideCards() ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
     s.append(h, strip);
     fill(s, layoutKind, items);
     return s;
@@ -93,8 +94,9 @@ export function createHome(ctx) {
   function fillStrip(strip, items) {
     if (!strip.classList.contains('card-strip--wide')) return void renderStrip(strip, items);
     strip.className = 'card-strip--wide hr-strip';
+    strip.dataset.shelf = 'wide';
     strip.replaceChildren(...items.slice(0, 12).map((w) => wideCard({
-      el, title: titleOf(w), art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
+      el, title: titleOf(w), life: { ref: String(w.id), work: w }, art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
       meta: [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')], open: () => void openWork(w),
     })));
   }
@@ -106,7 +108,8 @@ export function createHome(ctx) {
    */
   const roomy = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 500px)') ?? null;
   const staged = () => Boolean(roomy?.matches);
-  roomy?.addEventListener?.('change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
+  // `listen` القشرة: تُلغى مع القشرة. مراقبة بلا إلغاء أبقت كل واجهة قديمة في الذاكرة بعد تبديل الحساب
+  ctx.listen(roomy, 'change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
   /**
    * القسم بمشهده: «تابع القراءة» آخر عمل قرأته كبيرًا فوق البقية، والصف المرقّم («الأكثر قراءة» كما صُمّم) الأول مشهدًا برقمه والقائمة من الثاني.
    * بطاقة المشهد هي بطاقة العمل نفسها في شريط من واحدة، فتُحدَّث بالمطابقة كغيرها ولا تُعاد من جديد.
@@ -504,6 +507,7 @@ export function createHome(ctx) {
         const h = el('div', 'section-head');
         h.append(el('h2', null, title));
         const strip = el('div', 'card-strip');
+        strip.dataset.shelf = 'cover';
         strip.append(...skeletonCards(5));
         s.append(h, strip);
         return s;

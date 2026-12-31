@@ -1,6 +1,8 @@
 import { createExpandBanner } from './hero-expand.js';
 import { expandingHero, heroDots, portraitHero } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork } from './card-life.js';
+import { countLabel, leftLabel, wideCards } from './plural.js';
 import { officialArt, officialBackdrops } from '../lib/official-art.js';
 import { createWorkFlow } from './flow.js';
 import { DUR, EASE, reduced, run } from './motion-system.js';
@@ -227,8 +229,12 @@ export function createAnimeToday(h) {
       const sub = el('span', 'ah-cover-st');
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
       // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
-      sub.append(later ? clock12(m.airingAt) : st.short ?? st.text);
-      c.append(im, t, sub);
+      const short = st.short ?? st.text;
+      sub.append(later ? clock12(m.airingAt) : wideCards() ? short.replace(/(\d+) س$/, (_, n) => countLabel(Number(n), 'hour')) : short);
+      // الشاشة العريضة جدًا: الغلاف واسمه جنبًا إلى جنب (card-life.css). مخفي في غيرها
+      const name = el('span', 'ah-cover-name', m.title);
+      name.dir = 'auto';
+      c.append(im, name, t, sub);
       c.onclick = () => pick(m);
       return c;
       });
@@ -425,6 +431,7 @@ export function createAnimeToday(h) {
     c.setAttribute('role', 'button');
     c.setAttribute('aria-label', `تابع ${w.title} — ${unitLabel(w, w.episode)}`);
     c.dataset.ref = `anime:${w.id}`;
+    cardWork(c, { ref: `anime:${w.id}`, work: { title: w.title, format: w.format, poster: w.poster, banner: w.banner, color: w.color } });
     const stage = el('div', 'ah-cw-img');
     const still = image(w.banner ?? w.poster, 'an-img', { position: w.banner ? 'center' : 'center 22%' });
     const play = el('span', 'ah-cw-play');
@@ -442,7 +449,7 @@ export function createAnimeToday(h) {
     const t = el('b', null, w.title);
     t.dir = 'auto';
     name.append(t, moreButton(el, () => openContinueMenu(w), `خيارات ${w.title}`));
-    const left = e.done ? 'شوهدت كاملة' : minutesLeft(e)?.replace(' د', ' دقيقة') ?? null;
+    const left = e.done ? 'شوهدت كاملة' : wideCards() ? leftLabel(e.position, e.duration) : minutesLeft(e)?.replace(' د', ' دقيقة') ?? null;
     info.append(name, el('span', 'ah-cw-meta', [unitLabel(w, w.episode), left].filter(Boolean).join(' · ')));
     row.append(poster, info);
     c.append(stage, bar, row);
@@ -495,6 +502,7 @@ export function createAnimeToday(h) {
       const st = airingStatus(m.airingAt, Date.now());
       const r = el('button', `ah-row ah-row--${st.kind}`);
       r.type = 'button';
+      cardWork(r, { ref: `anime:${m.id}`, work: m });
       r.setAttribute('aria-label', `${m.title} — ${clock12(m.airingAt)} — ${st.text}`);
       const [time, period] = clock12(m.airingAt).split(' ');
       const tm = el('span', 'ah-row-tm');

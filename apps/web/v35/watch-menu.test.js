@@ -1,6 +1,6 @@
 import { parseHTML } from 'linkedom';
-import { describe, expect, it, vi } from 'vitest';
-import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-menu.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { asButton, closeOpenMenu, holdMenu, moreButton, openWatchMenu, releaseMenu, watchMenuItems } from './watch-menu.js';
 
 const dom = () => {
   const { document } = parseHTML('<html><body><main></main></body></html>');
@@ -57,5 +57,40 @@ describe('continue-watching ⋮ menu', () => {
     expect(more.getAttribute('aria-label')).toBe('خيارات Frieren');
     expect(card.getAttribute('role')).toBe('button');
     expect(card.querySelector('button button')).toBeNull();
+  });
+});
+
+describe('قائمة «المزيد» داخل صفحة عمل', () => {
+  const setup = () => {
+    const { document, Event } = parseHTML('<html><body><div id="page"><div id="menu"><button id="item"></button></div><p id="out"></p></div></body></html>');
+    vi.stubGlobal('document', document);
+    // linkedom لا يحترم مرحلة الالتقاط: نسأل هل أُوقف الحدث. والأثر في المتصفح: tools/ui-qa/back-map.mjs (animeWork, cinemaWork, mangaWork)
+    const fire = (id, type, more = {}) => { const e = Object.assign(new Event(type, { bubbles: true, cancelable: true }), more, { stopPropagation: vi.fn() }); document.getElementById(id).dispatchEvent(e); return e.stopPropagation.mock.calls.length > 0; };
+    return { menu: document.getElementById('menu'), fire };
+  };
+  afterEach(() => { releaseMenu(); vi.unstubAllGlobals(); });
+
+  it('زر الرجوع يغلقها وحدها مرة، ثم يرجع للصفحة', () => {
+    const { menu } = setup(), close = vi.fn();
+    holdMenu([menu], close);
+    expect([closeOpenMenu(), closeOpenMenu()]).toEqual([true, false]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+  it('Esc يغلقها ولا يصل إلى الصفحة فترجع معه، وبعد إغلاقها يصل', () => {
+    const { menu, fire } = setup(), close = vi.fn();
+    holdMenu([menu], close);
+    expect(fire('out', 'keydown', { key: 'a' })).toBe(false);
+    expect(fire('out', 'keydown', { key: 'Escape' })).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fire('out', 'keydown', { key: 'Escape' })).toBe(false);
+  });
+  it('لمس ما بداخلها لا يغلقها، ولمس خارجها يغلقها، وفتح ثانية يحل محل الأولى', () => {
+    const { menu, fire } = setup(), first = vi.fn(), second = vi.fn();
+    holdMenu([menu], first);
+    fire('item', 'pointerdown');
+    expect(first).not.toHaveBeenCalled();
+    holdMenu([menu], second);
+    fire('out', 'pointerdown');
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([0, 1]);
   });
 });

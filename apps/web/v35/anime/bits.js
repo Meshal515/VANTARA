@@ -46,7 +46,7 @@ export function createAnimeBits($ctx) {
   };
 
   // ‹4› stateful statements in between stay in anime.js
-  function rail(title, { sub, cls = '', items = [], card, more } = {}) {
+  function rail(title, { sub, cls = '', items = [], card, more, shelf = /ah-cw-rail|--wide/.test(cls) ? 'wide' : /--top/.test(cls) ? 'rank' : 'cover' } = {}) {
     const s = el('section', `an-rail ${cls}`);
     s.dataset.reveal = '';
     const head = el('div', 'an-rail-head');
@@ -56,6 +56,8 @@ export function createAnimeBits($ctx) {
     head.append(titles);
     if (more) head.append(button('an-more', `<span>الكل</span>${glyph('chevron', { size: 16 })}`, more));
     const strip = el('div', 'an-strip');
+    // صف البطاقات (card-life.css). بلا «الكل»: صفوفه المكتملة كلها. shelf: null لصفحة العمل، ولها شبكتها
+    if (shelf) { strip.dataset.shelf = shelf; if (!more) strip.dataset.shelfAll = ''; }
     strip.append(...items.map(card));
     s.append(head, strip);
     return s;

@@ -124,6 +124,7 @@ export function createDiscoverWorld(ctx) {
     const head = parts.btn('dw-because-head', null, () => open(x, back));
     head.append(el('span', 'dw-why', x.kind === 'manga' ? 'لأنك تقرأ' : 'لأنك تتابع'), parts.text('span', 'dw-because-t', x.title));
     const row = el('div', 'dw-rail');
+    row.dataset.shelf = 'cover';
     row.append(...r.items.map((i) => parts.poster(i, open, { key: 'like' })));
     s.append(back, head, row);
     return s;

@@ -9,6 +9,7 @@ import { createHomeCatalogs } from '../home-catalogs.js';
 import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
+import { episodeUnit, releaseNote, wideCards } from '../plural.js';
 
 export function createCinemaHome(ctx) {
   const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, openWork, posterCard, q, rail, shelf, slim } = ctx;
@@ -62,7 +63,7 @@ export function createCinemaHome(ctx) {
       return node;
     }
     if (shape === 'wide') {
-      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), opts);
+      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, life: { ref: `cinema:${m.id}`, work: m }, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), { ...opts, shelf: 'wide' });
       node.classList.add('hr-rail--wide');
       return node;
     }
@@ -88,7 +89,7 @@ export function createCinemaHome(ctx) {
     const list = (id, title, items, opts) => { if (items?.length && plan.shows(id)) rows.push([id, shaped(plan.shape(id), plan.title(id, title), items, opts)]); };
     const cont = continuing().filter((w) => wants(w.type));
     if (cont.length) {
-      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue') });
+      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
       rows.push(['continue', stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) })]);
     }
     const later = shelf('later').filter((x) => !x.type || wants(x.type));
@@ -136,6 +137,7 @@ export function createCinemaHome(ctx) {
     page.classList.toggle('cn-hero-alt', HERO_FULL_BLEED);
     for (let r = 0; r < 2; r++) {
       const strip = el('div', 'cn-strip');
+      strip.dataset.shelf = 'cover';
       for (let i = 0; i < 4; i++) strip.append(el('div', 'cn-skel cn-skel-poster'));
       page.append(strip);
     }
@@ -179,12 +181,12 @@ export function createCinemaHome(ctx) {
     const m = { id: g.work.slice('cinema:'.length), type: g.kind === 'movie' ? 'movie' : 'series', title: g.title, poster: g.cover };
     const c = posterCard(m);
     const meta = c.querySelector('.cn-poster-meta');
-    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «م2 ح5 +3»
-    const more = g.events?.length > 1 ? ` +${g.events.length}` : '';
+    // الأحدث وعدد ما نزل معه. العريض يقولها كلامًا: «الموسم 2 · الحلقة 5» ثم «3 حلقات جديدة · قبل ساعة»
+    const n = g.events?.length ?? 1, more = n > 1 && !wideCards() ? ` +${n}` : '';
     // «م2 ح5» عربيًا (برنامج موسمه السنة نفسها: الحلقة وحدها)، ووقتها تحتها: S37E70 +8 · قبل 21 ساعة كانت تُقصّ في عرض الملصق
-    const unit = g.kind !== 'movie' && g.season != null ? (g.season < 1900 ? `م${g.season} ح${g.high}` : `الحلقة ${g.high}`) : unitLabel({ ...g, low: g.high, events: [g] });
+    const unit = g.kind !== 'movie' && g.season != null ? episodeUnit(g.season, g.high) : unitLabel({ ...g, low: g.high, events: [g] });
     meta.classList.add('cn-poster-meta--event');
-    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, agoAr(g.at)));
+    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, releaseNote(n, 'episode', agoAr(g.at))));
     return c;
   }
 

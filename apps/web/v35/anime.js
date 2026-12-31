@@ -48,6 +48,7 @@ import { createAnimeHome } from './anime/home.js';
 import { createAnimeMyList } from './anime/my-list.js';
 import { createAnimeWorkPage } from './anime/work-page.js';
 import { createAnimeEpisodes } from './anime/episodes.js';
+import { cardWork } from './card-life.js';
 import { createAnimeSources } from './anime/sources.js';
 import { createAnimePlayback } from './anime/playback.js';
 import { createAnimeLibrary } from './anime/library.js';
@@ -1755,6 +1756,7 @@ export function createAnime(deps) {
     const ratio = e.duration ? Math.min(1, e.position / e.duration) : e.done ? 1 : 0;
     const c = asButton(el('div', `an-hc${e.done ? ' done' : ''}`), `تابع ${w.title} — ${unitLabel(w, w.episode)}`);
     c.dataset.ref = `anime:${w.id}`;
+    cardWork(c, { ref: `anime:${w.id}`, work: { title: w.title, format: w.format, poster: w.poster, banner: w.banner, color: w.color } });
     tint(c, w.color);
     const stage = el('div', 'an-hc-stage');
     const wide = w.banner ?? w.poster ?? null;
@@ -1974,5 +1976,5 @@ export function createAnime(deps) {
     if (!m || isMovie(m)) return null;
     return { idMal: m.idMal ?? null, left: () => { const seen = seenCountOf(m); return { unseen: Math.max(0, episodeCount(m) - seen), minutes: m.duration ?? null, started: seen > 0 }; } };
   };
-  return { show, loadHome, refreshHome, homeData: () => state.home, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

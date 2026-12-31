@@ -89,7 +89,7 @@ export function createAnimeHome($ctx) {
       const best = rail(title, { ...opts, cls: 'an-rail--top', items: top.slice(1), card: (m) => posterCard(m, { rank: top.indexOf(m) + 1, onOpen: openAny }) });
       return stage.ranked(best, best.querySelector('.an-strip'), asScene(top[0]));
     }
-    if (shape === 'wide') return rail(title, { ...opts, cls: 'hr-rail--wide', items, card: (m) => wideCard({ el, title: m.title, art: m.banner ?? m.poster, meta: [m.year, m.score ? `★ ${m.score.toFixed(1)}` : null], open: () => openAny(m) }) });
+    if (shape === 'wide') return rail(title, { ...opts, cls: 'hr-rail--wide', items, card: (m) => wideCard({ el, title: m.title, art: m.banner ?? m.poster, life: { ref: `anime:${m.id}`, work: m }, meta: [m.year, m.score ? `★ ${m.score.toFixed(1)}` : null], open: () => openAny(m) }) });
     return rail(title, { ...opts, items, card: (m) => posterCard(m, { onOpen: openAny }) });
   }
 
@@ -148,6 +148,7 @@ export function createAnimeHome($ctx) {
       const head = el('div', 'an-rail-head');
       head.append(el('span', 'an-skel an-skel-line'));
       const strip = el('div', 'an-strip');
+      strip.dataset.shelf = wide ? 'wide' : 'cover';
       for (let i = 0; i < 5; i++) strip.append(el('div', `an-skel ${wide ? 'an-skel-wide' : 'an-skel-poster'}`));
       r.append(head, strip);
       box.append(r);

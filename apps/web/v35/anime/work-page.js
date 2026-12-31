@@ -12,6 +12,7 @@ import { paintWorkInsights } from '../work-insights.js';
 import { sourceLabel } from '../server-sheet.js';
 import { episodeStill, episodeTitleOf } from '../../lib/anime-art.js';
 import { workStyleOf } from '../appearance.js';
+import { holdMenu, releaseMenu } from '../watch-menu.js';
 import { bindLookExtras, heroPlan, renderLook } from '../work-looks.js';
 import { joinStill } from '../join.js';
 import { mountDepth } from '../depth.js';
@@ -929,28 +930,12 @@ export function createAnimeWorkPage($ctx) {
     const open = force ?? !v.menu.classList.contains('open');
     v.menu.classList.toggle('open', open);
     v.tools.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', String(open));
-    if (!open) return;
-    // لمسة خارج القائمة أو Esc تغلقها
-    const away = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Escape') return;
-      if (e.type === 'pointerdown' && (v.menu.contains(e.target) || v.tools.contains(e.target))) return;
-      closeMenu();
-    };
-    v.menuAway = away;
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', away, true);
+    if (open) holdMenu([v.menu, v.tools], closeMenu); else releaseMenu();
   }
 
   function closeMenu() {
     const v = state.view;
-    if (!v) return;
-    v.menu.classList.remove('open');
-    v.tools.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'false');
-    if (v.menuAway) {
-      document.removeEventListener('pointerdown', v.menuAway, true);
-      document.removeEventListener('keydown', v.menuAway, true);
-      v.menuAway = null;
-    }
+    if (v?.menu.classList.contains('open')) toggleMenu(false);
   }
 
   /** القصة: ثلاثة أسطر، بخط أصغر واتجاهها من نصّها، و«المزيد» إن كان أطول. */
@@ -1046,8 +1031,8 @@ export function createAnimeWorkPage($ctx) {
     }
     const others = (m.relations ?? []).filter((r) => r.relation !== 'الجزء السابق' && r.relation !== 'الجزء التالي');
     const world = [...(m.relations ?? []).filter((r) => r.relation === 'الجزء السابق' || r.relation === 'الجزء التالي'), ...others];
-    if (world.length) blocks.push(rail('من نفس العالم', { items: world, card: (r) => posterCard(r) }));
-    if (m.recommendations?.length) blocks.push(rail('إذا عجبك هذا', { items: m.recommendations, card: (r) => posterCard(r) }));
+    if (world.length) blocks.push(rail('من نفس العالم', { shelf: null, items: world, card: (r) => posterCard(r) }));
+    if (m.recommendations?.length) blocks.push(rail('إذا عجبك هذا', { shelf: null, items: m.recommendations, card: (r) => posterCard(r) }));
     const facts = workFacts(m);
     if (facts.length) {
       const s = el('section', 'aw-info');
