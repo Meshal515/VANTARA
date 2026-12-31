@@ -2,7 +2,7 @@
  * أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو
  * نفسه في المشهد والنتائج والتصنيف والاختيار.
  */
-import { flipKeyed, track } from '../shared-element.js';
+import { track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { cardWork } from '../card-life.js';
 import { liveMark } from '../logo-mark.js';
@@ -187,11 +187,23 @@ export function createParts({ el, glyph, genreAr }) {
   function stackKeep(box, fresh) { const keep = fresh ?? box.firstElementChild; for (const n of [...box.children]) if (n !== keep) n.remove(); keep?.classList.remove('is-old'); }
   /** تبديل نص وحده بلا نافذة (رقم القمة، سطر معلوماتها). */
   function stackTurn(box, fresh, o) { if (reduced() || !box.childElementCount) { box.replaceChildren(fresh); return; } const states = stackStates(box); box.turn?.drop(); box.turn = track(stackSwap(box, fresh, states, o), { onEnd: () => stackKeep(box, fresh) }); }
-  /** المشترك بين القائمتين يمشي إلى مكانه، والجديد يدخل بعده بترتيبه. */
+  /**
+   * قائمة تتبدل: ما بقي في مكانه لا يُمس، وما دخل أو تغيّر مكانه يظهر بتلاشٍ قصير حيث هو. لا شيء يمشي بين القائمتين: كان عنوان
+   * القسم ينزل فوق صورة «أقرب نتيجة» نصف ثانية وأكثر مع كل نتيجة تصل (31 ديسمبر 2026).
+   */
   function join(root, mutate) {
-    const { fresh, tracks } = flipKeyed(root, mutate);
-    fresh.forEach((n) => run(n, [{ opacity: 0, transform: `translate3d(0px, ${SHIFT.reveal}px, 0px)` }, { opacity: 1, transform: 'translate3d(0px, 0px, 0px)' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' }));
-    return tracks;
+    if (reduced()) return void mutate();
+    const places = () => new Map([...root.querySelectorAll('[data-join]')].map((n) => [n.dataset.join, [n, n.getBoundingClientRect()]]));
+    const was = places();
+    mutate();
+    const entered = [];
+    for (const [key, [n, r]] of places()) {
+      if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
+      const old = was.get(key)?.[1];
+      if (old && Math.abs(old.top - r.top) < 2 && Math.abs(old.left - r.left) < 2) continue;
+      if (!entered.some((p) => p.contains(n))) entered.push(n);
+    }
+    for (const n of entered) run(n, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
   }
   /** أسماء بلا حاويات، والمختار أكبر وأوضح (لغة «مكتبتي»). */
   function names(list, current, pick, { cls = '', label = '' } = {}) {

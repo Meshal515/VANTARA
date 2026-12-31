@@ -145,7 +145,6 @@
 .v35 .dw-film { display: none; }
 
 /* ── المقاطع ── */
-.v35 .jt-gone { pointer-events: none; }
 .v35 .dw-results, .v35 .dw-grid { position: relative; }
 .v35 .dw-was { position: absolute; inset-inline: 0; pointer-events: none; }
 .v35 .dw-grid.is-held { opacity: 0.4; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }

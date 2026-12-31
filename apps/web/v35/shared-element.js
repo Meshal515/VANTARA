@@ -1,7 +1,6 @@
 /**
  * الوصل داخل الصفحة: شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص. لا يعبر بين صفحتين أبدًا (قرار المالك، 31 ديسمبر
- * 2026): فتح الصفحات والرجوع منها في page-motion.js وحده. مستعملوه: نافذة البطاقة على الكمبيوتر والتابلت (card-window.js)،
- * وتبديل قوائم «اكتشف» والبحث (flipKeyed).
+ * 2026): فتح الصفحات والرجوع منها في page-motion.js وحده. مستعمله: نافذة البطاقة على الكمبيوتر والتابلت (card-window.js).
  *
  * النافذة (joint) عنصر حقيقي على الشاشة لا شبح يُبدَّل: تأخذ مكانها الجديد في التخطيط فورًا، ثم تُرى آتية من حيث
  * كانت. مقاسها يتغير بـscale، والصورة داخلها يُعكس عليها التكبير فلا تتمدد، وتبقى مقصوصة كـobject-fit: cover في
@@ -9,7 +8,6 @@
  *
  *   const j = createJoint(host, { place });          نافذة داخل حاوية
  *   j.go(spec, { from, turn, lift, flip, scrub })    من حيث هي الآن (أو من عنصر) إلى مكان spec
- *   flipKeyed(root, mutate)                          ما يبقى بين قائمتين ينتقل إلى مكانه الجديد
  *
  * المقاطعة تكمل من الموضع الظاهر. والسحب يمسك الحركة بالإصبع (seek) ثم يطلقها أمامًا أو خلفًا. وبعد كل حركة لا
  * يبقى منها شيء: لا طبقة ولا مؤقت ولا أسلوب مثبت. و«تقليل الحركة» تلاشٍ قصير في المكان نفسه.
@@ -316,77 +314,4 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
   };
   node.joint = api;
   return api;
-}
-
-// ───── ما يبقى بين قائمتين ─────
-/**
- * `mutate()` يبدّل المحتوى داخل `root`. كل عنصر يحمل `data-join` وله نظير بالمفتاح نفسه يُرى آتيًا من مكان نظيره
- * بمقاسه وصورته، والنص داخله ثابت الحجم. ما لا نظير له يعود في `fresh` ليدخل بترتيبه.
- */
-export function flipKeyed(root, mutate, { near = 300, leave = true } = {}) {
-  const view = root.ownerDocument.defaultView;
-  const seen = (r) => r.width > 0 && r.bottom > -near && r.top < (view?.innerHeight ?? 0) + near;
-  const old = new Map();
-  const quiet = reduced();
-  if (!quiet) for (const n of root.querySelectorAll('[data-join]')) {
-    const r = n.getBoundingClientRect();
-    if (seen(r) && !old.has(n.dataset.join)) { const i = n.querySelector('img'); old.set(n.dataset.join, { n, r, src: i?.currentSrc || i?.src || null, a: i?.naturalWidth ? i.naturalWidth / i.naturalHeight : null, at: i ? view.getComputedStyle(i).objectPosition : '' }); }
-  }
-  mutate();
-  const fresh = [], plans = [];
-  if (quiet) return { fresh, tracks: [] };
-  for (const n of root.querySelectorAll('.jt-gone')) n.remove();
-  for (const n of root.querySelectorAll('[data-join]')) {
-    const r = n.getBoundingClientRect();
-    if (!seen(r)) continue;
-    const o = old.get(n.dataset.join);
-    if (!o) { fresh.push(n); continue; }
-    old.delete(n.dataset.join);
-    plans.push([n, o, r]);
-  }
-  const tracks = [];
-  // ما لا مكان له في الوجهة يغادر من حيث كان: يغوص ويخفت بترتيبه، ثم يُزال. لا شيء ينقطع
-  if (leave) {
-    const base = root.getBoundingClientRect(), gone = [...old.values()].filter((o) => !o.n.isConnected);
-    if (gone.length) tracks.push(track(gone.map((o) => {
-      o.n.removeAttribute('data-join');
-      o.n.setAttribute('aria-hidden', 'true');
-      o.n.classList.add('jt-gone');
-      Object.assign(o.n.style, { position: 'absolute', margin: '0', left: px(o.r.left - base.left), top: px(o.r.top - base.top + root.scrollTop), width: px(o.r.width), height: px(o.r.height) });
-      root.append(o.n);
-      return [o.n, [{ opacity: 1 }, { opacity: 0 }]];
-    }), { ms: DUR.big, onEnd: () => { for (const o of gone) o.n.remove(); } }));
-  }
-  for (const [n, o, r] of plans) {
-    const F = { x: r.left, y: r.top, w: r.width, h: r.height };
-    const from = pose({ x: o.r.left, y: o.r.top, w: o.r.width, h: o.r.height }), end = pose(F);
-    const moved = Math.abs(from.x - F.x) + Math.abs(from.y - F.y) + Math.abs(from.w - F.w) + Math.abs(from.h - F.h) > 1;
-    const art = n.matches('[data-join-art]') ? n : n.querySelector('[data-join-art]');
-    const ghosts = [];
-    const parts = [];
-    const walk = foldPath(from, end, { lift: 60 });
-    const at = (fn) => Array.from({ length: 13 }, (_, i) => fn(walk(i / 12), i / 12));
-    if (moved) parts.push([n, at((q) => ({ transform: boxTransform(q, F) }))]);
-    const now = n.querySelector('img');
-    if (art && o.src && o.a && now && now.src !== o.src) {
-      // الصورة القديمة فوق الجديدة ثم تذوب: العنصر نفسه غيّر وجهه وهو يمشي
-      const g = root.ownerDocument.createElement('img');
-      g.src = o.src; g.className = 'jt-was'; g.alt = '';
-      const [gx, gy] = o.at.split(' ').map((v) => (parseFloat(v) || 0) / 100);
-      const base = coverSize(F.w, F.h, o.a);
-      // ثابت في مكانه (أو مائل بأسلوبه): الوجه القديم يذوب فوق الجديد بمقاس الصندوق نفسه
-      Object.assign(g.style, moved ? { width: px(base.w), height: px(base.h) } : { width: '100%', height: '100%', objectFit: 'cover', objectPosition: o.at });
-      now.after(g);
-      ghosts.push(g);
-      parts.push([g, at((q, t) => ({ ...(moved ? { transform: plateTransform(q, F, { a: o.a, x: gx, y: gy }) } : {}), opacity: 1 - clamp((t - 0.1) / 0.7) }))]);
-    }
-    if (moved) for (const t of n.querySelectorAll('[data-join-text]')) {
-      const b = t.getBoundingClientRect();
-      const gap = { right: r.right - b.right, bottom: r.bottom - b.bottom };
-      t.style.transformOrigin = '100% 100%';
-      parts.push([t, at((q) => ({ transform: uprightTransform(q, F, gap) }))]);
-    }
-    if (parts.length) tracks.push(track(parts, { onEnd: () => { for (const g of ghosts) g.remove(); for (const t of n.querySelectorAll('[data-join-text]')) t.style.transformOrigin = ''; } }));
-  }
-  return { fresh, tracks };
 }

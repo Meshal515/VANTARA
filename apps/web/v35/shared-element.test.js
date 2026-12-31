@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { bezier, boxTransform, coverSize, createJoint, flipKeyed, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
+import { bezier, boxTransform, coverSize, createJoint, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
 import { DUR, EASE } from './motion-system.js';
 
 /** يطبّق transform النافذة ثم اللوح على نقاط الصورة، بلا ميل: أين تقع حواف الصورة على الشاشة فعلًا. */
@@ -130,19 +130,5 @@ describe('الوصل: الحياة', () => {
     expect([...j.node.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['b.jpg']);
     j.destroy();
     expect(document.getElementById('h').childElementCount).toBe(0);
-  });
-  it('قائمة تتبدل: المشترك يُعرف بمفتاحه ولا يدخل كجديد، وتقليل الحركة لا يترك مغادرًا', () => {
-    const root = document.createElement('div');
-    document.body.append(root);
-    const item = (k) => { const n = document.createElement('b'); n.setAttribute('data-join', k); n.getBoundingClientRect = () => ({ left: 0, top: 0, right: 90, bottom: 90, width: 90, height: 90 }); n.animate = undefined; return n; };
-    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 90, bottom: 90, width: 90, height: 90 });
-    root.append(item('x'), item('y'));
-    const view = document.defaultView;
-    view.innerHeight = 800;
-    const x2 = item('x'), z = item('z');
-    const { fresh } = flipKeyed(root, () => root.replaceChildren(x2, z));
-    expect(fresh).toEqual([z]);
-    expect([...root.children].filter((n) => !n.classList.contains('jt-gone'))).toEqual([x2, z]);
-    expect(root.querySelectorAll('.jt-gone').length).toBe(0);
   });
 });

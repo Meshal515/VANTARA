@@ -64,7 +64,8 @@ export async function searchWithoutNet() {
     input.value = 'solo leveling';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     let note = null;
-    for (let i = 0; i < 60 && !(note = document.querySelector('#worldSearch .dw-note')); i++) await wait(100);
+    // AniList قد يكون رفض طلبًا قبلها فيوقف طابوره حتى 20 ثانية: البحث يقولها بعد 8 (search.js: SAY_MS)
+    for (let i = 0; i < 110 && !(note = document.querySelector('#worldSearch .dw-note')); i++) await wait(100);
     await wait(500);
     const button = [...(note?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('أعد المحاولة'));
     const r = button?.getBoundingClientRect();

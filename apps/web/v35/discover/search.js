@@ -93,16 +93,35 @@ export function createSearchPage(ctx) {
     s.append(box);
     return s;
   }
-  async function seek() {
+  /**
+   * AniList ومصادرك المثبتة يُسألان معًا: كانت مصادرك تنتظر AniList حتى يرد، وهو قد يرفض دقيقة (عنوان الجوال مشترك)، فيبقى الهيكل
+   * فارغًا والعمل موجود في مصدرك. وبعد 8 ثوانٍ يُقال «تعذّر هنا الآن» بزره والطلب يكمل خلفه: إن وصل ظهر وحده. وما رُفض يُطلب من
+   * جديد مرتين (`quiet`: بلا مسح ما ظهر).
+   */
+  const SAY_MS = 8000;
+  let later = 0, saying = 0;
+  async function seek({ quiet = 0 } = {}) {
     controller?.abort();
+    clearTimeout(later);
+    clearTimeout(saying);
     controller = new AbortController();
-    const mine = ++seekSeq, q0 = query, { signal } = controller;
-    groups = { anime: undefined, manga: undefined, cinema: undefined };
+    const mine = ++seekSeq, q0 = query, { signal } = controller, live = () => mine === seekSeq && !signal.aborted;
+    if (!quiet) groups = { anime: undefined, manga: undefined, cinema: undefined };
     paintResults();
-    const put = (w, list) => { if (mine !== seekSeq || signal.aborted) return; groups[w] = list; paintResults(); };
+    let own = null, listed = quiet ? groups.manga : undefined;
+    // مصادرك تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا بترتيبها، والعمل الواحد بطاقة واحدة
+    const manga = () => (own ? rankResults(q0, withSources(listed ?? [], own)) : listed);
+    const put = (w, list) => {
+      if (!live() || (list === null && groups[w]?.length && quiet)) return;
+      if (w === 'manga') listed = list;
+      groups[w] = w === 'manga' ? manga() : list;
+      paintResults();
+    };
+    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (!live() || !extra?.length) return; own = extra; groups.manga = manga(); paintResults(); }).catch(() => {});
+    if (!quiet) saying = setTimeout(() => { if (!live()) return; for (const w of Object.keys(groups)) groups[w] ??= null; paintResults(); }, SAY_MS);
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
-    // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا حين تصل بترتيبها، والعمل الواحد بطاقة واحدة
-    if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', rankResults(q0, withSources(groups.manga, extra))); }).catch(() => {});
+    if (live()) clearTimeout(saying);
+    if (live() && quiet < 2 && Object.values(groups).includes(null)) later = setTimeout(() => { if (live() && ctx.currentPage() === 'search') void seek({ quiet: quiet + 1 }); }, 7000);
   }
   /**
    * أقرب نتيجة عنصر واحد يبقى بين بحث والذي يليه: مشهدها يذوب في مشهد النتيجة الجديدة. والغلاف نفسه يأتي من بطاقته في
@@ -220,6 +239,6 @@ export function createSearchPage(ctx) {
       if (focus) setTimeout(() => ui.input.focus(), 60);
     },
     state: () => ({ world, query }),
-    destroy() { controller?.abort(); clearTimeout(timer); },
+    destroy() { controller?.abort(); clearTimeout(timer); clearTimeout(later); clearTimeout(saying); },
   };
 }

@@ -142,6 +142,27 @@ describe('«اكتشف» الواحد', () => {
     await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
     search.destroy();
   });
+  // رحلة المحاكي (31 ديسمبر 2026): AniList رفض، فبقي هيكل فارغ حتى 20 ثانية، ومصادره لم تُسأل
+  it('AniList لا يرد: ما عند مصادرك يظهر فورًا، وبعد 8 ثوانٍ يُقال «تعذّر» بزره، وإن وصل متأخرًا ظهر وحده', async () => {
+    vi.useFakeTimers();
+    const { ctx } = setup();
+    ctx.currentPage = () => 'search';
+    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', names: undefined, synonyms: undefined, score: null, popularity: undefined })];
+    const search = createSearchPage(ctx);
+    search.open({ focus: false });
+    let answer;
+    net.search = (_q, o) => { answer = o.onWorld; o.onWorld('cinema', []); return new Promise(() => {}); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input'), said = () => root.querySelector('.dw-results').textContent;
+    input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(700);
+    expect([said().includes('Hidden Work'), said().includes('تعذّر')]).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect([said().includes('Hidden Work'), said().includes('تعذّر البحث هنا الآن')]).toEqual([true, true]);
+    answer('anime', [item('anime', 901, { title: 'Hidden Anime' })]);
+    expect([said().includes('Hidden Work'), said().includes('Hidden Anime'), said().includes('تعذّر')]).toEqual([true, true, false]);
+    search.destroy();
+    vi.useRealTimers();
+  });
   it('التصنيف يفتح صفحته، والعالم يتبدّل داخلها بلا مغادرة', async () => {
     const asked = [];
     net.browse = async (spec) => { asked.push(spec.world); return { items: many(spec.world === 'all' ? 'anime' : spec.world, 1, 5), hasNext: false }; };
@@ -215,4 +236,17 @@ it('البنر: عمل واحد لكل سلسلة ولكل صورة، والأع
   const x = (title, wide, kind = 'anime') => ({ title, wide, kind });
   const list = [x('Black Clover', 'a'), x('Black Clover Season 2', 'b'), x('Attack on Titan: The Final Season', 'c'), x('Attack on Titan', 'd'), x('Re:ZERO', 'e'), x('Rent-a-Girlfriend', 'f'), x('Other', 'a'), x('Black Clover', null, 'manga'), x('86', 'g'), x('91 Days', 'h')];
   expect(oncePerShow(list).map((w) => `${w.kind}:${w.title}`)).toEqual(['anime:Black Clover', 'anime:Attack on Titan: The Final Season', 'anime:Re:ZERO', 'anime:Rent-a-Girlfriend', 'manga:Black Clover', 'anime:86', 'anime:91 Days']);
+});
+
+it('نتائج تتبدل: ما بقي في مكانه لا يُمس، وما نزل أو دخل يظهر حيث هو ولا يمشي', async () => {
+  const { createParts } = await import('./parts.js');
+  const { document } = parseHTML('<body><div id="r"></div></body>'), root = document.getElementById('r'), ran = [];
+  const at = (key, top) => { const n = document.createElement('p'); n.dataset.join = key; n.getBoundingClientRect = () => ({ left: 0, top, width: 100, bottom: top + 40 }); n.animate = (frames) => { ran.push([key, frames]); return { cancel() {}, addEventListener() {} }; }; return n; };
+  vi.stubGlobal('innerHeight', 800); vi.stubGlobal('document', document); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const parts = createParts({ el: (t) => document.createElement(t), glyph: () => '', genreAr: (g) => g });
+  root.append(at('head:a', 100), at('head:b', 200));
+  parts.join(root, () => root.replaceChildren(at('head:a', 100), at('best', 200), at('head:b', 500), at('far', 2000)));
+  expect(ran.map(([k]) => k)).toEqual(['best', 'head:b']);
+  expect(JSON.stringify(ran)).not.toMatch(/transform|translate|scale/);
+  vi.unstubAllGlobals();
 });

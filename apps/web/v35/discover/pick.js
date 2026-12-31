@@ -3,7 +3,7 @@
  * لك قبل قليل. الحركة كلها إطارات محسوبة مرة قبل الدوران على transform وopacity، فتبقى سلسة والصفحة مشغولة.
  */
 import { loadAnimeArt } from '../../lib/anime-art.js';
-import { unique, worldOf } from '../../lib/discover-feed.js';
+import { worldOf } from '../../lib/discover-feed.js';
 import { track } from '../shared-element.js';
 import { DUR, EASE, press, reduced, run, weave } from '../motion-system.js';
 import { WORLDS } from './parts.js';
