@@ -1,4 +1,5 @@
 // بيانات خريطة الرجوع: مكتبات الأقسام الثلاثة وآخر المشاهدات، وصديقة لها نشاط ومحادثة وترشيح، وعلى الخادم الحقيقي بنداءاته نفسها.
+import { anilistFixture } from './rig.mjs';
 import { hashDeviceSecret } from '../../services/sync-worker/src/secure-index.ts';
 
 const HERS = { deviceId: 'sara-phone-0001', deviceCredential: 'sara-credential-at-least-32-chars-001' };
@@ -6,6 +7,15 @@ let n = 0;
 const op = (kind, payload) => ({ opId: `seed-${++n}`, kind, payload });
 
 export async function seed(h) {
+  // أعمال لها علاقات (عمل يفتح عملًا): الحزام العام بلا علاقات كي لا تتغيّر لقطاته
+  await h.page.route((u) => String(u).includes('graphql.anilist.co'), async (route) => {
+    const out = anilistFixture(route.request().postData(), h.origin), media = out?.data?.Media;
+    if (media) {
+      const next = (id, relationType) => ({ relationType, node: { ...media, id, idMal: id, title: { romaji: `Fixture Anime ${id}`, english: `Fixture Anime ${id}`, native: '' }, relations: { edges: [] } } });
+      media.relations = { edges: [next(media.id + 100, 'SEQUEL'), next(media.id + 200, 'SIDE_STORY')] };
+    }
+    return route.fulfill({ json: out });
+  });
   const now = Date.now(), cover = `${h.origin}/__art/cover.svg`;
   const works = [
     ...Array.from({ length: 9 }, (_, i) => ({ seriesRef: `ext:fixture work ${i + 1}`, seriesTitle: `Fixture Work ${i + 1}`, coverUrl: `${h.origin}/__art/cover-${i + 1}.svg`, chapterLabel: `الفصل ${i + 2}`, chapterNumber: i + 2 })),

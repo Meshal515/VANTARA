@@ -31,7 +31,7 @@ export function createWorkPage(ctx) {
     ctx.state.chapterNewestFirst = false;
     ctx.state.chapterShown = CHAPTER_BATCH;
     ctx.state.chapterRange = null;
-    showPage('detail');
+    showPage('detail', { work: { key: `${work.id}|local`, again: () => openLocalManga(work, local) } });
     mountDetail();
     renderDetail(full);
     const fill = () => {

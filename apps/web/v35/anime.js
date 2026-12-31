@@ -504,7 +504,7 @@ export function createAnime(deps) {
     void detailLoading.catch(() => {});
     // الغلاف من البطاقة إلى غلاف الصفحة إن كان النمط يُظهره، وإلا تلاشٍ قصير؛ البيانات تُجلب في الأثناء
     const open = () => {
-      deps.showPage('anime');
+      deps.showPage('anime', { work: { key: `${m.id}${local ? '|local' : ''}`, again: () => void openAnime(m, { preserveEpisodeControls, local }) } });
       buildWork(m, token);
       // العمل يفتح من أعلاه (البطل ظاهر) أيًّا كان موضع الصفحة السابقة
       window.scrollTo?.({ top: 0, behavior: 'instant' });
