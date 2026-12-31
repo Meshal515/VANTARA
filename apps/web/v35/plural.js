@@ -60,3 +60,9 @@ export const episodeUnit = (season, episode, wide = wideCards()) => {
 };
 /** ما نزل ومتى: «9 حلقات جديدة · قبل ساعة». على الجوال الوقت وحده، والعدد بجانب الرقم. */
 export const releaseNote = (n, noun, when, wide = wideCards()) => [wide ? freshLabel(n, noun) : null, when].filter(Boolean).join(' · ');
+/** كم بقي من حلقة أو فيلم: «بقي 43 دقيقة»، «بقي ساعتين و5 دقائق». */
+export function leftLabel(position, duration) {
+  if (!(duration > 0) || !(position < duration)) return null;
+  const m = Math.max(1, Math.round((duration - (position ?? 0)) / 60_000)), h = Math.floor(m / 60);
+  return `بقي ${[h && countLabel(h, 'hour'), m % 60 && countLabel(m % 60, 'minute')].filter(Boolean).join(' و')}`;
+}

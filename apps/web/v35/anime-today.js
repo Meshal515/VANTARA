@@ -2,6 +2,7 @@ import { createExpandBanner } from './hero-expand.js';
 import { expandingHero, heroDots, portraitHero } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
 import { cardWork } from './card-life.js';
+import { countLabel, leftLabel, wideCards } from './plural.js';
 import { officialArt, officialBackdrops } from '../lib/official-art.js';
 import { createWorkFlow } from './flow.js';
 import { DUR, EASE, reduced, run } from './motion-system.js';
@@ -228,7 +229,8 @@ export function createAnimeToday(h) {
       const sub = el('span', 'ah-cover-st');
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
       // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
-      sub.append(later ? clock12(m.airingAt) : st.short ?? st.text);
+      const short = st.short ?? st.text;
+      sub.append(later ? clock12(m.airingAt) : wideCards() ? short.replace(/(\d+) س$/, (_, n) => countLabel(Number(n), 'hour')) : short);
       // الشاشة العريضة جدًا: الغلاف واسمه جنبًا إلى جنب (card-life.css). مخفي في غيرها
       const name = el('span', 'ah-cover-name', m.title);
       name.dir = 'auto';
@@ -447,7 +449,7 @@ export function createAnimeToday(h) {
     const t = el('b', null, w.title);
     t.dir = 'auto';
     name.append(t, moreButton(el, () => openContinueMenu(w), `خيارات ${w.title}`));
-    const left = e.done ? 'شوهدت كاملة' : minutesLeft(e)?.replace(' د', ' دقيقة') ?? null;
+    const left = e.done ? 'شوهدت كاملة' : wideCards() ? leftLabel(e.position, e.duration) : minutesLeft(e)?.replace(' د', ' دقيقة') ?? null;
     info.append(name, el('span', 'ah-cw-meta', [unitLabel(w, w.episode), left].filter(Boolean).join(' · ')));
     row.append(poster, info);
     c.append(stage, bar, row);
