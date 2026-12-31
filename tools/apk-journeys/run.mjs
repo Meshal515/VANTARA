@@ -35,6 +35,7 @@ import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSo
 import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
 import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
 import { clearDownloads, plantDownloads, readDownloads } from './ag2-downloads-stage.mjs';
+import { coverBand } from './band-stage.mjs';
 import { closeEntryStage, runFacesFirst, runJoinAndInvite, runNoJump } from './ag2-entry-stage.mjs';
 import { flipThenTouch, reach } from './reach-stage.mjs';
 import { slowSeam } from './line-stage.mjs';
@@ -122,6 +123,13 @@ async function homePage() {
   await device.shell(`am force-stop ${PKG}`); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return page;
+}
+/** رئيسية المانجا وفيها بطاقات: الرئيسية تبقى على القسم الذي تركته الرحلة قبلها. */
+async function mangaHome() {
+  const page = await homePage();
+  if ((await page.evaluate(() => document.querySelector('.v35').dataset.section)) !== 'manga') { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await page.waitForTimeout(700); await page.evaluate(() => document.querySelector('#secOpt-manga').click()); }
+  await page.waitForFunction(() => document.querySelector('.page.active .work-card')?._work, null, { timeout: 45_000 });
   return page;
 }
 async function attempt(name, run, retry = false) {
@@ -1527,7 +1535,7 @@ await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح �
 });
 
 await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {
-  const page = await homePage();
+  const page = await mangaHome();
   return openFast({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
@@ -1541,6 +1549,8 @@ await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح
   };
   return staysSeen({ page, openSection, sections: [['manga', '#homeSections .work-card'], ['anime', '#animeHome [data-shelf="cover"] > *'], ['cinema', '#cinemaHome .cn-poster']] });
 });
+
+await journey('الغلاف بنرًا (31 ديسمبر): عمل بلا بنر رسمي غلافه حاد بعرض الشاشة ورأسه ظاهر بلا ضباب، ومن له بنر يُرى بنره', () => coverBand({ home: mangaHome }));
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
   const page = await homePage();

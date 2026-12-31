@@ -2,7 +2,7 @@
 //
 // العقد لا يُعاد بناؤها: لكل عمل عقدة واحدة تبقى ما بقي (keyed)، فلا تُطلب صورة مرتين ولا يومض غلاف حين يكتمل جاره. ما يدخل
 // ويخرج موصول بـweave، والتقدّم وحده يكتب نص بطاقته وشريطها. والتبويبان يبقيان مبنيين: التبديل بينهما لا يبني ولا يطلب.
-import { weaveSeen } from '../arrival.js';
+import { arriving, weaveSeen } from '../arrival.js';
 import { STATES, onDeviceWorks } from '../../lib/downloads/model.js';
 import { formatBytes, formatSpeed } from '../../lib/downloads/units.js';
 import { countLabel } from '../plural.js';
@@ -238,7 +238,9 @@ export function createDownloadsPage($ctx) {
    */
   function put(pane, other) {
     if (!pane.hidden && other.hidden) return;
-    const top = other.offsetTop, seen = !other.hidden && other.offsetHeight > 0;
+    // صفحة تدخل: التبويب الصحيح معها من أول إطار. كان تبديله يتحرك داخلها وهي تتحرك (رحلة المحاكي «حركة واحدة»، 31 ديسمبر 2026)
+    const sheet = pane.closest?.('.page'), coming = Boolean(sheet) && (!sheet.classList.contains('active') || arriving(sheet));
+    const top = other.offsetTop, seen = !coming && !other.hidden && other.offsetHeight > 0;
     pane.hidden = false;
     pane.classList.remove('is-leaving');
     cancel(pane);

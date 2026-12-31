@@ -1003,25 +1003,17 @@
 
 /* ═══ «الملف» على الكمبيوتر بلا صورة عريضة (VD2) ═══
  * أغلب المانجا بلا بنر عريض في AniList، فكان الغلاف نفسه يُكبَّر بنرًا بعرض الصفحة ويُقص (قانون الكمبيوتر 3).
- * بلا صورة عريضة: لا بنر من الغلاف، بل شريط ضوء هادئ من لون الفن أقصر، والغلاف الحاد كاملًا في سطر الهوية.
+ * بلا صورة عريضة: الغلاف في طرف البنر بمقاسه الحاد، والكامل في سطر الهوية (المالك، 31 ديسمبر 2026: لا ضباب).
  * والأرقام وزر القراءة يمتدان بجانب الغلاف حتى حافة العمود، لا عمودًا ضيقًا يترك يسار الصفحة فارغًا (القانون 4).
  * الجوال والتابلت باللمس لا يتغيرون. */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban:not(.mw-ban--art) {
-    height: calc(220px + var(--safe-top));
-  }
+  .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban:not(.mw-ban--art) { height: calc(300px + var(--safe-top)); background: none; }
+  /* الشاشة أعرض من أي غلاف: يقف في طرفها بمقاسه الحاد ويذوب نحو الاسم، ولا يُمدّ بعرضها */
   .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban--cover > img {
-    visibility: hidden;
-  }
-  .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban--cover .mw-ban-amb {
-    display: block;
-    inset: -40px;
-  }
-  .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban--cover .mw-ban-amb img {
-    filter: blur(4px) saturate(1.3) brightness(0.45); /* الصورة مصغّرة ×10 (manga.css): تساوي 40px */
-  }
-  .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban--cover .mw-ban-amb img.ready {
-    opacity: 1;
+    inset-inline: auto 0;
+    width: min(62%, 720px);
+    -webkit-mask-image: linear-gradient(to right, #000 52%, transparent);
+    mask-image: linear-gradient(to right, #000 52%, transparent);
   }
   .v35 #detail[data-look='profile']:not([data-unified]) .mw-ban:not(.mw-ban--art) + .mw-idrow {
     margin-top: -96px;

@@ -2,7 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { uncut } from '../clip-text.js';
 import { foldStory } from '../story.js';
-import { detailMarkup, genreNames, mangaLook, TABBED_LOOKS } from '../manga-work.js';
+import { detailMarkup, genreNames, isWideMangaArtwork, mangaLook, TABBED_LOOKS } from '../manga-work.js';
 import { mountDepth } from '../depth.js';
 import { glyph, iconButton } from '../icons.js';
 import { endWorkSession, setTranslation, translationOn } from '../reader-translate.js';
@@ -10,6 +10,8 @@ import { countMainChapters } from '../../lib/catalog.js';
 import { cachedCover, forgetCover, nativeCover, rememberCover } from '../covers.js';
 import { readTranslateSettings } from '../../lib/translate-settings.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
+import { bandFor } from '../../lib/cover-band.js';
+import { wideOf } from '../../lib/manga-wide.js';
 import { afterMotion, motionActive } from '../page-motion.js';
 import { arriving, whenArrived } from '../arrival.js';
 import { imageLoadingNode } from '../image-loading.js';
@@ -284,38 +286,52 @@ export function createWorkPage(ctx) {
             g.src = workingCoverSrc;
             if (g.complete && g.naturalWidth > 0) g.classList.add('ready');
           }
-          if (banner) {
-            const wantBanner = art.wide && art.banner ? (cachedCover(art.banner) ?? art.banner) : workingCoverSrc;
-            bannerBox?.classList.toggle('mw-ban--art', Boolean(art.wide && art.banner));
-            bannerBox?.classList.toggle('mw-ban--cover', !(art.wide && art.banner));
-            banner.onload = () => { if (live()) banner.classList.add('ready'); };
-            banner.onerror = () => {
-              if (!live()) return;
-              if (banner.getAttribute('src') !== workingCoverSrc) {
-                bannerBox?.classList.remove('mw-ban--art');
-                bannerBox?.classList.add('mw-ban--cover');
-                banner.src = workingCoverSrc;
-              }
-            };
-            banner.src = wantBanner;
-            // «الملف» هويته صورة عريضة: قرار الفن لا يطلبها حين فاز غلاف المصدر، فتُسأل هنا (الدفعة نفسها التي جلبت
-            // التقييم) وتظهر فوق ضوء الغلاف حين تُفك. الغلاف لا يتبدل
-            if (!(art.wide && art.banner) && lookIs('profile')) {
-              void Promise.resolve(artFor?.(w._work?.title || w.title?.english || titleOf(w))).then((found) => {
-                if (!found?.banner || !live()) return;
-                const wide = new Image();
-                wide.decoding = 'async';
-                wide.onload = () => {
-                  if (!live() || wide.naturalWidth / wide.naturalHeight < 1.6) return;
-                  bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art');
-                  banner.src = wide.src;
-                };
-                wide.src = found.banner;
-              }).catch(() => {});
-            }
-            if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
-          }
+          if (banner) paintBanner(workingCoverSrc);
         };
+        /** الغلاف نفسه بنرًا: بعرضه كله وحادًا، ومقطعه يُحسب قبل أن يُرى (lib/cover-band.js). */
+        const asCover = (src) => {
+          bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover') || bannerBox?.classList.add('mw-ban--cover');
+          banner.onerror = null;
+          banner.onload = () => {
+            if (!live()) return;
+            const { y, dim } = bandFor(banner, (banner.clientWidth || 390) / (banner.clientHeight || 240));
+            bannerBox?.style.setProperty('--ban-y', y.toFixed(3));
+            bannerBox?.style.setProperty('--ban-dim', dim.toFixed(3));
+            banner.classList.add('ready');
+          };
+          banner.src = src;
+          if (banner.complete && banner.naturalWidth > 0) banner.onload();
+        };
+        const paintBanner = (coverSrc) => {
+          const now = ctx.artStore.get(ref) ?? art;
+          if (now.wide && now.banner) {
+            bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art') || bannerBox?.classList.add('mw-ban--art');
+            banner.onload = () => { if (live()) banner.classList.add('ready'); };
+            banner.onerror = () => { if (live()) asCover(coverSrc); };
+            banner.src = cachedCover(now.banner) ?? now.banner;
+            if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
+            return;
+          }
+          asCover(coverSrc);
+          if (lookIs('profile') && ctx.artStore.lacksWide(ref)) askWide();
+        };
+        /** بنره الرسمي يُسأل عنه مرة، ويظهر فوق غلافه حين يُفك. والغلاف لا يتبدل. */
+        const askWide = () => void wideOf(ctx.state.current ?? w).then(async (url) => {
+          if (!url) return void ctx.artStore.widen(ref, null);
+          const wide = new Image();
+          wide.decoding = 'async';
+          wide.src = url;
+          await wide.decode();
+          if (!isWideMangaArtwork(wide.naturalWidth, wide.naturalHeight)) return void ctx.artStore.widen(ref, null);
+          ctx.artStore.widen(ref, { url, width: wide.naturalWidth, height: wide.naturalHeight });
+          if (!live() || !banner.isConnected) return;
+          const old = banner.cloneNode();
+          old.removeAttribute('id');
+          banner.before(old);
+          banner.classList.remove('ready');
+          banner.onload = () => { if (!live()) return; bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art'); banner.classList.add('ready'); setTimeout(() => old.remove(), 420); };
+          banner.src = url;
+        }).catch(() => { /* بلا شبكة: الغلاف بنرًا يكفي، ويُسأل في الفتحة القادمة */ });
         const fallbackToMount = () => {
           ctx.artStore.failed(ref);
           // غلاف عمل غادرته لا يفتح بوابة انتقال العمل الجديد

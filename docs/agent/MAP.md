@@ -495,7 +495,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-imdb.js` ~90L — ترجمات الإضافات للأنمي: إضافات الترجمة (OpenSubtitles وأشباهها) لا تعرف الحلقة — exports: parseAniZip, withImdbEpisode, _resetAnimeImdb — tests: anime-imdb.test.js
 - `anime-meta.js` ~600L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +27 — tests: anime-meta.test.js, extras.test.js, live-preview.test.js, official-art.test.js +4
 - `anime-title.js` ~30L — Edition identity, separate from title similarity. Numbers in a title are not interchangeable. — exports: animeTitle
-- `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, cover-backfill.test.js, kitsu-art.test.js, phase3-stabilization.test.js +1
+- `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, cover-backfill.test.js, kitsu-art.test.js, manga-wide.test.js +2
 - `back-exit.js` ~20L — الرجوع من الجذر لا يُغلق التطبيق من أول ضغطة: ضغطة طائشة (أو رجوع زائد بعد الخروج من المشغّل) — exports: createExitGuard — tests: back-exit.test.js
 - `backup.js` ~500L — VANTARA Passport: كل ما يخصك في ملف واحد على جهازك، يُستعاد على أي جهاز وأي حساب (محلي أو على أي خادم). — exports: FORMAT, VERSION, PASSPORT_FORMAT, PASSPORT_VERSION, MAX_BYTES, byteLength, canonicalJson, canonicalChapterKey +13 — tests: backup.test.js, journeys.test.js, passport-file.test.js, passport-roundtrip.test.js
 - `capabilities.js` ~60L — القرار الواحد: هل تُعرض هذه الميزة هنا؟ — exports: currentPlatform, KEYED_FEATURES, supports, supportedList — tests: capabilities.test.js, contracts.test.js
@@ -509,6 +509,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cinema-match.js` ~300L — مطابقة عمل Cinemeta (عنوان إنجليزي + سنة + موسم) بنسخه في المصادر العربية. — exports: readTitle, copyKind, titleScore, namesScore, judgeCopy, pickCopies, explainCopies, queriesFor — tests: audit-playback-20261223.test.js, batch-c-stabilization.test.js, cinema-identity.test.js, cinema-match.test.js +2
 - `cinema-meta.js` ~300L — exports: GENRES_AR, TYPE_AR, seasonsOf, sharpArt, kindOf, normalize, catalog, search +6 — tests: cinema-identity.test.js, cinema-match.test.js, cinema-meta.test.js, home-rows.test.js +4
 - `config.js` ~100L — عنوانا الخادم. — exports: endpoints, appVersion, buildChannel, clientVersionHeaders, setEndpoints, syncConfigured — tests: residency-ten-of-ten.test.js
+- `cover-band.js` ~60L — الغلاف العمودي بنرًا، حين لا بنر للعمل أصلًا (المالك، 31 ديسمبر 2026: «بدل ما تموّهها الغلاف نفسه يكون بانر… — exports: USUAL, bandOf, bandFor — tests: manga-wide.test.js
 - `credits.js` ~90L — «الحقوق والتراخيص» (المالك، 31 ديسمبر 2026): كل ما ليس لنا، باسم صاحبه، وفيم نستعمله، ورابطه. لا يُذكر إلا … — exports: SOURCE_URL, INDEPENDENT, INTRO, SERVICES_NOTE, SERVICES, LIBRARIES, FONTS, FONT_LICENSE +2 — tests: credits.test.js
 - `deadline.js` ~30L — مهلة لأي طلب شبكة: ينتهي بخطأ يفهمه المنادي، ولا يبقى معلقًا. — exports: timeoutError, withDeadline — tests: deadline.test.js
 - `deeptrace.js` ~200L — DeepTrace «تقرير الذهب»: يحوّل أحداث الجلسة إلى مسار حرج من الضغط، ثم ينزل في أطول مرحلة إلى سببها بالأرقام، — exports: PHASES, CAUSES, CONFIDENCE_AR, analyze, goldReport — tests: deeptrace.test.js
@@ -562,6 +563,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-meta.js` ~350L — تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. — exports: mangaMetadata, fetchMangaGenre, fetchMangaPopular, matchMangaRating, kinBanner, matchMangaArt, matchMangaIdentity, mangaNameAmbiguous +6 — tests: edition-official.test.js, live-preview.test.js, manga-art.test.js, manga-identity.test.js +3
 - `manga-twins.js` ~90L — أعمال مكررة بأسماء متقاربة: «City Of Sin» عند TeamX و«City of Sins» عند MangaSwat، و«Murim — exports: twins, twinAliases — tests: manga-twins.test.js
 - `manga-verdict.js` ~60L — exports: UNKNOWN_RETRY_MS, verdictOf, noteVerdicts, needsVerdict, workVerdict, _resetVerdicts — tests: user-english-sources.test.js
+- `manga-wide.js` ~50L — البنر الرسمي لعمل مانجا، بكل أسمائه. كان يُسأل عنه باسم المصدر وحده، ولا يُسأل أصلًا إن فاز غلاف المصدر، فت… — exports: namesOf, wideOf — tests: manga-wide.test.js
 - `migrations.js` ~50L — ترحيل البيانات المحلية بين الإصدارات (المنصتان). — exports: MIGRATIONS, runMigrations — tests: residency-ten-of-ten.test.js, update.test.js
 - `moment-time.js` ~30L — وقت اللحظة ومداها من عنوانها. نقية بلا استيراد: يقرؤها القسمان والمحادثة ونافذة أدوات مشغّل ويندوز. — exports: clock, momentLabel, momentRange, momentStart
 - `moment.js` ~80L — «اللحظة»: فريم أو مقطع من عمل، يرسله صديق من داخل المشغّل. العقد هنا وحده (MOMENT.md): — exports: CLIP, splitStars, withStars, placeUnit, placeLabel, unitOf, momentOf, initialRange +2 — tests: deliver.test.js, moment.test.js
@@ -820,7 +822,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `majlis.css` ~100L — ورقة معاينة العمل (shell/preview-sheet.js) وعارض الفريم (frame-viewer.js). المجلس نفسه صار مجموعة في messag…
 - `manga-home-phone.css` ~250L — رئيسية المانجا على الجوال: مقفلة كما اعتمدها المالك (31 ديسمبر 2026: «الجوال لا تلمسها نهائيًا»). — tests: manga-home-phone.test.js
 - `manga-work.js` ~300L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, genreSpelled, genreNames, chapterFact, teamName, isWideMangaArtwork +9 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js, work-page-tidy.test.js
-- `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
+- `manga.css` ~2.1kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +2 — tests: media-encode.test.js, phase2-engines.test.js, web-findings-rest.test.js
 - `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.

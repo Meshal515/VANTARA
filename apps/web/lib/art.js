@@ -173,9 +173,26 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
     return changed;
   }
 
+  /**
+   * البنر الرسمي وصل بعد أن حُسم الغلاف من مصدره: يُكمَّل القرار ولا يتبدل الغلاف، فالفتحة التالية تبدأ به. `m` null: سُئل ولا بنر له،
+   * فلا يُسأل من جديد قبل ASK_AGAIN_MS.
+   */
+  function widen(id, m, now = Date.now()) {
+    const d = get(id);
+    if (!d?.cover || d.wide) return false;
+    const { asked: _, ...rest } = d;
+    all[id] = m?.url ? { ...rest, banner: m.url, wide: true, bw: m.width ?? null, bh: m.height ?? null } : { ...d, asked: now };
+    persist();
+    if (m?.url) for (const fn of listeners) fn(id, all[id]);
+    return Boolean(m?.url);
+  }
+  const lacksWide = (id, now = Date.now()) => { const d = get(id); return Boolean(d?.cover) && !d.wide && !(now - (d.asked ?? 0) < ASK_AGAIN_MS); };
+
   return {
     get,
     decide,
+    widen,
+    lacksWide,
     forgetSources,
     /** يُنادى حين يُحسم فن عمل: الشاشات الظاهرة التي تنتظره ترسمه (مرة، بلا تبديل لما ظهر). */
     onDecided(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -218,6 +235,8 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
 
 /** CV3: فشل الرابط الأصلي ثلاث مرات على امتداد يوم = رابط ميت فعلًا؛ أقل من ذلك فشل لحظي لا يمحو القرار. */
 const STRIKES = 3;
+/** عمل لا بنر له اليوم قد يصير له: يُسأل عنه مرة كل أسبوعين. */
+const ASK_AGAIN_MS = 14 * 24 * 60 * 60_000;
 const STRIKE_SPAN_MS = 24 * 60 * 60_000;
 /** مسار ملف محلي (غلاف محفوظ على الجهاز) لا رابط أصلي: لا يُستعاد إن حُذف الملف. */
 export const isLocalArt = (url) => /_capacitor_file_|^file:|^blob:|^data:|^content:/.test(String(url ?? ''));

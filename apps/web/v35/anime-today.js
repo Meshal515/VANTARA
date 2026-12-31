@@ -98,6 +98,8 @@ export function initialPick(order, first, memory) {
   return { m: first, memory: null };
 }
 
+/** أقل عرض لغلاف يملأ شاشة الجوال: AniList يعطي 460، وبعض الأعمال 230. */
+const SHARP_COVER = 400;
 export function createAnimeToday(h) {
   const { el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory = null, side = null, onHero = null, seriesBackdrop = null } = h;
   const artCache = new Map();
@@ -148,8 +150,10 @@ export function createAnimeToday(h) {
     // وهو غلاف العمل نفسه الذي تراه في التشكيلة تحته
     if (portraitHero('anime') && m.poster) {
       const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-      const [logo] = await Promise.all([wait(logoSoon(m), LOGO_WAIT), wait(decoded(m.poster), 6000)]);
-      return { src: m.poster, logo, cover: true };
+      const [logo, img] = await Promise.all([wait(logoSoon(m), LOGO_WAIT), wait(decoded(m.poster), 6000)]);
+      // غلاف 230 بكسل على شاشة 1080 يتمدد خمس مرات فيتغبّش، ولا نسخة أكبر له في أي مصدر (Demons' Crest، المالك، 31 ديسمبر 2026):
+      // صورته العريضة الرسمية أو لقطة حلقته مكانه. ولا شيء منهما: غلافه بمقاسه، لا ممدودًا
+      if (!img || img.naturalWidth >= SHARP_COVER) return { src: m.poster, logo, cover: true };
     }
     // بيانات العمل (ومنها معرّف IMDb الذي يأتي منه الشعار والخلفية) قد تتأخر ثواني: كانت المهلة 1.5 ثانية
     // فيُعرض الغلاف والاسم بديلًا نهائيًا لعمل له بنر وشعار. الآن 6 ثوانٍ، والبنر الحالي ثابت حتى يجهز

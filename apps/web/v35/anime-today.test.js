@@ -93,3 +93,23 @@ describe('سطر موعد البنر', () => {
     expect(said(now - H)).toBe('نزلت اليوم 3:00 م');
   });
 });
+
+// Demons' Crest: أكبر غلاف له عند كل المصادر 230×325، وكان يُمدّ خمس مرات على شاشة الجوال (المالك، 31 ديسمبر 2026: «ليش جودتها كذا؟»)
+describe('بنر السينمائي على الجوال', () => {
+  const heroOf = async (coverWidth, still) => {
+    const widths = { 'https://s4.anilist.co/cover.jpg': coverWidth, 'https://img.example/still.jpg': 1280 }, now = Date.UTC(2026, 11, 31, 12);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    vi.stubGlobal('Image', class { set src(v) { this._src = v; queueMicrotask(() => { this.naturalWidth = widths[v] ?? 0; (widths[v] ? this.onload : this.onerror)?.(); }); } get src() { return this._src; } });
+    const { createAnimeToday } = await import('./anime-today.js');
+    const kit = createAnimeToday({ loadAnimeArt: async () => ({ episodes: {} }), episodeStill: () => ({ src: still, still: Boolean(still), fallbacks: [] }), meccaDay: (t) => new Date(t).toISOString().slice(0, 10) });
+    const got = await kit.prewarm([{ id: 1, title: 'A', episode: 10, airingAt: now + 3600_000, poster: 'https://s4.anilist.co/cover.jpg', banner: null }], now);
+    vi.unstubAllGlobals();
+    return got?.src ?? null;
+  };
+  it('غلاف يكفي الشاشة يملؤها، والصغير لا يُمدّ: لقطته العريضة مكانه', async () => {
+    expect(await heroOf(460, 'https://img.example/still.jpg')).toBe('https://s4.anilist.co/cover.jpg');
+    expect(await heroOf(230, 'https://img.example/still.jpg')).toBe('https://img.example/still.jpg');
+  });
+  it('صغير ولا صورة عريضة له: لا يُحفظ غلافه بنرًا ممدودًا', async () => expect(await heroOf(230, null)).toBeNull());
+});
