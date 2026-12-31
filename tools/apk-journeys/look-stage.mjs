@@ -105,6 +105,8 @@ export async function farRows({ section, visibleSrc }) {
   const here = scrollY, top = Math.round(last.getBoundingClientRect().top), woke = slept.get(last) !== true;
   let seen = 0; for (let i = 0; i < 30 && !seen; i++) { seen = [...last.querySelectorAll('img')].filter(visible).length; if (!seen) await wait(100); }
   await to(0);
+  // يُنتظر الحدث نفسه لا مهلة ثابتة: محاكٍ مزدحم سلّمه بعد 900ms فسقطت الرحلة والصف نائم (31 ديسمبر 2026). ومن لا ينام أبدًا يسقط كما كان
+  for (let i = 0; i < 40 && slept.get(last) !== true; i++) await wait(100);
   const asleep = slept.get(last) === true;
   await to(here);
   return { rows: rows().length, name, mode, woke, seen, asleep, y: Math.round(scrollY - here), moved: Math.round(last.getBoundingClientRect().top) - top };
