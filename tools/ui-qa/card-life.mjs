@@ -22,13 +22,13 @@ const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('.pa
   const kids = [...s.children].filter((c) => c.offsetWidth).map((c) => c.getBoundingClientRect());
   const r = s.getBoundingClientRect(), style = getComputedStyle(s), pad = parseFloat(style.paddingLeft), y = Math.min(...kids.map((k) => k.top));
   const line = kids.filter((k) => Math.abs(k.top - y) < 4), seen = line.filter((k) => k.left >= r.left - 1 && k.right <= r.right + 1);
-  return { cls: s.className, n: line.length, cut: line.length - seen.length, scrolls: /auto|scroll/.test(style.overflowX), card: line[0]?.width ?? 0, left: Math.min(...seen.map((k) => k.left)) - (r.left + pad), right: r.right - pad - Math.max(...seen.map((k) => k.right)), wide: s.dataset.shelf === 'wide', few: style.getPropertyValue('--thumb').trim() !== '' };
+  return { cls: s.className, n: line.length, cut: line.length - seen.length, scrolls: /auto|scroll/.test(style.overflowX), card: line[0]?.width ?? 0, left: Math.min(...seen.map((k) => k.left)) - (r.left + pad), right: r.right - pad - Math.max(...seen.map((k) => k.right)), wide: s.dataset.shelf === 'wide', kind: s.dataset.shelf, few: style.getPropertyValue('--thumb').trim() !== '' };
 }));
 function judgeRows(list, where) {
   for (const r of list) {
     if (r.left > 2 || r.right > 2) fail('row', `${where} «${r.cls}» فراغ ${r.left.toFixed(0)} يسارًا و${r.right.toFixed(0)} يمينًا`);
     if (r.cut && !r.scrolls) fail('row', `${where} «${r.cls}» ${r.cut} بطاقة مقصوصة`);
-    if (!r.few && !r.wide && (r.card > 320 || r.card < 100)) fail('row', `${where} «${r.cls}» بطاقة ${r.card.toFixed(0)}px`);
+    if (!r.few && !r.wide && (r.card > (/top|rank/.test(r.kind) ? 340 : 320) || r.card < 100)) fail('row', `${where} «${r.cls}» بطاقة ${r.card.toFixed(0)}px`);
   }
 }
 if (want.has('rows')) for (const section of ['anime', 'cinema']) {

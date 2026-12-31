@@ -127,7 +127,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     const art = artOf(card);
     if (!art) return null;
     const known = live.get(art);
-    if (known) { hold(known); known.to = [0, 0, 1]; const c = card.getBoundingClientRect(); known.rect = { ...known.rect, x: c.left + known.off.x, y: c.top + known.off.y }; return known; }
+    if (known) { grab(known); known.to = [0, 0, 1]; const c = card.getBoundingClientRect(); known.rect = { ...known.rect, x: c.left + known.off.x, y: c.top + known.off.y }; return known; }
     const rect = rectOf(art), box = card.getBoundingClientRect();
     if (!rect.w) return null;
     const parts = pool.pop() ?? { light: el('i', 'cl-light'), glow: el('i', 'cl-glow') };
@@ -157,7 +157,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     ];
     s.going[0].onfinish = () => drop(s);
   }
-  function hold(s) {
+  function grab(s) {
     if (!s.going) return;
     const left = 1 - (s.going[0].effect?.getComputedTiming?.().progress ?? 0);
     s.v = s.from.map((x) => x * left);
@@ -228,7 +228,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     // الحالة تُقرأ من جديد: عمل أُضيف أو حلقة شوهدت منذ آخر سؤال
     const info = describe(card) ?? got.info;
     const s = live.get(art);
-    if (s) hold(s);
+    if (s) grab(s);
     const from = { ...(s?.rect ?? rectOf(art)), ...(s ? tiltPose(s.v, s.rect.w) : {}) };
     shut();
     const mine = windows.open(card, art, got.facts ? { ...info, facts: got.facts } : info, got.more ?? {}, from, {
@@ -293,7 +293,8 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
   function onDrag(e) { if (press && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) { clearTimeout(press); press = 0; } }
   const onUp = () => { clearTimeout(press); press = 0; if (at && at.to[2]) { at.to[2] = 1; wake(); } };
   function onClick(e) {
-    if (swallow) { swallow = false; if (!inWindow(e.target)) { e.preventDefault(); e.stopPropagation(); return; } }
+    // الرفع بعد الضغطة المطولة ليس لمسة، ولو وقع على النافذة التي فتحتها
+    if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
     if (!inWindow(e.target) && cardOf(e.target)) { settle(); shut({ quick: true }); }
   }
   /** الزر الأيمن على بطاقة: نافذتها فورًا. وهي ما كانت الضغطة المطولة وقائمتها تعطيه، وفيها كل ما فيهما. */
@@ -318,12 +319,17 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     focused = card;
     point = null; moved = false;
     enter(card);
+    dwell(card);
+  }
+  /** الوقوف بالتركيز. يبدأ من جديد مع كل تمرير: البطاقة تصل إلى وسط الشاشة أولًا ثم تنفتح. */
+  function dwell(card) {
     settle();
+    if (muted === card) return;
     intent = card;
     primer = setTimeout(() => prime(card), REST.prime);
     timer = setTimeout(() => { timer = 0; void open(card); }, REST.focus);
   }
-  function unfocus() { focused = null; settle(); enter(null); if (opened && !opened.pinned) shut(); }
+  function unfocus() { focused = null; muted = null; settle(); enter(null); if (opened && !opened.pinned) shut(); }
   function onBlur(e) { if (focused && e.target === focused && !inWindow(e.relatedTarget)) unfocus(); }
   function onKey(e) {
     if (!opened) {
@@ -355,7 +361,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     if (inWindow(e.target) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); e.stopPropagation(); opened.step(e.key === 'ArrowLeft' ? 1 : -1, true); }
   }
   function onScroll(e) {
-    settle();
+    if (focused && !opened) dwell(focused); else settle();
     // تمرير الصفحة يحمل النافذة معها. تمرير صف أو قائمة داخلها يترك مكانها، فتعود إلى غلافها
     if (opened && e.target !== doc && !(e.target.contains?.(opened.node))) shut();
     // موضع الصورة من بطاقتها (لا ميل عليها): بلا إعادة تخطيط

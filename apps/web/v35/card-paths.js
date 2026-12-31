@@ -147,16 +147,25 @@ export function installCardPaths(root, { el, glyph, life = null, back = () => {}
       return true;
     }
     const from = box(now);
-    if (now !== lastNode || dir[0]) column = null;
-    // رأسيًا لا نقفز إلى بطاقة مطوية خارج طرف الصف
-    const seen = dir[1] ? rects.map((r) => (r.x + r.w / 2 > 0 && r.x + r.w / 2 < W ? r : { x: 0, y: 0, w: 0, h: 0 })) : rects;
-    const own = list.indexOf(now);
-    if (own >= 0) seen[own] = { x: 0, y: 0, w: 0, h: 0 };
+    if (now !== lastNode) column = null;
     column ??= mid(from)[0];
-    const i = neighbour(from, seen, dir, column);
+    // القائمة الجانبية عالم وحدها: لا يُنزل إليها من الصفحة، ويُعبر إليها ومنها بيمين ويسار حين ينتهي السطر
+    const railOf = (n) => Boolean(n.closest('.drawer')), here = railOf(now);
+    const NONE = { x: 0, y: 0, w: 0, h: 0 };
+    const pick = (same) => neighbour(from, rects.map((r, k) => {
+      if (list[k] === now || railOf(list[k]) !== (same ? here : !here)) return NONE;
+      const x = r.x + r.w / 2;
+      if (dir[0]) return r;
+      // رأسيًا: بطاقة، أو شيء عريض، أو زر في العمود نفسه. زر «الكل» عند الطرف الآخر لا يعترض النازل من منتصف الصف
+      const inline = list[k].matches(CARD) || r.w > W * 0.4 || (r.x - 40 < column && r.x + r.w + 40 > column);
+      return x > 0 && x < W && inline ? r : NONE;
+    }), dir, column);
+    let i = pick(true);
+    if (i < 0 && dir[0]) i = pick(false);
     if (i < 0) return false;
     focus(list[i]);
     lastNode = list[i];
+    if (dir[0]) column = null; // العمود الجديد هو عمود من وصلنا إليه
     return true;
   }
   const busy = () => Boolean(doc.querySelector('.rd, .fv, .vpin') || root.querySelector('.sheet-backdrop.show'));
