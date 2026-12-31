@@ -40,6 +40,8 @@ import { flipThenTouch, reach } from './reach-stage.mjs';
 import { slowSeam } from './line-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
+import { oneMotion } from './ag3-motion-stage.mjs';
+import { staysSeen } from './steady-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -1487,6 +1489,24 @@ await journey('الدخول والخوادم (31 ديسمبر): لا قفزة ب
   if (still.moved.length || !faces.shownMs || faces.shownMs > 1000 || !faces.same) throw new Error(JSON.stringify({ still, faces }));
   if (Object.values(join.asked).includes(false) || join.sendBefore || !join.sendAfter || join.answersAfter || !join.qr) throw new Error(JSON.stringify(join));
   return { still, faces, join };
+});
+
+await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح عمل من رئيسية نازلة، والرجوع، والتنقل من الشريط، ولا شيء آخر يتحرك معها', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return oneMotion({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
+});
+
+await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح عمل في كل قسم، وما وصل بعده لا يرمش ما رأيته', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const openSection = async (id) => {
+    if (!(await page.evaluate(() => Boolean(document.querySelector('#home.active'))))) { await device.shell('input keyevent KEYCODE_BACK'); await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 10_000 }); await page.waitForTimeout(900); }
+    if ((await page.evaluate(() => document.querySelector('.v35').dataset.section)) === id) return;
+    await page.evaluate(() => document.getElementById('sectionSwitch').click()); await page.waitForTimeout(700);
+    await page.evaluate((x) => document.querySelector(`#secOpt-${x}`).click(), id); await page.waitForTimeout(2200);
+  };
+  return staysSeen({ page, openSection, sections: [['manga', '#homeSections .work-card'], ['anime', '#animeHome [data-shelf="cover"] > *'], ['cinema', '#cinemaHome .cn-poster']] });
 });
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {

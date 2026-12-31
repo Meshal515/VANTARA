@@ -10,6 +10,7 @@
 //   work      فتح عمل والرجوع منه N مرة في الأقسام الثلاثة، بعضها رجوع في منتصف الدخول؛ الرجوع يعيد موضع التمرير
 //   idle      الصفحة مفتوحة IDLE_MS: لا حلقة إطارات في الخمول، والذاكرة وعدد العناصر والحركات لا تنمو
 //   boot      الإقلاع البارد والدافئ: الزمن حتى يظهر أول غلاف فعلًا
+//   film      ما خرج إلى الشاشة نفسها، صورةً صورة، من لمس عمل حتى يهدأ ثم الرجوع: الإضاءة تنزل مرة وتصعد مرة
 // بعد كل خطوة: لا بقايا حركة (طبقات، صفحات مغادرة، أنماط مضمّنة)، والقسم أو الصفحة الظاهر هو المطلوب وحده،
 // ولا لمسة تصل لما خلفه. وتُقاس الإطارات: أطول إطار وp95 لكل حركة، ضمن ميزانية.
 //
@@ -18,7 +19,7 @@
 import { launch, boot, sleep, PAGE_OF } from './rig.mjs';
 import { PROBES, stats, until, homeSettled, workSettled, pageSettled, imagesContained } from './seen.mjs';
 
-const which = new Set((process.argv[2] ?? 'switch,work,pages,indicator,idle,boot').split(','));
+const which = new Set((process.argv[2] ?? 'switch,work,film,pages,indicator,idle,boot').split(','));
 const N = Number(process.env.N ?? 50);
 const IDLE_MS = Number(process.env.IDLE_MS ?? 600000);
 const RATE = Number(process.env.RATE ?? 1);
@@ -100,6 +101,47 @@ async function workScenario() {
     await h.close();
   }
   report('work', perFrame);
+}
+
+/**
+ * «لا وميض واحد» (المالك، 31 ديسمبر 2026). الرئيسية كانت تخفت للنصف، ثم يغيب شريطها، ثم تعود بكامل إضاءتها لحظة قبل أن تذهب؛
+ * وكان المعالج مشغولًا حينها، فلا يراه كود الصفحة ولا getComputedStyle. الشاشة وحدها تراه: تُصوَّر، ويُقاس سطوع أعلاها ووسطها
+ * وأسفلها. انتقال واحد = نزول ثم صعود؛ وما وصل بعده يزيد ولا يغيب ليعود.
+ */
+const TURN = 4; // فرق سطوع (من 255) دونه لا يُعد انقلابًا: ضغط الصورة وتبدّل كلمة
+function turns(list) {
+  let n = 0, way = 0, edge = list[0];
+  for (const v of list) {
+    if (way >= 0 && v < edge - TURN) { if (way) n += 1; way = -1; edge = v; } else if (way <= 0 && v > edge + TURN) { if (way) n += 1; way = 1; edge = v; } else if (way === 1 ? v > edge : way === -1 ? v < edge : false) edge = v;
+  }
+  return n;
+}
+async function filmScenario() {
+  for (const [section, kind] of [['manga', 'manga'], ['anime', 'anime'], ['cinema', 'series']]) {
+    const h = await open(section); const p = h.page; await sleep(3500);
+    const eye = await p.context().newPage(); // تفك الصور وتقيسها بعيدًا عن الصفحة المصوَّرة
+    await p.bringToFront();
+    const cdp = await p.context().newCDPSession(p); let shots = null;
+    cdp.on('Page.screencastFrame', (e) => { void cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); shots?.push([e.metadata.timestamp, e.data]); });
+    await p.evaluate(() => scrollTo({ top: 240, behavior: 'instant' })); await sleep(900);
+    for (const act of ['open', 'back']) {
+      shots = []; await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 }); await sleep(250);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      if (act === 'open') await p.evaluate((k) => window.__open(k, 1), kind); else await p.evaluate(() => document.querySelector('.page.active [data-act="goBack"], .page.active [aria-label="رجوع"]')?.click());
+      await sleep(act === 'open' ? 2800 : 1800); await cdp.send('Page.stopScreencast'); await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
+      const film = shots.sort((a, b) => a[0] - b[0]).map((x) => x[1]); shots = null;
+      const light = await eye.evaluate(async (all) => {
+        const c = new OffscreenCanvas(39, 84), g = c.getContext('2d', { willReadFrequently: true }), out = [];
+        for (const d of all) { const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${d}`)).blob()); g.drawImage(bmp, 0, 0, 39, 84); const px = g.getImageData(0, 0, 39, 84).data, sum = [0, 0, 0]; for (let i = 0; i < px.length; i += 4) sum[Math.min(2, Math.floor(i / px.length * 3))] += (px[i] + px[i + 1] + px[i + 2]) / 3; out.push(sum.map((v) => v / (39 * 28))); }
+        return out;
+      }, film);
+      const seen = ['top', 'middle', 'bottom'].map((name, k) => [name, turns(light.map((v) => v[k])), light.map((v) => Math.round(v[k]))]);
+      console.log(`film ${section} ${act}: ${film.length} pictures · turns ${seen.map(([name, n]) => `${name} ${n}`).join(', ')}`);
+      if (film.length < 8) fail(`film ${section} ${act}`, `only ${film.length} pictures reached the screen`);
+      for (const [name, n, list] of seen) if (n > 1) fail(`film ${section} ${act}`, `the ${name} of the screen changed direction ${n} times: ${list.filter((v, i) => v !== list[i - 1]).join(' ')}`);
+    }
+    await h.close();
+  }
 }
 
 function report(name, perFrame) {
@@ -257,6 +299,7 @@ async function bootScenario() {
 
 if (which.has('switch')) await switchScenario();
 if (which.has('work')) await workScenario();
+if (which.has('film')) await filmScenario();
 if (which.has('pages')) await pagesScenario();
 if (which.has('indicator')) await indicatorScenario();
 if (which.has('idle')) await idleScenario();
