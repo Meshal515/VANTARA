@@ -179,7 +179,9 @@ function sight(roots) {
 }
 /** كلام العنصر نفسه لا ما بداخله: يُكتب في مكانه (رقم، حالة، قصة وصلت) بلا عقدة تدخل أو تخرج. */
 const wordsOf = (n) => { let s = uncut(n); if (s !== null) return s.trim(); s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
-const visible = (r) => r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
+// ارتفاع الشاشة يُقرأ مرة لكل وصل: قراءته بعد كتابة تحسب الصفحة كلها من جديد، وكان يُقرأ لكل عنصر ظاهر (ثلث كلفة وصول الفصول)
+let tall = 0;
+const visible = (r) => r.bottom > 0 && r.top < tall;
 /** شفافية العنصر من أسلوبه: بند قائمة مغلقة أو صورة لم تصل مخفيان، والوصل لا يُظهر ما أخفاه أسلوبه. */
 const ownOpacity = (n) => { const v = parseFloat(globalThis.getComputedStyle?.(n)?.opacity); return Number.isFinite(v) ? v : 1; };
 const artOf = (n) => [...(n.matches('img') ? [n] : n.querySelectorAll('img'))];
@@ -193,6 +195,7 @@ export function hold(roots, { dir = 0 } = {}) {
   const list = typeof roots === 'function' ? roots : () => [...roots.children].filter((n) => !n.classList.contains(GHOSTS));
   const first = list();
   if (reduced() || !first[0]?.getBoundingClientRect || first[0].closest?.('.page-in, .page-out, .layering > .home-view')) return () => {};
+  tall = globalThis.innerHeight || 0;
   const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map(), buttons = new Map();
   for (const n of before.keys()) { words.set(n, wordsOf(n)); if (n.localName === 'button') buttons.set(n, [n.disabled, n.disabled ? Number(getComputedStyle(n).opacity) : 1]); }
   for (const n of first) { had.add(n); for (const c of n.querySelectorAll('*')) had.add(c); }
@@ -200,6 +203,7 @@ export function hold(roots, { dir = 0 } = {}) {
 
   return function release() {
     if (!host.isConnected) return;
+    tall = globalThis.innerHeight || 0;
     const roots2 = list(), after = sight(roots2);
     const time = { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' }, shift = dir ? `translate3d(${SHIFT.swap * -dir}px, 0, 0)` : 'none';
     const fresh = [...after.keys()].filter((n) => !had.has(n)), gone = [...before.keys()].filter((n) => !n.isConnected);
@@ -264,7 +268,8 @@ export function hold(roots, { dir = 0 } = {}) {
     // صورة حلّت محل صورة: الجديدة كاملة تحت القديمة وهي تذوب، فلا تُرى الخلفية من بينهما
     const covers = (n) => n.matches('img') && ghosts.some((g) => { const a = after.get(n).r, b = before.get(g).r; return g.matches('img') && Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
     // مخفي بأسلوبه (بند قائمة مغلقة): حركة ظهوره كانت تغلب إخفاءه، فيطفو «الترجمة التلقائية» فوق عدد الفصول
-    const enter = (n) => { const to = ownOpacity(n); return covers(n) || to < 0.05 ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: to, transform: 'none' }], time); };
+    const plays = []; // تُقرأ كل الأماكن والأساليب ثم تبدأ كل الحركات معًا: حركة بين قراءتين تعيد حساب الأسلوب كله لكل عنصر
+    const enter = (n) => { const to = ownOpacity(n); if (!covers(n) && to >= 0.05) plays.push([n, [{ opacity: 0, transform: shift }, { opacity: to, transform: 'none' }]]); };
     const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n) && !(had.has(n) && [...n.children].some((c) => had.has(c)))).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
     swapped.forEach(enter);
     const inside = new Set(swapped);
@@ -285,8 +290,9 @@ export function hold(roots, { dir = 0 } = {}) {
       const resume = turned || (seen < 0.98 && (slides || old !== n || told.has(n))); // turned: زر تعطّل أو صار جاهزًا، يصير خافتًا أو كاملًا لا يقفز إليه
       if (!slides && !resume) continue;
       if (slides) { count += 1; moved.set(n, d); }
-      run(n, [{ ...(slides && { translate: `${own[0]}px ${own[1]}px` }), ...(resume && { opacity: seen }) }, slides ? { translate: '0px 0px' } : {}], time);
+      plays.push([n, [{ ...(slides && { translate: `${own[0]}px ${own[1]}px` }), ...(resume && { opacity: seen }) }, slides ? { translate: '0px 0px' } : {}]]);
     }
+    for (const [n, frames] of plays) run(n, frames, time);
   };
 }
 /** غيّر محتوى `host` موصولًا بما كان فيه. */

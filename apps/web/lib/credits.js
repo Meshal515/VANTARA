@@ -71,6 +71,7 @@ export const LIBRARIES = Object.freeze([
     { name: 'Ktor', license: L.apache, url: 'https://ktor.io' },
     { name: 'cryptography-kotlin', license: L.apache, url: 'https://github.com/whyoleg/cryptography-kotlin' },
     { name: 'jsoup', license: L.mit, url: 'https://jsoup.org' },
+    { name: 'smali-dexlib2', license: L.bsd, url: 'https://github.com/google/smali' },
     { name: 'ksoup', license: L.mit, url: 'https://github.com/fleeksoft/ksoup' },
     { name: 'Jackson', license: L.apache, url: 'https://github.com/FasterXML/jackson' },
     { name: 'RxJava', license: L.apache, url: 'https://github.com/ReactiveX/RxJava' },

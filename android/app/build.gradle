@@ -255,6 +255,12 @@ dependencies {
 
     // Jsoup: خط 1.x الذي تُصرَّف عليه keiyoushi
     implementation "org.jsoup:jsoup:1.22.2"
+    // يبدّل في كود الإضافة إنشاء صفحة المتصفح إلى صفحة معزولة (com.vantara.web.PageRedirect)، BSD-3
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.9") {
+        // Guava نفسها التي يحملها Media3، بلا نسخة ثانية ولا ملحقات بناء
+        exclude group: 'com.google.guava'
+        exclude group: 'com.google.code.findbugs'
+    }
     // RxJava **1.x**: عقد lib 1.4 يرجع `rx.Observable`، لا Rx2 ولا Rx3
     implementation "io.reactivex:rxjava:1.3.8"
 

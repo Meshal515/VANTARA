@@ -112,7 +112,7 @@ class AnimeExtensionLoader(context: Context, private val http: OkHttpClient) {
         val names = meta.getString(META_CLASS) ?: meta.getString(META_FACTORY)
             ?: throw LoadException("parse", "لا $META_CLASS")
 
-        val loader = runCatching { DexClassLoader(apk.absolutePath, optDir.absolutePath, null, javaClass.classLoader) }
+        val loader = runCatching { DexClassLoader(com.vantara.web.IsolatedApk.of(apk, actual).absolutePath, optDir.absolutePath, null, javaClass.classLoader) }
             .getOrElse { throw LoadException("classloader", "رفض DexClassLoader الملف", it) }
 
         val sources = mutableListOf<AnimeSource>()
@@ -155,9 +155,10 @@ class AnimeExtensionLoader(context: Context, private val http: OkHttpClient) {
 
         fun pruneVault(dir: File, pkg: String, keep: Set<String>, now: Long) {
             if (!dev.vantara.spike.FileExtensionLoader.PKG.matches(pkg)) return
-            val wanted = keep.map { "${it.lowercase()}.apk" }.toSet()
+            // بصمة الأصل أول الاسم: نسخته المعزولة (com.vantara.web.IsolatedApk) تبقى معه وتذهب معه
+            val wanted = keep.map { it.lowercase() }.toSet()
             File(dir, "vault/$pkg").listFiles()?.forEach { f ->
-                if (f.name !in wanted && now - f.lastModified() > FRESH_MS) { f.setWritable(true, true); f.delete() }
+                if (f.name.substringBefore('.') !in wanted && now - f.lastModified() > FRESH_MS) { f.setWritable(true, true); f.delete() }
             }
         }
 

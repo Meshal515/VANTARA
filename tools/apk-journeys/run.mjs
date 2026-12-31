@@ -37,6 +37,7 @@ import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
 import { clearDownloads, plantDownloads, readDownloads } from './ag2-downloads-stage.mjs';
 import { coverBand, sceneBand } from './band-stage.mjs';
 import { longList } from './long-stage.mjs';
+import { listAtRest, whileBusy } from './free-stage.mjs';
 import { closeEntryStage, runFacesFirst, runJoinAndInvite, runNoJump } from './ag2-entry-stage.mjs';
 import { flipThenTouch, reach } from './reach-stage.mjs';
 import { slowSeam } from './line-stage.mjs';
@@ -1425,6 +1426,26 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
 });
 
 // تنشئ حسابًا محليًا وتعيد تشغيل التطبيق: ما بعدها يعمل من داخل الحساب، لا على شاشة الترحيب
+await journey('خيط الواجهة حر (31 ديسمبر): صفحة تفتحها إضافة وتشغل المعالج 3 ثوانٍ لا تحبس زرًا في التطبيق', async () => {
+  const page = await homePage();
+  const apart = await page.evaluate(whileBusy, true), shared = await page.evaluate(whileBusy, false);
+  // متصفح لا يدعم الملفات (صورة أندرويد 34): لا عزل فيه، والحكم على جهاز 36 (apk-journeys.yml: apart)
+  if (process.env.JOURNEY_PART === 'apart' && !apart.profiles) throw new Error('هذا الجهاز لا يدعم عزل الملفات، فلا يثبت شيئًا');
+  if (apart.profiles && apart.held > 700) throw new Error(`صفحة الإضافة حبست الواجهة: ${JSON.stringify({ apart, shared })}`);
+  // القياس نفسه يرى الحبس حين يقع: الصفحة نفسها بلا عزل
+  if (apart.profiles && shared.held < 1200) throw new Error(`المقياس لا يرى الحبس: ${JSON.stringify({ apart, shared })}`);
+  return { apart, shared };
+});
+
+await journey('القائمة ترتاح والمستخدم داخل عمل (31 ديسمبر): المصادر ترد ولا بطاقة تتغير خلفه، ويجد كل ما وصل حين يرجع', async () => {
+  const page = await mangaHome();
+  const r = await page.evaluate(listAtRest);
+  if (r.during.answered < 4) throw new Error(`لم ترد مصادر أثناء العمل فلا يُحكم: ${JSON.stringify(r)}`);
+  if (r.during.changed) throw new Error(`القائمة بُنيت والمستخدم داخل عمل: ${JSON.stringify(r)}`);
+  if (r.back.page !== 'collection' || r.all < 300) throw new Error(`ما وصل ضاع: ${JSON.stringify(r)}`);
+  return r;
+});
+
 await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
 
 await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط، و«الحقوق والتراخيص» في «المساعدة» أولها أننا لا نرتبط بأحد', async () => {

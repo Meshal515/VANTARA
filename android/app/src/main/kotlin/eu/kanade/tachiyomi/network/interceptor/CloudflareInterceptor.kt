@@ -931,6 +931,7 @@ class CloudflareInterceptor(
                 userAgentString = userAgent
             }
             setMatchingUserAgentMetadata(view, userAgent)
+            com.vantara.web.SourcePages.calm(view)
             cookieStore.apply {
                 setAcceptCookie(true)
                 setAcceptThirdPartyCookies(view, true)

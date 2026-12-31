@@ -28,6 +28,7 @@
 | خطا الواجهة Inter وNoto Sans Arabic، مقصوصان | `apps/web/fonts/` | SIL Open Font License 1.1 |
 | نماذج ترجمة الصفحات (تُنزَّل إلى الجهاز ويُتحقق من بصمتها، `ModelStore.kt`): comic-text-detector (رأس قناع الحروف وحده) | `translation-models` على جهاز المستخدم | GPL-3.0 — https://github.com/dmMaze/comic-text-detector |
 | comic-text-and-bubble-detector وLaMa (‏lama-manga) وPaddleOCR (‏PP-OCRv5 وPP-OCRv6) | `translation-models` و`android/app/src/main/assets/translation/` | Apache-2.0 |
+| smali-dexlib2 (يبدّل في نسخة الإضافة على الجهاز إنشاء صفحة المتصفح إلى صفحة معزولة) | تبعية Gradle | BSD-3-Clause |
 | Capacitor وElectron | تبعيات npm | MIT |
 | Simple Icons 16.42 (شعارات الخدمات في «الحقوق والتراخيص»؛ العلامات لأصحابها) | `apps/web/v35/settings/rights-marks.js` | CC0-1.0 |
 | إضافات Keiyoushi المضمّنة في نسخة الإصدار | `android/app/src/release/assets/extensions/` | Apache-2.0 |

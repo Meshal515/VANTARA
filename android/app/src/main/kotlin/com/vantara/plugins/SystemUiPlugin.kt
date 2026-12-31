@@ -364,6 +364,26 @@ class SystemUiPlugin : Plugin() {
     }
 
     /**
+     * صفحة مخفية كود موقعها يشغل المعالج بلا توقف `ms`، كما تفعل صفحة تحقق فتحتها إضافة: هل يبقى خيط الواجهة حرًا؟ `apart` بالطريق الذي
+     * يأخذه كود الإضافات الآن (SourcePage)، وبدونه كما كانت. لرحلة المحاكي، Debug فقط.
+     */
+    @PluginMethod
+    fun busyPage(call: PluginCall) {
+        if (!com.vantara.app.BuildConfig.DEBUG) return call.reject("Diagnostics are available in Debug builds only", "DEBUG_ONLY")
+        val ms = (call.getInt("ms") ?: 3000).coerceIn(200, 8000)
+        val apart = call.getBoolean("apart", true) != false
+        val main = activity ?: return call.reject("no activity")
+        main.runOnUiThread {
+            val page = if (apart) com.vantara.web.SourcePage(main) else android.webkit.WebView(main)
+            @Suppress("SetJavaScriptEnabled")
+            page.settings.javaScriptEnabled = true
+            page.loadDataWithBaseURL("https://journey.invalid/", "<script>const end=Date.now()+$ms;(function work(){const t=Date.now()+400;while(Date.now()<t);if(Date.now()<end)setTimeout(work,0)})()</script>", "text/html", "utf-8", null)
+            page.postDelayed({ page.stopLoading(); page.destroy() }, ms + 600L)
+            call.resolve(JSObject().put("profiles", com.vantara.verification.VantaraProfiles.multiProfileSupported()))
+        }
+    }
+
+    /**
      * معرّف أندرويد الثابت لنفس (مفتاح توقيع التطبيق + المستخدم + الجهاز).
      */
     @PluginMethod

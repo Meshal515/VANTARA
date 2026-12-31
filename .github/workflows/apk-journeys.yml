@@ -31,14 +31,14 @@ concurrency:
   group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}-${{ inputs.only }}-${{ inputs.api }}
   cancel-in-progress: true
 jobs:
-  # ثلاثة محاكيات معًا، كل واحد بجزئه: كل الرحلات في ثلث الوقت. التشخيص (only) والجهاز القديم على محاكٍ واحد
+  # ثلاثة محاكيات معًا، كل واحد بجزئه: كل الرحلات في ثلث الوقت. و`apart` أندرويد 36 لما لا يدعمه متصفح 34 (عزل صفحات الإضافات). التشخيص (only) والجهاز القديم على محاكٍ واحد
   journeys:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.probe || inputs.only || (inputs.api && inputs.api < 33)) && '["1/1"]' || '["1/3","2/3","3/3"]') }}
+        part: ${{ fromJSON((inputs.probe || inputs.only || (inputs.api && inputs.api < 33)) && '["1/1"]' || '["1/3","2/3","3/3","apart"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -80,12 +80,12 @@ jobs:
         env:
           VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
           APK_JOURNEYS_OUT: apk-journeys-evidence
-          JOURNEYS: ${{ inputs.only }}
+          JOURNEYS: ${{ matrix.part == 'apart' && 'خيط الواجهة حر' || inputs.only }}
           JOURNEY_PART: ${{ matrix.part }}
           JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || startsWith(inputs.only, '@live') && 'live-freeze.mjs' || (inputs.api && inputs.api < 33) && 'old-phone.mjs' || 'run.mjs' }}
         # swangle (ANGLE فوق Vulkan): عارض swiftshader_indirect القديم يُسقط عملية المحاكي نفسها أثناء تبديل الأقسام
         with:
-          api-level: ${{ inputs.api || '34' }}
+          api-level: ${{ matrix.part == 'apart' && '36' || inputs.api || '34' }}
           # api 30 صورة x86: جهاز 32 بت فعلًا (يترجم armeabi-v7a وحدها)، فتثبت الرحلة القديمة أن النسخة تُثبَّت وتعمل عليه
           arch: ${{ inputs.api == '30' && 'x86' || 'x86_64' }}
           target: google_apis

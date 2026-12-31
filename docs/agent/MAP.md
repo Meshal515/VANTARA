@@ -192,7 +192,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `SitePageRequests.kt` ~20L — exports: SitePageRequests
 - `SourcePreferences.kt` ~80L — exports: SourcePreferences
 - `StoragePlugin.kt` ~150L — exports: StoragePlugin
-- `SystemUiPlugin.kt` ~400L — exports: DocumentVerifyResult, SafDocumentSessionStore, SystemUiPlugin
+- `SystemUiPlugin.kt` ~450L — exports: DocumentVerifyResult, SafDocumentSessionStore, SystemUiPlugin
 - `UpdatePreflight.kt` ~60L — exports: UpdatePreflight
 - `UserExtensions.kt` ~700L — exports: RepoIndex, NativeSourcePolicy, UserRepo, UserSource, UserVersion, UserExtension, UserExtensionState, UserExtensionStore +2
 
@@ -270,6 +270,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `VerificationPolicy.kt` ~250L — exports: VerificationPolicy, VerificationPending, VerificationLedger
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
 - `VerificationTunnel.kt` ~150L — exports: VerificationTunnel
+
+## android/app/src/main/kotlin/com/vantara/web/
+- `IsolatedApk.kt` ~50L — exports: IsolatedApk
+- `PageRedirect.kt` ~150L — exports: PageRedirect
+- `SourcePages.kt` ~50L — exports: SourcePage, SourcePages
 
 ## android/app/src/main/kotlin/dev/vantara/spike/
 - `ArabicSourceSelection.kt` ~20L

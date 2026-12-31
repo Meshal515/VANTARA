@@ -89,6 +89,8 @@ internal class HiddenPageBrowser(private val context: Context) : RuntimeBrowser.
         val job = visit.job
         val activity = WebViewActivityHolder.get()
         val view = WebView(activity ?: context)
+        // ملف متصفح لها: وإلا عملت صفحة الموقع على خيط واجهة التطبيق نفسه
+        com.vantara.web.SourcePages.isolate(view, com.vantara.verification.VantaraProfiles.cloudstreamProfileName("hidden-page"))
         @Suppress("DEPRECATION")
         view.settings.apply {
             javaScriptEnabled = true

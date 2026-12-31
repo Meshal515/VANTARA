@@ -196,7 +196,8 @@ class FileExtensionLoader(private val context: Context) {
 
         // ٤) المحمِّل. أبوه محمِّلنا، فترى الإضافة أصناف `eu.kanade.tachiyomi.*`
         val loader = try {
-            DexClassLoader(apk.absolutePath, optDir.absolutePath, null, javaClass.classLoader)
+            // صفحات المتصفح التي تفتحها الإضافة تعمل على خيط غير خيط الواجهة
+            DexClassLoader(com.vantara.web.IsolatedApk.of(apk, actual).absolutePath, optDir.absolutePath, null, javaClass.classLoader)
         } catch (t: Throwable) {
             return Result.Fail("classloader", "DexClassLoader refused the apk", t)
         }
@@ -247,7 +248,7 @@ class FileExtensionLoader(private val context: Context) {
     internal companion object {
         /** ملف يُكتب الآن (`.part` حديث) لا يُحذف تحت كاتبه: تنظيف إصدار كان يُفشل تثبيتًا جاريًا للحزمة نفسها. */
         internal fun prunable(name: String, modifiedAt: Long, keep: Set<String>, now: Long): Boolean =
-            if (name.endsWith(".part")) now - modifiedAt > 10 * 60_000L else name.removeSuffix(".apk") !in keep
+            if (name.endsWith(".part")) now - modifiedAt > 10 * 60_000L else name.substringBefore('.') !in keep // النسخة المعزولة تبقى مع أصلها
 
         /**
          * ينشئ مصادر الحزمة. كل ما يرميه كود الإضافة هنا (المُنشئ أو `createSources`) يعود [Result.Fail]: المستدعي
