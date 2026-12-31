@@ -39,7 +39,7 @@ test('mpv الحقيقي: الترتيب في الإعدادات هو ما يُ�
   t.mock.method(dns, 'lookup', async () => [{ address: '93.184.216.34', family: 4 }]);
   t.mock.method(https, 'request', (url, options, cb) => http.request(`http://127.0.0.1:${source.address().port}${url.pathname}`, { ...options, lookup: undefined }, cb));
   // جهاز الاختبار بلا مخرج صوت: بلا هذا يترك mpv كل المسارات
-  const quiet = join(dir, 'mpv'); await writeFile(quiet, `#!/bin/sh\nexec ${mpv} --ao=null "$@"\n`); await chmod(quiet, 0o755);
+  const log = join(dir, 'mpv.log'), quiet = join(dir, 'mpv'); await writeFile(quiet, `#!/bin/sh\nexec ${mpv} --ao=null --log-file=${log} "$@"\n`); await chmod(quiet, 0o755);
   const events = [];
   const services = createDesktopServices({ userData: dir, binaries: { rqbit: '/not-used', mpv: quiet }, onEvent: (e) => events.push(e) }); t.after(() => services.close());
 
@@ -75,4 +75,27 @@ test('mpv الحقيقي: الترتيب في الإعدادات هو ما يُ�
   heardFromPlayer({ kind: 'audio', lang: 'eng', scope: 'work', work: 'anime:21', section: 'anime' });
   assert.equal((await plays(tune())).audio, 'en', '«لهذا العمل» من داخل المشغّل');
   assert.equal((await plays(tune({ animeId: 22 }))).audio, 'jpn', 'ولا يمس غيره');
+
+  globalThis.VantaraDesktop = { platform: 'windows' }; // «شكلي بدل شكل الملف» لويندوز وحده
+  // شكل الترجمة: القيم التي في الإعدادات يقبلها mpv نفسه، والخط ملف نسخته نحن لا خط الجهاز
+  setPref('subs.font', 'rubik'); setPref('subs.size', 150); setPref('subs.color', 'ffe45c'); setPref('subs.pos', 19); setPref('subs.edge', 'outline'); setPref('subs.force', true);
+  setPref('subs.when', 'always'); setPref('subs.langs', ['ar']);
+  await writeFile(log, '');
+  await plays(tune());
+  assert.doesNotMatch(await readFile(log, 'utf8'), /Set property: sub-ass-style-overrides/, 'ترجمة srt: الاتجاه من سطرها، بلا إعادة بناء');
+  assert.match(await readFile(log, 'utf8'), /'--sub-ass-style-overrides=Encoding=-1'/);
+  await writeFile(log, '');
+  await services.playbackCommand({ session: `s${n}`, command: 'subtitle-style', value: tune().player.subs });
+  const set = await until(async () => { const text = await readFile(log, 'utf8'); return /sub-ass-override=/.test(text) && text; });
+  const got = Object.fromEntries([...set.matchAll(/Set property: ([a-z-]+)=(.*?) -> (-?\d+)/g)].map(([, k, v, ok]) => [k, [v.replace(/"/g, ''), Number(ok) > 0]]));
+  assert.deepEqual([got['sub-font'], got['sub-ass-override']], [['VT rubik', true], ['force', true]]);
+  assert.equal(got['sub-color'][1] && /ffe45c/i.test(got['sub-color'][0]), true, 'اللون');
+  assert.equal(Number(got['sub-font-size'][0]), 60);
+  assert.equal(Number(got['sub-pos'][0]), 84);
+  assert.equal(Number(got['sub-border-size'][0]) > 3 && got['sub-border-size'][1], true);
+  // تكبير الخط والفيديو متوقف: خاصية الحجم وحدها، فلا يختفي السطر الظاهر
+  await writeFile(log, ''); setPref('subs.size', 160);
+  await services.playbackCommand({ session: `s${n}`, command: 'subtitle-style', value: tune().player.subs });
+  await until(async () => /sub-font-size=/.test(await readFile(log, 'utf8')));
+  assert.deepEqual([...(await readFile(log, 'utf8')).matchAll(/Set property: (sub-[a-z-]+)=/g)].map((m) => m[1]), ['sub-font-size']);
 });

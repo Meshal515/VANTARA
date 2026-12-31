@@ -11,7 +11,9 @@
 import * as animeEngine from '../anime-engine.js';
 import * as mangaEngine from '../extension-engine.js';
 import { desktopPlugin, isDesktop, isNative } from '../../pwa/platform.js';
-import { createDownloadManager, DEFAULT_PARALLEL } from './manager.js';
+import { onPref } from '../prefs.js';
+import { adoptOldDownloads, cleanWatched, downloadSettings } from '../tune/downloads.js';
+import { createDownloadManager } from './manager.js';
 import { ACTIVE_STATES, unitLabel } from './model.js';
 import { createMangaDriver } from './manga-driver.js';
 import { memoryStore, openStore } from './store.js';
@@ -41,13 +43,13 @@ export function capabilities(g = globalThis) {
   };
 }
 
+/** قبل «المحتوى › التحميل» كان الضبط هنا: يُنقل مرة، ثم يُكتب نسخةً لإصدار أقدم. */
 function readSettings() {
   try {
     const raw = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? 'null');
-    return { parallel: raw?.parallel ?? DEFAULT_PARALLEL, wifiOnly: Boolean(raw?.wifiOnly) };
-  } catch {
-    return { parallel: DEFAULT_PARALLEL, wifiOnly: false };
-  }
+    if (raw && !raw.moved) { adoptOldDownloads(raw); writeSettings({ ...downloadSettings(), moved: true }); }
+  } catch { /* الأساس يكفي */ }
+  return downloadSettings();
 }
 
 function writeSettings(s) {
@@ -147,7 +149,7 @@ export function downloads() {
       settings: readSettings(),
       // التوازي و«Wi-Fi فقط» يصلان طابور الجهاز أيضًا (Android)، فيطبّقهما وهو يعمل بلا واجهة
       saveSettings: (next) => {
-        writeSettings(next);
+        writeSettings({ ...next, moved: true });
         void Promise.resolve(nativeDownloads()?.configure?.({ parallel: next.parallel, wifiOnly: next.wifiOnly })).catch(() => {});
       },
       network: networkWatch(),
@@ -157,9 +159,14 @@ export function downloads() {
       },
     });
     keepAliveWhileManga(manager);
+    onPref('dl.parallel', () => manager.setParallel(downloadSettings().parallel));
+    onPref('dl.wifi', () => manager.setWifiOnly(downloadSettings().wifiOnly));
+    // ما شوهد ومضى وقته، لمن اختار حذفه: عند الفتح وعند كل رجوع
+    const clean = () => void cleanWatched(manager).catch(() => {});
+    void manager.ready.then(clean);
     // التطبيق عاد للواجهة: ما انتظر الشبكة أو خانة يُفحص من جديد
     globalThis.document?.addEventListener?.('visibilitychange', () => {
-      if (globalThis.document.visibilityState === 'visible') manager.pump();
+      if (globalThis.document.visibilityState === 'visible') { manager.pump(); clean(); }
     });
     await manager.ready;
     return { manager, store, caps };

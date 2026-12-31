@@ -15,6 +15,8 @@ import { adultSource } from '../lib/adult-filter.js';
 import { verificationMessage } from '../lib/source-verification.js';
 import { GROUPS as TRANSFER_GROUPS, collectExtensions, extensionsFromFile, fileName as transferFileName, installItem, planImport, serialize } from '../lib/extensions-transfer.js';
 import { whenDone } from './motion-system.js';
+import { glyph as appGlyph } from './icons.js';
+import { readSourceSettings, renderSourceSettings } from './settings/source-settings.js';
 
 // نظام الحركة المعتمد (حد أعلى 270ms): منحنى خروج واحد للدخول، ومنحنى دخول للمغادرة
 const M = { enter: 260, leave: 110, sheetIn: 260, sheetOut: 160, press: 160, tab: 160, ind: 240, flip: 260, toast: 200 };
@@ -109,6 +111,15 @@ export function renderAddonsHub({
     mihon: repositories, cloudstream: cloudstreamRepositories, aniyomi: animeRepositories,
   };
   const PROVS = Object.keys(PROV).filter((p) => API[p]);
+  /** إعدادات الإضافة نفسها (Mihon وAniyomi): تُسأل حين تُفتح صفحتها، والزر لمن لها إعدادات. */
+  const own = new Map();
+  const ownId = (p, it) => ((p === 'mihon' || p === 'aniyomi') && it.on !== false && !it.pending ? it.sourceIds?.[0] ?? it.id : null);
+  function askOwn(p, it, k) {
+    const id = ownId(p, it);
+    if (!id || own.has(k)) return;
+    own.set(k, []);
+    void readSourceSettings(p, id).then((items) => { own.set(k, items); if (items.length && alive) render({ flip: false }); }, () => own.delete(k));
+  }
   const KIND = { mihon: 'manga', cloudstream: 'anime', aniyomi: 'anime' };
   const STORE = { mihon: { id: 'manga', kind: 'manga', api: repositories }, cloudstream: { id: 'cloudstream', kind: 'anime', family: 'cloudstream', api: cloudstreamRepositories }, aniyomi: { id: 'anime', kind: 'anime', api: animeRepositories } };
   const stores = [STORE.cloudstream, STORE.aniyomi, STORE.mihon].filter((s) => s.api);
@@ -315,8 +326,9 @@ export function renderAddonsHub({
         it.note ? `<div><span>ملاحظة</span><b>${esc(it.note)}</b></div>` : '',
       ].join('');
       const openable = st ? it.open : !it.isSite;
+      askOwn(p, it, k);
       return `<div class="y-wide"><div class="y-det">${itLogo(it, 'xxl')}<div class="y-nm">${esc(it.name)}</div><div class="y-mt" style="justify-content:center">${PROV[p].name}${it.ver ? ` · الإصدار ${b ? '…' : esc(it.ver)}` : ''}</div></div>
-      <div class="y-acts"><button class="y-act ${it.pin ? 'on' : ''}" data-y="pin" data-id="${esc(k)}">${g(it.pin ? 'pinOn' : 'pin', 26)}${it.pin ? 'مفضّلة' : 'للمفضّلة'}</button>${st ? `<button class="y-act" data-y="conf" data-id="${esc(k)}" ${it.conf ? '' : 'disabled'}>${g('sliders', 26)}ضبط</button>` : ''}<button class="y-act" data-y="update" data-id="${esc(k)}" ${it.nv && !b ? '' : 'disabled'}>${g(b ? 'retry' : 'update', 26)}${b ? busyWord(b) : it.nv ? 'تحديث' : 'محدّثة'}</button><button class="y-act" data-y="site" data-id="${esc(k)}" ${it.site ? '' : 'disabled'}>${g('site', 26)}الموقع</button><button class="y-act" data-y="copy" data-id="${esc(k)}" ${copyUrl(p, it) ? '' : 'disabled'}>${g('link', 26)}الرابط</button></div>
+      <div class="y-acts"><button class="y-act ${it.pin ? 'on' : ''}" data-y="pin" data-id="${esc(k)}">${g(it.pin ? 'pinOn' : 'pin', 26)}${it.pin ? 'مفضّلة' : 'للمفضّلة'}</button>${st ? `<button class="y-act" data-y="conf" data-id="${esc(k)}" ${it.conf ? '' : 'disabled'}>${g('sliders', 26)}ضبط</button>` : own.get(k)?.length ? `<button class="y-act" data-y="conf" data-id="${esc(k)}">${g('sliders', 26)}ضبط</button>` : ''}<button class="y-act" data-y="update" data-id="${esc(k)}" ${it.nv && !b ? '' : 'disabled'}>${g(b ? 'retry' : 'update', 26)}${b ? busyWord(b) : it.nv ? 'تحديث' : 'محدّثة'}</button><button class="y-act" data-y="site" data-id="${esc(k)}" ${it.site ? '' : 'disabled'}>${g('site', 26)}الموقع</button><button class="y-act" data-y="copy" data-id="${esc(k)}" ${copyUrl(p, it) ? '' : 'disabled'}>${g('link', 26)}الرابط</button></div>
       ${kv ? `<div class="y-kv">${kv}</div>` : ''}${openable ? `<button class="y-pri big y-detail-enter" data-y="enterSource" data-id="${esc(k)}" ${it.on && !it.bad && !it.pending && !b ? '' : 'disabled'}>${st ? 'افتح الكتالوج' : 'فتح الإضافة'} ${g('open', 20)}</button>` : ''}
       <button class="y-del" data-y="askDel" data-id="${esc(k)}" ${b ? 'disabled' : ''}>${g('trash')}حذف الإضافة</button></div>`;
     },
@@ -931,7 +943,14 @@ export function renderAddonsHub({
     reposFilter(p) { const selected = S.repoFilter[p]; sheet(`<div class="y-ttl">المستودعات</div><div class="y-ls y-repo-options">${[{ id: 'all', name: 'الكل' }, ...S.repos[p]].map((r) => `<button data-y="pickRepo" data-id="${esc(p + '|' + r.id)}" aria-pressed="${selected === r.id}">${r.id === 'all' ? `<span class="y-lg">${g('repo', 22)}</span>` : repoLogo(r)}<span class="y-repo-option-name">${esc(r.name)}</span><span class="y-ck ${selected === r.id ? 'on' : ''}">${selected === r.id ? g('check', 18) : ''}</span></button>`).join('')}</div>`); },
     pickRepo(key) { const i = key.indexOf('|'), p = key.slice(0, i), id = key.slice(i + 1); S.repoFilter[p] = id; setScroll(0); dismiss(); render({ flip: false }); },
     conf(key) {
-      const [, , it] = find(key); if (!it?.conf) return;
+      const [p, , it] = find(key);
+      if (it && own.get(key)?.length) {
+        const node = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+        // القيم تُقرأ الآن: قد تتغير من مكان آخر، والصفحة مفتوحة
+        void readSourceSettings(p, ownId(p, it)).then((items) => sheet('', { label: `إعدادات ${it.name}`, onMount: (host) => renderSourceSettings(host.querySelector('.y-pan'), { el: node, glyph: appGlyph, toast, name: it.name, kind: p, sourceId: ownId(p, it), items }) }), () => toast('تعذّر فتح إعدادات الإضافة'));
+        return;
+      }
+      if (!it?.conf) return;
       const link = configureLink(it.raw, registry); if (!link) { toast('تعذّر فتح صفحة الضبط'); return; }
       link.hidden = true; root.append(link); link.click(); setTimeout(() => link.remove(), 60_000);
     },

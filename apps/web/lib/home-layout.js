@@ -1,4 +1,5 @@
 import { ADDON_SECTIONS, MAX_ADDON_ROWS, addonRowsKey, readAddonRows, writeAddonRows } from './addon-rows.js';
+import { MAX_OWN, cleanArt, cleanOwn, ownId, sameSpec } from './home-catalogs.js';
 
 /**
  * «رئيسيتي»: ترتيب صفوف الرئيسية وإخفاؤها وأسماؤها وأشكالها، ومصدر البنر، لكل قسم ولكل حساب على الجهاز.
@@ -10,8 +11,9 @@ const KEY = 'vantara.homeLayout.v1';
 const VERSION = 1;
 export const layoutKey = (account) => `${KEY}:${account || 'local'}`;
 
-const LISTS = ['covers', 'wide', 'ranked'];
-export const SHAPE_NAMES = Object.freeze({ covers: 'أغلفة', wide: 'عريض', ranked: 'مرقّم' });
+/** `tile`: بلاطة بصورة يختارها، والضغط عليها يفتح صفحة القائمة. إصدار لا يعرفها يعرض الصف بشكله الأساسي. */
+const LISTS = ['covers', 'wide', 'ranked', 'tile'];
+export const SHAPE_NAMES = Object.freeze({ covers: 'أغلفة', wide: 'عريض', ranked: 'مرقّم', tile: 'بلاطة' });
 
 /**
  * صفوف كل قسم بترتيبها المصمّم. `shape` شكلها الأساسي، وبلاه شكل الصف ثابت (جدول، تصنيفات، أكمل). `hero`: يصلح مصدرًا
@@ -68,7 +70,7 @@ export const HOME_ROWS = Object.freeze({
 export const HERO_BASE = Object.freeze({ manga: 'ما يقرؤه أصدقاؤك', anime: 'حلقات اليوم', cinema: 'الأشهر اليوم', unified: 'الرائج من الأقسام الثلاثة' });
 export const LAYOUT_SECTIONS = Object.freeze(Object.keys(HOME_ROWS));
 
-const blank = () => ({ order: [], hidden: [], names: {}, shapes: {}, hero: null });
+const blank = () => ({ order: [], hidden: [], names: {}, shapes: {}, hero: null, own: [], arts: {} });
 const strings = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []);
 const record = (v, ok) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).filter(([, x]) => ok(x)));
 
@@ -92,6 +94,7 @@ export function readHomeLayout(section, account, storage = globalThis.localStora
     order: strings(v.order), hidden: strings(v.hidden),
     names: record(v.names, (x) => typeof x === 'string' && x.trim()), shapes: record(v.shapes, (x) => LISTS.includes(x)),
     hero: typeof v.hero === 'string' ? v.hero : null,
+    own: cleanOwn(v.own), arts: Object.fromEntries(Object.entries(record(v.arts, (x) => cleanArt(x))).map(([k, x]) => [k, cleanArt(x)])),
   };
 }
 
@@ -103,10 +106,11 @@ export function patchHomeLayout(section, account, change, storage = globalThis.l
   try { storage.setItem(layoutKey(account), JSON.stringify(next)); return true; } catch { return false; }
 }
 
-/** يرجع قسمًا لشكله المصمّم. كتالوجات الإضافات المختارة تبقى مختارة: هي إضافة المستخدم لا تنسيقه. */
+/** يرجع قسمًا لشكله المصمّم. الكتالوجات التي أضافها تبقى، ومعها صورها: هي إضافة المستخدم لا تنسيقه. */
 export function resetHomeLayout(section, account, storage = globalThis.localStorage) {
-  return patchHomeLayout(section, account, blank, storage);
+  return patchHomeLayout(section, account, ({ own, arts }) => ({ ...blank(), own, arts }), storage);
 }
+/** تنسيق غيّره: ما يرجعه «الترتيب الأصلي». */
 export const layoutChanged = (l) => Boolean(l.order.length || l.hidden.length || l.hero || Object.keys(l.names).length || Object.keys(l.shapes).length);
 
 /** يرتّب معرّفات بالمحفوظ: ما لا يعرفه المحفوظ (صف جديد) يدخل بعد جاره الذي قبله في الترتيب المصمّم. */
@@ -133,11 +137,12 @@ export function homeRows(section, account, { choices = [], storage = globalThis.
   const addon = takes ? [...chosen.filter((k) => known.has(k)), ...choices.map((c) => c.key).filter((k) => !chosen.includes(k))] : [];
   const rows = new Map([
     ...HOME_ROWS[section].map((r) => [r.id, { ...r, hidden: layout.hidden.includes(r.id) }]),
+    ...layout.own.map((c) => [c.id, { id: c.id, title: c.title, note: 'أضفته أنت', own: c.spec, shape: 'covers', hidden: false }]),
     ...addon.map((k) => { const c = known.get(k); return [k, { id: k, title: c.title, note: c.addonName, kind: c.type, addon: true, shape: 'covers', hero: true, hidden: !chosen.includes(k) }]; }),
   ]);
   return orderIds([...rows.keys()], layout.order).map((id) => {
     const r = rows.get(id);
-    return { ...r, name: layout.names[id]?.trim() || r.title, renamed: Boolean(layout.names[id]?.trim()), shape: r.shape ? layout.shapes[id] ?? r.shape : null, base: r.shape ?? null, isHero: layout.hero === id };
+    return { ...r, name: layout.names[id]?.trim() || r.title, renamed: Boolean(layout.names[id]?.trim()), shape: r.shape ? layout.shapes[id] ?? r.shape : null, base: r.shape ?? null, art: layout.arts[id] ?? null, tiles: Boolean(r.own || r.addon || r.hero), isHero: layout.hero === id };
   });
 }
 
@@ -150,12 +155,30 @@ export function setRowVisible(section, account, id, visible, storage = globalThi
   return patchHomeLayout(section, account, (l) => ({ hidden: visible ? l.hidden.filter((x) => x !== id) : [...l.hidden, id] }), storage);
 }
 
+/** يضع كتالوجًا جديدًا في آخر الرئيسية، أو يحذف ما أضافه. يعيد معرّفه، أو null إن امتلأت أو رفض الجهاز الحفظ. */
+export function addOwnCatalog(section, account, { title, spec }, storage = globalThis.localStorage) {
+  const { own } = readHomeLayout(section, account, storage), had = own.find((c) => sameSpec(c.spec, spec));
+  if (had) return had.id;
+  const next = { id: ownId(), title, spec };
+  if (own.length >= MAX_OWN || !cleanOwn([next]).length) return null;
+  return patchHomeLayout(section, account, (l) => ({ own: [...l.own, next], ...(l.order.length && { order: [...l.order, next.id] }) }), storage) ? next.id : null;
+}
+export function removeOwnCatalog(section, account, id, storage = globalThis.localStorage) {
+  return patchHomeLayout(section, account, (l) => {
+    const drop = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== id));
+    return { own: l.own.filter((c) => c.id !== id), order: l.order.filter((x) => x !== id), names: drop(l.names), shapes: drop(l.shapes), arts: drop(l.arts) };
+  }, storage);
+}
+
 /** ما تسأله الرئيسية وهي تُبنى: شكل الصف واسمه وموضعه. قراءة واحدة لكل رسم. */
 export function homePlan(section, account, storage = globalThis.localStorage) {
   const layout = readHomeLayout(section, account, storage);
   const base = new Map(HOME_ROWS[section].map((r) => [r.id, r]));
   return {
     hero: layout.hero, ordered: layout.order.length > 0,
+    // ما أضافه من كتالوجات، وصور بلاطاته. `split`: صفوف الإضافات تُوضع واحدًا واحدًا بينها
+    own: layout.own, art: (id) => layout.arts[id] ?? null, split: layout.order.length > 0 || layout.own.length > 0 || Object.values(layout.shapes).includes('tile'),
+    stamp: JSON.stringify([layout.own, layout.arts, layout.shapes, layout.names]),
     shows: (id) => !layout.hidden.includes(id),
     title: (id, title) => layout.names[id]?.trim() || title,
     shape: (id) => layout.shapes[id] ?? base.get(id)?.shape ?? 'covers',
@@ -181,7 +204,7 @@ const savedRows = (account, storage) => Object.fromEntries(ADDON_SECTIONS.filter
 /** ما يُرسل مع الحساب: الترتيب واختيار كتالوجات الإضافات معًا، فالصف ومكانه لا يفترقان. */
 export const layoutPayload = (account, storage = globalThis.localStorage) => ({ v: VERSION, sections: readAll(account, storage).sections ?? {}, rows: savedRows(account, storage) });
 /** هل على هذا الجهاز اختيار يستحق أن يُرسل؟ جهاز لم يُخصَّص لا يرسل فراغًا يمسح ترتيب غيره. */
-export const layoutTouched = (account, storage = globalThis.localStorage) => LAYOUT_SECTIONS.some((s) => layoutChanged(readHomeLayout(s, account, storage))) || Object.values(savedRows(account, storage)).some((r) => r.length);
+export const layoutTouched = (account, storage = globalThis.localStorage) => LAYOUT_SECTIONS.some((s) => { const l = readHomeLayout(s, account, storage); return layoutChanged(l) || l.own.length > 0; }) || Object.values(savedRows(account, storage)).some((r) => r.length);
 /**
  * يأخذ ترتيب الحساب من المزامنة، إلا على جهاز اختار «هذا الجهاز». أول لقاء بين جهاز فيه كتالوجات اختيرت قبل هذا التحديث
  * وترتيب الحساب يجمعهما: لا يضيع اختيار سابق. كتالوج إضافته غير مثبّتة هنا يُحفظ ولا يُطلب.

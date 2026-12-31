@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'a73b894731f67bcc7399094a986edba459b19d2c00cdd1bf84d1b6705cb222e7';
+const SHELL_DIGEST = '16c465d155d1ee29a6aba2b9f0a404b2f77a8a7c078745df1a2bcd762d0bd18f';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -415,6 +415,8 @@ const SHELL = [
   '/v35/settings/rows.js',
   '/v35/settings/server-page.js',
   '/v35/settings/trust-page.js',
+  '/v35/settings/catalog-picker.js',
+  '/v35/settings/source-settings.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -488,6 +490,7 @@ const SHELL = [
   '/v35/discover/news.js',
   '/v35/discover/browse.js',
   '/v35/shared-element.js',
+  '/v35/home-catalogs.js',
   '/v35/profile/seal.js',
   '/v35/profile/shelves.js',
   '/v35/extras/filler.js',
@@ -561,11 +564,14 @@ const SHELL = [
   '/lib/languages.js',
   '/lib/prefs.js',
   '/lib/track-choice.js',
+  '/lib/catalog-art.js',
+  '/lib/home-catalogs.js',
   '/lib/tune/index.js',
   '/lib/tune/languages.js',
   '/lib/tune/player.js',
   '/lib/tune/extras.js',
   '/lib/tune/watching.js',
+  '/lib/tune/downloads.js',
   '/pwa/net/endpoint.js',
   '/pwa/net/fetcher.js',
   '/pwa/platform.js',

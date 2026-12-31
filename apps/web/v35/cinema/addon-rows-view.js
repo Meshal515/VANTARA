@@ -62,7 +62,8 @@ export function createAddonRowsHome(ctx) {
     const who = account();
     const chosen = readAddonRows(who, undefined, section);
     if (!chosen.length) return null;
-    const keys = chosen.filter((k) => wants(kindOf(k)));
+    // ما اختاره بلاطة لا يُطلب من إضافته حتى يفتحه (home-catalogs.js)
+    const keys = chosen.filter((k) => wants(kindOf(k)) && plan?.shape(k) !== 'tile');
     if (!keys.length) return null;
     const stamp = `${who ?? ''}|${chosen.join()}`;
     if (cache.key !== stamp) cache = { key: stamp, at: 0, rows: new Map() };

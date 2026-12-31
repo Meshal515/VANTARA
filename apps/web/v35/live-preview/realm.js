@@ -45,6 +45,7 @@ const sync = {
 const { mountV35 } = await import('/v35/shell.js');
 const { layoutKey } = await import('/lib/home-layout.js');
 const { addonRowsKey } = await import('/lib/addon-rows.js');
+const { adoptArtUrls } = await import('/lib/catalog-art.js');
 
 /** ما لا يتغير إلا بإعادة تركيب القشرة: القسم، والبنية (موحد أو لا)، وإطفاء العمق. والباقي يُطبَّق على القائم. */
 const bootKey = (s) => JSON.stringify([s.section, Boolean(s.unified), s.motion === false]);
@@ -85,6 +86,7 @@ globalThis.__vantaraPreview = {
     const prev = last;
     last = s;
     choices = s.addonChoices ?? [];
+    adoptArtUrls(s.artUrls); // صور بلاطاته من جهازه: الإطار بلا قاعدة
     const changed = (pick) => JSON.stringify(pick(prev) ?? null) !== JSON.stringify(pick(s) ?? null);
     store(s);
     const works = JSON.stringify(s.works ?? null);

@@ -5,6 +5,7 @@
 import './languages.js';
 import './watching.js';
 import './extras.js';
+import './downloads.js';
 import { pref, prefDefs } from '../prefs.js';
 import { EXTRAS } from '../../v35/extras/index.js';
 
@@ -19,6 +20,8 @@ export const TUNE_PAGES = Object.freeze({
       { title: 'بعد الحلقة', rows: [one('play.next'), { title: 'المقدمة والنهاية', prefs: ['play.intro', 'play.outro'] }, one('play.sleep')] },
     ],
   },
+  // تحت «الإضافات» و«التحميلات» في الصفحة نفسها (settings/pages.js)
+  content: { title: 'المحتوى', groups: [{ title: 'التحميل', rows: [one('dl.wifi'), one('dl.quality'), one('dl.parallel'), one('dl.clean')] }] },
   // كل ميزة سطر يُقلب في مكانه، ومعه سطر يقول ما تفعل: أسماؤها جديدة على من يقرؤها أول مرة
   extras: { title: 'المزايا الإضافية', groups: [{ title: null, explain: true, rows: EXTRAS.map((x) => one(`extra.${x.id}`)) }] },
 });

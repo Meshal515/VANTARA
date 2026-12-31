@@ -1,4 +1,5 @@
 import { episodeCount, episodePage, isSingleMovie } from './anime-episodes.js';
+import { watchedHere } from '../lib/tune/downloads.js';
 import { createEpisodeControls } from './anime-episode-controls.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { nativeFollowTime, flushFollowTime } from '../lib/follow-time.js';
@@ -1097,6 +1098,7 @@ export function createAnime(deps) {
       positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(animePositionKey(cur.m.id, n)); positionClock.clear(); }
       account?.recordView(cur.m, n);
+      if (watchedRatio >= 0.8) watchedHere({ ref: `anime:${cur.m.id}`, number: n });
       if (watchedRatio >= 0.8 && account) {
         if (!account.isSeen(cur.m.id, n)) account.markEpisode(cur.m, n, true);
         // «أنهى الحلقة N» من المشغّل وحده: تعليم العين يدويًّا لا يعلن شيئًا

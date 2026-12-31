@@ -14,7 +14,7 @@ import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinema
 import { canonicalRefOf } from '../lib/manga-alias-store.js';
 // مرجعا العمل الواحد بعد الدمج بطاقة واحدة في «على الجهاز» (DLX1)
 setWorkGroup((ref) => (String(ref).startsWith('ext:') ? canonicalRefOf(ref) : ref));
-import { PARALLEL_CHOICES } from '../lib/downloads/manager.js';
+import { downloadQuality } from '../lib/tune/downloads.js';
 import { artUrl, withoutLocalUrls } from '../lib/downloads/art.js';
 import { createLocalMangaEngine, localRows } from '../lib/downloads/local-reader.js';
 import { isFiller } from './works.js';
@@ -651,43 +651,8 @@ export function createDownloadsUI(deps) {
   }
   // ‹3› downloads/manage.js: declarations that were here moved with the section above
 
-  async function openSettings() {
-    const c = await ready();
-    const s = c.manager.settings();
-    const native = c.caps.video ? (await import('../lib/downloads/index.js')).nativeDownloads() : null;
-    openSheet((body) => {
-      body.classList.add('dl-settings');
-      body.append(el('h3', null, 'إعدادات التحميل'));
-      const par = el('div', 'dl-setting');
-      const parHead = el('div', 'dl-setting-head');
-      parHead.append(el('b', null, 'التحميل المتوازي'), el('span', null, 'كم عنصرًا يُنزَّل في الوقت نفسه. البقية تنتظر وتبدأ تلقائيًا.'));
-      const seg = el('div', 'dl-seg');
-      seg.setAttribute('role', 'radiogroup');
-      seg.setAttribute('aria-label', 'التحميل المتوازي');
-      for (const n of PARALLEL_CHOICES) {
-        const b = el('button', `dl-seg-btn${s.parallel === n ? ' is-on' : ''}`, String(n));
-        b.type = 'button';
-        b.setAttribute('role', 'radio');
-        b.setAttribute('aria-checked', String(s.parallel === n));
-        b.onclick = () => {
-          c.manager.setParallel(n);
-          for (const x of seg.children) {
-            const on = x === b;
-            x.classList.toggle('is-on', on);
-            x.setAttribute('aria-checked', String(on));
-          }
-        };
-        seg.append(b);
-      }
-      par.append(parHead, seg);
-      const wifi = toggleRow('Wi-Fi فقط', 'لا يُنزَّل شيء على بيانات الجوال. ما في الطابور ينتظر الشبكة.', s.wifiOnly, (on) => c.manager.setWifiOnly(on));
-      const storage = el('div', 'dl-setting dl-storage');
-      storage.append(el('div', 'dl-setting-head'));
-      const manageSpace = sheetButton('chart', 'إدارة المساحة', () => { closeSheet(); void storageView().open(); });
-      body.append(par, wifi, storage, manageSpace);
-      void storageLine(c, native).then((nodes) => storage.firstChild.append(...nodes));
-    });
-  }
+  /** ضبط التحميل في الإعدادات › المحتوى وحده. */
+  function openSettings() { deps.openDownloadSettings?.(); }
   // ‹4› downloads/manage.js: declarations that were here moved with the section above
 
   // ───────────── ورقة بدء التنزيل ─────────────
@@ -979,7 +944,7 @@ export function createDownloadsUI(deps) {
         go.disabled = true;
         go.classList.add('is-busy');
         try {
-          const specs = await spec.build(list, { mode: pick.mode, sourceId: pick.sourceId, sourceName: pick.sourceName, quality: pick.route?.quality ?? null });
+          const specs = await spec.build(list, { mode: pick.mode, sourceId: pick.sourceId, sourceName: pick.sourceName, quality: pick.route?.quality ?? (pick.mode === 'smart' ? downloadQuality() : null) });
           if (pick.mode === 'manual' && pick.route) {
             const { batchVideoSource } = await import('../lib/downloads/video-driver.js');
             for (const sp of specs) sp.source = batchVideoSource(pick.route, {

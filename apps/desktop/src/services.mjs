@@ -1035,7 +1035,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const freeMemory=freemem();
     const aheadMiB=freeMemory<2*1024**3?128:freeMemory<6*1024**3?256:512;
     const behindMiB=freeMemory<2*1024**3?32:freeMemory<6*1024**3?64:128;
-    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no',...(subtitleFonts?[`--sub-fonts-dir=${subtitleFonts}`]:[]),...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
+    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no','--sub-ass-style-overrides=Encoding=-1',...(subtitleFonts?[`--sub-fonts-dir=${subtitleFonts}`]:[]),...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
     if(state.videoSurface)args.push(`--wid=${state.videoSurface.windowId}`,'--osc=no','--input-cursor=no');
     if(state.clip)args.push('--demuxer-max-bytes=48MiB',`--cache-secs=${state.clip.cacheSeconds}`,...(state.clip.end>position?[`--end=${state.clip.end/1000}`]:[]));
     state.fullCache={bytes:`${aheadMiB}MiB`};
@@ -1093,6 +1093,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
             if(expected&&(expected.none?!selected:selected?.lang===expected.lang&&selected?.label===expected.label))state.subtitleExpectedSelection=null;
             else if(!expected&&state.lastSubtitleSelection!=null&&state.lastSubtitleSelection!==selectedId)state.subtitleManual=true;
             state.lastSubtitleSelection=selectedId;
+            // ترجمة عادية (srt/vtt): اتجاه كل سطر من كلامه، فتقف النقطة وعلامة السؤال في آخر العربي، وmpv يبدأ به. ملفات ASS كما ضبطها صانعها
+            const shown=event.data.find(t=>t.type==='sub'&&t.selected===true);
+            const direction=shown?/^(?:ass|ssa)$/.test(shown.codec??'')?'':'Encoding=-1':null;
+            if(direction!=null&&(state.subtitleDirection??'Encoding=-1')!==direction){state.subtitleDirection=direction;ipcCommand(state,['set_property','sub-ass-style-overrides',direction]).catch(()=>{});}
             emitSubtitleTracks(state);autoSubtitle(state);
           }
           // قياس المشغل للوحة «الشبكة» (كالـAPK): الجاهز أمامك، وسرعة ما يصل للمشغل، ومعدل الفيديو. تُرفق بتقدم الوقت التالي.
@@ -1453,7 +1457,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     else if(command==='subtitle-select'&&Number.isSafeInteger(value)&&state.subtitleTracks.some(t=>t.id===value)) {chooseSubtitle(state,null);await ipcCommand(state,['set_property','sid',value]);}
     else if(command==='subtitle-delay'&&Number.isFinite(value)&&Math.abs(value)<=60000)await ipcCommand(state,['set_property','sub-delay',value/1000]);
     // شكل الترجمة كما اختاره الشخص. خاصية لا يعرفها إصدار mpv أقدم تُتجاوز، والبقية تعمل
-    else if(command==='subtitle-style'){for(const [name,option]of subtitleStyle(value))await ipcCommand(state,['set_property',name,option]).catch(()=>{});}
+    else if(command==='subtitle-style'){// ما تغيّر وحده: إعادة ضبط خاصية تعيد بناء المسار تُخفي السطر الظاهر والفيديو متوقف
+      const last=state.subtitleStyle??=new Map();for(const [name,option]of subtitleStyle(value))if(last.get(name)!==option){last.set(name,option);await ipcCommand(state,['set_property',name,option]).catch(()=>{});}}
     else if(command==='subtitle-size'&&Number.isFinite(value)&&value>=20&&value<=80)await ipcCommand(state,['set_property','sub-font-size',value]);
     else throw new Error('أمر مشغل غير مسموح');
   }
