@@ -10,7 +10,20 @@ export function createCinemaStorage(ctx) {
   // ───────────── التخزين المحلي ─────────────
 
   // سجل الجهاز، وفوقه موضع التوقف الأحدث من أجهزتك الأخرى (ANX1). الكتابة دائمًا في سجل الجهاز نفسه.
-  const watchAll = () => overlayAllPositions(readJson(userKey('watch', currentUser()), {}), deps.sync, 'cinema');
+  // يُفك من التخزين مرة لكل مهمة متزامنة: صف واحد في المكتبة كان يفك السجل كله، ومع كل تبويب. المفتاح النص الخام، فكتابة في
+  // المهمة نفسها تُقرأ جديدة (كما في anime.js: localWatch)
+  let memo = null, memoRaw = null, memoKey = null;
+  const watchAll = () => {
+    const key = userKey('watch', currentUser());
+    let raw = null;
+    try { raw = globalThis.localStorage?.getItem(key) ?? null; } catch { raw = null; }
+    if (memo && raw === memoRaw && key === memoKey) return memo;
+    memoRaw = raw;
+    memoKey = key;
+    memo = overlayAllPositions(readJson(key, {}), deps.sync, 'cinema');
+    queueMicrotask(() => { memo = null; });
+    return memo;
+  };
 
   // ‹2› stateful statements in between stay in cinema.js
   const positionClock = new Map();

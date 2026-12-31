@@ -589,32 +589,34 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (tries < 60) setTimeout(() => resumeJobsWhenSignedIn(tries + 1), 5000);
   })();
   // ‹4› shell/saved-works.js: declarations that were here moved with the section above
-  function libraryWorks(filter = 'all') {
+  /** كل أعمال المكتبة ببطاقاتها مرة واحدة: التبويبات الستة ترشّح منها. */
+  function libraryCards() {
     const refs = new Set([
       ...libraryRows().map((r) => r.series_ref),
       ...sync.rows('collections', (r) => r.user_id === me() && r.member && !isMediaRef(r.series_ref)).map((r) => r.series_ref),
       ...sync.rows('completions', (r) => r.user_id === me() && r.member && !isMediaRef(r.series_ref)).map((r) => r.series_ref),
     ]);
-    const cards = [...refs]
+    const { library, collected, works } = savedWorksSectionSection().byRef();
+    return [...refs]
       .map((ref) => {
-        const row = libraryRows().find((r) => r.series_ref === ref);
-        const col = sync.rows('collections', (r) => r.user_id === me() && r.series_ref === ref)[0];
-        const work = sync.rows('works', (w) => w.series_ref === ref)[0];
+        const row = library.get(ref)?.row, col = collected.get(ref), work = works.get(ref);
         return {
           entry: libraryEntry(ref),
           work: workFromRef(ref, row?.series_title ?? col?.series_title ?? work?.title, row?.cover_url ?? col?.cover_url ?? work?.cover_url),
         };
       })
+      .filter(({ entry }) => entry);
+  }
+  function libraryWorks(filter = 'all', cards = libraryCards()) {
+    return mergeWorkPages(cards
       .filter(({ entry }) => {
-        if (!entry) return false;
         if (filter === 'reading') return Boolean(entry.row);
         if (filter === 'later') return entry.later;
         if (filter === 'favorite') return entry.favorite;
         if (filter === 'completed') return entry.completed;
         return true;
       })
-      .map(({ work }) => work);
-    return mergeWorkPages(cards);
+      .map(({ work }) => work));
   }
   // ‹5› shell/saved-works.js: declarations that were here moved with the section above
   // Moved to shell/cards.js (55 declarations; 10 stateful statements stay here in order). Created lazily.
@@ -790,6 +792,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get uniqueById() { return uniqueById; },
       get GENRES() { return GENRES; },
       get historyWorks() { return historyWorks; },
+      get libraryCards() { return libraryCards; },
       get libraryWorks() { return libraryWorks; },
       get handsDown() { return handsDown; },
       get handsAt() { return handsAt; },
@@ -1604,6 +1607,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get toast() { return toast; },
       get sheetItem() { return sheetItem; },
       get workFromRef() { return workFromRef; },
+      get libraryCards() { return libraryCards; },
       get libraryWorks() { return libraryWorks; },
       get historyWorks() { return historyWorks; },
       get titleOf() { return titleOf; },
@@ -1918,6 +1922,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get GENRES() { return GENRES; },
       get genreArtUsed() { return genreArtUsed; },
       get genrePins() { return genrePins; },
+      get libraryCards() { return libraryCards; },
       get libraryWorks() { return libraryWorks; },
       get libraryEntry() { return libraryEntry; },
       get navTo() { return navTo; },
@@ -4070,6 +4075,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get refreshHomeUpdates() { return refreshHomeUpdates; },
       get editor() { return editor; }, set editor(v) { editor = v; },
       get profile() { return profile; },
+      get libraryCards() { return libraryCards; },
       get libraryWorks() { return libraryWorks; },
       get titleOf() { return titleOf; },
       get syncLocalBottomNav() { return syncLocalBottomNav; },

@@ -547,7 +547,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
 - `luna-core.js` ~1.4kL — نواة Luna المشتركة: البرومبت، المخطط، محلّل البث، وقواعد التصحيح. يعمل بها الخادم — exports: LUNA_MODEL, LUNA_RESPONSES_URL, LUNA_PRICE_PER_M, LUNA_EFFORTS, LUNA_KINDS, leftOf, LUNA_MOODS, LUNA_TERM_KINDS +51 — tests: luna-core.test.js
 - `luna-device.js` ~250L — الترجمة بمفتاح «هذا الجهاز» (العقد 4): النداء من الطبقة الأصلية إلى OpenAI مباشرة، ولا يمر على أي خادم — exports: deviceSpendKey, createDeviceStream — tests: luna-device.test.js
-- `manga-alias-store.js` ~300L — ذاكرة الأسماء البديلة لأعمال المانجا: مفتاح العمل ← أسماؤه الأخرى. — exports: storageFailures, loadAliases, twinsAt, setTwinAliases, aliasMap, learnAliases, noteOfficialIds, officialIdMap +17 — tests: chapter-store.test.js, manga-alias-store.test.js, manga-one-card.test.js, manga-twins.test.js +6
+- `manga-alias-store.js` ~300L — ذاكرة الأسماء البديلة لأعمال المانجا: مفتاح العمل ← أسماؤه الأخرى. — exports: storageFailures, loadAliases, twinsAt, setTwinAliases, aliasMap, learnAliases, noteOfficialIds, officialIdMap +17 — tests: chapter-store.test.js, library-index.test.js, manga-alias-store.test.js, manga-one-card.test.js +7
 - `manga-aliases.js` ~60L — الأسماء البديلة لعمل مانجا كما يكتبها مصدره — أساس الهوية الواحدة. — exports: splitNames, aliasesFromText, aliasesFromDoc — tests: manga-identity.test.js
 - `manga-art.js` ~100L — غلاف عمل المانجا وبنره في صفحة العمل: يُحسم كله في الخفاء ثم يظهر مرة واحدة، فلا يتبدل غلاف أو بنر أمام الق… — exports: BANNER_MIN_WIDTH, BANNER_MIN_RATIO, GIF_MIN_WIDTH, SOURCE_MARGIN, cachedArt, rememberArt, _resetArt, artScore +4 — tests: manga-art.test.js
 - `manga-cover.js` ~70L — غلاف واحد للعمل الواحد مهما تعددت مصادره، ويُحسم قبل العرض بقاعدة ثابتة لا تتبع — exports: coverTier, coverQuality, pickCover, coverCandidates — tests: manga-cover.test.js
@@ -908,7 +908,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `season-first.js` ~300L — نمط «الموسم أولًا» (المعرّف series): كل موسم عالم يُدخل إليه، لا بطاقة مرقّمة (المالك، 30 ديسمبر 2026). — exports: seasonName, episodesAr, seasonArt, sceneArt, episodeState, seasonNext, seasonSoon, createSeasonFirst — tests: season-first.test.js
 - `source-perf.js` ~200L — أداء المصادر (تشخيص) (section of cinema.js createCinema) — exports: benchmark, diagnoseSheet, ms, paintSources, pct, startWarm
 - `sources.js` ~150L — (section of cinema.js createCinema) — exports: human, locate, locateHandle, peerKey, peerResults, pinnedHandle, waitFor
-- `storage.js` ~90L — التخزين المحلي (section of cinema.js createCinema) — exports: heroPick, positionClock, recordWatch, watchAll, watchRecovery
+- `storage.js` ~100L — التخزين المحلي (section of cinema.js createCinema) — exports: heroPick, positionClock, recordWatch, watchAll, watchRecovery
 - `story.js` ~50L — exports: createCinemaStory — tests: work-page-tidy.test.js
 - `update-probes.js` ~30L — مجسّات Update Engine (section of cinema.js createCinema) — exports: FAIL_KEY, senseSeries, serverKey
 - `watched.js` ~150L — «شوهدت» للحلقات (section of cinema.js createCinema) — exports: continuing, epSeen, inList, markEpisodes, recordView, resumePoint, seasonSeen, shelf +1
@@ -1022,7 +1022,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `preview-facts.js` ~60L — ما يُقال عن عمل في ورقته قبل فتحه: سطره (نوعه وحاله وعدد فصوله) ونبذته. يُحفظ على الجهاز، فالورقة تمتلئ من … — exports: createPreviewFacts — tests: preview-facts.test.js
 - `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork, previewFacts: facts
 - `saved-updates.js` ~30L — آخر ما عُرض في «آخر التحديثات» على الرئيسية، يُقرأ في الإقلاع بلا انتظار: مخزن الجهاز خلف جسر أندرويد، ورده… — exports: readSavedUpdates, saveUpdates — tests: saved-updates.test.js
-- `saved-works.js` ~100L — الأعمال المحفوظة (section of shell.js mountV35) — exports: descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView +4
+- `saved-works.js` ~150L — الأعمال المحفوظة (section of shell.js mountV35) — exports: byRef, descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView +5 — tests: library-index.test.js
 - `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen +3 — tests: section-continuity.test.js
 - `server-manage.js` ~200L — «إدارة الخادم»: روابط الدعوة وطلبات الانضمام. الأعضاء وإجراءاتهم في owner-panel.js (قائمة واحدة، لا اثنتان). — exports: settle, manageError, timeLeft, createServerManage — tests: server-manage.test.js
 - `sheets.js` ~30L — (section of shell.js mountV35) — exports: openTextActions

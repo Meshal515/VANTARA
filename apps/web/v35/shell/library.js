@@ -8,7 +8,7 @@ import { GENRES_AR as CINEMA_GENRES_AR } from '../../lib/cinema-meta.js';
 import { repaint, weave } from '../motion-system.js';
 
 export function createLibrary(ctx) {
-  const { AR_GENRE, GENRES, applySection, el, emptyState, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork, removeView, renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
+  const { AR_GENRE, GENRES, applySection, el, emptyState, libraryCards, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork, removeView, renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
   // live: currentPage, genreArtUsed, genrePins, me, q, root, state, unifiedData, unifiedDiscover, unifiedLibrary, unifiedReturn, unifiedSearch, unifiedView, writeSection
 
   // ───────────────────────── المكتبة ─────────────────────────
@@ -219,11 +219,15 @@ export function createLibrary(ctx) {
     // الأسماء والترتيب من library-model.js (واحدة للأقسام الثلاثة)؛ المفاتيح القديمة للمانجا باقية
     const KEY = { all: 'all', following: 'reading', recent: 'history', later: 'later', favorite: 'favorite', completed: 'completed' };
     const filter = ctx.state.libraryFilter, history = filter === 'history';
-    const tabs = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).map(([k, l]) => [k, l, k === 'history' ? viewRows().length : libraryWorks(k).length]);
-    const items = history ? viewRows() : libraryWorks(filter), sort = ctx.q('librarySort')?.value || 'added';
+    const cards = libraryCards(), views = viewRows();
+    const tabs = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).map(([k, l]) => [k, l, k === 'history' ? views.length : libraryWorks(k, cards).length]);
+    const items = history ? views : libraryWorks(filter, cards), sort = ctx.q('librarySort')?.value || 'added';
     if (!history) {
       if (sort === 'title') items.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'ar'));
-      else items.sort((a, b) => (libraryEntry(b.id)?.addedAt || 0) - (libraryEntry(a.id)?.addedAt || 0));
+      else {
+        const added = new Map(items.map((w) => [w, libraryEntry(w.id)?.addedAt || 0]));
+        items.sort((a, b) => added.get(b) - added.get(a));
+      }
     }
     const grid = ctx.q('libraryGrid');
     // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب

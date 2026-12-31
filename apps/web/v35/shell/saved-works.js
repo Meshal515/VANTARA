@@ -13,7 +13,26 @@ export function createSavedWorksSection(ctx) {
   // المزامنة تحفظ عنوان العمل وغلافه؛ ونُسخه (أي مصدر يحمله) تُحفظ هنا ليُفتح
   // العمل من المكتبة بلا بحث جديد.
 
-  const serverWork = (ref) => sync.rows('works', (x) => x.series_ref === ref)[0] ?? null;
+  /**
+   * الجداول بمرجع العمل، تُبنى مرة وتبقى حتى يتغير سطر في الحساب (`sync.snapshot` نسخة جديدة مع كل تغيير). كان كل عمل في المكتبة
+   * يمسح الجداول كلها نحو ثماني مرات في ستة تبويبات، والفرز يعيدها في كل مقارنة: مكتبة كبيرة تفتح بثقل.
+   */
+  let index = null;
+  function byRef() {
+    const stamp = sync.snapshot?.() ?? null, owner = ctx.me();
+    if (index && stamp && index.stamp === stamp && index.owner === owner) return index;
+    const next = { stamp, owner, library: new Map(), marks: { completed: new Set() }, collected: new Map(), works: new Map() };
+    libraryRows().forEach((row, at) => { if (!next.library.has(row.series_ref)) next.library.set(row.series_ref, { row, at }); });
+    for (const r of sync.rows('collections', (x) => x.user_id === owner)) {
+      if (!next.collected.has(r.series_ref)) next.collected.set(r.series_ref, r);
+      if (r.member) (next.marks[r.kind] ??= new Set()).add(r.series_ref);
+    }
+    for (const r of sync.rows('completions', (x) => x.user_id === owner && x.member)) next.marks.completed.add(r.series_ref);
+    for (const w of sync.rows('works')) if (!next.works.has(w.series_ref)) next.works.set(w.series_ref, w);
+    index = next;
+    return next;
+  }
+  const serverWork = (ref) => byRef().works.get(ref) ?? null;
 
   // ‹2› stateful statements in between stay in shell.js
   /**
@@ -39,15 +58,14 @@ export function createSavedWorksSection(ctx) {
 
   // عمل صار جزءًا من عمل قانوني (نفس العمل باسم آخر): ما حُفظ باسمه القديم يُقرأ معه
   const inCollection = (kind, ref) => {
-    const refs = refsOf(ref);
-    return kind === 'completed'
-      ? sync.rows('completions', (r) => r.user_id === ctx.me() && refs.includes(r.series_ref) && r.member).length > 0
-      : sync.rows('collections', (r) => r.user_id === ctx.me() && r.kind === kind && refs.includes(r.series_ref) && r.member).length > 0;
+    const marked = byRef().marks[kind];
+    return Boolean(marked?.size) && refsOf(ref).some((r) => marked.has(r));
   };
 
   function libraryEntry(ref) {
-    const refs = refsOf(ref);
-    const row = libraryRows().find((r) => refs.includes(r.series_ref));
+    // بأكثر من مرجع: الأسبق في الجدول، كما كان
+    const { library } = byRef();
+    const row = refsOf(ref).map((r) => library.get(r)).filter(Boolean).sort((a, b) => a.at - b.at)[0]?.row;
     const later = inCollection('read_later', ref);
     const favorite = inCollection('favorite', ref);
     const completed = inCollection('completed', ref);
@@ -108,5 +126,5 @@ export function createSavedWorksSection(ctx) {
   // سجلّان لعمل واحد بمرجعين (قبل الدمج وبعده، أو من «الأكثر قراءة» ومن البحث): بطاقة واحدة بأحدثهما
   const historyWorks = () => { const seen = new Set(); return viewRows().filter((v) => { const k = canonicalRefOf(v.series_ref); return !seen.has(k) && seen.add(k); }).map((v) => ({ ...workFromRef(v.series_ref, v.series_title, v.cover_url), _viewLabel: chapterLabelAr(v.chapter_label), _viewAt: v.viewed_at ?? null })); };
 
-  return { descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView, rememberWork, removeView, serverWork, viewRows };
+  return { byRef, descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView, rememberWork, removeView, serverWork, viewRows };
 }
