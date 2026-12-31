@@ -125,12 +125,11 @@ for n, c in (('tah',0), ('zah',1)):
 for n, (c, pos) in dict(hah=(0,'a'), jeem=(1,'b'), khah=(1,'a')).items():
     dy = UP if pos == 'a' else DN
     for f, r in (('init',False), ('medi',True)): glyph(f'{n}.{f}', [R(K-26,TH-BB,K+96,TH), R(K+56,0,K+96,TH), R(0,0,K+96,BB)], adv=K+96, dots=nd(K+30, dy, c), left=True, right=r)
-    B = D-24
-    C = [P((78,TH-4),(128,TH-4),(S+16,BB-16),(S,-16),(0,-16),(0,6)), R(0,B,S,6), R(0,B,190,B+BB)]
-    glyph(n, C+[R(-8,TH-BB,172,TH)], adv=190, dots=nd(116 if pos == 'b' else 82, -5 if pos == 'b' else UP, c))
-    B2 = B-8
-    CF = [P((52,TH-4),(100,TH-4),(S+12,4),(S,-20),(0,-20),(0,2)), R(0,B2,S,2), R(0,B2,206,B2+BB)]
-    glyph(n+'.fina', CF+[R(-8,TH-BB,150,TH), P((104,TH),(154,TH),(222,0),(172,0)), R(180,0,232,BB)], adv=232, dots=nd(118 if pos == 'b' else 72, -16 if pos == 'b' else UP, c), right=True)
+    # المنفصلة والأخيرة: رأس «حـ» نفسه ينزل إلى السطر، والكأس يتعلق تحته. لا شكل ثالث (المالك: «بيسك»)
+    B, w = -92, 146
+    BODY = [R(20,TH-BB,w,TH), R(w-S,0,w,TH), R(0,0,w,BB), R(0,B,S,BB), R(0,B,w+4,B+BB-2)]
+    glyph(n, BODY, adv=w+4, dots=nd(94 if pos == 'b' else 74, -28 if pos == 'b' else UP, c))
+    glyph(n+'.fina', BODY, adv=w, dots=nd(94 if pos == 'b' else 74, -28 if pos == 'b' else UP, c), right=True)
 for n, c in (('ain',0), ('ghain',1)):
     glyph(n+'.init', [R(K-14,0,K+26,TH), R(K-14,TH-BB,K+96,TH), R(0,0,K+108,BB)], adv=K+108, dots=nd(K+44, UP, c), left=True)
     glyph(n+'.medi', [P((K-32,114),(K+116,114),(K+66,8),(K+18,8)), R(0,0,K+116,BB)], [P((K+18,80),(K+66,80),(K+50,BB+6),(K+34,BB+6))], adv=K+116, dots=nd(K+42, 110+10+DOT/2, c), left=True, right=True)
