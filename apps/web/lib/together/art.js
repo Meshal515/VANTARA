@@ -8,6 +8,13 @@
  */
 import { anilistFetch } from '../anilist.js';
 import { officialArt } from '../official-art.js';
+import { createShelf } from '../anilist-shelf.js';
+
+/**
+ * فن كل عمل وحلقاته في IndexedDB: عمل من ألف حلقة مئات الكيلوبايتات، و24 مثله كانت تأكل ربع التخزين الصغير فيمتلئ ولا يُحفظ
+ * إعداد (المالك، 31 ديسمبر 2026). والسقف صار 300 عمل، فشعار العمل ولقطاته لا تُطلب من جديد مع كل فتح.
+ */
+const shelf = createShelf({ name: 'vantara-art-facts', max: 300 });
 
 const CACHE_PREFIX = 'vantara.tgart.';
 const TTL_MS = 3 * 24 * 60 * 60_000;
@@ -66,6 +73,10 @@ export function trimArtCache(keep = ART_CACHE_MAX, storage = globalThis.localSto
   return drop.length;
 }
 function remember(key, data, now) {
+  if (shelf.open) { void shelf.put(key, JSON.stringify(data)).then((ok) => { if (ok) trimArtCache(0); else rememberSmall(key, data, now); }); return; }
+  rememberSmall(key, data, now);
+}
+function rememberSmall(key, data, now) {
   const storage = globalThis.localStorage;
   const value = JSON.stringify({ at: now, data });
   try {
@@ -144,6 +155,10 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
 }
 async function aniZip(anilistId, fetchImpl, now, depth, budget) {
   const key = `az4-${anilistId}`;
+  if (shelf.open) {
+    const kept = await shelf.get(key);
+    if (kept && now - kept.at >= 0 && now - kept.at < TTL_MS) { const data = JSON.parse(kept.text); return { ...data, fanart: officialArt(data.fanart) }; }
+  }
   const r = await fetchImpl(`https://api.ani.zip/mappings?anilist_id=${anilistId}`);
   const aniZipTransient = !r?.ok && (r?.status === 429 || (r?.status ?? 0) >= 500);
   // 404: عمل جديد لم يصل ani.zip بعد — يبقى له Cinemeta والسلسلة أدناه

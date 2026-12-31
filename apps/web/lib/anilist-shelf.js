@@ -4,7 +4,7 @@
  * AniList يحدّ الطلبات لكل عنوان، وعنوان بيانات الجوال مشترك بين آلاف: يُرفض الطلب قبل أن يطلب صاحبه شيئًا، فكانت
  * الشاشة تقول «تعذّر الجلب» وتصنيفاتها مربعات سوداء (المالك، 31 ديسمبر 2026، على 5G). في IndexedDB: كبير ولا يزاحم الإعدادات.
  */
-const DB = 'vantara-anilist', STORE = 'answers', MAX = 260, KEEP_MS = 30 * 86_400_000;
+const STORE = 'answers', KEEP_MS = 30 * 86_400_000;
 
 /** مفتاح قصير لنص الطلب: طوله وبصمتان مستقلتان. */
 export function shelfKey(body) {
@@ -15,11 +15,12 @@ export function shelfKey(body) {
 
 const asked = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
-export function createShelf({ idb = globalThis.indexedDB ?? null, now = () => Date.now() } = {}) {
+/** @param {{ name?: string, max?: number, idb?: IDBFactory|null, now?: () => number }} [o] `max`: كم ردًا يبقى، والأقدم يخرج */
+export function createShelf({ name = 'vantara-anilist', max = 260, idb = globalThis.indexedDB ?? null, now = () => Date.now() } = {}) {
   let opening = null, puts = 0;
   const open = () => {
     opening ??= (async () => {
-      const r = idb.open(DB, 1);
+      const r = idb.open(name, 1);
       r.onupgradeneeded = () => { r.result.createObjectStore(STORE, { keyPath: 'key' }).createIndex('at', 'at'); };
       const base = await asked(r);
       base.onversionchange = () => { base.close(); opening = null; };
@@ -30,7 +31,7 @@ export function createShelf({ idb = globalThis.indexedDB ?? null, now = () => Da
   /** الأقدم يخرج أولًا. مرة كل عشرين حفظًا: لا قراءة للرف كله مع كل رد. */
   async function trim(base) {
     const store = base.transaction(STORE, 'readwrite').objectStore(STORE);
-    let extra = await asked(store.count()) - MAX;
+    let extra = await asked(store.count()) - max;
     if (extra <= 0) return;
     const cursor = store.index('at').openCursor();
     cursor.onsuccess = () => { const c = cursor.result; if (!c || extra <= 0) return; c.delete(); extra -= 1; c.continue(); };
@@ -45,13 +46,14 @@ export function createShelf({ idb = globalThis.indexedDB ?? null, now = () => Da
       } catch { return null; }
     },
     async put(body, text) {
-      if (!idb || text.length > 600_000) return;
+      if (!idb || text.length > 900_000) return false;
       try {
         const base = await open();
         await asked(base.transaction(STORE, 'readwrite').objectStore(STORE).put({ key: shelfKey(body), at: now(), text }));
         puts += 1;
         if (puts % 20 === 1) await trim(base);
-      } catch { /* الرف مساعد: بلا مساحة يبقى الطلب كما كان */ }
+        return true;
+      } catch { return false; /* الرف مساعد: بلا مساحة يبقى الطلب كما كان */ }
     },
   };
 }
