@@ -51,7 +51,9 @@ export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, del
   const prev = owners.get(el);
   if (prev) { try { prev.cancel(); } catch { /* انتهت */ } }
   if (reduced()) { owners.delete(el); onDone?.(); return null; }
-  const a = el.animate(frames, { duration, easing, delay, fill });
+  // بلا تعبئة للخلف يعرض المتصفح الوضع النهائي إطارًا واحدًا حين يتأخر بدء الحركة عن الإطار (قيس في WebView على المحاكي،
+  // 31 ديسمبر 2026: زر الشريط قفز إلى نهايته ثم رجع): وميض في أول الحركة. «none» هنا تعني لا تثبيت بعد النهاية فقط
+  const a = el.animate(frames, { duration, easing, delay, fill: fill === 'none' ? 'backwards' : fill });
   if (!a) { onDone?.(); return null; }
   owners.set(el, a);
   a.onfinish = () => {
@@ -331,7 +333,7 @@ export const SWIPE = Object.freeze({ distance: 40, flick: 0.35, slop: 8 });
  * وend(step, dx): المسافة لمن يقلب أكثر من واحد في السحبة.
  */
 export function drag(stage, { start, move, end, rest, rtl = () => true } = {}) {
-  let x0 = null, x = 0, t = 0, speed = 0, frame = 0, moved = false;
+  let x0 = null, x = 0, t = 0, speed = 0, frame = 0, moved = false, lifted = 0;
   // سحب الصورة الافتراضي بالفأرة يقطع السحبة: البنر هو الذي يُسحب
   stage.addEventListener('dragstart', (e) => e.preventDefault());
   stage.addEventListener('pointerdown', (e) => {
@@ -358,13 +360,18 @@ export function drag(stage, { start, move, end, rest, rtl = () => true } = {}) {
     x0 = null;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     const turn = e.type !== 'pointercancel' && (Math.abs(dx) > SWIPE.distance || fast);
-    // الضغطة التي تلي السحب تُبتلع مرة. خيط مشغول يوصلها متأخرة؛ واللمسة التالية تصفّرها بنزولها فلا تُبتلع
-    if (moved) setTimeout(() => { if (x0 === null) moved = false; }, 300);
+    lifted = e.timeStamp;
     if (moved) end?.(turn ? (dx > 0) === rtl() ? 1 : -1 : 0, dx);
     rest?.();
   };
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(type, release);
-  stage.addEventListener('click', (e) => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  // الضغطة التي تلي السحب تُبتلع مرة، بوقت اللمسة نفسها لا بوقت معالجتها: كان مؤقتًا بـ300ms، فخيط مشغول أكثر منها يوصلها بعده،
+  // فتقلب السحبة الغلاف وتفتح العمل معًا (المحاكي، 31 ديسمبر 2026). واللمسة التالية تصفّرها بنزولها، ولوحة المفاتيح بوقتها
+  stage.addEventListener('click', (e) => {
+    const same = moved && e.timeStamp - lifted < 300;
+    moved = false;
+    if (same) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
 }
 
 // ───── M02/M05 التنقل الفرعي: مفتاح واحد لكل أنواع التبويب ─────

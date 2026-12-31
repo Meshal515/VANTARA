@@ -279,7 +279,7 @@ export function pageIn(page, { back = false, alone = false, gate = null, from: s
  */
 export function settleIn(node, { doc = globalThis.document } = {}) {
   if (!node?.animate || motionReduced(doc)) return;
-  node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN });
+  node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN, fill: 'backwards' });
 }
 
 /**
@@ -365,7 +365,7 @@ export function dockOut(nav, { doc = globalThis.document, onComplete = () => {} 
 /** للتوافق: دخول قسم ظهر لأول مرة داخل الصفحة (تلاشٍ فقط، لا حركة تحرك ما حوله). */
 export function fadeIn(node, { doc = globalThis.document } = {}) {
   if (!node?.animate || motionReduced(doc)) return;
-  node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE_IN });
+  node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE_IN, fill: 'backwards' });
 }
 
 /**

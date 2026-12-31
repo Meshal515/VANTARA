@@ -625,8 +625,10 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
     await page.evaluate(quietPage);
     const { on } = await page.evaluate(readMangaBanner);
     await device.shell(`input swipe ${px(at.x - 50)} ${px(at.y)} ${px(at.x + 70)} ${px(at.y)} ${ms}`);
+    // المحاكي بعد إقلاعه مباشرة يتوقف ثواني: تُقاس بعد أن تستقر، ومن لا يستقر في 4 ثوانٍ عالق
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readMangaBanner);
+    let seen = await page.evaluate(readMangaBanner);
+    for (let i = 0; seen.dragging && i < 14; i++) { await new Promise((r) => setTimeout(r, 200)); seen = await page.evaluate(readMangaBanner); }
     swipes.push({ ms, from: on, ...seen });
     if (seen.on === on || seen.middle !== seen.on || seen.opened || seen.dragging) throw new Error('بنر المانجا: ' + JSON.stringify(swipes));
     if (seen.followed >= 20) break;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { airingStatus, defaultPick, initialPick, lineupOrder, readTodayMemory, writeTodayMemory } from './anime-today.js';
+import { airingStatus, defaultPick, initialPick, lineupOrder, readTodayMemory, whenSaid, writeTodayMemory } from './anime-today.js';
 
 describe('today banner memory (ready from the first frame)', () => {
   const store = () => {
@@ -81,4 +81,15 @@ it('يوم بلا حلقات: الصف المكمَّل يبدأ بأقرب ما
   const week = [at(16), at(18), at(19, 30), at(24 + 5), at(48 + 3), at(72 + 1)].map((airingAt, i) => ({ id: i, airingAt }));
   expect(todayRow(week.slice(3), [], now).map((m) => m.id)).toEqual([3, 4, 5]);
   expect(todayRow(week, week.slice(0, 3), now).map((m) => m.id)).toEqual([2, 1, 0, 3, 4, 5]);
+});
+
+describe('سطر موعد البنر', () => {
+  const tools = { clock12: () => '3:00 م', meccaDay: (t) => Math.floor((t + 3 * H) / (24 * H)) };
+  const said = (t) => whenSaid(t, airingStatus(t, now), now, tools);
+  it('«التالية اليوم» لما موعده اليوم وحده، وما بعده باسم يومه', () => {
+    expect(said(now + 2 * H)).toBe('التالية اليوم · بعد ساعتين');
+    expect(said(now + 30 * H)).toMatch(/^الأحد /);
+    expect(said(now + 30 * H)).not.toContain('اليوم');
+    expect(said(now - H)).toBe('نزلت اليوم 3:00 م');
+  });
 });

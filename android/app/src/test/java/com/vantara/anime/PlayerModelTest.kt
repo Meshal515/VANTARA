@@ -227,6 +227,25 @@ class PlayerModelTest {
         assertEquals(2, p.routes().size)
     }
 
+    // قراءة الكود (31 ديسمبر 2026): التسخين يُختم بعد 90 ثانية والحلقة تنتهي بعد أربع دقائق، فكانت التالية تُفتح بمصدر واحد
+    @Test fun `a warm-up closed by its watchdog can still be expanded to every source when the episode opens`() {
+        val h = HealthStore(null) { now }
+        val p = PreparedEpisode("warm", emptyList(), 1f, Preferences(), PlaybackSession(emptyList(), h), h,
+            limitedSourceId = "s1", clock = { now })
+        p.report(report("a", "hgcloud", RouteState.READY, 720, cand("first", "a.cdn", 720)))
+        p.forceComplete()
+        assertTrue(p.done)
+        assertTrue(p.beginFullPreparation())
+        assertFalse(p.done)
+        p.finish() // دفعة التسخين التي ختمها المؤقت انتهت متأخرة: لا تنهي التوسيع
+        assertFalse(p.done)
+        p.report(report("b", "mp4upload", RouteState.READY, 720, cand("second", "b.cdn", 720), source = "s2"))
+        p.finish()
+        assertTrue(p.done)
+        assertEquals(2, p.routes().size)
+        assertEquals(1, p.round)
+    }
+
     @Test fun `full preparation waits for both warming and expansion batches`() {
         val h = HealthStore(null) { now }
         val p = PreparedEpisode("warm", emptyList(), 1f, Preferences(), PlaybackSession(emptyList(), h), h,

@@ -128,7 +128,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     each((n, key, i) => {
       if (hidden(from[i]) && hidden(to[i])) return; // خلف الطرفين قبل الحركة وبعدها
       const [a, b] = [panelFrame(from[i], layout)[key], panelFrame(to[i], layout)[key]];
-      if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing: EASE.enter }));
+      if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing: EASE.enter, fill: 'backwards' }));
     });
     if (!all.length) return;
     const mine = (moving = { from, to, all });

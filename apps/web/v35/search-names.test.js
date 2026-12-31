@@ -23,6 +23,14 @@ describe('queryNames', () => {
     expect(await queryNames('モンスター', { fetchMatches: vi.fn() })).toEqual([]);
   });
 
+  it('a failed question is not remembered as «no names»: the same search asks again when the connection returns', async () => {
+    let online = false;
+    const fetchMatches = vi.fn(async ([q]) => { if (!online) throw new Error('offline'); return new Map([[q, { identity: { id: 1, names: ['Ouran Koukou Host Club'] }, verdict: 'clean' }]]); });
+    expect(await queryNames('OHSHC', { fetchMatches })).toEqual([]);
+    online = true;
+    expect(await queryNames('OHSHC', { fetchMatches })).toEqual(['Ouran Koukou Host Club']);
+  });
+
   it('AniList: one exact work gives its names; an adult work or no unique match gives none; once per phrase', async () => {
     const fetchMatches = vi.fn(async ([q]) => new Map([[q, q === 'OHSHC'
       ? { identity: { id: 1, names: ['Ouran Koukou Host Club', 'Ouran High School Host Club', 'OHSHC'] }, verdict: 'clean' }

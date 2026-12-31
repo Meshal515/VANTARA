@@ -392,7 +392,7 @@ export async function queryNames(query, { fetchMatches = fetchMangaMatches } = {
     try {
       const found = (await fetchMatches([query])).get(query);
       if (found?.identity?.names?.length && found.verdict !== 'adult') names = found.identity.names;
-    } catch { /* بلا شبكة: البحث بما كُتب يكفي */ }
+    } catch { return []; /* بلا شبكة: البحث بما كُتب يكفي الآن، ولا يُحفظ «لا أسماء»: كان العمل لا يُوجد بقية الجلسة ولو عاد الاتصال */ }
   }
   const out = [...new Set(names.filter((n) => typeof n === 'string' && normalizeTitle(n) && normalizeTitle(n) !== q))];
   if (queryNameCache.size > 200) queryNameCache.delete(queryNameCache.keys().next().value);

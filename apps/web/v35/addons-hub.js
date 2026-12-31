@@ -555,16 +555,16 @@ export function renderAddonsHub({
     if (RM || typeof content.animate !== 'function') return;
     content.querySelectorAll('[data-k]').forEach((e) => {
       const a = m.get(e.dataset.k); const b = e.getBoundingClientRect();
-      if (!a) { e.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: M.flip, easing: EASE }); return; }
+      if (!a) { e.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: M.flip, easing: EASE, fill: 'backwards' }); return; }
       const dx = a.left - b.left, dy = a.top - b.top;
-      if (Math.abs(dx) + Math.abs(dy) > 1) e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: M.flip, easing: EASE });
+      if (Math.abs(dx) + Math.abs(dy) > 1) e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: M.flip, easing: EASE, fill: 'backwards' });
     });
   }
   const indPos = () => { const t = content.querySelector('.y-tabs'); const o = t?.querySelector('.y-tab.on'); if (!o || !o.getBoundingClientRect) return null; const a = t.getBoundingClientRect(), b = o.getBoundingClientRect(); return { l: b.left - a.left, w: b.width }; };
   function placeInd(from) {
     const ind = content.querySelector('.y-ind'); const to = indPos(); if (!ind || !to) return;
     ind.style.width = to.w + 'px'; ind.style.transform = `translateX(${to.l}px)`;
-    if (from && !RM && ind.animate) ind.animate([{ width: from.w + 'px', transform: `translateX(${from.l}px)` }, { width: to.w + 'px', transform: `translateX(${to.l}px)` }], { duration: M.ind, easing: EASE });
+    if (from && !RM && ind.animate) ind.animate([{ width: from.w + 'px', transform: `translateX(${from.l}px)` }, { width: to.w + 'px', transform: `translateX(${to.l}px)` }], { duration: M.ind, easing: EASE, fill: 'backwards' });
   }
 
   // ── التنقّل: الرجوع داخل المدير أولًا، ثم للقشرة ──
@@ -610,7 +610,7 @@ export function renderAddonsHub({
     if (drag) finishDrag(drag.id, true); clearHold();
     content.getAnimations?.().forEach((a) => a.cancel());
     mutate(); render({ flip: false });
-    if (!RM && content.animate) { const dx = dir === 'in' ? -1 : 1; content.animate([{ opacity: 0, transform: `translateX(${dx * 12}px)` }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE }); }
+    if (!RM && content.animate) { const dx = dir === 'in' ? -1 : 1; content.animate([{ opacity: 0, transform: `translateX(${dx * 12}px)` }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE, fill: 'backwards' }); }
     if (dir === 'out') replayToggle();
   }
   function go(c) { cur().savedFilter = S.filter; cur().savedScroll = getScroll(); S.q = ''; S.searching = false; S.filter = 'all'; transition('in', () => S.stack.push(c)); setScroll(0); }
@@ -640,8 +640,8 @@ export function renderAddonsHub({
     sheetEl.innerHTML = `<div class="y-pan" role="dialog" aria-modal="true" aria-label="${esc(label)}">${D ? '' : '<div class="y-grab"></div>'}${html}</div>`;
     layer.append(sheetEl); root.inert = true; if (bar) bar.inert = true; syncSheetViewport();
     if (!RM && sheetEl.animate) {
-      sheetEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.sheetIn, easing: 'linear' });
-      sheetEl.firstElementChild.animate(D ? [{ opacity: 0, transform: 'translateY(18px) scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: M.sheetIn, easing: EASE });
+      sheetEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.sheetIn, easing: 'linear', fill: 'backwards' });
+      sheetEl.firstElementChild.animate(D ? [{ opacity: 0, transform: 'translateY(18px) scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: M.sheetIn, easing: EASE, fill: 'backwards' });
     }
     onMount?.(sheetEl);
     return sheetEl;
@@ -660,7 +660,7 @@ export function renderAddonsHub({
   function toast(t) {
     toastEl?.remove(); clearTimeout(toastT);
     toastEl = doc.createElement('div'); toastEl.className = 'y-toast'; toastEl.textContent = t; toastEl.setAttribute('role', 'status'); layer.append(toastEl);
-    if (!RM && toastEl.animate) toastEl.animate([{ opacity: 0, transform: 'translate(-50%,12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: M.toast, easing: EASE });
+    if (!RM && toastEl.animate) toastEl.animate([{ opacity: 0, transform: 'translate(-50%,12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: M.toast, easing: EASE, fill: 'backwards' });
     toastT = setTimeout(() => { const e = toastEl; if (!e) return; if (RM || !e.animate) { e.remove(); return; } whenDone(e.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,6px)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }), () => e.remove()); }, 2400);
   }
   let viewportRAF = 0;
@@ -1203,7 +1203,7 @@ export function renderAddonsHub({
   }
   function pressUp() {
     if (!pressed) return; const { el, s, a } = pressed; pressed = null; a.cancel();
-    el.animate([{ transform: `scale(${s})` }, { transform: `scale(${1 + (1 - s) * 0.3})`, offset: 0.55 }, { transform: 'none' }], { duration: M.press, easing: 'ease-out' });
+    el.animate([{ transform: `scale(${s})` }, { transform: `scale(${1 + (1 - s) * 0.3})`, offset: 0.55 }, { transform: 'none' }], { duration: M.press, easing: 'ease-out', fill: 'backwards' });
   }
   function pressMove(e) { if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 10) { pressed.a.cancel(); pressed = null; } }
   // ── السحب للترتيب (التصور v1.2.6): داخل مجموعة واحدة (المفضّلة أو البقية)، رأسيًا. المقبض في Stremio يبدأ فورًا،
@@ -1248,7 +1248,7 @@ export function renderAddonsHub({
       const before = order.indexOf(target) < index; const old = new Map(others.map((x) => [x, x.getBoundingClientRect()]));
       others.forEach((x) => x.getAnimations?.().forEach((a) => a.cancel()));
       grid.insertBefore(card, before ? target : target.nextSibling);
-      if (!RM) others.forEach((x) => { const a = old.get(x), b = layoutRect(x); if (Math.abs(a.top - b.top) + Math.abs(a.left - b.left) > 1) x.animate([{ transform: `translateY(${a.top - b.top}px)` }, { transform: 'none' }], { duration: 150, easing: EASE }); });
+      if (!RM) others.forEach((x) => { const a = old.get(x), b = layoutRect(x); if (Math.abs(a.top - b.top) + Math.abs(a.left - b.left) > 1) x.animate([{ transform: `translateY(${a.top - b.top}px)` }, { transform: 'none' }], { duration: 150, easing: EASE, fill: 'backwards' }); });
     }
     const b = layoutRect(card); card.style.transform = `translateY(${top - b.top}px)`;
   }
@@ -1268,7 +1268,7 @@ export function renderAddonsHub({
       moved = ids.join() !== d.order.map((x) => x.dataset.id).join();
       if (moved) { feedback(); void persistOrder(p); }
     }
-    const r = layoutRect(card); if (!RM) card.animate([{ transform: `translateY(${previous.top - r.top}px)` }, { transform: 'none' }], { duration: 160, easing: EASE });
+    const r = layoutRect(card); if (!RM) card.animate([{ transform: `translateY(${previous.top - r.top}px)` }, { transform: 'none' }], { duration: 160, easing: EASE, fill: 'backwards' });
     if (deferredRender || moved) { deferredRender = false; render({ flip: false }); }
   }
   const dDown = (e) => { if (e.pointerType === 'touch' || e.button !== 0) return; beginHold(e.target, e.clientX, e.clientY, e.pointerId, 'mouse'); };
@@ -1287,7 +1287,7 @@ export function renderAddonsHub({
   function grabEnd(e) {
     if (!grabD || e.pointerId !== grabD.id) return; const g0 = grabD; grabD = null; const v = g0.dy / Math.max(1, performance.now() - g0.t);
     if (g0.dy > 90 || v > 0.6) { const el = sheetEl; if (el) el.dataset.dragged = '1'; g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'translateY(100%)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }); if (el) whenDone(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.sheetOut, fill: 'forwards' }), () => dismiss()); }
-    else { g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'none' }], { duration: M.enter, easing: SPRING }); g0.pan.style.transform = ''; }
+    else { g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'none' }], { duration: M.enter, easing: SPRING, fill: 'backwards' }); g0.pan.style.transform = ''; }
   }
   function onKey(e) {
     if (e.key === 'Enter' && e.target.dataset?.y === 'raUrl') { e.preventDefault(); const b = sheetEl?.querySelector('[data-y="raAdd"]'); if (b && !b.disabled) b.click(); else if (sheetEl) raCheck(sheetEl); return; }

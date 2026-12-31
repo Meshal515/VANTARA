@@ -7,6 +7,14 @@ import { PRIORITY, chapterLabel, chapterShort, neighbors, nextChapterPlan, readR
 import { readNetwork } from '../../lib/netpolicy.js';
 import { packs } from '../../lib/lettering.js';
 
+const CLOCKS_MS = 60_000;
+/**
+ * قرأ أبعد من موضع هذا الجهاز، على جهاز آخر وبعده: حسابه أصدق. الشرطان معًا: تقدّم الحساب لا ينقص أبدًا، فمن يعيد
+ * قراءة فصل أنهاه نسبته في الحساب كاملة وموضعه هنا أحدث منها، ويرجع إلى صفحته هنا. والدقيقة لفرق الساعات بين الجهازين.
+ */
+export const readElsewhere = (local, account) =>
+  (account?.ratio ?? 0) > (local?.ratio ?? 0) + 0.02 && (Number(account?.updated_at) || 0) > (Number(local?.at) || 0) + CLOCKS_MS;
+
 export function createReaderChapter($ctx) {
   const { MAX_CACHED_IMAGES, chapterId, closeSheet, ctx, deps, el, engine, exit, imageKey, labelOf, nextOf, openChapter, openSheet, openSourceSheet, otherSources, reach, readerTogetherSection, ref, reportScroll, scheduler, scrollToFrame, sequence, settings, sharedPages, sheetItem, sync, tickActive, toast } = $ctx;
   // live: POS_KEY, autoAlternates, fingerDown, followResize, keyOf, nativeAnchoring, observer, q, root, scroll, segSeq, settleTimer, stallRecorder, tl
@@ -95,12 +103,12 @@ export function createReaderChapter($ctx) {
   function savedPage(row, pageCount) {
     const key = $ctx.keyOf(row);
     // بكل مراجع العمل (المرحلة 1، RD6): موضع حُفظ قبل تغيّر مفتاح البطاقة لا يضيع
-    const local = positionFor(readPositions(), ref, key);
-    if (local && local.sourceId === row.sourceId && local.pages === pageCount) {
+    const local = positionFor(readPositions(), ref, key), account = progressFor(sync, ref, key);
+    if (local && !readElsewhere(local, account) && local.sourceId === row.sourceId && local.pages === pageCount) {
       return local.ratio >= 0.98 ? 0 : Math.min(pageCount - 1, Math.max(0, Math.floor(local.page)));
     }
     // والمفتاح القديم للفصل العشري (ذيل Float قبل #323 U-28)
-    const saved = progressFor(sync, ref, key);
+    const saved = account;
     if (!saved || (saved.ratio ?? 0) >= 0.98 || !(saved.ratio > 0)) return 0;
     return Math.min(pageCount - 1, Math.max(0, Math.floor(saved.ratio * pageCount) - 1));
   }

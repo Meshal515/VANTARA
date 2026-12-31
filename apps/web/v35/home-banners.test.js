@@ -116,14 +116,19 @@ it('الضغطة التي تصل متأخرة بعد السحب (خيط مشغو
   const { drag } = await import('./motion-system.js');
   const stage = el('div'); document.body.append(stage);
   drag(stage, { end() {} });
-  const click = () => { const e = document.createEvent('Event'); e.initEvent('click', true, true); stage.dispatchEvent(e); return e.defaultPrevented; };
+  // وقت الضغطة هو وقت اللمسة نفسها (كما يكتبه المتصفح)، لا وقت وصولها إلى الخيط
+  const click = (after) => { const e = document.createEvent('Event'); e.initEvent('click', true, true); Object.defineProperty(e, 'timeStamp', { value: clock + after }); stage.dispatchEvent(e); return e.defaultPrevented; };
   await point(stage, 'pointerdown', 200, 0);
   await point(stage, 'pointerup', 320, 350);
-  await vi.advanceTimersByTimeAsync(200);
-  expect(click()).toBe(true);
-  await point(stage, 'pointerdown', 200, 30);
-  await point(stage, 'pointerup', 201, 60);
-  expect(click()).toBe(false);
+  await vi.advanceTimersByTimeAsync(900); // خيط مشغول ثانية: كان المؤقت (300ms) قد صفّرها فتقلب السحبة وتفتح العمل معًا
+  expect(click(2)).toBe(true);
+  await point(stage, 'pointerdown', 200, 900);
+  await point(stage, 'pointerup', 201, 30);
+  expect(click(1)).toBe(false);
+  // سحبة بلا ضغطة بعدها، ثم زر من لوحة المفاتيح: يعمل
+  await point(stage, 'pointerdown', 200, 500);
+  await point(stage, 'pointerup', 320, 300);
+  expect(click(700)).toBe(false);
 });
 
 it('الأنمي: سحب البنر يمينًا يختار التالي في تشكيلة اليوم، وصورته تدخل من جهته', async () => {

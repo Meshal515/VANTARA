@@ -55,6 +55,8 @@ export async function arrangeHome() {
   const { releaseLivePreview } = await import('/v35/live-preview/index.js');
   const { glyph } = await import('/v35/icons.js');
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  // رحلة أُعيدت بعد أن أغلق النظام التطبيق تجد ترتيبها السابق، والصف الذي تخفيه مخفي أصلًا: تبدأ من الأساس (31 ديسمبر 2026)
+  localStorage.removeItem('vantara.homeLayout.v1:journey-settings');
   const stage = el('div', 'v35'); document.body.append(stage);
   renderHomeStudio(stage, { el, glyph, toast() {}, onChange() {}, section: 'anime', account: 'journey-settings', getRuntime: async () => { throw new Error('none'); } });
   stage.querySelector('.ls-section[data-arg="anime"]').click();

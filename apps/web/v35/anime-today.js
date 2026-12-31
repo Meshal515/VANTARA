@@ -38,6 +38,13 @@ export function airingStatus(at, now = Date.now()) {
   return { kind: 'later', text: `بعد ${hours}${r >= 10 ? ` و${r} د` : ''}`, short: h <= 2 ? `بعد ${hours}` : `بعد ${h} س` };
 }
 
+/** سطر الموعد في البنر. يوم قليل الحلقات تكمله أعمال الأيام التالية: «اليوم» لما موعده اليوم وحده. */
+export function whenSaid(airingAt, st, now, { clock12, meccaDay }) {
+  if (st.kind === 'now') return 'ينزل الآن';
+  if (st.kind === 'aired') return `نزلت اليوم ${clock12(airingAt)}`;
+  return meccaDay(airingAt) === meccaDay(now) ? `التالية اليوم · ${st.text}` : `${DAY_AR.format(new Date(airingAt))} ${clock12(airingAt)}`;
+}
+
 /** ترتيب التشكيلة: الأبعد نزولًا أولًا … الأقرب، ثم ما نزل من الأحدث للأقدم. */
 export function lineupOrder(items, now = Date.now()) {
   const future = items.filter((m) => m.airingAt > now).sort((a, b) => b.airingAt - a.airingAt);
@@ -195,7 +202,7 @@ export function createAnimeToday(h) {
       // شعارات TVDB يابانية في الغالب: لا تقول أي عمل هذا، فالاسم أول السطر معها
       on: (src) => { if (src.includes('thetvdb.com')) meta.prepend(Object.assign(el('span', 'ah-said', m.title), { dir: 'auto' })); },
     });
-    if (st) meta.append(el('span', `ah-st ah-st--${st.kind}`, st.kind === 'aired' ? `نزلت اليوم ${clock12(m.airingAt)}` : st.kind === 'now' ? 'ينزل الآن' : `التالية اليوم · ${st.text}`));
+    if (st) meta.append(el('span', `ah-st ah-st--${st.kind}`, whenSaid(m.airingAt, st, Date.now(), { clock12, meccaDay })));
     else if (m._why !== '') meta.append(el('span', 'ah-st', m._why ?? 'من أفضل الموسم'));
     if (st && !isMovie(m)) meta.append(el('span', null, unitLabel(m, m.episode)));
     const g = genresLine(m);

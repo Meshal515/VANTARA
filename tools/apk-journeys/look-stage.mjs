@@ -79,8 +79,11 @@ export async function healPictures() {
     const during = { there: img.isConnected, seen: Number(getComputedStyle(img).opacity) > 0.5 };
     up = true;
     dispatchEvent(new Event('online'));
-    await wait(1200);
+    // تظهر وحدها خلال 4 ثوانٍ (المحاكي يتوقف أحيانًا)، ويُكتب زمنها
+    const seenNow = () => Number(getComputedStyle(img).opacity) > 0.9 && img.naturalWidth > 0, back = performance.now();
+    while (!seenNow() && performance.now() - back < 4000) await wait(100);
+    const ms = Math.round(performance.now() - back);
     const line = stage.querySelector('.mw-ch--skel .skeleton-line').getBoundingClientRect(), row = stage.querySelector('.mw-ch--skel').getBoundingClientRect();
-    return { during, asked, seen: Number(getComputedStyle(img).opacity) > 0.9 && img.naturalWidth > 0, line: Math.round(line.width), row: Math.round(row.height) };
+    return { during, asked, ms, seen: seenNow(), line: Math.round(line.width), row: Math.round(row.height) };
   } finally { Object.defineProperty(HTMLImageElement.prototype, 'src', real); stage.remove(); }
 }

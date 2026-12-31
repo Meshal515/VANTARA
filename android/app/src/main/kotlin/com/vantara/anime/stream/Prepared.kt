@@ -52,6 +52,11 @@ class PreparedEpisode(
     @Volatile var done = false
         private set
     @Volatile private var terminal = false
+    /** دفعات التسخين التي لم تنتهِ حين ختمه المؤقت: إنهاؤها المتأخر لا يُحسب على التوسيع. */
+    private var orphaned = 0
+    /** يزيد مع التوسيع: مؤقت التسخين لا يختم ما بعده. */
+    @Volatile var round = 0
+        private set
 
     init { if (probe) session.acceptsCandidate = { candidateProbes[it.id] == true || it.id in runtimeCandidates } }
 
@@ -226,6 +231,7 @@ class PreparedEpisode(
             if (terminal) return@synchronized false
             terminal = true
             pendingAddons.clear()
+            orphaned = pendingBatches
             pendingBatches = 0
             val changed = !done
             done = true
@@ -258,9 +264,14 @@ class PreparedEpisode(
 
     /** Promote a warm session once; its existing candidates and player remain intact. */
     fun beginFullPreparation(): Boolean = synchronized(this) {
-        if (terminal || fullPreparation) return@synchronized false
+        if (fullPreparation || job?.isActive == false) return@synchronized false
+        // التسخين يبدأ قبل نهاية الحلقة بأربع دقائق ومؤقته 90 ثانية: كان يختم الجلسة قبل أن تُفتح، فتُفتح الحلقة التالية بمصدر واحد
+        // ويُقال «تعذّر التشغيل من كل السيرفرات» والبقية لم تُسأل
+        terminal = false
         fullPreparation = true
-        pendingBatches++
+        round++
+        pendingBatches += orphaned + 1
+        orphaned = 0
         done = false
         true
     }

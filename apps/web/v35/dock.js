@@ -982,7 +982,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     navs.forEach((n, i) => {
       const dx = mid(before[i]) - mid(after[i]);
       if (!after[i].width || Math.abs(dx) < 0.5) return;
-      const a = n.animate([{ transform: `translateX(${dx.toFixed(2)}px)` }, { transform: 'none' }], { duration, easing });
+      const a = n.animate([{ transform: `translateX(${dx.toFixed(2)}px)` }, { transform: 'none' }], { duration, easing, fill: 'backwards' });
       navFlips.set(n, a);
       a.onfinish = a.oncancel = () => { if (navFlips.get(n) === a) navFlips.delete(n); };
     });
@@ -991,7 +991,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       stateOf(bar).x = indTo;
       barInd.style.transform = indTransform(indTo);
       if (indFrom != null && Math.abs(indFrom - indTo) >= 0.5) {
-        indFlip = barInd.animate([{ transform: indTransform(indFrom) }, { transform: indTransform(indTo) }], { duration, easing });
+        indFlip = barInd.animate([{ transform: indTransform(indFrom) }, { transform: indTransform(indTo) }], { duration, easing, fill: 'backwards' });
         const mine = indFlip;
         indFlip.onfinish = indFlip.oncancel = () => { if (indFlip === mine) indFlip = null; };
       }

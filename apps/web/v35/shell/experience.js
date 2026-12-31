@@ -37,7 +37,7 @@ export function createExperience(ctx) {
     dockMotion = null;
     ctx.dockCtl?.activate(ctx.currentPage());
     if (document.documentElement.dataset.motion === 'off' || matchMedia?.('(prefers-reduced-motion: reduce)').matches || !nav.animate) return;
-    const timing = { duration: 320, easing: 'cubic-bezier(.22,.8,.2,1)' };
+    const timing = { duration: 320, easing: 'cubic-bezier(.22,.8,.2,1)', fill: 'backwards' };
     // Glass: opacity على الشريط تعزل زجاجه (الخطة 7.R1)، فالتلاشي نفسه على طبقاته، وscale على الشريط
     const glass = glassDockLayers(nav, 0.35, 1, timing);
     const a = nav.animate(glass ? [{ scale: '0.94' }, { scale: '1' }] : [{ opacity: 0.35, scale: '0.94' }, { opacity: 1, scale: '1' }], timing);

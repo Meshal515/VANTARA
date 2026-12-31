@@ -750,8 +750,10 @@ export function createThread(o) {
     typingTimer = setTimeout(() => store.setTyping(to, false), 5_000);
   }
 
+  let starting = false; // لمستان سريعتان كانتا تفتحان تسجيلين، والأول يضيع مرجعه فيبقى الميكروفون مفتوحًا
   async function startVoice() {
-    if (recording) return;
+    if (recording || starting) return;
+    starting = true;
     const levels = el('div', 'mt-rec-levels');
     const clock = el('time', 'mt-rec-time', '0:00');
     try {
@@ -761,8 +763,10 @@ export function createThread(o) {
       });
     } catch (e) {
       recording = null;
+      starting = false;
       return ctx.toast(e?.code === 'denied' ? 'اسمح لـVANTARA بالميكروفون من إعدادات الجهاز' : 'التسجيل غير متاح على هذا الجهاز');
     }
+    starting = false;
     navigator.vibrate?.(12);
     recBar.replaceChildren(
       button('mt-icon', bits.icon('trash', { size: 21 }), 'احذف التسجيل', () => { recording?.cancel(); recording = null; showBar(); }),
@@ -829,7 +833,8 @@ export function createThread(o) {
     try {
       const up = await store.uploadMedia(out.blob);
       store.send(to, { type: 'voice', media: { key: up.hash, durationMs: out.durationMs, waveform: out.waveform }, ...(reply ? { replyTo: reply } : {}) });
-      failedVoice = null;
+      // نجح هذا وحده: صوت آخر فشل قبله يبقى له زره
+      if (failedVoice?.out === out) failedVoice = null;
     } catch { failedVoice = { to, out, reply }; ctx.toast('لم يُرسل الصوت. أعد الإرسال من الأسفل'); }
     paintFailed();
   }

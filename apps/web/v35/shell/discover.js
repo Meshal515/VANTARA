@@ -18,6 +18,21 @@ import { available, browseLive, isAdult } from '../works.js';
 export const baseRef = (ref) => { const [kind, id] = String(ref ?? '').split(':'); return kind === 'cinema' ? `cinema:${id}` : String(ref ?? ''); };
 export const kindOfRef = (ref) => (/^anime:\d+$/.test(ref) ? 'anime' : /^cinema:tt\d+/.test(ref) ? 'cinema' : /^ext:/.test(ref) ? 'manga' : null);
 
+/**
+ * ما لمسته الآن يظهر من اللمسة، ثم صف الحساب هو المرجع من لحظة وصوله. كانت اللمسة تغلبه حتى يُقفل التطبيق، فيبقى ✓ على
+ * عمل أُزيل بعدها من صفحته أو من جهاز آخر.
+ */
+export function askedMarks() {
+  const asked = new Map();
+  return {
+    set: (ref, on) => asked.set(ref, on),
+    shows(ref, real) {
+      if (asked.get(ref) === real) asked.delete(ref);
+      return asked.has(ref) ? asked.get(ref) : real;
+    },
+  };
+}
+
 export function createDiscoverShell(ctx) {
   try { if (localStorage.getItem('vantara.discover.legacy') === '1') return null; } catch { /* */ }
   const { el, q, root, sync, showPage, currentPage, openSheet, closeSheet } = ctx;
@@ -46,8 +61,8 @@ export function createDiscoverShell(ctx) {
     ctx.toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
   }
   // الحالة تظهر من اللمسة نفسها، ثم صف الحساب هو المرجع حين يصل
-  const pending = new Map();
-  const inList = (x) => (pending.has(x.ref) ? pending.get(x.ref) : Boolean(entry(x)));
+  const pending = askedMarks();
+  const inList = (x) => pending.shows(x.ref, Boolean(entry(x)));
 
   const deps = {
     el, glyph, q, root, sync, showPage, currentPage, openSheet, closeSheet, haptic, openItem, inList, toggleList,

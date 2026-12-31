@@ -52,6 +52,36 @@ describe('«اكتشف» الواحد', () => {
     await vi.waitFor(() => expect(root.querySelector('.dw-scene').dataset.kind).toBe('manga'));
     expect(localStorage.getItem('vantara.discover.world.v1')).toBe('manga');
   });
+  // شبكة بطيئة: كان المشهد هيكلًا بلا كلمة حتى تنزل صورته الكبيرة كاملة
+  it('الاسم والأزرار قبل الصورة: صورة لا تصل لا تؤخر الكلام', async () => {
+    const Loads = globalThis.Image;
+    globalThis.Image = class { set src(v) { this._s = v; } get src() { return this._s; } };
+    try {
+      const feed = JSON.parse(localStorage.getItem('vantara.discover.feed.v1'));
+      const slow = (x) => ({ ...x, cover: `https://slow/${x.ref}/c.jpg`, wide: `https://slow/${x.ref}/w.jpg`, small: `https://slow/${x.ref}/s.jpg` });
+      for (const k of Object.keys(feed)) if (Array.isArray(feed[k])) feed[k] = feed[k].map(slow);
+      localStorage.setItem('vantara.discover.feed.v1', JSON.stringify(feed));
+      const { world, root } = setup();
+      world.show();
+      await vi.waitFor(() => expect(root.querySelector('.dw-scene .dw-text')).not.toBe(null), { timeout: 2500 });
+      expect(root.querySelector('.dw-scene .is-boot')).toBe(null);
+      expect(root.querySelector('.dw-scene button')).not.toBe(null);
+    } finally {
+      globalThis.Image = Loads;
+    }
+  });
+  it('صورة مشهد فشلت لا تبقى سوداء تحت الاسم: يُجرَّب غلافه', async () => {
+    const feed = JSON.parse(localStorage.getItem('vantara.discover.feed.v1'));
+    for (const k of Object.keys(feed)) if (Array.isArray(feed[k])) feed[k] = feed[k].map((x) => ({ ...x, wide: null, cover: `https://dead/${x.ref}.jpg`, small: `https://ok/${x.ref}.jpg` }));
+    localStorage.setItem('vantara.discover.feed.v1', JSON.stringify(feed));
+    const { world, root } = setup();
+    world.show();
+    await vi.waitFor(() => expect(root.querySelector('.dw-scene .dw-full, .dw-scene .dw-book')).not.toBe(null), { timeout: 2500 });
+    const pic = root.querySelector('.dw-scene .dw-full, .dw-scene .dw-book');
+    expect(pic.src).toContain('https://dead/');
+    pic.dispatchEvent(new Event('error'));
+    expect(pic.src).toContain('https://ok/');
+  });
   it('زيارة ثانية بلا بيانات جديدة لا تعيد بناء الصفحة', () => {
     const { world, root } = setup();
     world.show();

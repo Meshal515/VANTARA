@@ -237,7 +237,7 @@ export function createJoint(host, { doc = host.ownerDocument, className = '' } =
       settleStyle(next);
       o.link?.();
       const done = () => { prune(); o.onEnd?.(true); };
-      const a = fresh && node.animate && doc.documentElement.dataset.motion !== 'off' ? fresh.node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.linear }) : null;
+      const a = fresh && node.animate && doc.documentElement.dataset.motion !== 'off' ? fresh.node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.linear, fill: 'backwards' }) : null;
       if (a) a.onfinish = done; else done();
       return null;
     }

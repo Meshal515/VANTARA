@@ -493,6 +493,7 @@ export function createReaderTranslation(deps) {
   // ── ملفات الترجمة على الجهاز ──
 
   let modelsKnown = null; // null = لم نسأل بعد؛ true/false
+  let postponed = false; // قال «لاحقًا»: لا تعود البطاقة مع كل صفحة. تعود حين يشغّل الترجمة بنفسه أو يفتح القارئ من جديد
   function ensureModelsOrOffer() {
     if (!nativeTranslationAvailable()) return true;
     if (modelsKnown === true) return true;
@@ -504,7 +505,7 @@ export function createReaderTranslation(deps) {
       }).catch(() => { modelsKnown = true; applyState(); }); // تعذّر السؤال: المحرك نفسه يقول إن نقصته ملفاته
       return false;
     }
-    void offerModels();
+    if (!postponed) void offerModels();
     return false;
   }
 
@@ -529,7 +530,7 @@ export function createReaderTranslation(deps) {
     dl.type = 'button';
     const later = el('button', 'btn btn-secondary', 'لاحقًا');
     later.type = 'button';
-    later.onclick = () => closeModels();
+    later.onclick = () => { postponed = true; closeModels(); };
     dl.onclick = async () => {
       dl.disabled = true;
       later.disabled = true;

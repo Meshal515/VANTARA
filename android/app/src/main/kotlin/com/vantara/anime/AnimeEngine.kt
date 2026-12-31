@@ -536,10 +536,7 @@ class AnimeEngine(context: Context) {
         // Own both warm-up and later expansion so closing the session cancels both.
         prep.job = SupervisorJob(background.coroutineContext[kotlinx.coroutines.Job])
         prep.reserveAddonBatches(addonSources)
-        CoroutineScope(Dispatchers.IO + requireNotNull(prep.job)).launch {
-            kotlinx.coroutines.delay(90_000)
-            if (prepared[sessionId] === prep) prep.forceComplete()
-        }
+        watchdog(prep)
         if (requestAddons) {
             val providers = addonProviders.filter { it.valid() && (warmSourceId == null || it.sourceId == warmSourceId) && it.endpoint(number) != null }.distinctBy { it.sourceId }.take(128)
             prep.reserveAddonBatches(providers.map { it.sourceId })
@@ -679,10 +676,20 @@ class AnimeEngine(context: Context) {
     }
 
     /** Keep the warmed source's work; request the remaining copies without refetching it. */
+    /** لا تجهيز بلا نهاية: 90 ثانية لكل جولة (التسخين، ثم التوسيع). */
+    private fun watchdog(prep: com.vantara.anime.stream.PreparedEpisode) {
+        val round = prep.round
+        CoroutineScope(Dispatchers.IO + requireNotNull(prep.job)).launch {
+            kotlinx.coroutines.delay(90_000)
+            if (prepared[prep.id] === prep && prep.round == round) prep.forceComplete()
+        }
+    }
+
     fun completePreparation(id: String): Boolean {
         val prep = prepared[id] ?: return false
         val req = sessionRequests[id] ?: return false
         if (prep.job?.isActive != true || !prep.beginFullPreparation()) return false
+        watchdog(prep)
         val providers = req.addonProviders.filter { it.sourceId != prep.limitedSourceId && it.endpoint(prep.number) != null }
         prep.reserveAddonBatches(providers.map { it.sourceId })
         providers.forEach { launchAddonRequest(prep, it) }

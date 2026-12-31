@@ -1815,11 +1815,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       img.src = resolved;
       img.alt = '';
       img.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;object-fit:cover;flex:none`;
+      img.onerror = () => { if (img.isConnected) img.replaceWith(letter()); }; // صورة لم تصل: حرفه، لا دائرة فارغة
       return img;
     }
-    const s = el('span', 'avatar-letter', initialOf(person.displayName));
-    s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
-    return s;
+    return letter();
+    function letter() {
+      const s = el('span', 'avatar-letter', initialOf(person.displayName));
+      s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
+      return s;
+    }
   }
   function latestChapter(rows) {
     return rows.reduce((best, row) => {

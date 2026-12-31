@@ -183,13 +183,13 @@ export function createInsights({ sync, host, mountImage, openWork, previewWork =
     for (const [n, top] of before) {
       if (!n.isConnected || !n.animate) continue;
       const dy = top - n.getBoundingClientRect().top;
-      if (Math.abs(dy) >= 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 420, easing: EASE });
+      if (Math.abs(dy) >= 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 420, easing: EASE, fill: 'backwards' });
     }
   }
   /** عقدة جديدة (شخص أو عمل لم يكن ظاهرًا) تدخل في مكانها بلا قفز. */
   function enter(node) {
     if (reducedMotion() || !node.animate) return;
-    node.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
+    node.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE, fill: 'backwards' });
   }
   /** القائمة تحت الدائرة: صف لكل شخص مربوط به، يتحدّث في مكانه (الصور لا تُعاد) ويُرتّب بنقل العقد نفسها. */
   function legendRow(p) {
