@@ -34,8 +34,9 @@ describe('sections on the home page sleep with their layout, never thrown away',
 describe('the home page sleeps behind other pages instead of being thrown away (M04)', () => {
   // القياس (Chromium، معالج ×4): الرجوع من عمل كان يعيد حساب أسلوب 1684 عنصرًا من الصفر (172ms، والضغطة كلها 313ms)؛
   // بعد النوم لا مهمة طويلة في الرجوع في الأقسام الثلاثة. الإثبات بعين المستخدم: tools/ui-qa/motion-stress.mjs.
-  it('the home page out of view keeps its styles and layout, is not painted, and adds no scroll', () => {
-    const body = block('.v35 #home.page:not(.active):not(.page-out)');
+  // واكتشف ومكتبتي والبحث: يُرجع إليها من العمل مثل الرئيسية (مهمة الرجوع 160 ← 85ms بمعالج ×6، 31 ديسمبر 2026)
+  it('the home, discover, library and search pages out of view keep their styles and layout, are not painted, and add no scroll', () => {
+    const body = block('.v35 :is(#home, #discover, #library, #search).page:not(.active):not(.page-out)');
     expect(body).toMatch(/content-visibility:\s*hidden/);
     expect(body).toMatch(/display:\s*block/);
     expect(body).toMatch(/position:\s*absolute/);
