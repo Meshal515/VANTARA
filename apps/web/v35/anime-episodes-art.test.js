@@ -61,6 +61,11 @@ it('continue-watching rows get a ⋮ beside the title: list and remove work, fav
   expect(row.querySelector('.an-hc-bar i').style.width).toBe('4.2%');
   expect(row.querySelector('.an-hc-left').textContent).toBe('باقي 23 د');
   expect(row.querySelector('.an-hc-poster img').getAttribute('src')).toBe('p.jpg');
+  // الوقت كله سطر واحد بمحاذاة الاسم: متى أولًا، وما يصل من الخادم بعده. لا سطر يبدأ بنقطة (المالك، 31 ديسمبر 2026)
+  const time = row.querySelector('.an-hc-info > .an-hc-time');
+  expect([...time.children].map((n) => n.className)).toEqual(['an-hc-when', 'an-hc-watched']);
+  expect(time.textContent).toMatch(/^منذ /);
+  expect(row.querySelector('.an-hc-meta .an-hc-watched')).toBeNull();
   expect(row.querySelector('[aria-label="احذف من السجل"]')).toBeNull();
   expect(root.querySelector('.an-clear')).toBeTruthy();
   // «مسح الكل» يسأل أولًا: «لا، خلّه» لا يمسح شيئًا، والتأكيد وحده يمسح (#323 U-04)

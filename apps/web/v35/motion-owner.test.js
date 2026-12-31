@@ -11,9 +11,9 @@ const source = (f) => readFileSync(new URL(f, V35), 'utf8').replace(/\/\*[\s\S]*
 const count = (list, re) => Object.fromEntries(list.map((f) => [f, (source(f).match(re) ?? []).length]).filter(([, n]) => n));
 
 /** `.animate(` خارج المحركات. addons-hub بتصميم المالك (أمره، 5 ديسمبر)، وdock وinsights وlogo-layer وcard-life حركة داخل عنصرها. */
-const ANIMATE = { 'addons-hub.js': 14, 'card-life.js': 2, 'dock.js': 4, 'hero-expand.js': 1, 'insights.js': 2, 'logo-layer.js': 1, 'server-sheet.js': 1, 'shell/experience.js': 1 };
+const ANIMATE = { 'addons-hub.js': 14, 'card-life.js': 2, 'dock.js': 4, 'hero-expand.js': 1, 'insights.js': 1, 'logo-layer.js': 1, 'server-sheet.js': 1, 'shell/experience.js': 1 };
 const KEYFRAMES = {
-  'addons.css': 2, 'anime.css': 2, 'core.css': 10, 'downloads.css': 2, 'experience.css': 4, 'home-stage.css': 1, 'messages.css': 1,
+  'addons.css': 2, 'anime.css': 2, 'core.css': 9, 'downloads.css': 2, 'experience.css': 4, 'home-stage.css': 1, 'messages.css': 1,
   'profile.css': 1, 'rafiq.css': 1, 'server-sheet.css': 6, 'together.css': 1, 'wide.css': 3,
 };
 

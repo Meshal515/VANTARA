@@ -1788,7 +1788,6 @@ export function createAnime(deps) {
     const chip = el('span', 'an-hc-chip');
     chip.append(el('small', null, isMovie(w) ? 'الفيلم' : 'الحلقة'));
     if (!isMovie(w)) chip.append(el('b', null, String(w.episode)));
-    const when = el('span', 'an-hc-when', relativeAr(w.at));
     const play = el('span', 'an-hc-play');
     // التصميم المعتمد (docs/brand/library، 3 ديسمبر): مثلث التشغيل الأبيض بفراغ على شكله، على حافة اللقطة يمينًا
     // المثلث وحده ظاهر، وكلمة الحالة («تابع»، «التالية»، «أعد المشاهدة») لقارئ الشاشة
@@ -1817,9 +1816,12 @@ export function createAnime(deps) {
     const name = el('span', 'cw-name');
     name.append(t, moreButton(el, () => openContinueMenu(w), `خيارات ${w.title}`));
     const meta = el('span', 'an-hc-meta');
-    // «الحلقة 7 • باقي 10 د» في سطر واحد واضح، ثم «قبل ساعة» تحته
-    meta.append(chip, el('i', 'an-hc-dot'), el('span', e.done ? 'an-hc-left done' : 'an-hc-left', e.done ? 'شوهدت كاملة' : minutesLeft(e) ?? unitLabel(w, w.episode)), el('span', 'an-hc-watched'));
-    info.append(name, meta, when);
+    // «الحلقة 7 • باقي 10 د» في سطر واحد واضح
+    meta.append(chip, el('i', 'an-hc-dot'), el('span', e.done ? 'an-hc-left done' : 'an-hc-left', e.done ? 'شوهدت كاملة' : minutesLeft(e) ?? unitLabel(w, w.episode)));
+    // وتحته الوقت كله سطرًا واحدًا بمحاذاة الاسم: متى، ثم كم شاهد. المجموع يصل من الخادم بعدها، فمكانه آخر السطر ولا يزيح شيئًا
+    const time = el('span', 'an-hc-time');
+    time.append(el('span', 'an-hc-when', relativeAr(w.at)), el('span', 'an-hc-watched'));
+    info.append(name, meta, time);
     // البوستر في زاوية النهاية: بداية شريط التقدّم (جهة البداية) تبقى ظاهرة
     foot.append(info, poster, play);
     c.append(stage, foot);

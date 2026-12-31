@@ -24,9 +24,8 @@ const KNOWN_LAYOUT = new Set([
   'v35/core.css|.v35 .dock-sq|width',
   'v35/core.css|.v35 .progress-bar > i|width',
   'v35/core.css|.v35 .switch-input::after|left,width',
-  'v35/core.css|.v35 .insights-bar|width',
   'v35/core.css|.v35 .tl-job__bar span|width',
-  'v35/core.css|.v35 .ins-pav|left,top',
+  'v35/insights.css|.v35 .ins-pav|left,top', // وجه يمشي مع شريحته على الدائرة: نسبة من مقاسها، ولا شيء بعده يُزاح
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::before|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::after|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .g-seg|height,width",

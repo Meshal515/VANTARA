@@ -200,6 +200,11 @@ export const SHELL_HTML = `<div class="app">
     <div class="page-body insights-body" id="insightsBody"></div>
   </section>
 
+  <section class="page" id="insightsPerson">
+    ${subTop('إحصائياتك', { id: 'insightsPersonTitle' })}
+    <div class="page-body insights-body" id="insightsPersonBody"></div>
+  </section>
+
   <section class="page" id="majlis">
     ${friendsTop()}
     <div class="social-tabs" id="socialTabs" role="tablist" aria-label="أقسام الأصدقاء"></div>
