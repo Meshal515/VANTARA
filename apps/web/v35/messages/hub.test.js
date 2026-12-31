@@ -149,10 +149,11 @@ describe('حالات', () => {
     expect($('.ms-side').textContent).toContain('لا أصدقاء هنا بعد');
     hub.hide();
   });
-  it('خادم قديم: لا يعد بخاص ولا مجموعة', async () => {
+  // كان يقول «تحتاج تحديث خادمك» والميزة ليست في حزمة الخادم: حدّثه المالك وبقيت (31 ديسمبر 2026). لا يُطلب من أحد ما لا ينفعه
+  it('خادم بلا خاص ولا مجموعات: لا يعد بهما ولا يطلب تحديثًا لا يأتي بهما', async () => {
     const { hub, $, sheets } = await mount();
     hub.show();
-    expect($('.ms-side').textContent).toContain('تحتاج تحديث خادمك');
+    expect($('.ms-side').textContent).not.toMatch(/تحديث|حدّث/);
     $('.ms-new').onclick();
     expect(sheets[0].textContent).not.toContain('مجموعة');
     expect(sheets[0].textContent).toContain('غرفة معًا');
