@@ -69,9 +69,17 @@ class TorrentEngine internal constructor(
         runCatching { manager.applySettings(SettingsPack().apply { setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), want) }) }
             .onSuccess { connectTimeoutApplied = want }
     }
+    /** ضبط الشخص ([TorrentTune]). يصل الجلسة العاملة فور تغييره. */
+    @Volatile private var tune = TorrentTune.read(context)
+    fun tuned(next: TorrentTune) {
+        tune = next
+        if (managerHolder.isInitialized()) runCatching { manager.applySettings(limits(SettingsPack())) }
+        if (!next.warms(unmetered())) coolBackground()
+    }
+    private fun limits(settings: SettingsPack): SettingsPack = settings.downloadRateLimit(tune.down).uploadRateLimit(tune.up).connectionsLimit(tune.peers)
     private val playerPrefs = context.applicationContext.getSharedPreferences(TorrentPrefetch.PREFS, Context.MODE_PRIVATE)
     /** Wi-Fi، أو باقة جوال فعّل لها المستخدم التسخين الكامل بنفسه. */
-    private fun warmPiecesAllowed(): Boolean = unmetered() || runCatching { playerPrefs.getBoolean(TorrentPrefetch.WARM_ON_METERED, false) }.getOrDefault(false)
+    private fun warmPiecesAllowed(): Boolean = unmetered() || tune.warm == "always" || runCatching { playerPrefs.getBoolean(TorrentPrefetch.WARM_ON_METERED, false) }.getOrDefault(false)
     private val shutdown = AtomicBoolean(false)
     private data class Ticket(val request: TorrentRequest, @Volatile var touched: Long = System.currentTimeMillis())
     private val tickets = ConcurrentHashMap<String, Ticket>()
@@ -151,7 +159,7 @@ class TorrentEngine internal constructor(
                 runCatching { Os.setenv("VANTARA_LT_STALL_CAP_MS", STALL_CAP_MS.toString(), true) }
                 runCatching { Os.setenv("VANTARA_LT_HEDGE_MS", HEDGE_MS.toString(), true) }
             }
-            val params = SessionParams(sessionSettings())
+            val params = SessionParams(limits(sessionSettings()))
             // جدول DHT المحفوظ: بدء بارد بلا عقد كان يكلّف عشرات الثواني قبل أول مشارك
             runCatching {
                 val saved = File(directory, DHT_STATE_FILE)
@@ -216,7 +224,7 @@ class TorrentEngine internal constructor(
      * ولا يحجز قارئًا (لا يُحسب في MAX_ACTIVE_STATES)، ويُلغى حين تُغلق الجلسة التذكرة.
      */
     fun prefetch(uri: Uri, fetchEdges: Boolean, priority: Boolean = false) {
-        if (shutdown.get()) return
+        if (shutdown.get() || !tune.warms(unmetered())) return
         val request = uri.host?.let(tickets::get)?.request ?: return
         val hash = request.infoHash
         val until = System.currentTimeMillis() + PREFETCH_HOLD_MS
@@ -257,7 +265,7 @@ class TorrentEngine internal constructor(
      * فقط على شبكة غير محدودة بسرعة محدودة. ما يُسخَّن بأولوية أو يُشغَّل الآن لا يُلمس.
      */
     fun prefetchBackground(uris: List<Uri>) {
-        if (shutdown.get()) return
+        if (shutdown.get() || !tune.warms(unmetered())) return
         val requests = uris.mapNotNull { u -> u.host?.let(tickets::get)?.request }.distinctBy { it.infoHash }
         val until = System.currentTimeMillis() + PREFETCH_HOLD_MS
         val start = ArrayList<TorrentRequest>()
@@ -1334,7 +1342,7 @@ class TorrentEngine internal constructor(
         synchronized(states) {
             val folders = directory.listFiles()?.filter { it.isDirectory && !states.containsKey(it.name) }?.sortedBy { it.lastModified() }.orEmpty()
             var bytes = folders.sumOf(::allocatedBytes)
-            for (folder in folders) if (bytes > MAX_IDLE_BYTES) { val size = allocatedBytes(folder); if (folder.deleteRecursively()) bytes -= size }
+            for (folder in folders) if (bytes > tune.idleBytes) { val size = allocatedBytes(folder); if (folder.deleteRecursively()) bytes -= size }
         }
     }
     private fun allocatedBytes(folder: File): Long = folder.walkTopDown().filter { it.isFile }.sumOf { runCatching { Os.stat(it.path).st_blocks * 512L }.getOrDefault(it.length()) }
@@ -1365,7 +1373,6 @@ class TorrentEngine internal constructor(
         private const val HINT_STRIDE_BLOCKS = 4
         private const val MAX_MEMORY_BYTES = 32 * 1024 * 1024
         private const val MAX_ACTIVE_BYTES = 8L * 1024 * 1024 * 1024
-        private const val MAX_IDLE_BYTES = 64L * 1024 * 1024
         private const val MIN_FREE_BYTES = 256L * 1024 * 1024
         private const val MAX_TICKETS = 512
         private const val MAX_ACTIVE_STATES = 2

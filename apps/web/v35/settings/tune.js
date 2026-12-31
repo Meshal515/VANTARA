@@ -16,7 +16,7 @@ const optionsOf = (def) => (typeof def.options === 'function' ? def.options() : 
 const opened = {}, tools = {};
 
 /** كل ما في الصفحة للبحث: اسمه، وما يُكتب عنه، والسطر الذي يفتحه. */
-export const tuneIndex = (page) => tuneGroups(page).flatMap((g) => g.rows.flatMap((r) => r.defs.map((d) => ({ cat: page, row: r.id, title: r.defs.length > 1 ? `${r.title}: ${d.title}` : r.title, text: `${r.title} ${d.note ?? ''} ${d.words ?? ''}` }))));
+export const tuneIndex = (page) => tuneGroups(page).flatMap((g) => g.rows.filter((r) => !r.link).flatMap((r) => r.defs.map((d) => ({ cat: page, row: r.id, title: r.defs.length > 1 ? `${r.title}: ${d.title}` : r.title, text: `${r.title} ${d.note ?? ''} ${d.words ?? ''}` }))));
 
 /** كلمة لسطر الصفحة في الرئيسية، حيث تُعرف حالها من هناك. */
 export function tuneLine(page) {
@@ -25,7 +25,7 @@ export function tuneLine(page) {
   return on === 0 ? 'مطفأة' : on === all.length ? 'كلها' : `${on} من ${all.length}`;
 }
 /** سطر بمفتاح واحد يُقلب في مكانه ولا يفتح شيئًا. */
-const flips = (r) => r.defs.length === 1 && r.defs[0].type === 'toggle';
+const flips = (r) => !r.link && r.defs.length === 1 && r.defs[0].type === 'toggle';
 /** عدد الأعمدة لشرائح متساوية: لا شريحة وحيدة في سطر. */
 export function pickColumns(names) {
   const n = names.length, long = Math.max(0, ...names.map((x) => String(x).length)) > 8;
@@ -240,7 +240,7 @@ export function renderTune(body, ctx) {
       kit.group(g.title, g.rows.map((r) => {
         const def = r.defs[0];
         if (flips(r)) { const t = kit.toggle(r.title, prefState(def.id).value, (on) => save(def.id, on), g.explain ? { note: def.note } : { about: def.note }); t.dataset.row = r.id; return t; }
-        const node = kit.row(r.title, { value: r.view === 'subtitle' ? faceOf.sample(el) : rowValue(r), run: () => open(r), about: r.defs.map((d) => `${d.title} ${d.words ?? ''}`).join(' ') });
+        const node = kit.row(r.title, { value: r.view === 'subtitle' ? faceOf.sample(el) : rowValue(r), run: () => (r.link ? ctx.openPage?.(r.link) : open(r)), about: r.defs.map((d) => `${d.title} ${d.words ?? ''}`).join(' ') });
         node.dataset.row = r.id;
         if (wide && live?.row.id === r.id) { node.classList.add('is-open'); node.setAttribute('aria-current', 'true'); }
         return node;

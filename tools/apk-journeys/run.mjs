@@ -16,7 +16,7 @@ import { closeFriends, openLongGroup, mountFriends, readFriends } from './friend
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
-import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, volumeTurns } from './tune-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
@@ -934,6 +934,14 @@ await journey('أزرار الصوت في القراءة (31 ديسمبر): زر
     if (later.length !== 3 || (before !== null && quieter === before)) throw new Error('الأزرار لم تعد للصوت بعد الخروج: ' + JSON.stringify({ later, before, quieter }));
     return { turns, before, quieter };
   } finally { await page.evaluate(releaseVolume).catch(() => {}); }
+});
+
+await journey('ضبط التورنت (31 ديسمبر): يصل المحرك الأصلي بقيمه، وما خرج عن الحدود الآمنة يُقص، والأساس كما كان', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const { before, wild, same } = await page.evaluate(torrentTune);
+  if (!before.on || before.peers !== 400 || before.down !== 0 || !same) throw new Error('الأساس تغيّر: ' + JSON.stringify(before));
+  if (wild.down !== 256 * 1024 || wild.up !== 0 || wild.peers !== 400 || wild.warm !== 'wifi' || wild.idleBytes !== 0 || !wild.wifiOnly) throw new Error('الحدود الآمنة: ' + JSON.stringify(wild));
+  return { wild };
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

@@ -3069,7 +3069,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ───────────────────────── الإعدادات ─────────────────────────
   // الترتيب في settings-center.js، والصفحات في settings/pages.js وserver-page.js، والضبط في settings/tune.js. هنا فتحها ووصلها.
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
-  const tune = createTune({ el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
+  const tune = createTune({ openPage: (id) => openSettingsPane(id), el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
   teardown.push(() => tune.destroy());
   // الكمبيوتر: القائمة عمود ثابت والصفحة بجانبها. الجوال: صفحة لكل اسم
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
@@ -3166,7 +3166,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */
   function settingsIndex() {
     const out = [];
-    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), ...(supports('translation') ? ['letters'] : []), 'advanced']) {
+    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), ...(supports('translation') ? ['letters'] : []), 'torrent', 'advanced']) {
       if (tune.isTune(id)) out.push(...tuneIndex(id));
       if (!settingsPages().has(id)) continue;
       const box = el('div'), c = categoryOf(id);

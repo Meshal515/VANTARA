@@ -759,6 +759,14 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     /** صحة كل مصدر وسيرفر: النجاح، آخر نجاح/فشل، الزمن، الدومين الحالي. */
+    /** ضبط التورنت من الإعدادات: يُحفظ ليعمل من أول جلسة، ويصل المحرك إن كان يعمل. يرجع ما طُبّق بعد القص. */
+    @PluginMethod
+    fun tuneTorrents(call: PluginCall) {
+        val next = com.vantara.addons.torrent.TorrentTune.save(context, call.data)
+        runCatching { com.vantara.addons.torrent.TorrentEngine.get(context).tuned(next) }
+        call.resolve(JSObject(next.json().toString()))
+    }
+
     /** إعدادات الإضافة نفسها (ConfigurableAnimeSource): قائمة فارغة حين لا شاشة لها. */
     @PluginMethod
     fun sourcePreferences(call: PluginCall) = preferences(call) { id, source -> com.vantara.plugins.SourcePreferences.read(themed(), id, source::setupPreferenceScreen) }
