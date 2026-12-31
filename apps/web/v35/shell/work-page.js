@@ -11,6 +11,7 @@ import { cachedCover, forgetCover, nativeCover, rememberCover } from '../covers.
 import { readTranslateSettings } from '../../lib/translate-settings.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
 import { afterMotion, motionActive } from '../page-motion.js';
+import { arriving, whenArrived } from '../arrival.js';
 import { imageLoadingNode } from '../image-loading.js';
 import { refsOf } from '../../lib/manga-alias-store.js';
 import { supports } from '../../lib/capabilities.js';
@@ -118,14 +119,15 @@ export function createWorkPage(ctx) {
     if (!facts) {
       ctx.state.detailFacts = { ref, status: null, score: null, server: null };
       const title = w._work?.title || w.title?.english || w.title?.romaji || titleOf(w);
-      void Promise.all([
+      // تُسأل بعد أن تصل الصفحة: مكانها محجوز، وطلباتها كانت تأخذ من وقت الضغطة
+      offscreen(w, () => void Promise.all([
         import('../../lib/manga-facts.js').then((m) => m.mangaFacts({ ref, title, alStatus: w.status, alScore: w.averageScore })).catch(() => null),
         sync.ratingsAvg?.(refsOf(ref)) ?? null,
       ]).then(([f, srv]) => {
         if (ctx.state.detailFacts?.ref !== ref) return;
         Object.assign(ctx.state.detailFacts, { status: f?.status ?? null, score: f?.score ?? null, server: srv ? Number(srv.score) || 0 : 0 });
         if (ctx.state.current && String(ctx.state.current.id) === ref) { paintStats(ctx.state.current); renderInfo(ctx.state.current); }
-      });
+      }));
     }
     const status = facts?.status ?? w.status;
     const fromSources = Number(w.averageScore) > 0 ? Number(w.averageScore) / 10 : ctx.state.detailScore?.ref === ref ? ctx.state.detailScore.score : null;
@@ -173,12 +175,12 @@ export function createWorkPage(ctx) {
     }
     if (!(Number(w.averageScore) > 0) && ctx.state.detailScore?.ref !== ref) {
       ctx.state.detailScore = { ref, score: null, done: false };
-      void ratingFor(w._work?.title || w.title?.english || titleOf(w)).then((rated) => {
+      offscreen(w, () => void ratingFor(w._work?.title || w.title?.english || titleOf(w)).then((rated) => {
         if (ctx.state.detailScore?.ref !== ref) return;
         ctx.state.detailScore.done = true;
         if (rated?.score && !rated.adult) ctx.state.detailScore.score = rated.score;
         if (ctx.state.current && String(ctx.state.current.id) === ref) paintStats(ctx.state.current);
-      });
+      }));
     }
   }
 
@@ -223,13 +225,21 @@ export function createWorkPage(ctx) {
     const kick = ctx.q('detailKicker');
     if (kick) kick.textContent = kickerOf(w);
     paintStory(w);
-    renderInfo(w);
+    offscreen(w, renderInfo);
   }
 
-  function renderDetail(w) {
+  /** ما ليس من أول نظرة: بعد أن تصل الصفحة وتهدأ، قطعة قطعة. وصفحة ساكنة تأخذه فورًا. */
+  function offscreen(w, fn) {
+    const page = ctx.q('detail'), ref = String(w.id);
+    if (!arriving(page)) return fn(w);
+    whenArrived(page, () => { if (String(ctx.state.current?.id) === ref) fn(ctx.state.current); }, { calm: true });
+  }
+
+  /** `carded`: الاسم الذي على البطاقة، حين تُبنى الصفحة مما حُفظ من مصدر يسمي العمل باسم آخر. */
+  function renderDetail(w, { carded = null } = {}) {
     // الاسم الذي فتحت به العمل يبقى: كان اسم المصدر يحل محله بعد ثوانٍ (Teenage Mercenary ← Mercenary Enrollment)
     const name = ctx.q('detailTitle'), given = [w.title?.english, w.title?.romaji, w.title].some((t) => typeof t === 'string' && t.trim());
-    const title = name.dataset.for === String(w.id) ? uncut(name) ?? name.textContent : titleOf(w);
+    const title = name.dataset.for === String(w.id) ? uncut(name) ?? name.textContent : carded ?? titleOf(w);
     if (given) name.dataset.for = String(w.id);
     name.textContent = title;
     ctx.q('detailTopTitle').textContent = title;
@@ -396,14 +406,16 @@ export function createWorkPage(ctx) {
     }
     paintStory(w);
     refreshLibraryDetail();
-    paintSimilarTab(w);
-    renderInfo(w);
-    const insightHost = ctx.q('detailInsights');
-    if (insightHost && insightHost.dataset.ref !== String(w.id)) {
-      insightHost.dataset.ref = String(w.id);
-      insightHost.replaceChildren();
-      void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });
-    }
+    offscreen(w, (now) => {
+      paintSimilarTab(now);
+      renderInfo(now);
+      const insightHost = ctx.q('detailInsights');
+      if (insightHost && insightHost.dataset.ref !== String(w.id)) {
+        insightHost.dataset.ref = String(w.id);
+        insightHost.replaceChildren();
+        void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });
+      }
+    });
   }
 
   // ‹3› stateful statements in between stay in shell.js

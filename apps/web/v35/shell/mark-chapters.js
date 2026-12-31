@@ -219,6 +219,8 @@ export function createMarkChapters(ctx) {
     return cell;
   }
 
+  // منسّق واحد لكل الصفوف: toLocaleDateString يصنع منسّقًا جديدًا لكل فصل، ثلث وقت بناء القائمة
+  const DAY = new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'short', numberingSystem: 'latn' }), DAY_YEAR = new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'short', year: 'numeric', numberingSystem: 'latn' });
   function dateLabel(ms) {
     if (!ms) return '';
     const days = Math.floor((Date.now() - ms) / 86_400_000);
@@ -230,12 +232,7 @@ export function createMarkChapters(ctx) {
     }
     if (days < 2) return 'أمس';
     if (days < 7) return `قبل ${countLabel(days, 'day')}`;
-    return new Date(ms).toLocaleDateString('ar', {
-      day: 'numeric',
-      month: 'short',
-      year: days > 330 ? 'numeric' : undefined,
-      numberingSystem: 'latn',
-    });
+    return (days > 330 ? DAY_YEAR : DAY).format(ms);
   }
 
   // ‹2› stateful statements in between stay in shell.js

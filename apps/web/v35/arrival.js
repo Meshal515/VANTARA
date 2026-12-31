@@ -1,0 +1,54 @@
+/**
+ * وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة.
+ *
+ * صفحة العمل كانت تبني كل شيء لحظة الضغطة (قائمة «المزيد» المغلقة، معلومات في تبويب مخفي، أعمال مشابهة أسفل الشاشة) وتكتب ما يصل من
+ * الشبكة في منتصف الحركة، فتتأخر الضغطة ثم تقف الحركة (مقطع المالك، 31 ديسمبر 2026: 0.8 ث ثم 225 و200ms). هنا طابور واحد لكل صفحة:
+ *
+ *   whenArrived(page, fn)                 ما يراه الناظر: يأتي مع آخر إطار من الحركة، كله في الإطار نفسه.
+ *   whenArrived(page, fn, { calm: true }) ما لا يُرى الآن: بعده، قطعة في كل فراغ، فلا يصطدم بأول تمرير.
+ *
+ * بلا حركة (مطفأة، أو صفحة ساكنة): ما يُرى يُنفَّذ فورًا. ولا يكتب هذا الملف حركة: يسأل المحرك (page-motion.js) وحده.
+ */
+import { afterMotion, motionActive } from './page-motion.js';
+
+/** في الطريق: من تثبيتها داخلة أو مغادرة إلى آخر الحركة، ومنه انتظار البوابة والهدوء قبل أن تبدأ. */
+export const arriving = (page) => Boolean(page && (coming.has(page) || motionActive(page) || page.classList?.contains('page-in')));
+
+const coming = new WeakSet(), queues = new WeakMap();
+const frame = (fn) => (typeof globalThis.requestAnimationFrame === 'function' && !globalThis.document?.hidden ? globalThis.requestAnimationFrame(fn) : setTimeout(fn, 16));
+const spare = (fn) => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 16));
+
+/** صفحة تُبنى الآن وستدخل بعد لحظة (المحرك يثبّتها في مهمة لاحقة): ما يُطلب لها من هنا ينتظر مع البقية. */
+export function expectArrival(page) {
+  if (!page || coming.has(page)) return;
+  coming.add(page);
+  queueMicrotask(() => queueMicrotask(() => coming.delete(page)));
+}
+
+export function whenArrived(page, fn, { calm = false } = {}) {
+  let q = page && queues.get(page);
+  if (!q && !calm && !arriving(page)) return fn();
+  if (!q) {
+    q = { now: [], calm: [] };
+    if (page) queues.set(page, q);
+    pump(page, q);
+  }
+  (calm ? q.calm : q.now).push(fn);
+}
+
+function pump(page, q) {
+  if (coming.has(page) || (arriving(page) && !motionActive(page))) return void frame(() => pump(page, q));
+  if (motionActive(page)) return void afterMotion(page, () => pump(page, q));
+  for (const fn of q.now.splice(0)) attempt(fn);
+  spare(function next() {
+    if (arriving(page)) return pump(page, q);
+    for (const fn of q.now.splice(0)) attempt(fn);
+    const fn = q.calm.shift();
+    if (fn) attempt(fn);
+    if (q.calm.length || q.now.length) spare(next); else queues.delete(page);
+  });
+}
+/** خطأ في قطعة لا يُسقط ما بعدها. */
+function attempt(fn) {
+  try { fn(); } catch (error) { globalThis.reportError ? globalThis.reportError(error) : console.error(error); }
+}

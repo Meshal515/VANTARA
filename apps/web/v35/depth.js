@@ -178,6 +178,13 @@ export const lookMotion = (look, { hero, dims }) => depthMotion('anime', look, {
  * @param {{ hero: HTMLElement, bar?: HTMLElement|null, scope: string, styleId: string, spanOf: () => number, active: () => boolean, hostOf?: Function, prefix?: string }} o
  * @returns {() => void} فكّ الربط
  */
+/**
+ * آخر مدى قيس لكل نمط على هذا العرض. صفحة العمل تُركَّب قبل أن تظهر فلا مقاس لها بعد، وقياسها لحظة تركيبها كان يفرض تخطيط الصفحة
+ * كلها وهي نصف مبنية. تبدأ بآخر ما عُرف، والمراقب يصحح بعد أول تخطيط إن اختلف.
+ */
+const spans = new Map();
+/** ورقة أسلوب تُكتب من جديد تعيد حساب أسلوب المستند كله، ولو لم يتغيّر فيها حرف. */
+const write = (tag, css) => { if (tag.textContent !== css) tag.textContent = css; };
 export function mountDepth(section, look, { hero, bar = null, scope, styleId, spanOf, active, hostOf, prefix }) {
   const doc = hero?.ownerDocument ?? globalThis.document;
   let tag = doc.getElementById(styleId);
@@ -188,18 +195,20 @@ export function mountDepth(section, look, { hero, bar = null, scope, styleId, sp
   }
   const spec = depthSpecOf(section, look);
   if (!spec.length) {
-    tag.textContent = '';
+    write(tag, '');
     // الشريط ينطوي مع البطل حتى في نمط بلا طبقات عمق
     return bar ? bindCollapsingHero({ hero, bar, active }) : () => {};
   }
-  const dims = { span: spanOf() || 300, vh: globalThis.innerHeight || 800 };
+  const key = `${section}|${look}|${globalThis.innerWidth || 0}`;
+  const dims = { span: spans.get(key) || spanOf() || 300, vh: globalThis.innerHeight || 800 };
   const motion = depthMotion(section, look, { hero, dims, scope, spec, ...(hostOf ? { hostOf } : {}), ...(prefix ? { prefix } : {}) });
-  tag.textContent = motion.css();
+  write(tag, motion.css());
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
     const next = { span: spanOf() || dims.span, vh: globalThis.innerHeight || dims.vh };
     if (next.span === dims.span && next.vh === dims.vh) return;
     Object.assign(dims, next);
-    tag.textContent = motion.css();
+    spans.set(key, dims.span);
+    write(tag, motion.css());
   }) : null;
   ro?.observe(hero);
   const unbind = bindCollapsingHero({ hero, bar, layers: motion.layers, active });
