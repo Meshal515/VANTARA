@@ -19,7 +19,7 @@
 
 .v35 {
   /* ── المقاسات ── */
-  --gutter: var(--sp-16);
+  --gutter: 16px;
   --tap: 44px;
   --nav-h: 58px;
   /* الشريط العائم: ارتفاعه وبعده عن الحافة، وما تحجزه الصفحات تحته */
@@ -337,9 +337,9 @@ html,
   pointer-events: none;
 }
 .v35 .brand {
-  font-size: var(--fs-body);
+  font-size: 14px;
   line-height: 1;
-  font-weight: var(--fw-strong);
+  font-weight: 760;
   letter-spacing: 3px;
   color: var(--text-1);
   direction: ltr;
@@ -350,8 +350,8 @@ html,
   pointer-events: auto;
   display: grid;
   justify-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-4) var(--sp-12);
+  gap: 3px;
+  padding: 4px 14px;
   border: 0;
   background: none;
   color: inherit;
@@ -365,20 +365,20 @@ html,
 .v35 .brand-lockup {
   display: grid;
   justify-items: center;
-  gap: var(--sp-6);
+  gap: 5px;
   direction: ltr;
 }
 .v35 .brand-lockup .brand {
-  margin-right: calc(-1 * var(--sp-2));
+  margin-right: -3px;
 }
 .v35 .brand-section {
   display: grid;
-  font-size: var(--fs-badge);
+  font-size: 9.5px;
   line-height: 1;
-  font-weight: var(--fw-strong);
+  font-weight: 700;
   letter-spacing: 3.5px;
   color: var(--accent-text);
-  margin-right: calc(-1 * var(--sp-4));
+  margin-right: -3.5px;
 }
 .v35 .brand-word {
   grid-area: 1 / 1;
@@ -2459,7 +2459,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 
 @media (max-width: 370px) {
   .v35 {
-    --gutter: var(--sp-12);
+    --gutter: 14px;
   }
 }
 @media (min-width: 700px) {

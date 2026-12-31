@@ -19,9 +19,12 @@ const SKIP_DIR = /(^|\/)(node_modules|server-bundle|vendor|test-support|data|fon
 /** ما يبقى بيده، ولماذا. `sel` على المحدِّد، و`prop` على الخاصية، و`js` على سطر JS. لا يُضاف شيء بلا سبب. */
 export const EXEMPT = [
   { file: /^v35\/tokens\.css$/, why: 'مكان الرموز نفسه' },
+  { file: /^v35\/manga-home-phone\.css$/, why: 'رئيسية المانجا على الجوال مقفلة بقيمها المعتمدة (المالك: «الجوال لا تلمسها نهائيًا»)' },
   { file: /^old-webview/, why: 'صفحة مستقلة لنظام قديم لا يحمّل CSS التطبيق' },
   { file: /./, prop: /^(-webkit-)?mask/, why: 'القناع يقرأ الشفافية وحدها، ولونه لا يُرى' },
   { file: /^v35\/profile\.css$/, sel: /hue|rainbow|spectrum|pcp|picker/, prop: /background/, why: 'منتقي الألوان: طيف الألوان هو المحتوى' },
+  { file: /./, sel: /\.brand(-section|-word|-lockup|-box)?\b(?!-dock)/, prop: /^(font|font-size|font-weight|line-height|letter-spacing|gap|margin|padding)/, why: 'كلمة VANTARA واسم القسم في رأس الرئيسية: شعار مرسوم لا نص، ومعتمد' },
+  { file: /./, prop: /^--gutter$/, why: 'حافة الصفحة لكل عرض شاشة: رمز بنفسه، معتمد مع الرئيسيات' },
   { file: /^v35\/server-sheet\.css$/, sel: /an-pick$/, prop: /^--fs-/, why: 'ورقة السيرفرات على الكمبيوتر تُقرأ من أبعد: درجة أعلى من السلّم نفسه، بأرقامه' },
   { file: /./, value: /var\(--pf-/, prop: /^--/, why: 'بطاقات الملف: لونها يختاره صاحب الملف، والحرفي احتياطه' },
 ];

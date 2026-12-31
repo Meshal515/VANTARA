@@ -16,7 +16,7 @@
 
 @media (min-width: 700px) {
   .v35 {
-    --gutter: var(--sp-24);
+    --gutter: 28px;
     --wide-max: 1640px;
   }
   .v35 .app {
@@ -156,7 +156,7 @@
 @media (min-width: 1024px) {
   .v35 {
     --rail-w: 248px;
-    --gutter: var(--sp-40);
+    --gutter: 40px;
   }
   .v35 .app {
     width: auto;
@@ -621,7 +621,7 @@
 @media (min-width: 1440px) {
   .v35 {
     --rail-w: 272px;
-    --gutter: var(--sp-48);
+    --gutter: 48px;
   }
   .v35 .grid {
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
