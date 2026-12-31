@@ -886,18 +886,30 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
   const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
   const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  /**
+   * زر من أزرار المشغّل. قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة.
+   * والقراءة أبطأ من بقاء الأزرار (خمس ثوانٍ): يُعرف مكان الزر، ثم تُنتظر حتى تختفي، ثم تُظهرها لمسة ويُلمس الزر فورًا.
+   */
+  const control = async (text) => {
+    const mid = Math.round(size[0] / 2), show = () => device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`);
+    let seen = await screen();
+    for (let i = 0; i < 4 && !seen.some((x) => x.text === 'تشغيل'); i++) {
+      await show(); await wait(500);
+      await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
+      seen = await screen();
+    }
+    const at = seen.find((x) => x.text === text);
+    if (!at) { steps.tree = seen.map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); }
+    await wait(5_600); await show(); await wait(450);
+    await device.shell(`input tap ${Math.round(at.x)} ${Math.round(at.y)}`); await wait(900);
+    return seen;
+  };
   /** يفتح المشغّل ويرجع الصوت المختار كما تقوله قائمته. */
   const plays = async (episode, shot) => {
     await page.evaluate(playLanguages, { video, episode });
     const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
     await wait(5_000);
-    // قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة
-    const mid = Math.round(size[0] / 2);
-    for (let i = 0; i < 4 && !(await screen()).some((x) => x.text === 'تشغيل'); i++) {
-      await device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`); await wait(500);
-      await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
-    }
-    await press('الصوت');
+    await control('الصوت');
     const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
     await device.screenshot({ path: join(OUT, `${shot}.png`) });
     if (names.some((n) => !list.some((x) => x.text === n))) { steps.list = list.map((x) => x.text).filter(Boolean); fail('أصوات الملف ليست كلها في القائمة'); }
@@ -906,6 +918,8 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const leave = async () => { for (let i = 0; i < 4 && /PlayerActivity/.test(await resumed()); i++) { await device.shell('input keyevent 4'); await wait(900); } };
   try {
     await page.evaluate(forgetLanguages); await page.reload(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    // القشرة هي من يسمع اختيار المشغّل ويحفظه (shell/tune.js)، كما هي عند المستخدم حين يفتح حلقة
+    await boot(page, { section: 'anime' });
     await page.evaluate(openLanguages);
     steps.settings = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
     await page.screenshot({ path: join(OUT, 'tune-languages.png') }).catch(() => {});
@@ -925,9 +939,8 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     steps.watching = await page.evaluate(setWatching);
     await plays(4, 'tune-player-watching');
     await device.shell('input keyevent 4'); await wait(700);
-    let bar = await screen(); if (!bar.some((x) => x.text === 'المزيد')) { await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); bar = await screen(); }
+    const bar = await control('المزيد');
     steps.jump = bar.map((x) => x.text).filter((t) => /^(?:تقديم|رجوع) \d/.test(t));
-    await press('المزيد');
     steps.more = (await screen()).map((x) => x.text).filter(Boolean);
     await device.screenshot({ path: join(OUT, 'tune-player-more.png') });
     if (!steps.jump.includes('تقديم 30 ثانية') || !steps.more.includes('تعمل بعد 5 ثوانٍ') || !steps.more.includes('مؤقت النوم')) fail('ضبط المشاهدة لم يصل المشغّل');

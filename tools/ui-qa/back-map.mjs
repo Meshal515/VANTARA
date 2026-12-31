@@ -2,7 +2,7 @@
 // الصحيح: الشاشة نفسها، بتبويبها وموضع تمريرها (±4px)، وعقدها نفسها (لا إعادة رسم)، وصورها لا تظهر ثم تختفي.
 // التطبيق الحقيقي على خادم حقيقي في هذه العملية (server-rig.mjs)، وبزر رجوع أندرويد وEsc وزر الشاشة. لا يثبت WebView أندرويد.
 //   node --experimental-transform-types --no-warnings tools/ui-qa/back-map.mjs [phone|pc] [أساس,أساس] ; OUT=map.json SHOTS=dir DOORS=14
-// متصفح واحد يمر على المسارات متتابعة. BUDGET=90: يقف بعد 90 ثانية ويخرج بـ3، والتشغيل التالي بالـOUT نفسه يكمل من حيث وقف.
+// متصفح واحد يمر على المسارات متتابعة. BUDGET=90: يقف بعد 90 ثانية ويخرج بـ3، والتشغيل التالي بالـOUT نفسه يكمل من حيث وقف. RETRY=1: يعيد ما فيه خطأ وحده.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { sleep } from './app-rig.mjs';
 import { launchOnServer } from './server-rig.mjs';
@@ -11,6 +11,13 @@ import { seed } from './back-seed.mjs';
 const SIZE = process.argv[2] ?? 'phone', ONLY = (process.argv[3] ?? '').split(',').filter(Boolean), DOORS = Number(process.env.DOORS ?? 14), SHOTS = process.env.SHOTS;
 const phone = SIZE === 'phone', OUT = process.env.OUT, BUDGET = Number(process.env.BUDGET ?? 0) * 1000, STARTED = Date.now();
 const saved = OUT && existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : {};
+// RETRY=1: ما فيه خطأ يُقاس من جديد (بعد إصلاحه)، والبقية كما هي
+if (process.env.RETRY && saved.rows) {
+  const again = new Set(saved.rows.filter((x) => x.bad?.length).map((x) => x.base));
+  saved.rows = saved.rows.filter((x) => !again.has(x.base));
+  saved.done = saved.done.filter((k) => !again.has(k.split('|')[0]));
+  saved.tried = saved.tried.filter((k) => !again.has(k.split('>')[0]));
+}
 let more = false;
 const late = () => { if (BUDGET && Date.now() - STARTED > BUDGET) more = true; return more; };
 
@@ -58,7 +65,7 @@ const EYE = () => {
   const doors = (max) => {
     const byKind = new Map();
     for (const n of document.querySelectorAll('button, a[href], [role="button"], [role="link"], .work-card, input[type="search"]')) {
-      if (n.closest(NO) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
+      if (n.closest(NO) || (W() > 1000 && n.closest('.drawer')) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
       const name = (n.getAttribute('aria-label') || n.textContent || n.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
       const card = n.querySelector('img') || n.matches('.work-card, [data-ref], [data-work-id]'), cls = String(n.className?.baseVal ?? n.className).split(' ')[0];
@@ -106,8 +113,8 @@ function verdict(s0, s2, c, frames, lit) {
   if (!near(s0.y, s2.y)) bad.push(`التمرير ${s2.y} لا ${s0.y}`);
   for (const [k, [t, l]] of Object.entries(s0.inner)) { const now = s2.inner[k] ?? [0, 0]; if (!near(t, now[0]) || !near(l, now[1])) bad.push(`تمرير ${k} ${now} لا ${[t, l]}`); }
   if (!bad.length && c.placed < 0.8) bad.push(`${Math.round(c.placed * 100)}% مما كان يُرى في مكانه، غاب: ${c.gone.slice(0, 4).join(' · ')}`);
-  // دون النصف: صف تغيّر ما يقوله (صارت مقروءة) لا شاشة أُعيد رسمها، ويُذكر ملاحظة
-  if (!bad.length && c.same < 0.5) bad.push(`أُعيد رسمها (${Math.round((1 - c.same) * 100)}% عقد جديدة: ${c.made.slice(0, 5).join(' · ')})`);
+  // العيب شاشة أُعيدت بصورها (تغيب وتُطلب). نص رُسم كما هو في موضعه لا يُرى، وصف تغيّر ما يقوله (صارت مقروءة): ملاحظة
+  if (!bad.length && c.same < 0.5 && c.made.some((k) => k.startsWith('img '))) bad.push(`أُعيد رسمها (${Math.round((1 - c.same) * 100)}% عقد جديدة: ${c.made.slice(0, 5).join(' · ')})`);
   // كملت الصور ثم نقصت ثم كملت: ومضة. ما نقص ولم يرجع صورة استُبدلت بأوضح منها، والمقارنة أعلاه تحكم عليها
   const enough = (n) => n >= lit * 0.9, full = frames.findIndex(([, n]) => enough(n)), after = full < 0 || lit < 2 ? [] : frames.slice(full), low = after.findIndex(([, n]) => n < lit * 0.6);
   const dip = low >= 0 && after.slice(low).some(([, n]) => enough(n)) ? after[low] : null;
@@ -126,9 +133,9 @@ const click = (sel) => p.evaluate((s) => { const n = [...document.querySelectorA
 const byText = (sel, text) => p.evaluate(([s, t]) => { const n = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width && x.textContent.replace(/\s+/g, ' ').trim().startsWith(t)); if (!n) throw new Error(`لا يوجد «${t}»`); n.click(); }, [sel, text]);
 const hw = async (ms = 1100) => { await p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })); await sleep(ms); };
 const scrollTo = async (y) => { await p.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), y); await sleep(450); };
-const nav = async (arg) => { if (phone) await click(`#bottomNav [data-arg="${arg}"]`); else await click(`.drawer-item[data-key="${arg}"], [data-arg="${arg}"]`); await sleep(1300); };
+const nav = async (arg) => { if (phone) await click(`#bottomNav [data-arg="${arg}"]`); else await click(arg === 'search' ? '[data-act="openSearch"]' : `.drawer [data-key="${arg}"]`); await sleep(1300); };
 const drawer = async (key) => { if (phone) { await click('[data-act="openDrawer"]'); await sleep(700); } await click(`.drawer [data-key="${key}"]`); await sleep(1500); };
-const section = async (id) => { if (await p.evaluate((s) => document.querySelector('.v35').dataset.section === s, id)) return; if (phone) { await nav('home'); await click('#sectionSwitch'); await sleep(650); await click(`#secOpt-${id}`); } else await click(`.drawer [data-section="${id}"], .drawer [data-key="${id}"]`); await sleep(2200); };
+const section = async (id) => { if (await p.evaluate((s) => document.querySelector('.v35').dataset.section === s, id)) return; if (phone) { await nav('home'); await click('#sectionSwitch'); await sleep(650); await click(`#secOpt-${id}`); } else await click(`.drawer-section[data-arg="${id}"]`); await sleep(2200); };
 const settings = (name) => async () => { await (phone ? nav('settings') : drawer('settings')); if (name) { await byText('.page.active .setting, .page.active button', name); await sleep(1100); } };
 const first = (sel) => async () => { await p.locator(`${sel} >> visible=true`).first().click(); await sleep(2400); };
 const social = (tab) => async () => { await drawer('friends'); if (tab) { await byText('.social-tab, [role="tab"]', tab); await sleep(900); } };
@@ -153,7 +160,7 @@ const BASES = {
   animeWork: { say: 'صفحة عمل أنمي', to: async () => { await section('anime'); await nav('home'); await first('#animeHome .an-card')(); }, y: [0, 520] },
   cinemaWork: { say: 'صفحة عمل سينما', to: async () => { await section('cinema'); await nav('home'); await first('#cinemaHome .cn-poster')(); }, y: [0, 520] },
   profile: { say: 'ملفي', to: async () => { await click('[data-act="drawerNavigate"][data-arg="profile"]'); await sleep(1900); }, tabs: '.pf-tab', y: [0, 640] },
-  friend: { say: 'ملف صديق', to: async () => { await social('الأصدقاء')(); await byText('.page.active button, .page.active [role="button"]', 'سارة'); await sleep(1700); }, y: [0, 500] },
+  friend: { say: 'ملف صديق', to: async () => { await social('النشاط')(); await click('[aria-label="ملف سارة"]'); await sleep(1700); }, y: [0, 500] },
   chats: { say: 'الأصدقاء', to: social(null), y: [0] },
   activity: { say: 'النشاط', to: social('النشاط'), y: [0] },
   notices: { say: 'الإشعارات', to: social('الإشعارات'), y: [0] },
@@ -181,6 +188,8 @@ async function reach(base) {
 }
 const back = { hw: () => p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })), esc: () => p.keyboard.press('Escape'), ui: async (over) => { const b = await p.evaluate((o) => window.__eye.button(o), over); if (!b) return false; await tap(b); return true; } };
 
+// على الكمبيوتر Esc هو زر الرجوع
+const WAYS = phone ? ['hw', 'esc', 'ui'] : ['esc', 'ui'];
 async function stage(id, base, tab, y) {
   const key = `${id}|${tab?.i ?? ''}|${y}`;
   if (done.has(key) || late()) return;
@@ -196,7 +205,7 @@ async function stage(id, base, tab, y) {
     if (done.has(mine)) continue;
     if (late()) return;
     done.add(mine); // يُحفظ مع صفوفه بعد طرقه كلها، فما انقطع في منتصفه يُعاد
-    for (const way of ['hw', 'esc', 'ui']) {
+    for (const way of WAYS) {
       let label = null, s0 = null;
       if (base.over) { label = await p.evaluate(() => window.__eye.next()); s0 = await snap(label); await see(); }
       let spot = await p.evaluate((n) => window.__eye.at(n), i);
@@ -206,10 +215,10 @@ async function stage(id, base, tab, y) {
       const srcs = [...new Set(s0.items.filter((x) => x.img).map((x) => x.k.slice(4)))];
       await tap(spot); await sleep(500); await settle();
       const s1 = await snap();
-      if (!opened(s0, s1)) { if (way === 'hw') rows.push({ base: id, from: name, door: door.name || door.cls, skip: true }); if (compare(s0, s1, null).placed < 0.95) await set(); break; }
+      if (!opened(s0, s1)) { if (way === WAYS[0]) rows.push({ base: id, from: name, door: door.name || door.cls, skip: true }); if (compare(s0, s1, null).placed < 0.95) await set(); break; }
       const where = `${s1.page}${s1.layers.filter((l) => !s0.layers.includes(l)).map((l) => `+${l}`).join('')}`, to = `${id}>${where}`;
       // الطرق الثلاث لكل وجهة مرة من كل أساس، وزر الجهاز لكل باب
-      if (way !== 'hw' && tried.has(`${to}|${way}`)) { await back.hw(); await sleep(900); await settle(1500); continue; }
+      if (way !== WAYS[0] && tried.has(`${to}|${way}`)) { await back.hw(); await sleep(900); await settle(1500); continue; }
       tried.add(`${to}|${way}`);
       const over = s1.layers.filter((l) => !s0.layers.includes(l));
       // فتح مستويين (صفحة العمل وورقة فوقها): الرجوع الأول يغلق الورقة وحدها، والثاني يعيد إلى الأساس

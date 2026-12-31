@@ -388,6 +388,8 @@
 
 .v35 .st-group { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
 .v35 .st-group:first-child { margin-top: 4px; }
+/* ضبط تحت مجموعة أخرى في الصفحة نفسها («المحتوى» ثم «التحميل»): أول عنوانه عنوان مجموعة جديدة لا رأس صفحة */
+.v35 .st-group ~ * .st-group:first-child { margin-top: 30px; }
 .v35 .st-group > h2 { margin: 0 2px 4px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--text-3); }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) div.setting { cursor: default; }

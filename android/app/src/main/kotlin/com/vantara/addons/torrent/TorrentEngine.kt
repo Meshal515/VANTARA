@@ -1351,7 +1351,9 @@ class TorrentEngine internal constructor(
         const val PERMANENT_STALL_MS = 3 * 60_000L
         const val SCHEME = "vantara-torrent"
         /** libtorrent مخصص بتعديلي VANTARA (0001 و0002) مربوط في هذا البناء؛ بدونه يبقى السلوك الأصلي حرفيًا. */
-        val PATCHED: Boolean = com.vantara.app.BuildConfig.VANTARA_PATCHED_TORRENT && android.os.Process.is64Bit()
+        val PATCHED: Boolean = com.vantara.app.BuildConfig.VANTARA_PATCHED_TORRENT && process64()
+        /** النسخة المعدّلة لـ64 بت وحدها. خارج الجهاز (اختبارات JVM) لا جواب للنظام: فلا يسقط تحميل المحرك كله بسؤاله. */
+        private fun process64(): Boolean = runCatching { android.os.Process.is64Bit() }.getOrDefault(true)
         internal const val CRITICAL_PIECES = 2
         internal const val STALL_CAP_MS = 1000
         internal const val HEDGE_MS = 750

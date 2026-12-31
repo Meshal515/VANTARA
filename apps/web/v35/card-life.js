@@ -242,6 +242,14 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     if (focus) mine.focus();
     return true;
   }
+  /** صاحبها أغلقها: التركيز يرجع إلى بطاقته، ولا تنفتح من جديد وهو واقف عليها. */
+  function dismiss() {
+    if (!opened) return;
+    const card = opened.card, back = inWindow(doc.activeElement) || opened.pinned;
+    settle(); muted = card; shut();
+    if (back) card.focus?.({ preventScroll: true });
+    settle();
+  }
   function shut(o) { const w = opened; opened = null; w?.close(o); if (w) closedAt = win.performance.now(); }
 
   // ───── المؤشر ─────
@@ -343,10 +351,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     }
     if (e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation();
-      const back = inWindow(doc.activeElement) || opened.pinned ? opened.card : null;
-      settle(); muted = opened.card; shut();
-      back?.focus?.({ preventScroll: true });
-      settle();
+      dismiss();
       return;
     }
     if (e.key === 'Tab') {
@@ -384,7 +389,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     /** نافذة هذه البطاقة تتولى الضغطة المطولة على هذه الشاشة؟ (الجوال تبقى له ورقته) */
     takes: (card) => ours('touch') && Boolean(card && describe(card)),
     open: (card, o) => open(card, { hold: true, ...o }).then((ok) => { if (ok) opened.pinned = true; return ok; }),
-    close: shut,
+    close: shut, dismiss,
     get opened() { return opened; },
     /** كم بطاقة حية الآن، وهل الحلقة تعمل: للقياس. */
     state: () => ({ live: live.size, running: Boolean(frame), windows: windows.count() }),
