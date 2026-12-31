@@ -1146,7 +1146,7 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
   const opening = await page.evaluate(openingUnderLoad);
-  if (!opening.still && (opening.dimming !== 0 || opening.most !== 1 || opening.cover < 0.95 || opening.left || !opening.clean || opening.answered > 1500)) throw new Error('فتح عمل والمعالج مشغول: ' + JSON.stringify(opening));
+  if (!opening.still && (opening.dimming !== 1 || opening.most !== 1 || opening.cover < 0.95 || opening.back > 0.05 || opening.left || !opening.clean || opening.answered > 1500)) throw new Error('فتح عمل والمعالج مشغول: ' + JSON.stringify(opening));
   const seasons = await page.evaluate(openSeasons);
   if (seasons.cards !== 3 || seasons.images !== 3 || String(seasons.words) !== 'false,true,true' || String(seasons.wide) !== 'true,false,false' || !seasons.same || seasons.title !== 'الموسم الثالث' || seasons.action !== 'ابدأ الموسم' || seasons.episodes !== 6 || !seasons.opened || !seasons.closed || seasons.stretch > 0.06 || seasons.drag.stayed !== 'الموسم الثالث' || seasons.drag.landed !== 'الموسم الثاني' || !seasons.onScreen || seasons.overflow.length || seasons.sideways > 1) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };

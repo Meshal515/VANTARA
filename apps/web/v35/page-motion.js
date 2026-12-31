@@ -350,6 +350,7 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
   // بدأت الجديدة: يكتمل الستار أمامها من حيث وصل، وينتهي معها في إطار واحد (لو سبقته لنزلت تحته فاسودّت الشاشة لحظة)
   const finish = ahead ? () => {
     const a = fade(veil.node, from(COVER, Number(globalThis.getComputedStyle?.(veil.node)?.opacity ?? 0) || 0.02), SOON), stop = active.get(page);
+    ahead.motion.cancel(); // حركة واحدة على الستار: اثنتان معًا لا يسرّعهما المحرك، فتقع إطاراتهما على الخيط الرئيسي
     a.onfinish = () => stop?.();
   } : null;
   track(page, animations, () => {

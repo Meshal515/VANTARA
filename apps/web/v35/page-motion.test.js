@@ -91,6 +91,7 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     expect(veil().anims).toHaveLength(1);
     await tick(348);
     expect([started(), veil().anims.length, track(veil().anims[1], 'opacity').at(-1)]).toEqual([[1, 1], 2, [null, 1]]);
+    expect(veil().anims[0].cancel).toHaveBeenCalledOnce(); // لا حركتان معًا على الستار (رحلة المحاكي: most 2)
     // الستار لا يسبق الصفحة: لو زال قبلها، أو بقي بعدها، لاسودّت الشاشة لحظة
     expect(veil().anims[1].opts.duration).toBe(b.anims[0].opts.duration);
     expect(track(b.anims[0], 'opacity')).toEqual([[null, UNSEEN], [null, 1]]); // لا انتظار ثانٍ لستار بدأ قبلها

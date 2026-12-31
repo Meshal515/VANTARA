@@ -17,7 +17,11 @@ export async function recoverWatchJourney({ device, pkg }) {
     setResidency({ mode: RESIDENCY_MODES.LOCAL_ACCOUNT, serverId: null, accountId: out.account.userId });
     return out.account.userId;
   });
-  await wait(1500); // التخزين يصل القرص قبل الإيقاف
+  // الحساب يصل قرص الجهاز قبل الإيقاف. WebView يؤخر كتابة localStorage حتى خمس ثوانٍ بعد كتابة قبلها، وانتظار ثابت (1.5ث) كفى مرة وخان حين
+  // أُعيدت الرحلة على جهاز كتب للتو (31 ديسمبر 2026): أقلع التطبيق بالحساب السابق فبقيت النقطة في مكانها
+  const onDisk = async () => String(await device.shell(`run-as ${pkg} sh -c 'grep -l "${userId.split(':').at(-1)}" "app_webview/Default/Local Storage/leveldb/"* 2>/dev/null'`)).trim() !== '';
+  for (let i = 0; i < 30 && !(await onDisk()); i += 1) await wait(500);
+  await wait(1500);
   await device.shell(`am force-stop ${pkg}`);
   const point = { userId, section: 'anime', animeId: '21', title: 'Journey Anime', poster: null, episode: 5, positionMs: 600_000, durationMs: 1_440_000, watchedRatio: 0.42, at: Date.now() - 60_000 };
   const encoded = Buffer.from(JSON.stringify([point])).toString('base64');
