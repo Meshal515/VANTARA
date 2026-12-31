@@ -10,7 +10,6 @@
  * - فصل صارم للحالات السبع: loading / success / empty / verification_required / error / cached_stale / revalidating.
  *   ممنوع Skeleton أبدي أو مستطيلات سوداء ثابتة.
  */
-import { glyph } from './icons.js';
 import { normalizeTitle } from '../lib/catalog.js';
 import { ARABIC, isLatestSafeSource, sourceTier } from '../lib/source-policy.js';
 import { imageLoadingNode } from './image-loading.js';
@@ -100,7 +99,7 @@ export function resolveSourceState(feed, { pendingVerification = false, cycleAct
 }
 
 function chevronSvg() {
-  return glyph('chevron', { size: 14 });
+  return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 }
 
 const normKey = (t) => normalizeTitle(t);

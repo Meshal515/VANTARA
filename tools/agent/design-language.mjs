@@ -400,6 +400,7 @@ export const DRAWN = [
   { file: 'v35/moment/card.js', why: 'علامة «اللحظة»: مثلث يمتلئ مع الوقت', max: 1 },
   { file: 'desktop/overlay.js', why: 'زر يتحول من تشغيل إلى إيقاف', max: 1 },
   { file: 'v35/work-looks.js', why: 'خط متقطع يتمدد، لا رمز', max: 1 },
+  { file: 'v35/latest-hub.js', why: 'سهم «الكل» في رئيسية المانجا على الجوال: مقفلة بأمر المالك', max: 1 },
 ];
 export function drawnOutside() {
   const hits = [];
