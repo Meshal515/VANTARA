@@ -165,9 +165,45 @@ describe('Batch 8 Engineering Loop — Works, Latest Hub, Updates View, Shell Up
       const countAtSettle = updates.length;
       expect(updates[updates.length - 1]).toEqual({ description: '', settled: true });
 
-      // Advance past FIRST_OPEN_HOLD_MS (3500ms): no post-settle update may fire!
+      // Advance past FIRST_OPEN_HOLD_MS (700ms): no post-settle update may fire!
       await vi.advanceTimersByTimeAsync(4000);
       expect(updates.length).toBe(countAtSettle);
+    } finally {
+      vi.doUnmock('../lib/extension-engine.js');
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  // «ممكن يكتشف الفصول في أقل من ثانية؟ بالذات المانجا» (المالك، 31 ديسمبر 2026): كانت تصل وتُمسك 3.5 ث حتى يرد غير مصدرها
+  it('أول فتحة لعمل من مصدر واحد: فصوله تُعرض في أقل من ثانية وبقية المصادر لم ترد، ثم يكبر العدد حين ترد', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.resetModules();
+    const { IDBFactory } = await import('fake-indexeddb');
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const chapters = (n, host) => Array.from({ length: n }, (_, i) => ({ chapterNumber: i + 1, name: `الفصل ${i + 1}`, url: `/${host}/${i + 1}` }));
+    let answer;
+    vi.doMock('../lib/extension-engine.js', () => ({
+      default: {
+        isAvailable: () => true,
+        sources: async () => [{ id: 'ar.first', label: 'First', lang: 'ar' }, { id: 'ar.slow', label: 'Slow', lang: 'ar' }],
+        series: async (id, manga) => ({ manga, chapters: chapters(id === 'ar.first' ? 36 : 60, id) }),
+        chapters: async (id) => chapters(id === 'ar.first' ? 36 : 60, id),
+        search: (id) => (id === 'ar.slow' ? new Promise((done) => { answer = () => done({ mangas: [{ title: 'Quiet Blade Saga', url: '/slow/1' }] }); }) : Promise.resolve({ mangas: [] })),
+        onSourcesChanged: () => {},
+      },
+    }));
+    try {
+      const { loadWork } = await import('./works.js');
+      const seen = [], t0 = Date.now();
+      const done = loadWork({ id: 'ext:quiet blade saga', title: { english: 'Quiet Blade Saga' }, _work: { key: 'quiet blade saga', title: 'Quiet Blade Saga', editions: [{ sourceId: 'ar.first', label: 'First', manga: { title: 'Quiet Blade Saga', url: '/m/1' } }] } },
+        { onUpdate: (full) => seen.push([Date.now() - t0, full._chapters?.length ?? 0]) });
+      await vi.waitFor(() => { if (!answer) throw new Error('لم يُسأل المصدر الثاني بعد'); });
+      await vi.advanceTimersByTimeAsync(1000 - (Date.now() - t0));
+      expect(seen.at(-1)?.[1]).toBe(36);
+      answer();
+      const full = await done;
+      expect(full._chapters).toHaveLength(60);
     } finally {
       vi.doUnmock('../lib/extension-engine.js');
       vi.unstubAllGlobals();
