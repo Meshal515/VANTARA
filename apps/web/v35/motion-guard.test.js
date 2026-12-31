@@ -23,7 +23,7 @@ const KNOWN_LAYOUT = new Set([
   'v35.css|.v35 .receipt-person span|max-width',
   'v35/core.css|.v35 .dock-sq|width',
   'v35/core.css|.v35 .progress-bar > i|width',
-  'v35/core.css|.v35 .switch-input::after|left,width',
+  'v35/core.css|:is(.v35, .vacct) .switch-input::after|left,width', // المفتاح المشترك نفسه، ويقرؤه الآن الدخول أيضًا
   'v35/core.css|.v35 .insights-bar|width',
   'v35/core.css|.v35 .tl-job__bar span|width',
   'v35/core.css|.v35 .ins-pav|left,top',
