@@ -139,12 +139,17 @@ describe('المزايا الإضافية', () => {
   });
 });
 
-it('رسوم المعاينة: الرسام والرخصة داخل التطبيق، في آخر «المساعدة»', () => {
+// قرار المالك (31 ديسمبر 2026): سطر «رسوم المعاينة» صار صفحة لكل ما ليس لنا، وفيها الرسامون (شرط رخصتهم)
+it('الحقوق والتراخيص: سطر واحد في آخر «المساعدة»، وكل اسم يفتح موقع صاحبه، والرسامون برخصهم', () => {
   const a = app('member'), last = a.rows(a.open('about')).at(-1);
-  expect(last.title).toBe('رسوم المعاينة');
-  last.node.onclick();
-  expect(sheets.at(-1).textContent).toMatch(/مقصوصة ومعالجة.*David Revoy.*CC BY 4\.0/);
-  expect([...sheets.at(-1).querySelectorAll('a')].every((n) => n.getAttribute('href').startsWith('https://') && n.getAttribute('rel') === 'noopener noreferrer')).toBe(true);
+  expect([last.title, a.goes(last)]).toEqual(['الحقوق والتراخيص', 'openSettingsPane:rights']);
+  const body = a.open('rights'), text = body.textContent;
+  expect(body.querySelector('p').textContent).toBe('لا ترتبط فانتارا بأي خدمة أو مشروع مذكور هنا، ولا تحظى بتأييده.'); // أول ما يُقرأ
+  expect(text).toMatch(/تستعملها فانتارا، ولا ترتبط بها ولا تحظى بتأييدها.*AniList/);
+  expect(text).toMatch(/مقصوصة ومعالجة.*David Revoy.*CC BY 4\.0/);
+  const taps = [...body.querySelectorAll('button')];
+  expect(taps.length).toBeGreaterThan(50);
+  for (const b of taps) { a.calls.length = 0; b.onclick(); expect(a.calls[0], b.textContent).toMatch(/^openLink:https:\/\//); }
 });
 
 it('الشرائح تتوزع بالتساوي: لا خيار وحيدًا في سطر', () => {

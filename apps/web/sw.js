@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '707b793de721005c2e6649ee6d1b7f2f7902c884ba1e5421d08499984772a468';
+const SHELL_DIGEST = '24c87b2968a5bc6165bac444b9463a667aa5688e75f6ff4729b5a178fb479c04';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -402,7 +402,6 @@ const SHELL = [
   '/v35/live-preview/index.js',
   '/v35/live-preview/demo-works.js',
   '/v35/live-preview/realm.js',
-  '/v35/live-preview/art-credit.js',
   '/v35/settings/home-studio.js',
   '/v35/settings/appearance-studio.js',
   '/v35/settings/own-art.js',
@@ -422,6 +421,8 @@ const SHELL = [
   '/v35/settings/catalog-picker.js',
   '/v35/settings/source-settings.js',
   '/v35/settings/set-editor.js',
+  '/v35/settings/rights-marks.js',
+  '/v35/settings/rights-page.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -597,6 +598,7 @@ const SHELL = [
   '/lib/manga-kinds.js',
   '/lib/qr.js',
   '/lib/servers-look.js',
+  '/lib/credits.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

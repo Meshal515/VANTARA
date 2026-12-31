@@ -3538,8 +3538,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     };
   }
-  /** بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل. */
-  const appShown = () => { const v = deps.version || RELEASE.version; return apkVersion && apkVersion !== deps.version ? `${v} · أندرويد ${apkVersion}` : v; };
+  /** رقم واحد. ورقم الـAPK بجانبه فقط حين يسبقه تحديث الواجهة: وصف الـAPK يبدأ بالرقم نفسه ثم توقيعه واسم حزمته، فكان الرقم يتكرر (المالك، 31 ديسمبر 2026). */
+  const appShown = () => { const v = deps.version || RELEASE.version, apk = String(apkVersion ?? '').match(/^\D*(\d+(?:\.\d+)+)/)?.[1]; return apk && apk !== v ? `${v} · أندرويد ${apk}` : v; };
   let settingsPages$;
   function settingsPages() {
     return (settingsPages$ ??= createSettingsPages({
@@ -3563,6 +3563,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       openAddons, openDownloads: () => downloadsUI.open(), hasStorage: () => Boolean(storagePlugin()),
       mountStorage: (body) => void downloadsUI.mountStorage(body, { videoDownloads: () => downloadsUI.open(), translationModels: () => openSettingsPane('read'), extensions: () => openAddons() }),
       openReport: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }), openWhatsNew, updateCheck,
+      openLink: (url) => { if (globalThis.VantaraDesktop?.openExternal) void globalThis.VantaraDesktop.openExternal({ url }); else globalThis.open?.(url, '_blank', 'noopener,noreferrer'); },
       hasAdvanced: () => currentPlatform() === 'pwa' || diagnosticsUi.available() || Boolean(anime.sourcesAvailable?.()) || Boolean(deps.settings?.resetWeb && available()),
       linkRows: (row) => linked.rows(row), renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
     }));

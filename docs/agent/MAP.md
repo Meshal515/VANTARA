@@ -509,6 +509,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cinema-match.js` ~300L — مطابقة عمل Cinemeta (عنوان إنجليزي + سنة + موسم) بنسخه في المصادر العربية. — exports: readTitle, copyKind, titleScore, namesScore, judgeCopy, pickCopies, explainCopies, queriesFor — tests: audit-playback-20261223.test.js, batch-c-stabilization.test.js, cinema-identity.test.js, cinema-match.test.js +2
 - `cinema-meta.js` ~300L — exports: GENRES_AR, TYPE_AR, seasonsOf, sharpArt, kindOf, normalize, catalog, search +6 — tests: cinema-identity.test.js, cinema-match.test.js, cinema-meta.test.js, home-rows.test.js +4
 - `config.js` ~100L — عنوانا الخادم. — exports: endpoints, appVersion, buildChannel, clientVersionHeaders, setEndpoints, syncConfigured — tests: residency-ten-of-ten.test.js
+- `credits.js` ~90L — «الحقوق والتراخيص» (المالك، 31 ديسمبر 2026): كل ما ليس لنا، باسم صاحبه، وفيم نستعمله، ورابطه. لا يُذكر إلا … — exports: SOURCE_URL, INDEPENDENT, INTRO, SERVICES_NOTE, SERVICES, LIBRARIES, FONTS, FONT_LICENSE +2 — tests: credits.test.js
 - `deadline.js` ~30L — مهلة لأي طلب شبكة: ينتهي بخطأ يفهمه المنادي، ولا يبقى معلقًا. — exports: timeoutError, withDeadline — tests: deadline.test.js
 - `deeptrace.js` ~200L — DeepTrace «تقرير الذهب»: يحوّل أحداث الجلسة إلى مسار حرج من الضغط، ثم ينزل في أطول مرحلة إلى سببها بالأرقام، — exports: PHASES, CAUSES, CONFIDENCE_AR, analyze, goldReport — tests: deeptrace.test.js
 - `detached-images.js` ~50L — صورة لم تكتمل على بطاقة أُزيلت تمسك البطاقة وكل ما حولها. في WebView 113 وأقدم الصورة الكسولة (`loading=laz… — exports: pauseImages, resumeImages, watchDetachedImages — tests: detached-images.test.js
@@ -957,7 +958,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `shield.js` ~30L — «درع الحرق»: لقطة الحلقة التي لم تشاهدها واسمها وقصتها مموّهة، وتظهر حين تشاهدها. أسلوب وحده بلا كود يعمل. — exports: shield
 
 ## apps/web/v35/live-preview/
-- `art-credit.js` ~10L — شرط الرخصة: الرسام والرخصة وأن الرسم عُدّل، داخل التطبيق. مكانها سطر في «المساعدة» لا تحت المعاينة (المالك،… — exports: ART_CREDIT
 - `demo-works.js` ~250L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «Knuckle Weather» و«A Geometry of Sleep» و«Room Without Noon» ب… — exports: STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine, mangaWork +4 — tests: live-preview.test.js, own-art.test.js
 - `index.js` ~150L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, createLivePreview, openPreview, releaseLivePreview, livePreview — tests: live-preview.test.js
 - `realm.js` ~150L — داخل إطار المعاينة الحية: التطبيق نفسه (mountV35) بأعمال تجريبية وتخزين في الذاكرة. الإطار معزول: لا شبكة، …
@@ -1009,6 +1009,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `own-art.js` ~40L — أعمال المستخدم في الإعدادات: «رئيسيتي» وأبوابها ورؤوس الفئات تعرض ما في رئيسيته وحسابه هو، لا أعمالًا تجريبية. — exports: ownWorks, ownArt, mirrorOf — tests: own-art.test.js
 - `pages.js` ~200L — صفحات الإعدادات: ما فيها، وأين. كل فعل في صفحة واحدة (pages.test.js يمر على الصفحات كلها ويفشل إن تكرر)، وك… — exports: createSettingsPages — tests: pages.test.js
 - `previews.js` ~200L — معاينات الضبط: ما سيعمل فعلًا، بالدوال التي يختار بها المشغّل نفسها. صورة من أعمال الشخص، والقيمة فوقها. — exports: fontOf, faceOf, subtitlePx, createPreview — tests: tune.test.js
+- `rights-marks.js` ~10L — شعارات الخدمات بلون واحد من Simple Icons 16.42 (CC0-1.0). الشعارات نفسها علامات أصحابها، وتُعرض للدلالة علي… — exports: MARKS — tests: credits.test.js
+- `rights-page.js` ~40L — «الحقوق والتراخيص» في «المساعدة»: كل خدمة بشعارها وفيم نستعملها، ثم المكتبات والخطوط والرسوم برخصها. البيان… — exports: renderRights
 - `rows.js` ~80L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows — tests: links.test.js
 - `scope.js` ~20L — نطاق كل مجموعة إعدادات: أين يُحفظ ما فيها فعلًا. «هذا الحساب» يتبعك لكل جهاز (settings.patch أو سجل الحساب … — exports: SCOPES, scopeOf, scopeTag — tests: scope.test.js
 - `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ثم ما ينتظر المالك، ثم من فيه، وما يعمل عليه، ثم … — exports: renderServer

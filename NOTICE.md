@@ -25,6 +25,11 @@
 | hls.js | `apps/web/vendor/hls*.js` | Apache-2.0 |
 | gifenc | `apps/web/vendor/gifenc.js` | MIT |
 | خطوط الترجمة (Zain وMarhey وMirza وEstedad وFustat وLalezar وChanga وFirjar وBaloo Bhaijaan 2 وIBM Plex Sans Arabic وReem Kufi وAmiri وRakkas وLemonada وAref Ruqaa وGulzar وAlexandria وRubik وKufam وEl Messiri وMarkazi Text وScheherazade New وAlyamama وBeiruti وHarmattan)، مقصوصة ومعدّلة ومعاد تسميتها VT | `android/app/src/main/assets/fonts/translation-v2/` و`apps/web/fonts/lettering/` | SIL Open Font License 1.1 (ملف OFL بجانب الخطوط) |
+| خطا الواجهة Inter وNoto Sans Arabic، مقصوصان | `apps/web/fonts/` | SIL Open Font License 1.1 |
+| نماذج ترجمة الصفحات (تُنزَّل إلى الجهاز ويُتحقق من بصمتها، `ModelStore.kt`): comic-text-detector (رأس قناع الحروف وحده) | `translation-models` على جهاز المستخدم | GPL-3.0 — https://github.com/dmMaze/comic-text-detector |
+| comic-text-and-bubble-detector وLaMa (‏lama-manga) وPaddleOCR (‏PP-OCRv5 وPP-OCRv6) | `translation-models` و`android/app/src/main/assets/translation/` | Apache-2.0 |
+| Capacitor وElectron | تبعيات npm | MIT |
+| Simple Icons 16.42 (شعارات الخدمات في «الحقوق والتراخيص»؛ العلامات لأصحابها) | `apps/web/v35/settings/rights-marks.js` | CC0-1.0 |
 | إضافات Keiyoushi المضمّنة في نسخة الإصدار | `android/app/src/release/assets/extensions/` | Apache-2.0 |
 | AndroidX وMedia3 وOkHttp وOkio وKotlin وkotlinx وjsoup وJackson وRxJava وInjekt وQuickJS وONNX Runtime | تبعيات Gradle | Apache-2.0 / MIT |
 | Suwayomi-Server v2.4.2490 (إصدار المعاينة الرسمي؛ محرك إضافات Mihon في ويندوز؛ لا يُشحن مع التطبيق: يُنزَّل من إصداره الرسمي عند أول حاجة ويُتحقق من بصمته SHA-256 المثبّتة في `apps/desktop/suwayomi-runtime.cjs`، ويعمل عملية منفصلة لا يُدمج كوده في VANTARA) | `userData/suwayomi/engine` على جهاز المستخدم | MPL-2.0 — https://github.com/Suwayomi/Suwayomi-Server (يحمل معه Azul Zulu JRE: GPL-2.0 مع استثناء Classpath) |

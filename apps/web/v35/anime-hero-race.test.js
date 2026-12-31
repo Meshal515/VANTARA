@@ -18,7 +18,7 @@ const DETAIL = {
   description: 'Heroes.', studios: { nodes: [{ name: 'Studio' }] }, characters: { edges: [] }, relations: { edges: [] }, recommendations: { nodes: [] }, streamingEpisodes: [],
 };
 
-const setup = ({ style, zip }) => {
+const setup = ({ style, zip, banner = null, shown = false }) => {
   // نبدأ الساعة قبل openAnime: زمن بناء DOM لا يستهلك الفاصل بين مهلة البطل ووصول الفن.
   vi.useFakeTimers();
   const { window, document } = parseHTML('<html><body><main><section id="anime"></section><section id="animeLibrary"></section><div id="animeDiscover"></div><section id="animeCollection"></section></main></body></html>');
@@ -33,7 +33,7 @@ const setup = ({ style, zip }) => {
     const u = String(url);
     if (u.startsWith('https://graphql.anilist.co')) {
       const body = JSON.parse(init.body);
-      if (body.query.includes('Media(id:')) return { ok: true, json: async () => ({ data: { Media: DETAIL } }) };
+      if (body.query.includes('Media(id:')) return { ok: true, json: async () => ({ data: { Media: { ...DETAIL, bannerImage: banner } } }) };
       return { ok: true, json: async () => ({ data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } }) };
     }
     if (u.startsWith('https://api.ani.zip/')) {
@@ -45,7 +45,7 @@ const setup = ({ style, zip }) => {
   }));
   const root = document.querySelector('main');
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const deps = { root, q: (id) => root.querySelector(`#${id}`), el, toast: vi.fn(), genreAr: (s) => s, openSheet: vi.fn(), closeSheet: vi.fn(), showPage() {}, currentPage: () => 'anime', sync: { user: null, rows: () => [], enqueue: vi.fn() } };
+  const deps = { root, q: (id) => root.querySelector(`#${id}`), el, toast: vi.fn(), genreAr: (s) => s, openSheet: vi.fn(), closeSheet: vi.fn(), showPage() {}, currentPage: () => 'anime', sync: { user: null, rows: () => [], enqueue: vi.fn() }, ...(shown ? { workShown: () => true } : {}) };
   const anime = createAnime(deps);
   const heroImgs = () => made.filter((n) => /aw-bg-img/.test(n.className));
   return { root, anime, heroImgs };
@@ -123,4 +123,49 @@ it('CSS guard: no blur rule can reach any hero layer in «الحلقة أولً�
   // النسخة المضبّبة خلف البطل مخفية، وأي فلتر على طبقاته يُلغى (يغلب wide.css أيضًا)
   expect(css).toMatch(/\.aw\[data-style='episode'\] \.aw-hero::before \{ display: none; \}/);
   expect(css).toMatch(/\.aw\[data-style='episode'\] \.aw-bg-img \{ filter: none !important; \}|\.aw\[data-style='episode'\] \.aw-bg-img[^{]*\{ filter: none !important; \}/);
+});
+
+// صور المالك (31 ديسمبر 2026): أول زيارة شريط رفيع بحافتين، والثانية الصورة نفسها مكبّرة ومضبوطة
+const BANNER = 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/156092-x.jpg';
+it('a wide banner that arrives on a visible page fills its place like any other visit, never a thin strip', async () => {
+  const { root, anime, heroImgs } = setup({ style: 'core', banner: BANNER, shown: true, zip: { mappings: {}, episodes: {} } });
+  await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg' });
+  await wait(1500);
+  await settle();
+  const img = heroImgs().find((n) => n.src === BANNER);
+  Object.assign(img, { naturalWidth: 1900, naturalHeight: 400 });
+  img.onload();
+  await wait(3000);
+  await settle();
+  expect(root.querySelector('.aw-bg .aw-bg-img').className.split(' ').sort()).toEqual(['aw-bg-img', 'in']);
+  const css = readFileSync(new URL('./anime.css', import.meta.url), 'utf8');
+  expect(css).not.toMatch(/\.aw-bg-img[^{]*\{[^}]*object-fit: contain/);
+});
+
+it('the official picture still coming down at the deadline gets a moment more, so the first visit looks like the next ones', async () => {
+  const { root, anime, heroImgs } = setup({ style: 'core', banner: BANNER, shown: true, zip: { mappings: { imdb_id: 'tt0388629' }, episodes: {} } });
+  await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg' });
+  await wait(1500);
+  await settle();
+  heroImgs().find((n) => n.src === BANNER).onload();
+  await settle();
+  const official = heroImgs().find((n) => n.src.includes('metahub.space/background/large'));
+  expect(official).toBeTruthy();
+  await wait(1200); // مضت 2.5 ثانية والرسمية ما زالت تنزل
+  await settle();
+  expect(root.querySelector('.aw-bg .aw-bg-img')).toBeNull();
+  official.onload();
+  await settle();
+  expect(root.querySelector('.aw-bg .aw-bg-img').src).toBe(official.src);
+});
+
+it('and if it never comes, the banner is shown, once', async () => {
+  const { root, anime, heroImgs } = setup({ style: 'core', banner: BANNER, shown: true, zip: { mappings: { imdb_id: 'tt0388629' }, episodes: {} } });
+  await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg' });
+  await wait(1500);
+  await settle();
+  heroImgs().find((n) => n.src === BANNER).onload();
+  await wait(3200);
+  await settle();
+  expect(root.querySelector('.aw-bg .aw-bg-img').src).toBe(BANNER);
 });
