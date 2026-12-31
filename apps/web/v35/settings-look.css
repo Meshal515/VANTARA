@@ -388,10 +388,12 @@
 .v35 .sh-server-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .v35 .sh-server .sh-server-face { width: 76px; height: 76px; border-radius: var(--r-xl); font-size: var(--fs-display); }
 
-.v35 .st-group { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--sp-32); }
-.v35 .st-group:first-child { margin-top: var(--sp-4); }
-.v35 .st-group > h2 { margin: 0 var(--sp-2) var(--sp-4); font-size: var(--fs-body); font-weight: var(--fw-strong); letter-spacing: 0; color: var(--text-3); }
-.v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: var(--sp-12); min-height: 54px; padding: var(--sp-6) var(--sp-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .st-group { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
+.v35 .st-group:first-child { margin-top: 4px; }
+/* ضبط تحت مجموعة أخرى في الصفحة نفسها («المحتوى» ثم «التحميل»): أول عنوانه عنوان مجموعة جديدة لا رأس صفحة */
+.v35 .st-group ~ * .st-group:first-child { margin-top: 30px; }
+.v35 .st-group > h2 { margin: 0 2px 4px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--text-3); }
+.v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) div.setting { cursor: default; }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting::before { content: none; }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting > div { flex: 1 1 auto; min-width: 0; }
