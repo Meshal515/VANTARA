@@ -1,12 +1,12 @@
 /** شاشات الخوادم والوجوه: لا تنتظر الخادم، ولا يُعاد بناؤها حين يرد، والشكل الثاني للخوادم في Debug وحدها. */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { listSavedServers, saveServer, updateServerSnapshot } from '../lib/residency.js';
+import { saveServer, updateServerSnapshot } from '../lib/residency.js';
 import { requestNumber } from '../lib/request-number.js';
 import { SERVERS_LOOK_KEY, serverCards } from '../lib/servers-look.js';
 import { screenAccounts, screenServersGate } from './accounts.js';
 import { openJoinServer } from './join-server.js';
-import { rememberServerOwner, serverCard, serverState } from './server-card.js';
+import { serverCard, serverState } from './server-card.js';
 
 let document;
 beforeEach(() => {
@@ -99,16 +99,6 @@ describe('الخوادم', () => {
     fire(document.querySelector('.gate-card'), 'contextmenu');
     expect(text('.vacct')).toMatch(/العيال.*الأعضاء.*إزالة من هذا الجهاز/);
   });
-
-  it('المالك يُحفظ مما زامنه الجهاز وحده، ولا يغيّر موعد تحديث الخادم', () => {
-    saveServer(SERVER);
-    updateServerSnapshot('srv-1', { lastSnapshotAt: 5 });
-    const rows = { accounts: [{ user_id: 'u2', username: 'fahd', badge: 'owner' }, { user_id: 'u1', username: 'sara' }], profiles: [{ user_id: 'u2', display_name: 'فهد' }] };
-    rememberServerOwner({ signedIn: true, serverId: 'srv-1', user: { userId: 'u1' }, rows: (table, pick) => rows[table].filter(pick) });
-    expect(listSavedServers()[0]).toMatchObject({ owner: { name: 'فهد', mine: false }, lastSnapshotAt: 5 });
-    saveServer({ id: 'srv-1', url: 'https://srv.example', name: 'العيال 2' });
-    expect(listSavedServers()[0].owner).toEqual({ name: 'فهد', mine: false });
-  });
 });
 
 describe('شكل «بطاقة» لاختيار الخادم', () => {
@@ -121,11 +111,11 @@ describe('شكل «بطاقة» لاختيار الخادم', () => {
     expect(document.querySelector('.scard')).toBeNull(); // قناة الاختبار ليست debug
   });
 
-  it('الحال بكلمة واحدة، والاسم والمالك ومن فيه؛ والمعلّق عليه رقمه؛ وبلا صورة حرفه', () => {
+  it('الحال بكلمة واحدة، والاسم ومن فيه؛ والمعلّق عليه رقمه؛ وبلا صورة حرفه', () => {
     const say = (o, here) => serverState({ ...SERVER, ...o }, here).label;
     expect([say({}), say({}, 'srv-1'), say({ online: false }), say({ membershipStatus: 'PENDING' }), say({ membershipStatus: 'ENDED' }), say({ membershipStatus: 'ENDED', requestOutcome: 'REJECTED' })])
       .toEqual(['متاح', 'أنت فيه الآن', 'غير متاح الآن', 'بانتظار الموافقة', 'انتهت عضويتك', 'لم يُقبل طلبك']);
-    expect(serverCard({ ...SERVER, owner: { name: 'فهد', mine: false } }).querySelector('.scard__words').textContent).toBe('مالكه فهد · عضوان');
+    expect(serverCard(SERVER).querySelector('.scard__words').textContent).toBe('عضوان');
     expect(serverCard({ ...SERVER, membershipStatus: 'PENDING', requestId: 'req-7' }).querySelector('.scard__number b').textContent).toBe(requestNumber('req-7'));
     expect(serverCard({ ...SERVER, avatarKey: null }).querySelector('.scard__letter').textContent).toBe('ع');
   });

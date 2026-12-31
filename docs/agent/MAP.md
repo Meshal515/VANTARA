@@ -412,7 +412,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `track-choice.mjs` ~50L — أي مسار صوت يعمل: أول ما في الملف من قائمة الشخص (الإعدادات › اللغات). كان لا أحد يطلب لغة، فيعمل المسار ال… — exports: speaks, chooseAudio, autoSubtitles — tests: player-tune.test.mjs
 
 ## apps/web/
-- `account.css` ~1.5kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
+- `account.css` ~1.6kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
 - `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L — tests: manga-home-phone.test.js
 - `old-webview.html` ~50L — tests: old-webview.test.js
@@ -736,7 +736,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `pin-pad.js` ~350L — لوحة الرمز: وجه صاحب الحساب، ونقاط، ومفاتيح كبيرة على أسود. تعمل قبل الدخول وداخل التطبيق (الإعدادات، والقف… — exports: pinPad — tests: back-exit.test.js, entry-world.test.js, entry.test.js, pin-forgot.test.js
 - `safe-exit.js` ~80L — انتهت عضويتك في الخادم. لا يضيع شيء من بياناتك (المكتبة، التقدم، القوائم، الإعدادات)، والشاشة تقول ذلك أولً… — exports: screenSafeExit — tests: back-exit.test.js
 - `security-notice.js` ~100L — «فُتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم، — exports: createSecurityNotice — tests: security-notice.test.js
-- `server-card.js` ~150L — بطاقة الخادم: الشكل الثاني لاختيار الخادم، يجرّبه المالك في Debug وحدها (accounts.js: SERVERS_LOOK_KEY). — exports: isAway, serverState, rememberServerOwner, serverCard, emptyServerCard — tests: server-card.test.js
+- `server-card.js` ~100L — بطاقة الخادم: الشكل الثاني لاختيار الخادم، يجرّبه المالك في Debug وحدها (accounts.js: SERVERS_LOOK_KEY). — exports: isAway, serverState, serverCard, emptyServerCard — tests: server-card.test.js
 - `server-update.js` ~150L — «تحديث الخادم» لمالكه، أي خادم على workers.dev: يرى إن كان على آخر نسخة، ويحدّثه بمفتاح Cloudflare. إن اختا… — exports: serverUpdateStatus, autoUpdateServer, openServerUpdate — tests: server-update.test.js
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
 - `welcome.js` ~150L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js

@@ -1097,6 +1097,8 @@
 .is-open > .vacct__guide-head .vacct__guide-no { background: var(--paint); color: var(--on-paint); }
 .is-done > .vacct__guide-head .vacct__guide-no { color: var(--text-1); }
 .vacct .vacct__guide-body { display: grid; gap: var(--sp-16); padding: var(--sp-4) 0 var(--sp-16); padding-inline-start: var(--sp-48); }
+/* أسماء الصلاحيات تُنسخ كما هي: على الضيق تأخذ العرض كله ولا تُقص */
+@media (max-width: 380px) { .vacct .vacct__guide-body { padding-inline-start: 0; } }
 .vacct .vacct__guide-text { margin: 0; color: var(--en-2); font-size: var(--fs-body-lg); line-height: var(--lh-read); text-align: start; }
 .vacct :is(.vacct__guide-text, .vacct__perm-note) bdi { color: var(--text-1); font-weight: var(--fw-strong); white-space: nowrap; }
 .vacct .vacct__upload-pill {

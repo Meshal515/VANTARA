@@ -1,11 +1,10 @@
 /**
  * بطاقة الخادم: الشكل الثاني لاختيار الخادم، يجرّبه المالك في Debug وحدها (accounts.js: SERVERS_LOOK_KEY).
  *
- * صورته كاملة بلا قص تذوب في البطاقة، وفوقها حالتك فيه بكلمة، وأسفلها اسمه ومالكه ومن فيه. بلا صورة: غلافه من أعمال على
+ * صورته كاملة بلا قص تذوب في البطاقة، وفوقها حالتك فيه بكلمة، وأسفلها اسمه ومن فيه. بلا صورة: غلافه من أعمال على
  * جهازك، يختارها اسمه فلا تتبدل، وحرفه كاملًا فوقها.
  * الفعل ليس فيها: زر أبيض واحد تحتها في كل حال.
  */
-import { getSavedServer, updateServerSnapshot } from '../lib/residency.js';
 import { requestNumber } from '../lib/request-number.js';
 import { savedWall } from '../lib/entry-art.js';
 import { countLabel } from '../v35/plural.js';
@@ -43,20 +42,6 @@ function mosaicOf(seed) {
     box.append(img);
   }
   return box;
-}
-
-/** مالك الخادم مما زامنه الجهاز أصلًا، يُحفظ مع الخادم فتقوله بطاقته بلا طلب جديد. */
-export function rememberServerOwner(sync) {
-  if (!sync?.signedIn || sync.localMode || !sync.serverId || typeof sync.rows !== 'function') return;
-  const owner = sync.rows('accounts', (row) => row.badge === 'owner')[0];
-  if (!owner) return;
-  const name = sync.rows('profiles', (row) => row.user_id === owner.user_id)[0]?.display_name || owner.username || '';
-  const mine = owner.user_id === sync.user?.userId;
-  const saved = getSavedServer(sync.serverId);
-  if (!saved) return;
-  const known = saved.owner;
-  if (known?.name === name && known?.mine === mine) return;
-  updateServerSnapshot(sync.serverId, { owner: { name, mine }, lastSnapshotAt: saved.lastSnapshotAt ?? 0 });
 }
 
 /**
@@ -97,24 +82,21 @@ export function serverCard(srv, { state = null } = {}) {
 
   const people = Array.isArray(srv.membersPreview) ? srv.membersPreview : [];
   const total = Number(srv.memberCount || people.length) || 0;
-  const words = [srv.owner?.mine ? 'خادمك' : srv.owner?.name ? `مالكه ${srv.owner.name}` : '', total && srv.membershipStatus !== 'PENDING' && srv.membershipStatus !== 'ENDED' ? countLabel(total, 'member') : ''].filter(Boolean);
+  const inside = total && srv.membershipStatus !== 'PENDING' && srv.membershipStatus !== 'ENDED';
   const number = srv.membershipStatus === 'PENDING' ? requestNumber(srv.requestId) : null;
   if (number) {
     // سطر وحده تحت الاسم: الرقم نفسه في «طلبات الانضمام» عند المالك
     const bar = el('span', 'scard__number gate__wait-number');
     bar.append(el('small', null, 'رقم طلبك'), el('b', null, number));
     node.append(body, bar);
-  } else if (words.length) {
+  } else if (inside) {
     const meta = el('span', 'scard__meta');
-    if (people.length && words.length > (srv.owner ? 1 : 0)) {
+    if (people.length) {
       const stack = el('span', 'scard__faces');
       for (const m of people.slice(0, 3)) stack.append(faceNode({ avatarKey: m.avatarKey, name: m.displayName }));
       meta.append(stack);
     }
-    const text = el('span', 'scard__words');
-    text.dir = 'auto';
-    text.textContent = words.join(' · ');
-    meta.append(text);
+    meta.append(el('span', 'scard__words', countLabel(total, 'member')));
     body.append(meta);
   }
   if (!number) node.append(body);

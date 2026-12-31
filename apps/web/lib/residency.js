@@ -179,7 +179,6 @@ export function saveServer(entry) {
     userId: entry.userId !== undefined ? entry.userId : (prev?.userId ?? null),
     joinPolicy: entry.joinPolicy !== undefined ? entry.joinPolicy : (prev?.joinPolicy ?? null),
     migratedToUrl: entry.migratedToUrl !== undefined ? entry.migratedToUrl : (prev?.migratedToUrl ?? null),
-    ...(prev?.owner ? { owner: prev.owner } : {}), // مالكه على بطاقته (screens/server-card.js)
     addedAt: prev?.addedAt ?? Date.now(),
   };
 
