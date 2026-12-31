@@ -7,6 +7,7 @@ import { glyph, iconButton } from '../icons.js';
 import { pop, stripIn } from '../motion.js';
 import * as engine from '../../lib/anime-engine.js';
 import { castKey, castPhotos, catalog, displayTitle } from '../../lib/cinema-meta.js';
+import { whenSeen } from '../arrival.js';
 import { mountDepth } from '../depth.js';
 import { workStyleOf } from '../appearance.js';
 import { buildMarkSheet } from '../episode-marks.js';
@@ -43,7 +44,7 @@ export function createCinemaHeaderTools(ctx) {
     }, { pressed: fav, filled: fav })];
     if (deps.share) items.push(tool('send', 'رشّح', () => deps.share({ ref: `cinema:${playKey(m, m.type === 'series' ? ctx.state.season : null)}`, title: displayTitle(m), cover: m.poster ?? null })));
     if (deps.room) { const r = tool('play', 'غرفة معًا', () => deps.room({ ref: `cinema:${playKey(m, m.type === 'series' ? ctx.state.season : null)}`, title: displayTitle(m), cover: m.poster ?? null, wide: m.background ?? null })); r.innerHTML = ACTION_ICON.room; items.push(r); }
-    const more = tool('more', 'المزيد', () => toggleCinemaMenu());
+    const more = tool('more', 'المزيد', () => { buildCinemaMenu(); toggleCinemaMenu(); });
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', String(v.menu.classList.contains('open')));
     items.push(more);
@@ -51,9 +52,19 @@ export function createCinemaHeaderTools(ctx) {
     paintCinemaMenu(m);
   }
 
+  /** القائمة مغلقة: تُبنى بعد أن تصل الصفحة، أو عند لمس «المزيد» (كما في الأنمي والمانجا). */
   function paintCinemaMenu(m) {
     const v = toolsView;
     if (!v || v.m.id !== m.id) return;
+    v.menuFor = m;
+    if (v.menu.classList.contains('open')) return buildCinemaMenu();
+    calmly(() => { if (toolsView === v) buildCinemaMenu(); });
+  }
+
+  function buildCinemaMenu() {
+    const v = toolsView, m = v?.menuFor;
+    if (!m) return;
+    v.menuFor = null;
     const work = () => (ctx.state.detail?.id === m.id ? ctx.state.detail : m);
     const entry = (icon, label, onClick, pressed = false) => {
       const b = ctx.button('aw-menu-item', `<span class="aw-menu-dot">${glyph(icon, { size: 20 })}</span><span class="aw-menu-label">${label}</span>`, onClick, label);
@@ -292,7 +303,7 @@ export function createCinemaHeaderTools(ctx) {
       const small = new Image();
       small.alt = '';
       small.className = 'cn-bar-logo';
-      small.onload = () => barTitle.classList.add('has-logo');
+      small.onload = () => whenSeen(barTitle, () => barTitle.classList.add('has-logo'));
       small.src = m.logo;
       barTitle.prepend(small);
     }
@@ -436,20 +447,20 @@ export function createCinemaHeaderTools(ctx) {
         const img = new Image();
         img.alt = '';
         img.decoding = 'async';
-        img.onload = () => face.replaceChildren(img);
+        img.onload = () => whenSeen(face, () => face.replaceChildren(img));
         img.src = src;
       };
       for (const name of (m.cast ?? []).slice(0, 10)) addPerson(name);
       sec.hidden = !faces.size;
       body.append(sec);
-      void castPhotos(m.id).then((photos) => {
+      void castPhotos(m.id).then((photos) => whenSeen(sec, () => {
         if (!sec.isConnected) return;
         // لا صورة لأحد: الأسماء نفسها بحجم يُقرأ، لا حروف في دوائر رمادية
         sec.classList.toggle('cn-cast--names', !photos.size);
         for (const [key, face] of faces) if (photos.has(key)) putFace(face, photos.get(key).src);
         for (const { name, src } of photos.values()) addPerson(name, src);
         sec.hidden = !faces.size;
-      });
+      }));
       if (m.director?.length) {
         const dl = el('dl', 'cn-credits');
         dl.append(el('dt', null, 'الإخراج'), text('dd', null, m.director.join('، ')));
@@ -457,7 +468,7 @@ export function createCinemaHeaderTools(ctx) {
       }
       const similarHost = el('div', 'cn-similar');
       similarHost.id = 'cinemaSimilar';
-      if (alike?.id === m.id && alike.list.length) similarHost.append(rail('قد يعجبك', alike.list.map(slim), undefined, { shelf: null }));
+      if (alike?.id === m.id && alike.list.length && (!deps.arriving?.('cinema') || deps.isReopening?.())) similarHost.append(rail('قد يعجبك', alike.list.map(slim), undefined, { shelf: null }));
       body.append(similarHost);
     } else {
       body.append(el('div', 'cn-skel cn-skel-btn'), el('div', 'cn-skel cn-skel-line'), el('div', 'cn-skel cn-skel-line short'));
@@ -487,9 +498,11 @@ export function createCinemaHeaderTools(ctx) {
       active: () => deps.currentPage() === 'cinema' && ctx.state.detail?.id === m.id,
     });
     if (!partial && ctx.state.local?.ref !== refOf(m.id)) {
+      const season = m.type === 'series' ? ctx.state.season : null;
       startWarm(m);
-      void paintSources(m, m.type === 'series' ? ctx.state.season : null);
-      void arabize(m, m.type === 'series' ? ctx.state.season : null);
+      // قطعتان لا تُريان في أول نظرة، وعمل صفحة غادرها صاحبها لا يُسأل عنه
+      calmly(() => { if (ctx.state.detail?.id === m.id) void paintSources(m, season); });
+      calmly(() => { if (ctx.state.detail?.id === m.id) void arabize(m, season); });
     }
   }
 
@@ -503,7 +516,7 @@ export function createCinemaHeaderTools(ctx) {
       if (token !== ctx.state.token) return;
       const host = q('cinemaSimilar');
       alike = { id: m.id, list };
-      if (host && list.length) host.replaceChildren(rail('قد يعجبك', list.map(slim), undefined, { shelf: null }));
+      if (host && list.length) calmly(() => { if (host.isConnected) host.replaceChildren(rail('قد يعجبك', list.map(slim), undefined, { shelf: null })); });
     } catch {
       // إضافة لا تُفشل الصفحة
     }
@@ -584,6 +597,10 @@ export function createCinemaHeaderTools(ctx) {
     });
   }
 
+  /** ما لا يُرى الآن: بعد أن تصل الصفحة، قطعة في كل فراغ (arrival.js). */
+  const calmly = (fn) => (deps.whenArrived ? deps.whenArrived(q('cinema'), fn, { calm: true }) : fn());
+  // منسّق واحد لكل الصفوف: toLocaleDateString يصنع منسّقًا جديدًا لكل حلقة
+  const DAY = new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'short', year: 'numeric', numberingSystem: 'latn' });
   function renderEpisodes(host, m) {
     const seasons = (m.seasons ?? []).filter((s) => s.episodes.length);
     const season = seasons.find((s) => s.n === ctx.state.season) ?? seasons[0];
@@ -616,7 +633,7 @@ export function createCinemaHeaderTools(ctx) {
     const query = seriesFirst ? (ctx.state.epQuery ?? '').trim().toLowerCase() : '';
     const ordered = seriesFirst && ctx.state.epNewestFirst ? [...season.episodes].reverse() : season.episodes;
     const shown = query ? ordered.filter((e) => String(e.n) === query || (e.title ?? '').toLowerCase().includes(query)) : ordered;
-    for (const e of shown) {
+    const put = (e) => {
       const raw = watched[`${season.n}:${e.n}`];
       const seen = epSeen(m, season.n, e.n, watched);
       const rec = raw ? { ...raw, done: seen } : seen ? { position: 0, duration: 0, done: true } : null;
@@ -647,7 +664,7 @@ export function createCinemaHeaderTools(ctx) {
       const top = el('span', 'cn-ep-top');
       top.append(el('b', 'cn-ep-no', String(e.n)), text('b', 'cn-ep-title', e.title || `الحلقة ${e.n}`));
       copy.append(top);
-      const when = e.released ? new Date(e.released).toLocaleDateString('ar', { day: 'numeric', month: 'short', year: 'numeric', numberingSystem: 'latn' }) : null;
+      const when = e.released ? DAY.format(new Date(e.released)) : null;
       const sub = upcoming ? `تُعرض ${when}` : rec?.done ? 'شوهدت' : remainingAr(rec?.position, rec?.duration) ?? when;
       if (isNext(e)) copy.prepend(el('span', 'cn-ep-kick', ratio > 0 ? 'وقفت هنا' : 'التالية لك'));
       if (sub) copy.append(el('span', 'cn-ep-sub', sub));
@@ -675,7 +692,11 @@ export function createCinemaHeaderTools(ctx) {
       }
       li.dataset.ep = String(e.n);
       list.append(li);
-    }
+    };
+    // صفحة في طريقها على الجوال: أول ثلاث حلقات تحجز المكان، والبقية تحت الشاشة تأتي بعد أن تصل
+    const some = deps.arriving?.('cinema') && (globalThis.innerWidth || 0) < 700 && !deps.isReopening?.() ? 3 : shown.length;
+    shown.slice(0, some).forEach(put);
+    if (some < shown.length) calmly(() => { if (list.isConnected) shown.slice(some).forEach(put); });
     const first = !host.dataset.painted;
     // إعادة الرسم (بعد تعليم حلقة) تحتفظ بالقصص المعرّبة التي وصلت (لا ترجع هياكل)
     for (const old of host.querySelectorAll('.cn-ep-over[data-overview]:not(.cn-pending)')) {

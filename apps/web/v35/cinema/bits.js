@@ -5,6 +5,7 @@ import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { cachedCover } from '../covers.js';
 import { settled } from '../motion-system.js';
+import { whenSeen } from '../arrival.js';
 import { liveMark } from '../logo-mark.js';
 import { logoOfImdb } from '../../lib/together/art.js';
 import { healImage } from '../../lib/image-heal.js';
@@ -44,7 +45,7 @@ export function createCinemaBits(ctx) {
     img.className = cls;
     img.decoding = 'async';
     if (!eager) img.loading = 'lazy';
-    img.onload = () => img.classList.add('loaded');
+    img.onload = () => whenSeen(img, () => img.classList.add('loaded'));
     img.onerror = () => {
       // تعثّر شبكة عابر: محاولة ثانية واحدة قبل البديل (الشعار والخلفية خصوصًا)
       if (first && !img.dataset.retried && img.src === new URL(first, location.href).href) {
@@ -109,6 +110,7 @@ export function createCinemaBits(ctx) {
 
   /** تفاصيل وصلت من قبل (لمسة سبقت الضغطة، أو عمل فُتح): تُبنى صفحته بها مباشرة، لا هيكل ثم صفحة. */
   const arrived = new Map(), knows = (m) => arrived.has(String(m.id)) && ctx.state.details.has(String(m.id));
+  const known = (m) => (knows(m) ? arrived.get(String(m.id)) : null);
 
   /** يبدأ جلب التفاصيل مع أول لمسة، فتفتح الصفحة جاهزة غالبًا. */
   function prefetch(m) {
@@ -140,5 +142,5 @@ export function createCinemaBits(ctx) {
     return node;
   };
 
-  return { emptyBox, facts, image, knows, opener, prefetch, removed, text, titleMark };
+  return { emptyBox, facts, image, known, knows, opener, prefetch, removed, text, titleMark };
 }

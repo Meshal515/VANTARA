@@ -760,7 +760,13 @@ export function createCinema(deps) {
     if (removed(m)) { toast('هذا العمل غير متاح'); return; }
     // نوع مؤكد سابقًا (resolveWork) يغلب نوع البطاقة: بطاقة «أكمل المشاهدة» حُفظت أحيانًا بنوع رد خاطئ
     if (!local && types[m.id] && types[m.id] !== m.type) m = { ...m, type: types[m.id] };
-    const answered = deps.answerTap?.('cinema');
+    // التفاصيل تُطلب من لحظة الضغطة، وما عُرف منها (لمسة سبقتها، أو عمل فُتح) يحضر قبل إطار الجواب: تُبنى الصفحة به من أول مرة
+    let asked;
+    try { asked = Promise.resolve(local || m._sourceCopy ? m : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`cinema:${m.id}`, m) : prefetch(m)); }
+    catch (error) { asked = Promise.reject(error); }
+    let here = null;
+    asked.then((x) => { here = x; }, () => {});
+    const answered = deps.answerTap?.('cinema', asked);
     if (answered && !(await answered)) return;
     const token = ++state.token;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة ومواسم/حلقات المحمّل وحده، والتشغيل من الملف
@@ -769,62 +775,78 @@ export function createCinema(deps) {
     if (state.warm && String(state.warm.key).split(':')[0] !== String(m.id)) dropWarm();
     state.detail = m;
     state.season = m.type === 'series' ? (watchAll()[m.id]?.season ?? null) : null;
-    deps.showPage('cinema', { work: { key: `${m.id}${local ? '|local' : ''}`, again: () => void openWork(m, { local }) } });
+    /** التفاصيل تُقبل لنفس المعرّف والنوع فقط، والاسم الذي ضغطه الشخص يبقى اسم الصفحة. */
+    const accept = (fetched) => {
+      const full = mergeWork(m, fetched);
+      if (!full) return null;
+      // فُتح من مرجع بلا نوع (إشعار، رابط): النوع عُرف الآن، فالموسم الذي وقفت فيه لا الأول
+      if (full.type === 'series' && state.season == null) state.season = watchAll()[full.id]?.season ?? null;
+      if (full.type === 'series' && !full.seasons?.some((s) => s.n === state.season)) state.season = full.seasons?.find((s) => s.n !== 0)?.n ?? full.seasons?.[0]?.n ?? 1;
+      state.detail = full;
+      healStoredType(full);
+      senseSeries(full);
+      return full;
+    };
+    const early = here ?? (local ? m : cinemaBitsSection().known(m)), page = q('cinema');
+    let full = early ? accept(early) : null;
+    const follows = Boolean(playAt || autoplay), work = { key: `${m.id}${local ? '|local' : ''}`, again: () => void openWork(m, { local }) };
+    const build = () => renderDetail(full ?? m, { partial: !full });
+    /** أساس الصفحة ما على الجهاز: يبدأ الدخول حين تجهز صورتها منه، ولا ينتظر الشبكة (وللانتظار مهلة البوابة). */
+    const settle = () => {
+      const hero = page?.querySelector('.cn-detail-art .cn-img');
+      if (!hero || (hero.complete && hero.naturalWidth)) deps.workReady?.();
+      else for (const type of ['load', 'error']) hero.addEventListener(type, () => deps.workReady?.(), { once: true });
+    };
+    // تُبنى مخفية ثم تُظهر: أسلوبها وتخطيطها مرة واحدة على ما سيُرى
+    if (deps.currentPage() !== 'cinema' && !deps.motionActive?.(page)) { deps.expectArrival?.(page); build(); deps.showPage('cinema', { work, built: true, under: follows }); }
+    else { deps.showPage('cinema', { work, under: follows }); build(); }
     window.scrollTo?.(0, 0);
-    if (local || !cinemaBitsSection().knows(m)) renderDetail(m, { partial: true });
-    let fetched;
-    try { fetched = local || m._sourceCopy ? m : String(m.id).startsWith("addon-") ? await deps.restoreSourceWork(`cinema:${m.id}`, m) : await prefetch(m); }
-    catch (error) { if (token === state.token) toast(error.message); return; }
-    if (token !== state.token) return;
-    // التفاصيل تُقبل لنفس المعرّف والنوع فقط، والاسم الذي ضغطه الشخص يبقى اسم الصفحة
-    const full = mergeWork(m, fetched);
-    if (!full) {
-      const body = q('cinemaBody');
-      for (const n of body?.querySelectorAll('.cn-skel') ?? []) n.remove();
-      const box = emptyBox('offline', 'تعذّر جلب التفاصيل', 'تحقّق من الاتصال، ثم أعد المحاولة من هنا.');
-      box.append(button('cn-btn cn-btn--play cn-retry', 'أعد المحاولة', () => { state.details.delete(String(m.id)); void openWork(m, { autoplay, playAt, local }); }));
-      body?.append(box);
-      return;
-    }
-    // فُتح من مرجع بلا نوع (إشعار، رابط): النوع عُرف الآن، فالموسم الذي وقفت فيه لا الأول
-    if (full.type === 'series' && state.season == null) state.season = watchAll()[full.id]?.season ?? null;
-    if (full.type === 'series' && !full.seasons?.some((s) => s.n === state.season)) state.season = full.seasons?.find((s) => s.n !== 0)?.n ?? full.seasons?.[0]?.n ?? 1;
-    state.detail = full;
-    healStoredType(full);
-    senseSeries(full);
-    // فُتحت لتُشغَّل («شاهد اللقطة»، «أكمل الفيلم»، غرفة): في الطريقين معًا. كان من تصل تفاصيله أثناء حركة الدخول يقف على الصفحة بلا تشغيل
+    settle();
+    // فُتحت لتُشغَّل («شاهد اللقطة»، «أكمل الفيلم»، غرفة): انتقال واحد إلى التشغيل، وهي تحته (shell.js: openOver)
     const start = () => {
+      if (!follows || token !== state.token || deps.currentPage() !== 'cinema') return;
       if (playAt) return play(full, full.type === 'series' ? (playAt.season ?? 1) : null, playAt.episode ?? 1, playAt.position ?? 0, { clip: playAt.clip ?? null });
-      if (!autoplay) return;
       const r = resumePoint(full);
       play(full, r.season, r.episode, r.position);
     };
-    // لا يُعاد بناء الصفحة وهي تتحرك (تدخل أو تغادر): الرسم بعد انتهاء الحركة، ولا رسم لصفحة غادرها المستخدم
-    const page = q('cinema');
-    if (deps.motionActive?.(page)) {
-      deps.afterMotion(page, () => {
-        if (token !== state.token || deps.currentPage() !== 'cinema') return;
+    const follow = () => (follows && deps.openOver ? deps.openOver('cinema', start, { covers: engine.available() && !local }) : start());
+    if (!full) {
+      let fetched;
+      try { fetched = await asked; }
+      catch (error) { if (token === state.token) toast(error.message); return; }
+      if (token !== state.token) return;
+      full = accept(fetched);
+      if (!full) {
+        const body = q('cinemaBody');
+        for (const n of body?.querySelectorAll('.cn-skel') ?? []) n.remove();
+        const box = emptyBox('offline', 'تعذّر جلب التفاصيل', 'تحقّق من الاتصال، ثم أعد المحاولة من هنا.');
+        box.append(button('cn-btn cn-btn--play cn-retry', 'أعد المحاولة', () => { state.details.delete(String(m.id)); void openWork(m, { autoplay, playAt, local }); }));
+        body?.append(box);
+        return;
+      }
+      // غادرها قبل أن تصل: تُرسم حين يعود. كانت تبقى هيكلًا بلا مواسم ولا زر
+      const back = () => { if (token !== state.token) return; renderDetail(full); if (!local) void similar(full, token); };
+      const draw = () => {
+        if (token !== state.token) return;
+        if (deps.currentPage() !== 'cinema') { state.whenBack = back; return; }
+        // وصلت التفاصيل والصفحة ظاهرة: المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
+        const late = deps.workShown?.() ?? false;
         renderDetail(full);
-        deps.settleIn?.(q('cinemaBody'));
-        deps.workReady?.();
-        start();
+        if (late) deps.settleIn?.(q('cinemaBody'));
+        settle();
         // كان «قد يعجبك» يغيب كلما وصلت التفاصيل أثناء حركة الدخول (أي عند كل عمل محفوظ)
         if (!local) void similar(full, token);
-      });
-      return;
+        follow();
+      };
+      // لا يُعاد بناء الصفحة وهي في طريقها: قبل أن يكتمل أساسها تدخل به، وبعده ينتظر وصولها
+      if (deps.currentPage() !== 'cinema') draw();
+      else if (deps.whenStill) deps.whenStill(page, draw);
+      else if (deps.motionActive?.(page)) deps.afterMotion(page, draw);
+      else draw();
+    } else {
+      follow();
+      if (!local) void similar(full, token);
     }
-    // غادرها قبل أن تصل: تُرسم حين يعود. كانت تبقى هيكلًا بلا مواسم ولا زر
-    if (deps.currentPage() !== 'cinema') { state.whenBack = () => { if (token !== state.token) return; renderDetail(full); if (!local) void similar(full, token); }; return; }
-    // وصلت التفاصيل والصفحة ظاهرة (بدأ الانتقال بالمهلة): المحتوى الجديد يظهر بتلاشٍ في مكانه لا دفعة
-    const late = deps.workShown?.() ?? false;
-    renderDetail(full);
-    if (late) deps.settleIn?.(q('cinemaBody'));
-    // أساس الصفحة جاهز حين تُرسم التفاصيل وتُحمَّل خلفيتها المحسومة: يبدأ الانتقال
-    const hero = q('cinema')?.querySelector('.cn-detail-art .cn-img');
-    if (!hero || (hero.complete && hero.naturalWidth)) deps.workReady?.();
-    else { hero.addEventListener('load', () => deps.workReady?.(), { once: true }); hero.addEventListener('error', () => deps.workReady?.(), { once: true }); }
-    start();
-    if (!local) void similar(full, token);
   }
 
   // Moved to cinema/header-tools.js (18 declarations; 0 stateful statements stay here in order). Created lazily.

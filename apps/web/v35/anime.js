@@ -559,6 +559,7 @@ export function createAnime(deps) {
     };
     // الغلاف من البطاقة إلى غلاف الصفحة إن كان النمط يُظهره، وإلا تلاشٍ قصير؛ البيانات تُجلب في الأثناء
     let filled = null;
+    const follows = Boolean(episode && (position != null || play));
     const open = () => {
       const page = q('anime'), hidden = deps.currentPage() !== 'anime' && !deps.motionActive?.(page);
       const work = { key: `${m.id}${local ? '|local' : ''}`, again: () => void openAnime(m, { preserveEpisodeControls, local }) };
@@ -568,8 +569,8 @@ export function createAnime(deps) {
         if (got.detail) { filled = state.detail = got.detail; if (episode) state.episodeRange = Math.floor((episode - 1) / animeEpisodesSection().EP_PAGE); state.returning = Boolean(deps.isReopening?.()); fillWork(got.detail, { whole: Boolean(episode || state.returning) }); }
       };
       // تُبنى مخفية ثم تُظهر: أسلوبها وتخطيطها مرة واحدة. كانت تظهر ببقايا العمل السابق ثم تُستبدل، 183ms من 240 بإبطاء ×4
-      if (hidden) { deps.expectArrival?.(page); build(); deps.showPage('anime', { work, built: true }); settleWork(state.view); }
-      else { deps.showPage('anime', { work }); build(); settleWork(state.view); }
+      if (hidden) { deps.expectArrival?.(page); build(); deps.showPage('anime', { work, built: true, under: follows }); settleWork(state.view); }
+      else { deps.showPage('anime', { work, under: follows }); build(); settleWork(state.view); }
       // العمل يفتح من أعلاه (البطل ظاهر) أيًّا كان موضع الصفحة السابقة
       window.scrollTo?.({ top: 0, behavior: 'instant' });
     };
@@ -614,7 +615,9 @@ export function createAnime(deps) {
       if (!local) void locateWork(full, token);
       // لحظة أرسلها صديق: ورقة سيرفرات الحلقة جاهزة من ثانيتها
       // ومن رجع قبل أن تصل التفاصيل لا تنفتح له الورقة فوق الرئيسية أو المحادثة
-      if (episode && (position != null || play) && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip });
+      const start = () => { if (token === state.detailToken && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip }); };
+      if (follows && deps.openOver) deps.openOver('anime', start, { covers: engine.available() && !local });
+      else if (follows) start();
       // الحلقة المقصودة تُعلَّم في القائمة؛ لا ننزلق إليها إلا لمن طلب قائمة الحلقات صراحة
       const target = episode ? q('anime').querySelector(`[data-ep="${episode}"]`) : null;
       if (target) {

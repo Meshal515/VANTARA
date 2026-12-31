@@ -86,7 +86,7 @@ import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { closeOpenMenu, releaseMenu } from './watch-menu.js';
 import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
-import { expectArrival, settling, whenArrived, whenStill } from './arrival.js';
+import { arriving, expectArrival, settling, whenArrived, whenStill } from './arrival.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -2793,7 +2793,26 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let pageMotionRequest = 0;
   /** القسم يعلن أن أساس صفحة العمل جاهز (البيانات والغلاف المحسوم): يبدأ الانتقال الآن لا عند المهلة. */
   function workReady() {
-    state.workGate?.ready();
+    if (!underneath) state.workGate?.ready();
+  }
+  /**
+   * عمل يُفتح ليُفتح فوقه شيء («أكمل»، إشعار حلقة، لقطة، غرفة): انتقال واحد من حيث ضغطت إلى حيث تصل. صفحة العمل تُجهَّز تحت وبوابتها
+   * مغلقة فلا تُرى، ويدخل المقصود وحده، ثم تحل هي مكان القديمة وهو يغطي الشاشة: فالرجوع منه إلى العمل كما كان. كان الاثنان يدخلان معًا،
+   * كتابة صفحة فوق كتابة صفحة (مقطع المالك، 31 ديسمبر 2026). `covers`: ما يُفتح شاشة كاملة؛ وغيره ينتظر وصول الصفحة.
+   */
+  let underneath = null;
+  const UNDER_MS = 4000, UNDER_WAIT_MS = 260, COVERED_MS = 380;
+  function openOver(id, run, { covers = false } = {}) {
+    const held = underneath;
+    if (!held || held.id !== id || !covers) {
+      if (held) { underneath = null; held.gate.ready(); }
+      return whenArrived(q(id), run);
+    }
+    held.taken = true;
+    run();
+    const sheet = q('sheet'), full = () => sheet.classList.contains('show') && sheet.classList.contains('sheet-backdrop--full');
+    const settle = (covered) => { if (underneath !== held) return; underneath = null; if (covered) finishPageMotion(); held.gate.ready(); };
+    if (full()) later(() => settle(full()), COVERED_MS); else settle(false);
   }
   /** صفحة المانجا أساسها اثنان: الغلاف المحسوم، وما حُفظ من فصولها على الجهاز. */
   function mangaReady() {
@@ -2836,7 +2855,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     anime.back?.();
     cinema.back?.();
   }
-  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, built = false, root: fromBar = false } = {}) {
+  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, built = false, under = false, root: fromBar = false } = {}) {
     if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
@@ -2882,8 +2901,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     finishPageMotion();
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
-    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
+    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(under ? UNDER_MS : Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
     state.workGate = gate;
+    underneath = under && gate ? { id, gate } : null;
+    // ما سيُفتح فوقها لم تحضر بياناته قريبًا: تدخل الصفحة كغيرها، ويفتح هو بعد أن تصل
+    if (underneath) { const mine = underneath; later(() => { if (underneath === mine && !mine.taken) { underneath = null; gate.ready(); } }, UNDER_WAIT_MS); }
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
     if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
@@ -4698,7 +4720,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
@@ -4732,7 +4754,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const cinema = createCinema({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps, addonRuntime: deps.addonRuntime,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
+    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),
