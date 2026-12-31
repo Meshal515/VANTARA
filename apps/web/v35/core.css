@@ -266,6 +266,8 @@ html,
   color: var(--text-1);
   transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* الرجوع أكثر ما يُضغط: مساحته إلى حافة الشاشة وتحته، لا دائرته وحدها (استدارة الزر تقصّ اللمس معها). مقطع المالك، 31 ديسمبر 2026 */
+.v35 .icon-btn[aria-label='رجوع']::before { content: ''; position: absolute; inset: -6px -10px -12px; }
 .v35 .icon-btn .icon {
   width: 24px;
   height: 24px;

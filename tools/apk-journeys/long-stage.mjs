@@ -36,8 +36,10 @@ export function openFromLong() {
       if (veil === null && v && Number(getComputedStyle(v).opacity) > 0.01) veil = now - t0;
       if (enter === null && document.querySelector('#detail.page-in') && Number(getComputedStyle(document.querySelector('#detail')).opacity) > 0.02) enter = now - t0;
       if (now - t0 < 2600) return requestAnimationFrame(tick);
-      const list = getComputedStyle(document.querySelector('#collection'));
-      done({ veil: veil && Math.round(veil), enter: enter && Math.round(enter), longest: Math.round(longest), page: document.querySelector('.page.active').id, veilLeft: Boolean(document.querySelector('.page-veil')), list: `${list.display}/${list.contentVisibility}` });
+      const list = getComputedStyle(document.querySelector('#collection')), arrow = document.querySelector('#detailTop [aria-label="رجوع"]'), box = arrow.getBoundingClientRect();
+      // أين تصل اللمسة إلى السهم: حافة الشاشة، وزاويته، وتحته بقليل
+      const reach = [[innerWidth - 2, box.top + box.height / 2], [box.right - 2, box.top + 3], [box.left + box.width / 2, box.bottom + 8]].map(([x, y]) => document.elementFromPoint(x, y)?.closest('button') === arrow);
+      done({ veil: veil && Math.round(veil), enter: enter && Math.round(enter), longest: Math.round(longest), page: document.querySelector('.page.active').id, veilLeft: Boolean(document.querySelector('.page-veil')), list: `${list.display}/${list.contentVisibility}`, reach });
     };
     requestAnimationFrame(tick);
   });
@@ -77,6 +79,7 @@ export async function longList({ page, pressBack, limit = 420, answer = 260 }) {
   if (!(open.veil <= answer)) bad.push(`بين اللمسة وأول تغيّر على الشاشة ${open.veil}ms (الحد ${answer})`);
   if (open.page !== 'detail' || !open.enter || open.veilLeft) bad.push(`العمل لم يدخل كما يجب: ${JSON.stringify(open)}`);
   if (!/hidden/.test(open.list)) bad.push(`القائمة رُميت بدل أن تنام خلف العمل: ${open.list}`);
+  if (open.reach.includes(false)) bad.push(`سهم الرجوع لا يُلمس من (الحافة، الزاوية، تحته): ${open.reach}`);
   await page.evaluate(watchReturn); await pressBack();
   const back = await page.evaluate(() => globalThis.__longReturn);
   if (!back.back || back.longest > limit) bad.push(`الرجوع إلى قائمة من ${long.cards} بطاقة: أطول إطار ${back.longest}ms (الحد ${limit})`);
