@@ -13,7 +13,7 @@
 
 .v35 {
   --paper: var(--paint);
-  --m-r: 4px;
+  --m-r: var(--r-xs);
 }
 
 /* ───────────────────────── غلاف العدد (البانر) ───────────────────────── */
@@ -21,7 +21,7 @@
 .v35 .hero {
   position: relative;
   height: 292px;
-  margin: 6px 0 0;
+  margin: var(--sp-6) 0 0;
   overflow: hidden;
   touch-action: pan-y;
   user-select: none;
@@ -43,7 +43,7 @@
   direction: rtl;
   display: grid;
   grid-template-columns: 54% minmax(0, 1fr);
-  padding: 0 var(--gutter) 22px;
+  padding: 0 var(--gutter) var(--sp-24);
   cursor: pointer;
 }
 .v35 .hero-poster {
@@ -76,43 +76,43 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-inline-start: 16px;
-  padding-inline-start: 14px;
+  gap: var(--sp-8);
+  margin-inline-start: var(--sp-16);
+  padding-inline-start: var(--sp-12);
   border-inline-start: 1px solid var(--line-strong);
 }
 .v35 .hero-folio {
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 5px;
+  gap: var(--sp-4);
   margin-bottom: auto;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 .v35 .hero-folio b {
-  font-size: 40px;
-  font-weight: 800;
+  font-size: var(--fs-hero);
+  font-weight: var(--fw-title);
   letter-spacing: -1.5px;
   color: var(--paper);
 }
 .v35 .hero-folio span {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-strong);
   letter-spacing: 1px;
   color: var(--text-3);
 }
 .v35 .hero-kicker {
   font-size: var(--fs-caption);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   color: var(--accent-text);
 }
 .v35 .hero-name {
   margin: 0;
-  font-size: 19px;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -0.2px;
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
   color: var(--paper);
   unicode-bidi: plaintext;
   text-align: right;
@@ -128,13 +128,13 @@
 .v35 .hero-cue {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
   align-self: flex-start;
-  margin-top: 4px;
-  padding-bottom: 2px;
+  margin-top: var(--sp-4);
+  padding-bottom: var(--sp-2);
   border-bottom: 1px solid var(--accent-line);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
 }
 .v35 .hero-cue .icon {
@@ -151,7 +151,7 @@
   border: 0;
 }
 .v35 .hero-slide--empty .hero-name {
-  font-size: 34px;
+  font-size: var(--fs-display);
   letter-spacing: 6px;
 }
 .v35 .hero > .skeleton {
@@ -166,7 +166,7 @@
   bottom: 4px;
   left: var(--gutter);
   display: flex;
-  gap: 4px;
+  gap: var(--sp-4);
   direction: ltr;
 }
 .v35 .hero-dot {
@@ -190,16 +190,16 @@
 .v35 .shortcuts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 22px var(--gutter) 0;
+  margin: var(--sp-24) var(--gutter) 0;
   border-top: 1px solid var(--line-strong);
 }
 .v35 .shortcut {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: 74px;
-  padding: 12px 0;
+  padding: var(--sp-12) 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -209,11 +209,11 @@
   transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .shortcut:nth-child(odd) {
-  padding-inline-end: 12px;
+  padding-inline-end: var(--sp-12);
   border-inline-end: 1px solid var(--line);
 }
 .v35 .shortcut:nth-child(even) {
-  padding-inline-start: 12px;
+  padding-inline-start: var(--sp-12);
 }
 .v35 .shortcut:active {
   opacity: 0.6;
@@ -229,7 +229,7 @@
   top: 0;
   width: 29px;
   aspect-ratio: 0.7;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   background: var(--surface-2);
   box-shadow: 0 0 0 1.5px var(--bg), var(--shadow-1);
@@ -265,25 +265,25 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .v35 .shortcut-no {
   font-style: normal;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-title);
   letter-spacing: 1px;
   line-height: 1;
   color: var(--accent-text);
 }
 .v35 .shortcut-label {
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .v35 .shortcut-sub {
-  font-size: 11px;
+  font-size: var(--fs-badge);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -306,24 +306,24 @@
 /* ───────────────────────── أقسام الرئيسية ───────────────────────── */
 
 .v35 #homeSections .section {
-  padding-top: 34px;
+  padding-top: var(--sp-32);
 }
 .v35 #homeSections .section-head {
   align-items: flex-end;
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-16);
 }
 .v35 .section-titles {
   display: grid;
-  gap: 5px;
+  gap: var(--sp-6);
   min-width: 0;
 }
 /* وسم القسم: كلمة لاتينية صغيرة متباعدة بعد شرطة بلون القسم، كأقسام المجلات */
 .v35 .section-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 10px;
-  font-weight: 800;
+  gap: var(--sp-8);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-title);
   letter-spacing: 2.4px;
   line-height: 1;
   color: var(--text-3);
@@ -335,30 +335,30 @@
   background: var(--accent);
 }
 .v35 #homeSections .section-head h2 {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.2px;
-  line-height: 1.2;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
+  line-height: var(--lh-tight);
 }
 
 /* أغلفة طولية أكبر: الغلاف هو المحتوى */
 .v35 #homeSections .card-strip--covers {
   grid-auto-columns: 128px;
-  gap: 12px;
+  gap: var(--sp-12);
 }
 
 /* آخر المشاهدات: بطاقة عريضة تقول أين وقفت */
 .v35 .card-strip--resume {
   grid-auto-columns: min(78%, 300px);
-  gap: 10px;
+  gap: var(--sp-8);
 }
 .v35 .card-strip--resume .work-card {
   display: grid;
   grid-template-columns: 66px minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  column-gap: 12px;
-  padding: 10px;
-  padding-inline-end: 14px;
+  column-gap: var(--sp-12);
+  padding: var(--sp-8);
+  padding-inline-end: var(--sp-12);
   border-radius: var(--m-r);
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -367,13 +367,13 @@
   grid-row: 1 / -1;
 }
 .v35 .card-strip--resume .work-title {
-  margin-top: 2px;
+  margin-top: var(--sp-2);
   min-height: 0;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
 }
 .v35 .card-strip--resume .work-meta {
-  margin-top: 3px;
+  margin-top: var(--sp-4);
 }
 .v35 .card-strip--resume .work-facts {
   display: none;
@@ -384,8 +384,8 @@
   grid-row: 3;
   align-self: end;
   justify-self: start;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
   color: var(--text-2);
   padding-bottom: 1px;
   border-bottom: 1px solid var(--line-strong);
@@ -396,7 +396,7 @@
   grid-auto-flow: column;
   grid-template-rows: repeat(3, auto);
   grid-auto-columns: min(84%, 320px);
-  gap: 0 18px;
+  gap: 0 var(--sp-16);
   counter-reset: rank;
 }
 .v35 .card-strip--chart .work-card {
@@ -405,8 +405,8 @@
   grid-template-columns: 34px 50px minmax(0, 1fr);
   grid-template-rows: auto auto auto;
   align-content: center;
-  column-gap: 12px;
-  padding: 9px 0;
+  column-gap: var(--sp-12);
+  padding: var(--sp-8) 0;
   border-bottom: 1px solid var(--line);
 }
 .v35 .card-strip--chart .work-card::before {
@@ -414,9 +414,9 @@
   grid-column: 1;
   grid-row: 1 / span 3;
   align-self: center;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
   direction: ltr;
@@ -438,8 +438,8 @@
   margin-top: 0;
   min-height: 0;
   align-self: end;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
 }
 
 /* آخر التحديثات: شبكة 3×3 ثابتة، كما في صفحتها */
@@ -447,7 +447,7 @@
   grid-auto-flow: row;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-columns: auto;
-  gap: 18px 10px;
+  gap: var(--sp-20) var(--sp-8);
   overflow: visible;
 }
 
@@ -457,8 +457,8 @@
   border-radius: var(--m-r);
 }
 .v35 .work-title {
-  margin-top: 9px;
-  font-weight: 650;
+  margin-top: var(--sp-8);
+  font-weight: var(--fw-strong);
 }
 .v35 .work-meta {
   font-variant-numeric: tabular-nums;
@@ -484,7 +484,7 @@
   --mw-gold: var(--warning);
   position: relative;
   isolation: isolate;
-  padding-bottom: 40px;
+  padding-bottom: var(--sp-40);
 }
 .v35 #detail .mw-wrap { padding-inline: var(--mw-side); }
 .v35 #detail .mw-bar .aw-bar-title { pointer-events: none; }
@@ -493,7 +493,7 @@
 .v35 #detail .mw-cover {
   position: relative;
   aspect-ratio: var(--art-ratio, 2 / 3); /* نسبة الغلاف المحسوم الحقيقية (lib/art.js): لا فراغ ولا قص */
-  border-radius: 10px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
 }
@@ -520,25 +520,25 @@
 .v35 #detail .mw-resume-bg::after { content: ''; position: absolute; inset: 0; }
 
 /* السطور المشتركة */
-.v35 #detail .mw-kick { font-size: 12.5px; color: var(--accent-text); font-weight: 700; }
+.v35 #detail .mw-kick { font-size: var(--fs-meta); color: var(--accent-text); font-weight: var(--fw-strong); }
 .v35 #detail .mw-kick,
 .v35 #detail .mw-who { min-height: 1.5em; }
-.v35 #detail .mw-title { font-weight: 800; line-height: 1.3; color: var(--text-1); unicode-bidi: plaintext; text-align: right; overflow-wrap: anywhere; }
-.v35 #detail .mw-who { font-size: 12.5px; color: var(--text-3); margin-top: 6px; unicode-bidi: plaintext; text-align: right; }
-.v35 #detail .mw-stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
-.v35 #detail .mw-stats b { color: var(--text-1); font-weight: 800; }
+.v35 #detail .mw-title { font-weight: var(--fw-title); line-height: var(--lh-title); color: var(--text-1); unicode-bidi: plaintext; text-align: right; overflow-wrap: anywhere; }
+.v35 #detail .mw-who { font-size: var(--fs-meta); color: var(--text-3); margin-top: var(--sp-6); unicode-bidi: plaintext; text-align: right; }
+.v35 #detail .mw-stats { display: flex; gap: var(--sp-16); flex-wrap: wrap; font-size: var(--fs-meta); color: var(--text-2); }
+.v35 #detail .mw-stats b { color: var(--text-1); font-weight: var(--fw-title); }
 .v35 #detail .mw-star { color: var(--mw-gold); }
-.v35 #detail .mw-chips { display: flex; flex-wrap: nowrap; gap: 8px; min-height: 30px; overflow: hidden; }
+.v35 #detail .mw-chips { display: flex; flex-wrap: nowrap; gap: var(--sp-8); min-height: 30px; overflow: hidden; }
 .v35 #detail .mw-chip { flex: none; }
 .v35 #detail .mw-chip {
   display: inline-flex;
   align-items: center;
   height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-pill);
   background: var(--veil-1);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
   color: var(--text-2);
 }
 
@@ -547,12 +547,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-12);
   width: 100%;
   height: 56px;
-  padding: 0 18px;
+  padding: 0 var(--sp-16);
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
@@ -564,8 +564,8 @@
 .v35 #detail .mw-cta:not(:disabled):active { transform: scale(0.98); }
 .v35 #detail .mw-cta:disabled { opacity: 0.6; cursor: default; }
 .v35 #detail .mw-cta-text { min-width: 0; }
-.v35 #detail .mw-cta b { display: block; font-size: 15.5px; font-weight: 800; }
-.v35 #detail .mw-cta small { display: block; margin-top: 1px; font-size: 12px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35 #detail .mw-cta b { display: block; font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
+.v35 #detail .mw-cta small { display: block; margin-top: 1px; font-size: var(--fs-caption); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* بلا فصل (لا فصول متاحة) يُطوى السطر فيتوسط الاسم؛ الزر بارتفاعه الثابت (VI2) */
 .v35 #detail .mw-cta small:empty { display: none; }
 /* سطر الفصل أثناء الجلب: هيكل بعرضه في مكانه، لا مسافة فارغة ترفع الاسم عن الوسط (VI2) */
@@ -574,7 +574,7 @@
   width: 96px;
   max-width: 100%;
   height: 0.75em;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   vertical-align: middle;
   background: currentColor;
   opacity: 0.3;
@@ -584,22 +584,22 @@
 .v35 #detail .mw-go .icon { width: 16px; height: 16px; transform: translateX(1px); }
 
 /* مكتبتي، لاحقًا، مع أصدقائك */
-.v35 #detail .mw-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.v35 #detail .mw-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); }
 .v35 #detail .mw-quick-btn {
   height: 46px;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--sp-8);
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: var(--surface-1);
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
   white-space: nowrap;
   cursor: pointer;
   transition: transform 120ms ease-out, background-color 120ms ease-out;
@@ -611,13 +611,13 @@
 .v35 #detail .mw-quick-btn:active,
 .v35 #detail .mw-square:active { transform: scale(0.96); }
 /* دائرتا المعرض ومربّع الملف بجانب الزر */
-.v35 #detail .mw-row { display: flex; gap: 10px; align-items: center; }
+.v35 #detail .mw-row { display: flex; gap: var(--sp-8); align-items: center; }
 .v35 #detail .mw-row .mw-cta { flex: 1; min-width: 0; }
 .v35 #detail .mw-square {
   flex: 0 0 56px;
   height: 56px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   background: var(--surface-1);
   color: var(--text-2);
   display: grid;
@@ -628,20 +628,20 @@
 .v35 #detail .mw-square .icon { width: 22px; height: 22px; }
 
 /* التقدّم */
-.v35 #detail .mw-line { height: 4px; border-radius: 2px; background: var(--veil-2); overflow: hidden; }
-.v35 #detail .mw-line i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 240ms ease-out; }
-.v35 #detail .mw-progress-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.v35 #detail .mw-line { height: 4px; border-radius: var(--r-xs); background: var(--veil-2); overflow: hidden; }
+.v35 #detail .mw-line i { display: block; height: 100%; border-radius: var(--r-xs); background: var(--accent); transition: width 240ms ease-out; }
+.v35 #detail .mw-progress-row { display: flex; justify-content: space-between; gap: var(--sp-12); margin-top: var(--sp-8); font-size: var(--fs-meta); color: var(--text-2); }
 .v35 #detail .mw-faint { color: var(--text-3); }
 .v35 #detail .mw-progress-row { min-height: 1.5em; }
 .v35 #detail .work-insights:empty { display: none; }
-.v35 #detail .work-insights { margin-top: 16px; }
+.v35 #detail .work-insights { margin-top: var(--sp-16); }
 
 /* القصة */
-.v35 #detail .mw-h { font-size: 17px; font-weight: 800; color: var(--text-1); }
-.v35 #detail .mw-story .mw-h { margin-bottom: 8px; }
+.v35 #detail .mw-h { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
+.v35 #detail .mw-story .mw-h { margin-bottom: var(--sp-8); }
 .v35 #detail .mw-desc {
-  font-size: 13.5px;
-  line-height: 1.85;
+  font-size: var(--fs-body);
+  line-height: var(--lh-read);
   color: var(--text-2);
   unicode-bidi: plaintext;
   text-align: right;
@@ -652,42 +652,42 @@
   display: inline-flex;
   align-items: center;
   min-height: 32px;
-  margin-top: 2px;
+  margin-top: var(--sp-2);
   padding: 0;
   border: 0;
   background: none;
   color: var(--accent-text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
 /* رأس الفصول والمصادر والنطاقات */
-.v35 #detail .mw-shead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.v35 #detail .mw-shead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); margin-bottom: var(--sp-12); }
 .v35 #detail .mw-shead small,
-.v35 #detail .mw-count { font-size: 12px; color: var(--text-3); font-weight: 500; margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
+.v35 #detail .mw-count { font-size: var(--fs-caption); color: var(--text-3); font-weight: var(--fw-text); margin-inline-start: var(--sp-8); font-variant-numeric: tabular-nums; }
 .v35 #detail .mw-count { margin-inline-start: 0; }
 .v35 #detail .mw-sort {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   min-height: 44px;
-  margin-block: -14px;
+  margin-block: calc(-1 * var(--sp-16));
   padding: 0;
   border: 0;
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
   cursor: pointer;
 }
 .v35 #detail .mw-sort .icon { width: 16px; height: 16px; }
 .v35 #detail .mw-src-row,
 .v35 #detail .mw-ranges {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-8);
   overflow-x: auto;
   scrollbar-width: none;
   margin-inline: calc(-1 * var(--mw-side));
@@ -696,47 +696,47 @@
 }
 .v35 #detail .mw-src-row::-webkit-scrollbar,
 .v35 #detail .mw-ranges::-webkit-scrollbar { display: none; }
-.v35 #detail .mw-src { margin-bottom: 14px; }
+.v35 #detail .mw-src { margin-bottom: var(--sp-16); }
 .v35 #detail .mw-src .source-chip,
 .v35 #detail .mw-ranges button {
   flex: 0 0 auto;
   height: 32px;
   min-height: 32px;
-  padding: 0 13px;
+  padding: 0 var(--sp-12);
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   background: var(--surface-1);
   box-shadow: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.v35 #detail .mw-src .source-chip b { font-weight: 500; opacity: 0.7; color: inherit; }
+.v35 #detail .mw-src .source-chip b { font-weight: var(--fw-text); opacity: 0.7; color: inherit; }
 .v35 #detail .mw-src .source-chip--smart .icon { display: none; }
 .v35 #detail .mw-src .source-chip .icon { width: 16px; height: 16px; }
 .v35 #detail .mw-src .source-chip[aria-checked='true'] { background: var(--accent-soft); color: var(--accent-text); }
-.v35 #detail .mw-ranges { margin-bottom: 6px; }
+.v35 #detail .mw-ranges { margin-bottom: var(--sp-6); }
 .v35 #detail .mw-ranges button.on { background: var(--text-1); color: var(--bg); }
 .v35 #detail .mw-ranges[hidden] { display: none; }
 
 /* صفوف الفصول */
 .v35 #detail .mw-chs { display: grid; }
-.v35 #detail .mw-ch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.v35 #detail .mw-ch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12); }
 .v35 #detail .mw-ch + .mw-ch { border-top: 1px solid var(--line); }
 .v35 #detail .mw-ch-open {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   min-width: 0;
-  padding: 12px 0;
+  padding: var(--sp-12) 0;
   border: 0;
   background: none;
   color: inherit;
@@ -744,11 +744,11 @@
   text-align: start;
   cursor: pointer;
 }
-.v35 #detail .mw-ch .n { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; color: var(--text-1); }
-.v35 #detail .mw-ch .n.long { font-size: 15px; }
+.v35 #detail .mw-ch .n { font-size: var(--fs-title); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; text-align: center; color: var(--text-1); }
+.v35 #detail .mw-ch .n.long { font-size: var(--fs-body-lg); }
 .v35 #detail .mw-ch .t { min-width: 0; }
-.v35 #detail .mw-ch .t b { display: block; font-size: 14px; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
-.v35 #detail .mw-ch .t > span { display: block; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35 #detail .mw-ch .t b { display: block; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.v35 #detail .mw-ch .t > span { display: block; font-size: var(--fs-caption); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v35 #detail .mw-ch .t > span:empty { display: none; }
 .v35 #detail .mw-ch.read .n,
 .v35 #detail .mw-ch.read .t b { color: var(--text-3); }
@@ -766,25 +766,25 @@
 }
 .v35 #detail .mw-ch .st .icon { width: 18px; height: 18px; }
 .v35 #detail .mw-ch .st--read { color: var(--text-3); }
-.v35 #detail .mw-here { display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
-.v35 #detail .mw-new { font-size: 11px; font-weight: 800; color: var(--accent-text); }
-.v35 #detail .mw-ch .n:empty::before { content: ''; display: block; width: 28px; height: 16px; margin: auto; border-radius: 4px; background: var(--surface-2); }
-.v35 #detail .chapter-more { width: 100%; margin-top: 12px; }
+.v35 #detail .mw-here { display: flex; align-items: center; height: 24px; padding: 0 var(--sp-8); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-caption); font-weight: var(--fw-strong); white-space: nowrap; }
+.v35 #detail .mw-new { font-size: var(--fs-badge); font-weight: var(--fw-title); color: var(--accent-text); }
+.v35 #detail .mw-ch .n:empty::before { content: ''; display: block; width: 28px; height: 16px; margin: auto; border-radius: var(--r-xs); background: var(--surface-2); }
+.v35 #detail .chapter-more { width: 100%; margin-top: var(--sp-12); }
 
 /* شبكة الأرقام (من حيث وقفت) */
-.v35 #detail .mw-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.v35 #detail .mw-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-8); }
 .v35 #detail .mw-cell {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--r-md);
   display: grid;
   place-items: center;
   background: var(--surface-1);
   color: var(--text-1);
   font: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -796,10 +796,10 @@
 .v35 #detail .mw-cell.new { box-shadow: inset 0 0 0 1.5px var(--accent-line); color: var(--accent-text); }
 
 /* معلومات */
-.v35 #detail .mw-info { margin-top: 36px; }
-.v35 #detail .mw-info .mw-h { margin-bottom: 4px; }
+.v35 #detail .mw-info { margin-top: var(--sp-40); }
+.v35 #detail .mw-info .mw-h { margin-bottom: var(--sp-4); }
 .v35 #detail .info-grid { grid-template-columns: 1fr; gap: 0; border-radius: 0; background: none; box-shadow: none; }
-.v35 #detail .info-box { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; padding: 11px 0; background: none; border-bottom: 1px solid var(--line); }
+.v35 #detail .info-box { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-12) 0; background: none; border-bottom: 1px solid var(--line); }
 .v35 #detail .info-box:empty { display: none; }
 .v35 #detail .info-value { margin-top: 0; }
 
@@ -811,19 +811,19 @@
 .v35 #detail[data-look='page'] .mw-head {
   display: grid;
   grid-template-columns: 128px minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--sp-16);
   align-items: end;
   padding: calc(68px + var(--safe-top)) var(--mw-side) 0;
 }
-.v35 #detail[data-look='page'] .mw-cover { border-radius: 12px; box-shadow: var(--shadow-3); }
-.v35 #detail[data-look='page'] .mw-title { font-size: 22px; margin-top: 6px; }
-.v35 #detail[data-look='page'] .mw-stats { margin-top: 12px; }
-.v35 #detail[data-look='page'] .mw-chips { margin-top: 16px; }
-.v35 #detail[data-look='page'] .mw-cta { margin-top: 22px; }
-.v35 #detail[data-look='page'] .mw-quick { margin-top: 16px; }
-.v35 #detail[data-look='page'] .mw-progress { margin-top: 22px; }
+.v35 #detail[data-look='page'] .mw-cover { border-radius: var(--r-md); box-shadow: var(--shadow-3); }
+.v35 #detail[data-look='page'] .mw-title { font-size: var(--fs-title); margin-top: var(--sp-6); }
+.v35 #detail[data-look='page'] .mw-stats { margin-top: var(--sp-12); }
+.v35 #detail[data-look='page'] .mw-chips { margin-top: var(--sp-16); }
+.v35 #detail[data-look='page'] .mw-cta { margin-top: var(--sp-24); }
+.v35 #detail[data-look='page'] .mw-quick { margin-top: var(--sp-16); }
+.v35 #detail[data-look='page'] .mw-progress { margin-top: var(--sp-24); }
 .v35 #detail[data-look='page'] .mw-story,
-.v35 #detail[data-look='page'] .mw-chapters { margin-top: 28px; }
+.v35 #detail[data-look='page'] .mw-chapters { margin-top: var(--sp-32); }
 
 /* ═══ 2. المعرض ═══ */
 .v35 #detail[data-base='gallery'] .mw-stage { position: relative; padding-top: calc(64px + var(--safe-top)); overflow: hidden; isolation: isolate; }
@@ -831,37 +831,37 @@
 .v35 #detail[data-base='gallery'] .mw-amb img { filter: blur(4px) saturate(1.2); }
 .v35 #detail[data-base='gallery'] .mw-amb img.ready { opacity: 1; }
 .v35 #detail[data-base='gallery'] .mw-amb::after { background: linear-gradient(to top, var(--bg) 4%, transparent 70%); }
-.v35 #detail[data-base='gallery'] .mw-stage .mw-cover { width: 190px; margin: 0 auto; border-radius: 12px; box-shadow: var(--shadow-3); }
+.v35 #detail[data-base='gallery'] .mw-stage .mw-cover { width: 190px; margin: 0 auto; border-radius: var(--r-md); box-shadow: var(--shadow-3); }
 .v35 #detail[data-base='gallery'] .mw-center { text-align: center; }
-.v35 #detail[data-base='gallery'] .mw-title { font-size: 24px; margin-top: 18px; text-align: center; }
-.v35 #detail[data-base='gallery'] .mw-stats { justify-content: center; margin-top: 8px; }
-.v35 #detail[data-base='gallery'] .mw-chips { justify-content: center; margin-top: 12px; }
-.v35 #detail[data-base='gallery'] .mw-acts { padding-top: 22px; }
-.v35 #detail[data-base='gallery'] .mw-progress { margin-top: 16px; }
+.v35 #detail[data-base='gallery'] .mw-title { font-size: var(--fs-title-lg); margin-top: var(--sp-20); text-align: center; }
+.v35 #detail[data-base='gallery'] .mw-stats { justify-content: center; margin-top: var(--sp-8); }
+.v35 #detail[data-base='gallery'] .mw-chips { justify-content: center; margin-top: var(--sp-12); }
+.v35 #detail[data-base='gallery'] .mw-acts { padding-top: var(--sp-24); }
+.v35 #detail[data-base='gallery'] .mw-progress { margin-top: var(--sp-16); }
 .v35 #detail[data-base='gallery'] .mw-progress-row { justify-content: center; }
-.v35 #detail[data-base='gallery'] .mw-tabbed { margin-top: 28px; }
-.v35 #detail[data-base='gallery'] .mw-tabs { display: flex; gap: 26px; margin: 0 var(--mw-side); border-bottom: 1px solid var(--line); }
+.v35 #detail[data-base='gallery'] .mw-tabbed { margin-top: var(--sp-32); }
+.v35 #detail[data-base='gallery'] .mw-tabs { display: flex; gap: var(--sp-24); margin: 0 var(--mw-side); border-bottom: 1px solid var(--line); }
 .v35 #detail[data-base='gallery'] .mw-tabs button {
   position: relative;
   min-height: 44px;
-  padding: 0 0 11px;
+  padding: 0 0 var(--sp-12);
   border: 0;
   background: none;
   color: var(--text-3);
   font: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   display: flex;
   align-items: flex-end;
   cursor: pointer;
 }
 .v35 #detail[data-base='gallery'] .mw-tabs button[hidden] { display: none; }
 .v35 #detail[data-base='gallery'] .mw-tabs button[aria-selected='true'] { color: var(--text-1); }
-.v35 #detail[data-base='gallery'] .mw-tabs button[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 -1px 0; height: 2.5px; border-radius: 2px; background: var(--accent); }
-.v35 #detail[data-base='gallery'] .mw-tab { padding-top: 16px; }
+.v35 #detail[data-base='gallery'] .mw-tabs button[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 -1px 0; height: 2.5px; border-radius: var(--r-xs); background: var(--accent); }
+.v35 #detail[data-base='gallery'] .mw-tab { padding-top: var(--sp-16); }
 .v35 #detail[data-base='gallery'] .mw-shead--bare { align-items: center; }
-.v35 #detail[data-base='gallery'] .mw-info { margin-top: 28px; }
-.v35 #detail .mw-similar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+.v35 #detail[data-base='gallery'] .mw-info { margin-top: var(--sp-32); }
+.v35 #detail .mw-similar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-16) var(--sp-12); }
 .v35 #detail .mw-similar .work-card { min-width: 0; }
 
 /* ═══ 3. الملف ═══ */
@@ -897,57 +897,57 @@
 .v35 #detail[data-look='profile'] .mw-ban--art .mw-ban-amb { display: none; }
 .v35 #detail[data-look='profile'] .mw-ban-amb img { filter: blur(4px) saturate(1.2); }
 .v35 #detail[data-look='profile'] .mw-ban-amb img.ready { opacity: 0.6; }
-.v35 #detail[data-look='profile'] .mw-idrow { position: relative; z-index: 2; display: flex; gap: 14px; align-items: flex-end; margin-top: -74px; padding: 0 var(--mw-side); }
-.v35 #detail[data-look='profile'] .mw-idrow .mw-cover { flex: 0 0 112px; border-radius: 12px; box-shadow: 0 0 0 3px var(--bg), var(--shadow-2); }
-.v35 #detail[data-look='profile'] .mw-id { min-width: 0; padding-bottom: 4px; }
-.v35 #detail[data-look='profile'] .mw-title { font-size: 21px; }
-.v35 #detail[data-look='profile'] .mw-who { font-size: 13px; color: var(--text-2); margin-top: 4px; }
-.v35 #detail[data-look='profile'] .mw-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 22px var(--mw-side) 0; }
+.v35 #detail[data-look='profile'] .mw-idrow { position: relative; z-index: 2; display: flex; gap: var(--sp-12); align-items: flex-end; margin-top: -74px; padding: 0 var(--mw-side); }
+.v35 #detail[data-look='profile'] .mw-idrow .mw-cover { flex: 0 0 112px; border-radius: var(--r-md); box-shadow: 0 0 0 3px var(--bg), var(--shadow-2); }
+.v35 #detail[data-look='profile'] .mw-id { min-width: 0; padding-bottom: var(--sp-4); }
+.v35 #detail[data-look='profile'] .mw-title { font-size: var(--fs-title); }
+.v35 #detail[data-look='profile'] .mw-who { font-size: var(--fs-meta); color: var(--text-2); margin-top: var(--sp-4); }
+.v35 #detail[data-look='profile'] .mw-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--sp-24) var(--mw-side) 0; }
 .v35 #detail[data-look='profile'] .mw-nums[hidden] { display: none; }
 .v35 #detail[data-look='profile'] .mw-nums div { min-width: 0; text-align: center; }
 .v35 #detail[data-look='profile'] .mw-nums div + div { border-inline-start: 1px solid var(--line); }
-.v35 #detail[data-look='profile'] .mw-nums b { display: block; font-size: 19px; font-weight: 800; color: var(--text-1); font-variant-numeric: tabular-nums; }
-.v35 #detail[data-look='profile'] .mw-nums small { font-size: 12px; color: var(--text-3); }
-.v35 #detail[data-look='profile'] .mw-row { margin-top: 22px; }
-.v35 #detail[data-look='profile'] .mw-chips { margin-top: 16px; }
-.v35 #detail[data-look='profile'] .mw-story { margin-top: 22px; }
-.v35 #detail[data-look='profile'] .mw-chapters { margin-top: 36px; }
-.v35 #detail[data-look='profile'] .mw-ranges { margin-bottom: 22px; }
+.v35 #detail[data-look='profile'] .mw-nums b { display: block; font-size: var(--fs-title); font-weight: var(--fw-title); color: var(--text-1); font-variant-numeric: tabular-nums; }
+.v35 #detail[data-look='profile'] .mw-nums small { font-size: var(--fs-caption); color: var(--text-3); }
+.v35 #detail[data-look='profile'] .mw-row { margin-top: var(--sp-24); }
+.v35 #detail[data-look='profile'] .mw-chips { margin-top: var(--sp-16); }
+.v35 #detail[data-look='profile'] .mw-story { margin-top: var(--sp-24); }
+.v35 #detail[data-look='profile'] .mw-chapters { margin-top: var(--sp-40); }
+.v35 #detail[data-look='profile'] .mw-ranges { margin-bottom: var(--sp-24); }
 
 /* ═══ 4. من حيث وقفت ═══ */
 .v35 #detail[data-look='resume'] { padding-top: calc(64px + var(--safe-top)); }
-.v35 #detail[data-look='resume'] .mw-resume { position: relative; margin: 0 var(--mw-side); padding: 20px; border-radius: 22px; overflow: hidden; isolation: isolate; background: var(--surface-1); }
+.v35 #detail[data-look='resume'] .mw-resume { position: relative; margin: 0 var(--mw-side); padding: var(--sp-20); border-radius: var(--r-xl); overflow: hidden; isolation: isolate; background: var(--surface-1); }
 .v35 #detail[data-look='resume'] .mw-resume-bg { inset: 0; z-index: -1; opacity: 0.55; }
 .v35 #detail[data-look='resume'] .mw-resume-bg img { filter: blur(3px) saturate(1.2); }
 .v35 #detail[data-look='resume'] .mw-resume-bg img.ready { opacity: 1; }
 .v35 #detail[data-look='resume'] .mw-resume-bg::after { background: linear-gradient(to left, rgb(var(--ink) / 0.2), rgb(var(--ink) / 0.85)); }
-.v35 #detail[data-look='resume'] .mw-resume > small { font-size: 12.5px; color: var(--text-2); font-weight: 600; }
-.v35 #detail[data-look='resume'] .mw-big { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
-.v35 #detail[data-look='resume'] .mw-big b { font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--text-1); }
-.v35 #detail[data-look='resume'] .mw-big span { font-size: 15px; font-weight: 700; color: var(--text-2); }
+.v35 #detail[data-look='resume'] .mw-resume > small { font-size: var(--fs-meta); color: var(--text-2); font-weight: var(--fw-label); }
+.v35 #detail[data-look='resume'] .mw-big { display: flex; align-items: baseline; gap: var(--sp-8); margin-top: var(--sp-2); }
+.v35 #detail[data-look='resume'] .mw-big b { font-size: 64px; font-weight: var(--fw-title); line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.v35 #detail[data-look='resume'] .mw-big span { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); color: var(--text-2); }
 /* قبل الجلب: النص بمقاسه شفاف وفوقه هيكل يتنفس، فلا يُعلن استئنافًا لا يُعرف ولا يتحرك شيء حين يصل (VI3) */
 .v35 #detail[data-look='resume'] .mw-resume[data-pending] :is(#resumeKick, #resumeNum, #resumeLabel) {
   color: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--text-1) 12%, transparent);
   animation: v35-pulse 1.6s ease-in-out infinite;
 }
-.v35 #detail[data-look='resume'] .mw-progress { margin-top: 16px; }
+.v35 #detail[data-look='resume'] .mw-progress { margin-top: var(--sp-16); }
 .v35 #detail[data-look='resume'] .mw-line { background: var(--veil-3); }
-.v35 #detail[data-look='resume'] .mw-progress-row { font-size: 12px; }
+.v35 #detail[data-look='resume'] .mw-progress-row { font-size: var(--fs-caption); }
 .v35 #detail[data-look='resume'] .mw-progress-row .mw-faint { color: var(--text-2); }
-.v35 #detail[data-look='resume'] .mw-cta { margin-top: 16px; height: 50px; }
-.v35 #detail[data-look='resume'] .mw-ident { display: flex; gap: 14px; align-items: center; margin-top: 22px; padding: 0 var(--mw-side); }
-.v35 #detail[data-look='resume'] .mw-ident .mw-cover { flex: 0 0 64px; border-radius: 9px; }
+.v35 #detail[data-look='resume'] .mw-cta { margin-top: var(--sp-16); height: 50px; }
+.v35 #detail[data-look='resume'] .mw-ident { display: flex; gap: var(--sp-12); align-items: center; margin-top: var(--sp-24); padding: 0 var(--mw-side); }
+.v35 #detail[data-look='resume'] .mw-ident .mw-cover { flex: 0 0 64px; border-radius: var(--r-sm); }
 .v35 #detail[data-look='resume'] .mw-ident .mw-id { min-width: 0; }
-.v35 #detail[data-look='resume'] .mw-title { font-size: 18px; }
-.v35 #detail[data-look='resume'] .mw-stats { margin-top: 4px; }
-.v35 #detail[data-look='resume'] .mw-quick { margin-top: 16px; }
-.v35 #detail[data-look='resume'] .mw-chapters { margin-top: 28px; }
-.v35 #detail[data-look='resume'] .mw-ranges { margin-bottom: 14px; }
+.v35 #detail[data-look='resume'] .mw-title { font-size: var(--fs-title-sm); }
+.v35 #detail[data-look='resume'] .mw-stats { margin-top: var(--sp-4); }
+.v35 #detail[data-look='resume'] .mw-quick { margin-top: var(--sp-16); }
+.v35 #detail[data-look='resume'] .mw-chapters { margin-top: var(--sp-32); }
+.v35 #detail[data-look='resume'] .mw-ranges { margin-bottom: var(--sp-16); }
 .v35 #detail[data-look='resume'] .mw-ranges button.on { background: var(--accent-soft); color: var(--accent-text); }
-.v35 #detail[data-look='resume'] .mw-story { margin-top: 28px; }
-.v35 #detail[data-look='resume'] .mw-chips { margin-top: 16px; }
+.v35 #detail[data-look='resume'] .mw-story { margin-top: var(--sp-32); }
+.v35 #detail[data-look='resume'] .mw-chips { margin-top: var(--sp-16); }
 
 /* عمق التمرير: «المعرض» وحده (قرار المالك)، وأرقامه في depth.js مع بقية الأقسام؛ هنا لا شيء منه. */
 .v35 #detail[data-look='gallery'] .mw-stage > .mw-lift { backface-visibility: hidden; }
@@ -955,35 +955,35 @@
 /* ═══ الآيباد: عمود أعرض ومقاسات أكبر بنفس النسب ═══ */
 @media (min-width: 700px) {
   .v35 #detail.mw { --mw-max: 720px; }
-  .v35 #detail[data-look='page'] .mw-head { grid-template-columns: 168px minmax(0, 1fr); gap: 22px; padding-top: calc(80px + var(--safe-top)); }
+  .v35 #detail[data-look='page'] .mw-head { grid-template-columns: 168px minmax(0, 1fr); gap: var(--sp-20); padding-top: calc(80px + var(--safe-top)); }
   .v35 #detail[data-look='page'] .mw-amb { height: 520px; }
-  .v35 #detail[data-look='page'] .mw-title { font-size: 28px; }
+  .v35 #detail[data-look='page'] .mw-title { font-size: var(--fs-title-lg); }
   .v35 #detail[data-base='gallery'] .mw-amb { height: 600px; }
   .v35 #detail[data-base='gallery'] .mw-stage .mw-cover { width: 240px; }
-  .v35 #detail[data-base='gallery'] .mw-title { font-size: 30px; }
+  .v35 #detail[data-base='gallery'] .mw-title { font-size: var(--fs-display); }
   .v35 #detail[data-base='gallery'] .mw-similar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .v35 #detail[data-look='profile'] .mw-ban { height: calc(300px + var(--safe-top)); }
-  .v35 #detail[data-look='profile'] .mw-idrow { margin-top: -100px; gap: 20px; }
+  .v35 #detail[data-look='profile'] .mw-idrow { margin-top: -100px; gap: var(--sp-20); }
   .v35 #detail[data-look='profile'] .mw-idrow .mw-cover { flex-basis: 150px; }
-  .v35 #detail[data-look='profile'] .mw-title { font-size: 28px; }
-  .v35 #detail[data-look='profile'] .mw-nums b { font-size: 22px; }
-  .v35 #detail[data-look='resume'] .mw-resume { padding: 28px; }
+  .v35 #detail[data-look='profile'] .mw-title { font-size: var(--fs-title-lg); }
+  .v35 #detail[data-look='profile'] .mw-nums b { font-size: var(--fs-title); }
+  .v35 #detail[data-look='resume'] .mw-resume { padding: var(--sp-24); }
   .v35 #detail[data-look='resume'] .mw-big b { font-size: 80px; }
   .v35 #detail[data-look='resume'] .mw-ident .mw-cover { flex-basis: 80px; }
-  .v35 #detail[data-look='resume'] .mw-title { font-size: 22px; }
+  .v35 #detail[data-look='resume'] .mw-title { font-size: var(--fs-title); }
   .v35 #detail .mw-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 }
 /* ═══ الكمبيوتر: عمود أعرض، والفصول صفّان ═══ */
 @media (min-width: 1100px) {
   .v35 #detail.mw { --mw-max: 960px; }
-  .v35 #detail[data-look='page'] .mw-head { grid-template-columns: 200px minmax(0, 1fr); gap: 28px; }
+  .v35 #detail[data-look='page'] .mw-head { grid-template-columns: 200px minmax(0, 1fr); gap: var(--sp-24); }
   .v35 #detail[data-look='page'] .mw-amb { height: 600px; }
   .v35 #detail[data-look='page'] .mw-title,
-  .v35 #detail[data-look='profile'] .mw-title { font-size: 34px; }
+  .v35 #detail[data-look='profile'] .mw-title { font-size: var(--fs-display); }
   .v35 #detail[data-look='page'] .mw-quick,
   .v35 #detail[data-look='page'] .mw-cta { max-width: 560px; }
-  .v35 #detail .mw-desc { font-size: 15px; max-width: 75ch; }
-  .v35 #detail .mw-chs { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .v35 #detail .mw-desc { font-size: var(--fs-body-lg); max-width: 75ch; }
+  .v35 #detail .mw-chs { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-40); }
   .v35 #detail .mw-ch + .mw-ch { border-top: 0; }
   .v35 #detail .mw-ch:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .v35 #detail[data-base='gallery'] .mw-stage .mw-cover { width: 262px; }
@@ -1017,9 +1017,9 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
 .v35 #detail .mw-hold { visibility: hidden; }
 .v35 #detail .mw-stats { min-height: 20px; }
 .v35 #detail .mw-skel-lines { display: flex; flex-direction: column; justify-content: space-around; height: calc(3 * 1.85em); }
-.v35 #detail .mw-skel-lines i { display: block; height: 13px; border-radius: 6px; background: var(--surface-2); }
+.v35 #detail .mw-skel-lines i { display: block; height: 13px; border-radius: var(--r-sm); background: var(--surface-2); }
 .v35 #detail .mw-skel-lines i:last-child { width: 62%; }
-.v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: 16px; background: var(--surface-1); }
+.v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: var(--r-pill); background: var(--surface-1); }
 .v35 #detail .mw-ch--skel .mw-ch-open { cursor: default; }
 .v35 #detail .mw-cell.skeleton { pointer-events: none; }
 .v35 #detail .mw-cover > img.img-fade { animation: v35-fade 360ms ease-out both; }
@@ -1034,12 +1034,12 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
   transition: opacity 200ms ease-out;
 }
 .v35 #detail .mw-scrim.open { opacity: 1; pointer-events: auto; transition-duration: 200ms; }
-.v35 #detail .mw-bar .aw-menu-label { background: none; backdrop-filter: none; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.v35 #detail .mw-bar .aw-menu-label { background: none; backdrop-filter: none; font-size: var(--fs-meta); font-weight: var(--fw-strong); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 /* ═══ «علّم فصول»: التحديد على الصف أو الخانة، وشريط الأفعال تحت ═══ */
 .v35 #detail.mw-marking { padding-bottom: 150px; }
 .v35 #detail.mw-marking .mw-ch-open .n { position: relative; }
-.v35 #detail.mw-marking .mw-ch.picked { background: var(--accent-soft); border-radius: 12px; }
+.v35 #detail.mw-marking .mw-ch.picked { background: var(--accent-soft); border-radius: var(--r-md); }
 .v35 #detail.mw-marking .mw-ch.picked + .mw-ch,
 .v35 #detail.mw-marking .mw-ch.picked { border-top-color: transparent; }
 .v35 #detail.mw-marking .mw-ch.picked .n { color: var(--accent-text); }
@@ -1052,24 +1052,24 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
   z-index: 32;
   max-width: 560px;
   margin-inline: auto;
-  padding: 12px;
-  border-radius: 20px;
+  padding: var(--sp-12);
+  border-radius: var(--r-xl);
   background: var(--surface-2);
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
 }
-.v35 #detail .mw-selhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline-start: 4px; font-size: 13.5px; font-weight: 700; color: var(--text-1); }
-.v35 #detail .mw-selclose { width: 40px; height: 40px; margin: -6px -4px -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
-.v35 #detail .mw-selacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.v35 #detail .mw-selhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding-inline-start: var(--sp-4); font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); }
+.v35 #detail .mw-selclose { width: 40px; height: 40px; margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-6)) 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
+.v35 #detail .mw-selacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-8); margin-top: var(--sp-12); }
 .v35 #detail .mw-selbtn {
   min-height: 44px;
-  padding: 0 6px;
+  padding: 0 var(--sp-6);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-pill);
   background: var(--surface-3);
   color: var(--text-1);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
@@ -1084,7 +1084,7 @@ html[data-motion='off'] .v35 #detail .mw-cover > img.img-fade { animation: none;
 html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 
 /* التقييم في ورقته */
-.v35 .mw-rate { justify-content: center; gap: 8px; margin: 12px 0 8px; }
+.v35 .mw-rate { justify-content: center; gap: var(--sp-8); margin: var(--sp-12) 0 var(--sp-8); }
 
 
 /* ───────────────────────── الاستكشاف والبحث والمجموعات (هوية رئيسية المانجا) ─────────────────────────
@@ -1094,42 +1094,42 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35[data-section='manga'] :is(#discover, #search, #collection) .search-input {
   height: 48px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--surface-1);
   box-shadow: none;
-  font-size: 15px;
+  font-size: var(--fs-body-lg);
 }
 .v35[data-section='manga'] :is(#discover, #search, #collection) .search-input:focus {
   box-shadow: inset 0 0 0 1.5px var(--accent-line);
 }
-.v35[data-section='manga'] .search-head { margin-bottom: 12px; }
+.v35[data-section='manga'] .search-head { margin-bottom: var(--sp-12); }
 .v35[data-section='manga'] .search-head h2:not([data-home] *),
 .v35 [data-home='manga'] .search-head h2 {
-  font-size: 19px;
-  font-weight: 800;
-  line-height: 1.2;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  line-height: var(--lh-tight);
 }
 /* «الكل»: نص بلون القسم بمنطقة لمس 44px */
 .v35[data-section='manga'] .search-head :is(a, button):not(.search-genre) {
   min-height: 44px;
-  margin-block: -12px;
+  margin-block: calc(-1 * var(--sp-12));
   display: inline-flex;
   align-items: center;
   color: var(--accent-text);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
 }
 .v35[data-section='manga'] .search-genre:not([data-home] *),
 .v35 [data-home='manga'] .search-genre {
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--sp-12);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   background: var(--veil-1);
   box-shadow: none;
   color: var(--text-2);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
 }
 .v35[data-section='manga'] .search-genre:active:not([data-home] *),
 .v35 [data-home='manga'] .search-genre:active {
@@ -1138,7 +1138,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 }
 .v35[data-section='manga'] .search-chip:not([data-home] *),
 .v35 [data-home='manga'] .search-chip {
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   background: var(--surface-1);
   border: 0;
 }
@@ -1146,7 +1146,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35[data-section='manga'] .search-trend:not([data-home] *),
 .v35 [data-home='manga'] .search-trend {
   display: grid;
-  gap: 12px;
+  gap: var(--sp-12);
   border: 0;
   border-radius: 0;
   background: none;
@@ -1159,24 +1159,24 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35[data-section='manga'] .search-trend-rank:not([data-home] *),
 .v35 [data-home='manga'] .search-trend-rank {
   width: 22px;
-  font-size: 15px;
-  font-weight: 800;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-title);
   color: var(--accent-text);
 }
 .v35[data-section='manga'] .search-trend-row:nth-child(-n + 3) .search-trend-rank:not([data-home] *),
 .v35 [data-home='manga'] .search-trend-row:nth-child(-n + 3) .search-trend-rank { color: var(--accent-text); }
 .v35[data-section='manga'] .search-trend-cover:not([data-home] *),
-.v35 [data-home='manga'] .search-trend-cover { border-radius: 8px; }
+.v35 [data-home='manga'] .search-trend-cover { border-radius: var(--r-sm); }
 
 /* الشبكات: نفس بطاقة الرئيسية */
-.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid):not(.up-feed) { gap: 18px 12px; }
-.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .poster { border-radius: 10px; }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid):not(.up-feed) { gap: var(--sp-20) var(--sp-12); }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .poster { border-radius: var(--r-md); }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-title {
-  margin-top: 8px;
+  margin-top: var(--sp-8);
   min-height: calc(2 * 1.35em);
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-title);
   /* اللاتيني يُقطع من آخره ويبقى على حافة العربي تحته (يمينًا) كما في النموذج */
   unicode-bidi: plaintext;
   text-align: right;
@@ -1186,8 +1186,8 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   overflow: hidden;
 }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-meta {
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: var(--sp-4);
+  font-size: var(--fs-caption);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1196,14 +1196,14 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-meta .work-meta-when { display: none; }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-meta { justify-self: stretch; text-align: start; }
 .v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-facts { min-height: 18px; justify-self: stretch; justify-content: flex-start; }
-.v35[data-section='manga'] .search-count { font-size: 12.5px; color: var(--text-3); margin-bottom: 12px; }
+.v35[data-section='manga'] .search-count { font-size: var(--fs-meta); color: var(--text-3); margin-bottom: var(--sp-12); }
 .v35[data-section='manga'] :is(#discover, #collection) .load-more {
   min-height: 48px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: var(--surface-1);
   color: var(--text-1);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 @media (max-width: 370px) {
@@ -1211,10 +1211,10 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
     height: 258px;
   }
   .v35 .hero-name {
-    font-size: 18px;
+    font-size: var(--fs-title-sm);
   }
   .v35 .shortcut-label {
-    font-size: 13px;
+    font-size: var(--fs-meta);
   }
 }
 
@@ -1286,7 +1286,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   aspect-ratio: 2 / 3;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
   box-shadow: var(--shadow-3);
@@ -1301,17 +1301,17 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   left: 50%;
   width: 206px;
   aspect-ratio: 2 / 3;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   transform: translate(-50%, -50%);
 }
-.v35 .mg-copy { position: relative; padding: 16px var(--gutter) 0; text-align: center; }
-.v35 .mg-copy .hero-kicker { font-size: 13px; color: var(--text-2); font-weight: 500; }
+.v35 .mg-copy { position: relative; padding: var(--sp-16) var(--gutter) 0; text-align: center; }
+.v35 .mg-copy .hero-kicker { font-size: var(--fs-meta); color: var(--text-2); font-weight: var(--fw-text); }
 .v35 .mg-hero .mg-copy .hero-name {
   max-width: none;
-  margin-top: 6px;
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.3;
+  margin-top: var(--sp-6);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  line-height: var(--lh-title);
   text-align: center;
   unicode-bidi: plaintext;
   display: -webkit-box;
@@ -1319,31 +1319,31 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.v35 .mg-acts { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
-.v35 .mg-acts .btn { min-height: 44px; height: 44px; border-radius: 22px; padding: 0 20px; font-size: 14.5px; font-weight: 800; }
+.v35 .mg-acts { display: flex; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-16); }
+.v35 .mg-acts .btn { min-height: 44px; height: 44px; border-radius: var(--r-pill); padding: 0 var(--sp-20); font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
 .v35 .mg-acts .btn-secondary { background: var(--veil-2); border: 0; color: var(--text-1); }
 .v35 .mg-hero .hero-dots { display: none; }
 .v35 .mg-hero--empty .mg-stage { height: 120px; }
 
 /* عناوين الأقسام كما في النموذج */
 .v35 #mangaHome .section-head h2,
-.v35 .mg-browse h2 { font-size: 19px; font-weight: 800; line-height: 1.2; }
-.v35 #mangaHome #homeSections .section { padding-top: 34px; }
-.v35 #mangaHome #homeSections .section-head { margin-bottom: 12px; }
+.v35 .mg-browse h2 { font-size: var(--fs-title); font-weight: var(--fw-title); line-height: var(--lh-tight); }
+.v35 #mangaHome #homeSections .section { padding-top: var(--sp-32); }
+.v35 #mangaHome #homeSections .section-head { margin-bottom: var(--sp-12); }
 
 /* ─── تصفّح: بطاقة فيها مروحة أغلفة في طرفها والاسم في أسفلها ─── */
-.v35 .mg-browse { padding: 34px var(--gutter) 0; }
-.v35 .mg-browse .section-head { margin-bottom: 12px; padding-inline: 0; } /* الحاوية تحمل الهامش: لا هامش مضاعف (كان العنوان على 32 والبلاطات على 16) */
-.v35 #mangaHome .shortcuts { margin: 0; border: 0; gap: 10px; }
+.v35 .mg-browse { padding: var(--sp-32) var(--gutter) 0; }
+.v35 .mg-browse .section-head { margin-bottom: var(--sp-12); padding-inline: 0; } /* الحاوية تحمل الهامش: لا هامش مضاعف (كان العنوان على 32 والبلاطات على 16) */
+.v35 #mangaHome .shortcuts { margin: 0; border: 0; gap: var(--sp-8); }
 .v35 #mangaHome .shortcut,
 .v35 #mangaHome .shortcut:nth-child(odd),
 .v35 #mangaHome .shortcut:nth-child(even) {
   position: relative;
   min-height: 88px;
   align-items: flex-end;
-  padding: 12px;
+  padding: var(--sp-12);
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--surface-1);
   overflow: hidden;
 }
@@ -1357,7 +1357,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35 #mangaHome .shortcut-cover {
   top: 0;
   width: 30px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   box-shadow: var(--shadow-2);
   opacity: 1;
 }
@@ -1365,72 +1365,72 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35 #mangaHome .shortcut-cover:nth-child(2) { left: 15px; inset-inline-start: auto; transform: translateY(-4px); z-index: 2; top: 0; }
 .v35 #mangaHome .shortcut-cover:nth-child(3) { left: 30px; inset-inline-start: auto; transform: rotate(8deg); z-index: 3; top: 0; }
 .v35 #mangaHome .shortcut-text { position: relative; z-index: 4; max-width: 100%; gap: 1px; }
-.v35 #mangaHome .shortcut-label { font-size: 15px; font-weight: 800; }
-.v35 #mangaHome .shortcut-sub { font-size: 11.5px; font-weight: 500; }
+.v35 #mangaHome .shortcut-label { font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
+.v35 #mangaHome .shortcut-sub { font-size: var(--fs-caption); font-weight: var(--fw-text); }
 .v35 #mangaHome .shortcut > .icon { display: none; }
 
 /* ─── تابع القراءة: الغلاف، الاسم، الفصل بلون القسم، ومتى قرأت ─── */
-.v35 #mangaHome .card-strip--resume { grid-auto-columns: 82%; gap: 12px; }
+.v35 #mangaHome .card-strip--resume { grid-auto-columns: 82%; gap: var(--sp-12); }
 .v35 #mangaHome .card-strip--resume .work-card {
   grid-template-columns: 70px minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  column-gap: 12px;
-  padding: 10px;
-  border-radius: 16px;
+  column-gap: var(--sp-12);
+  padding: var(--sp-8);
+  border-radius: var(--r-lg);
   background: var(--surface-1);
   box-shadow: none;
 }
 .v35 #mangaHome .card-strip--resume .work-card::after { content: none; }
-.v35 #mangaHome .card-strip--resume .poster { border-radius: 10px; aspect-ratio: 2 / 3; }
-.v35 #mangaHome .card-strip--resume .work-title { margin-top: 2px; font-size: 15px; font-weight: 700; line-height: 1.35; }
-.v35 #mangaHome .card-strip--resume .work-meta { margin-top: 4px; color: var(--accent-text); font-weight: 700; font-size: 12.5px; }
-.v35 #mangaHome .card-strip--resume .work-when { grid-column: 2; align-self: end; font-size: 11.5px; color: var(--text-3); }
+.v35 #mangaHome .card-strip--resume .poster { border-radius: var(--r-md); aspect-ratio: 2 / 3; }
+.v35 #mangaHome .card-strip--resume .work-title { margin-top: var(--sp-2); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); line-height: var(--lh-title); }
+.v35 #mangaHome .card-strip--resume .work-meta { margin-top: var(--sp-4); color: var(--accent-text); font-weight: var(--fw-strong); font-size: var(--fs-meta); }
+.v35 #mangaHome .card-strip--resume .work-when { grid-column: 2; align-self: end; font-size: var(--fs-caption); color: var(--text-3); }
 
 /* ─── الأكثر قراءة: رقم، غلاف، اسم وتصنيفه. ثلاثة صفوف تُسحب ─── */
-.v35 #mangaHome .card-strip--chart { grid-auto-columns: 84%; gap: 12px 14px; }
+.v35 #mangaHome .card-strip--chart { grid-auto-columns: 84%; gap: var(--sp-12) var(--sp-12); }
 .v35 #mangaHome .card-strip--chart .work-card {
   grid-template-columns: 16px 56px minmax(0, 1fr);
   grid-template-rows: 1fr auto auto 1fr;
-  column-gap: 12px;
+  column-gap: var(--sp-12);
   padding: 0;
   border-bottom: 0;
 }
 .v35 #mangaHome .card-strip--chart .work-card::before {
   content: counter(rank);
   grid-row: 1 / -1;
-  font-size: 15px;
+  font-size: var(--fs-body-lg);
   color: var(--accent-text);
   text-align: center;
   direction: rtl;
 }
 .v35 #mangaHome .card-strip--chart .work-card:nth-child(-n + 3)::before { color: var(--accent-text); }
 .v35 #mangaHome .card-strip--chart .work-card-frame { grid-row: 1 / -1; }
-.v35 #mangaHome .card-strip--chart .poster { border-radius: 8px; aspect-ratio: 2 / 3; }
-.v35 #mangaHome .card-strip--chart .work-title { grid-row: 2; margin-top: 0; min-height: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v35 #mangaHome .card-strip--chart .work-meta { grid-row: 3; margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.v35 #mangaHome .card-strip--chart .poster { border-radius: var(--r-sm); aspect-ratio: 2 / 3; }
+.v35 #mangaHome .card-strip--chart .work-title { grid-row: 2; margin-top: 0; min-height: 0; font-size: var(--fs-body); font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35 #mangaHome .card-strip--chart .work-meta { grid-row: 3; margin-top: var(--sp-2); font-size: var(--fs-caption); color: var(--text-3); }
 .v35 #mangaHome .card-strip--chart .work-facts { display: none; }
 
 /* ─── آخر التحديثات (آخر الصفحة): الفصل الجديد يمينًا بنقطة، ووقته يسارًا، وخط تحت كل عمل ─── */
-.v35 #mangaHome .card-strip--grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.v35 #mangaHome .card-strip--grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); }
 .v35 #mangaHome .card-strip--grid .work-card {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  column-gap: 12px;
+  column-gap: var(--sp-12);
 }
 .v35 #mangaHome .card-strip--grid .work-card-frame { grid-row: 1 / -1; }
-.v35 #mangaHome .card-strip--grid .poster { border-radius: 9px; aspect-ratio: 2 / 3; }
+.v35 #mangaHome .card-strip--grid .poster { border-radius: var(--r-sm); aspect-ratio: 2 / 3; }
 .v35 #mangaHome .card-strip--grid .work-title,
 .v35 #mangaHome .card-strip--grid .work-meta { grid-column: 2; }
-.v35 #mangaHome .card-strip--grid .work-title { margin-top: 0; min-height: 0; font-size: 14.5px; font-weight: 700; }
+.v35 #mangaHome .card-strip--grid .work-title { margin-top: 0; min-height: 0; font-size: var(--fs-body-lg); font-weight: var(--fw-strong); }
 .v35 #mangaHome .card-strip--grid .work-meta {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 7px;
-  padding-bottom: 12px;
+  gap: var(--sp-8);
+  margin-top: var(--sp-8);
+  padding-bottom: var(--sp-12);
   border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-1);
   align-self: start;
 }
@@ -1441,10 +1441,10 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  margin-inline-end: 7px;
+  margin-inline-end: var(--sp-6);
   vertical-align: middle;
 }
-.v35 #mangaHome .card-strip--grid .work-meta-when { color: var(--text-3); font-size: 11.5px; white-space: nowrap; }
+.v35 #mangaHome .card-strip--grid .work-meta-when { color: var(--text-3); font-size: var(--fs-caption); white-space: nowrap; }
 .v35 #mangaHome .card-strip--grid .work-facts { display: none; }
 /* في غير «آخر التحديثات» الجزآن سطر واحد بنقطة بينهما */
 .v35 .work-meta-when::before { content: ' · '; }
@@ -1455,11 +1455,11 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 14px;
-  margin: 34px var(--gutter) 0;
-  padding: 18px !important;
+  gap: var(--sp-12);
+  margin: var(--sp-32) var(--gutter) 0;
+  padding: var(--sp-16) !important;
   min-height: 200px;
-  border-radius: 18px;
+  border-radius: var(--r-lg);
   overflow: hidden;
   isolation: isolate;
   cursor: pointer;
@@ -1469,26 +1469,26 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35 .mg-pick-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v35 .mg-pick-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to left, rgb(var(--ink) / 0.95) 35%, rgb(var(--ink) / 0.2)); }
 .v35 .mg-pick:not(.mg-pick--wide) .mg-pick-art img { position: absolute; left: 0; top: 0; width: 10%; height: 10%; transform-origin: 0 0; transform: scale(10); filter: blur(3px) saturate(1.2); opacity: 0.6; }
-.v35 .mg-pick-cover { flex: 0 0 104px; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden; box-shadow: var(--shadow-2); order: 2; }
+.v35 .mg-pick-cover { flex: 0 0 104px; aspect-ratio: 2 / 3; border-radius: var(--r-sm); overflow: hidden; box-shadow: var(--shadow-2); order: 2; }
 .v35 .mg-pick-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v35 .mg-pick-copy { min-width: 0; max-width: 64%; }
-.v35 .mg-pick-copy small { color: var(--accent-text); font-weight: 700; font-size: 12px; }
-.v35 .mg-pick-copy h3 { font-size: 20px; font-weight: 800; line-height: 1.3; margin-top: 4px; unicode-bidi: plaintext; text-align: start; }
-.v35 .mg-pick-copy p { font-size: 12.5px; color: var(--text-2); margin-top: 6px; }
-.v35 .mg-pick-copy .btn { margin-top: 12px; height: 38px; min-height: 38px; border-radius: 19px; padding: 0 18px; }
+.v35 .mg-pick-copy small { color: var(--accent-text); font-weight: var(--fw-strong); font-size: var(--fs-caption); }
+.v35 .mg-pick-copy h3 { font-size: var(--fs-title); font-weight: var(--fw-title); line-height: var(--lh-title); margin-top: var(--sp-4); unicode-bidi: plaintext; text-align: start; }
+.v35 .mg-pick-copy p { font-size: var(--fs-meta); color: var(--text-2); margin-top: var(--sp-6); }
+.v35 .mg-pick-copy .btn { margin-top: var(--sp-12); height: 38px; min-height: 38px; border-radius: var(--r-pill); padding: 0 var(--sp-16); }
 
 /* ─── الآيباد والكمبيوتر: قيم النموذج للشاشات الأكبر ─── */
 @media (min-width: 700px) {
   .v35 .mg-stage { height: 420px; }
   .v35 .mg-cover, .v35 .mg-cover-skeleton { width: 262px; }
   .v35 .mg-amb { height: 640px; }
-  .v35 .mg-hero .mg-copy .hero-name { font-size: 28px; }
-  .v35 #mangaHome .section-head h2, .v35 .mg-browse h2 { font-size: 22px; }
-  .v35 #mangaHome #homeSections .section, .v35 .mg-browse { padding-top: 44px; }
-  .v35 #mangaHome .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .v35 .mg-hero .mg-copy .hero-name { font-size: var(--fs-title-lg); }
+  .v35 #mangaHome .section-head h2, .v35 .mg-browse h2 { font-size: var(--fs-title); }
+  .v35 #mangaHome #homeSections .section, .v35 .mg-browse { padding-top: var(--sp-48); }
+  .v35 #mangaHome .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-12); }
   .v35 #mangaHome .shortcut,
   .v35 #mangaHome .shortcut:nth-child(odd),
-  .v35 #mangaHome .shortcut:nth-child(even) { min-height: 104px; align-items: center; gap: 30px; padding: 0 18px; }
+  .v35 #mangaHome .shortcut:nth-child(even) { min-height: 104px; align-items: center; gap: var(--sp-32); padding: 0 var(--sp-16); }
   .v35 #mangaHome .shortcut-art { position: relative; top: auto; left: auto; order: 2; width: 92px; height: 68px; }
   .v35 #mangaHome .shortcut-art { width: 92px; }
   .v35 #mangaHome .shortcut-cover { width: 42px; }
@@ -1497,10 +1497,10 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   .v35 #mangaHome .shortcut-text { max-width: none; }
   .v35 #mangaHome .shortcut-text { max-width: none; flex: 1; }
   .v35 #mangaHome .card-strip--resume { grid-auto-columns: 380px; }
-  .v35 #mangaHome .card-strip--chart { grid-auto-columns: 360px; gap: 16px 28px; }
-  .v35 #mangaHome .card-strip--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 40px; }
+  .v35 #mangaHome .card-strip--chart { grid-auto-columns: 360px; gap: var(--sp-16) var(--sp-24); }
+  .v35 #mangaHome .card-strip--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-20) var(--sp-40); }
   .v35 #mangaHome .mg-pick { min-height: 260px; }
-  .v35 .mg-pick-copy h3 { font-size: 24px; }
+  .v35 .mg-pick-copy h3 { font-size: var(--fs-title-lg); }
 }
 @media (min-width: 1100px) {
   .v35 .mg-stage { height: 460px; }
@@ -1540,42 +1540,42 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 var(--sp-12);
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--accent-text);
   font: inherit;
-  font-size: 15.5px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 120ms ease-out, opacity 120ms ease-out, background-color 200ms ease-out;
 }
 /* المركز البصري هو الكلمتان نفسهما: المثلث خارج تدفق النص (في الحشوة)، فالنص في منتصف الشاشة تمامًا */
-.v35 .mg-hero .mg-acts .mg-read { position: relative; padding: 0 30px; }
-.v35 .mg-hero .mg-acts .mg-read svg { position: absolute; left: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px; fill: currentColor; }
+.v35 .mg-hero .mg-acts .mg-read { position: relative; padding: 0 var(--sp-32); }
+.v35 .mg-hero .mg-acts .mg-read svg { position: absolute; left: 10px; top: 50%; width: 12px; height: 12px; margin-top: calc(-1 * var(--sp-6)); fill: currentColor; }
 .v35 .mg-hero .mg-acts .mg-read:active { transform: scale(0.96); opacity: 0.75; background: var(--accent-soft); }
 @media (hover: hover) { .v35 .mg-hero .mg-acts .mg-read:hover { background: var(--accent-soft); } }
 .v35 .mg-hero .mg-acts .mg-read:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* «آخر التحديثات» أطول عناوين «تصفّح»: مقاس أبواب تصفّح كلها 14px فيتسع للبطاقة ولا يدخل في المروحة */
-.v35 #mangaHome .shortcut-label { font-size: 14px; max-width: 100%; }
+.v35 #mangaHome .shortcut-label { font-size: var(--fs-body); max-width: 100%; }
 
 /* حركات دخول الغلاف الخاصة بكل نمط (mw-d-*: ميلان 22°، نزول 34px، تصغير 82%) حُذفت: كانت تعمل فوق عقد
  * الحركة الموحد فيتمدد الغلاف ويهبط أثناء الدخول. الدخول والخروج لكل الأنماط من page-motion.js وحده. */
 
 /* بلوكات «من حيث وقفت»: أكبر، بمقاس موحّد مهما طال الرقم (حتى 11111 والعشري 1234.5) بلا قص ولا تداخل */
-.v35 #detail .mw-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.v35 #detail .mw-cell { position: relative; height: 76px; padding: 0; display: block; border-radius: 12px; }
+.v35 #detail .mw-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); }
+.v35 #detail .mw-cell { position: relative; height: 76px; padding: 0; display: block; border-radius: var(--r-md); }
 .v35 #detail .mw-cell-open {
-  width: 100%; height: 100%; padding: 12px; border: 0; background: none; color: inherit; font: inherit;
-  display: grid; align-content: center; gap: 4px; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  width: 100%; height: 100%; padding: var(--sp-12); border: 0; background: none; color: inherit; font: inherit;
+  display: grid; align-content: center; gap: var(--sp-4); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.v35 #detail .mw-cell-n { margin-left: 26px; font-size: 17px; font-weight: 800; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; text-align: right; }
-.v35 #detail .mw-cell-t { font-size: 11px; line-height: 14px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35 #detail .mw-cell-n { margin-left: var(--sp-24); font-size: var(--fs-title-sm); font-weight: var(--fw-title); line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; text-align: right; }
+.v35 #detail .mw-cell-t { font-size: var(--fs-badge); line-height: 14px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v35 #detail .mw-cell.here .mw-cell-t { color: color-mix(in srgb, var(--on-accent) 78%, transparent); }
 .v35 #detail .mw-cell-mark {
   position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
@@ -1625,9 +1625,9 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   position: relative;
   display: grid;
   grid-template-columns: 124px 1fr;
-  gap: 16px;
+  gap: var(--sp-16);
   align-items: end;
-  padding: 4px var(--gutter) 0;
+  padding: var(--sp-4) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .detail-cover {
   position: relative;
@@ -1645,13 +1645,13 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 }
 .v35 #detail[data-look='page'] .detail-meta {
   min-width: 0;
-  padding-bottom: 2px;
+  padding-bottom: var(--sp-2);
 }
 .v35 #detail[data-look='page'] .detail-meta h1 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 780;
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-title);
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
@@ -1660,13 +1660,13 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   text-align: right;
 }
 .v35 #detail[data-look='page'] .detail-sub {
-  margin-top: 6px;
+  margin-top: var(--sp-6);
   font-size: var(--fs-meta);
   color: var(--text-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--sp-4) var(--sp-8);
 }
 .v35 #detail[data-look='page'] .detail-sub:empty {
   display: none;
@@ -1674,8 +1674,8 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 .v35 #detail[data-look='page'] .detail-cta {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 10px;
-  padding: 20px var(--gutter) 0;
+  gap: var(--sp-8);
+  padding: var(--sp-20) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .read-cta {
   min-height: 52px;
@@ -1689,26 +1689,26 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--fs-meta);
-  font-weight: 500;
+  font-weight: var(--fw-text);
   opacity: 0.8;
 }
 .v35 #detail[data-look='page'] .read-cta small::before {
   content: '·';
-  margin-inline-end: 8px;
+  margin-inline-end: var(--sp-8);
 }
 .v35 #detail[data-look='page'] #readCtaLabel { flex: none; }
 .v35 #detail[data-look='page'] .read-cta small:empty {
   display: none;
 }
 .v35 #detail[data-look='page'] .detail-progress {
-  margin: 14px var(--gutter) 0;
+  margin: var(--sp-16) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .detail-progress[hidden] {
   display: none;
 }
 .v35 #detail[data-look='page'] .progress-bar {
   height: 4px;
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -1724,36 +1724,36 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 8px;
+  margin-top: var(--sp-8);
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
 .v35 #detail[data-look='page'] .block {
-  padding: 26px var(--gutter) 0;
+  padding: var(--sp-24) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .block-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: var(--sp-8);
+  margin-bottom: var(--sp-12);
 }
 .v35 #detail[data-look='page'] .block-head h2 {
   margin: 0;
   font-size: var(--fs-title-sm);
-  font-weight: 750;
+  font-weight: var(--fw-strong);
 }
 .v35 #detail[data-look='page'] .block-head .count {
   color: var(--text-3);
-  font-weight: 500;
-  margin-inline-start: 6px;
+  font-weight: var(--fw-text);
+  margin-inline-start: var(--sp-6);
 }
 .v35 #detail[data-look='page'] .source-switch {
-  padding: 12px var(--gutter) 0;
+  padding: var(--sp-12) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .source-row {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-6);
   overflow-x: auto;
   scrollbar-width: none;
   margin: 0 calc(var(--gutter) * -1);
@@ -1766,7 +1766,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   margin: 0;
   color: var(--text-2);
   font-size: var(--fs-body);
-  line-height: 1.85;
+  line-height: var(--lh-read);
   unicode-bidi: plaintext;
   text-align: right;
   white-space: pre-line;
@@ -1778,14 +1778,14 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   overflow: hidden;
 }
 .v35 #detail[data-look='page'] .more-toggle {
-  margin-top: 4px;
+  margin-top: var(--sp-4);
   min-height: 36px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--text-1);
   font-size: var(--fs-meta);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 .v35 #detail[data-look='page'] .info-grid {
   display: grid;
@@ -1798,15 +1798,15 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 }
 .v35 #detail[data-look='page'] .section-titles {
   display: grid;
-  gap: 5px;
+  gap: var(--sp-6);
   min-width: 0;
 }
 .v35 #detail[data-look='page'] .section-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 10px;
-  font-weight: 800;
+  gap: var(--sp-8);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-title);
   letter-spacing: 2.4px;
   line-height: 1;
   color: var(--text-3);
@@ -1821,7 +1821,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   grid-template-columns: 46% minmax(0, 1fr);
   align-items: stretch;
   gap: 0;
-  padding: 6px var(--gutter) 0;
+  padding: var(--sp-6) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .detail-cover {
   width: auto;
@@ -1831,46 +1831,46 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 .v35 #detail[data-look='page'] .detail-meta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-8);
   min-width: 0;
-  margin-inline-start: 16px;
-  padding: 2px 0 2px;
-  padding-inline-start: 14px;
+  margin-inline-start: var(--sp-16);
+  padding: var(--sp-2) 0 var(--sp-2);
+  padding-inline-start: var(--sp-12);
   border-inline-start: 1px solid var(--line-strong);
 }
 .v35 #detail[data-look='page'] .detail-folio {
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--sp-6);
   margin-bottom: auto;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .v35 #detail[data-look='page'] .detail-folio b {
-  font-size: 40px;
-  font-weight: 800;
+  font-size: var(--fs-hero);
+  font-weight: var(--fw-title);
   letter-spacing: -1.5px;
   color: var(--paper);
 }
 .v35 #detail[data-look='page'] .detail-folio span {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
 }
 .v35 #detail[data-look='page'] .detail-kicker {
   font-size: var(--fs-caption);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   color: var(--accent-text);
 }
 .v35 #detail[data-look='page'] .detail-kicker:empty {
   display: none;
 }
 .v35 #detail[data-look='page'] .detail-meta h1 {
-  font-size: 22px;
-  line-height: 1.22;
-  font-weight: 800;
-  letter-spacing: -0.2px;
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
   color: var(--paper);
   text-align: right;
   -webkit-line-clamp: 4;
@@ -1884,7 +1884,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: inline-block;
   width: 3px;
   height: 3px;
-  margin-inline-end: 10px;
+  margin-inline-end: var(--sp-8);
   border-radius: 50%;
   background: var(--text-4);
   vertical-align: middle;
@@ -1893,21 +1893,21 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: none;
 }
 .v35 #detail[data-look='page'] #summaryBlock .section-eyebrow {
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-12);
 }
 .v35 #detail[data-look='page'] .detail-cta {
   grid-template-columns: 1fr;
-  padding-top: 22px;
+  padding-top: var(--sp-24);
 }
 .v35 #detail[data-look='page'] .read-cta {
   min-height: 54px;
-  border-radius: 6px;
-  font-size: 16px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-title-sm);
 }
 .v35 #detail[data-look='page'] .detail-quick {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 10px var(--gutter) 0;
+  margin: var(--sp-12) var(--gutter) 0;
   border-block: 1px solid var(--line);
 }
 .v35 #detail[data-look='page'] .quick-btn {
@@ -1915,14 +1915,14 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--sp-6);
   border: 0;
   border-radius: 0;
   background: none;
   color: var(--text-1);
   font: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
   transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1948,13 +1948,13 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   border-radius: 0;
 }
 .v35 #detail[data-look='page'] .block {
-  margin: 26px var(--gutter) 0;
-  padding: 20px 0 0;
+  margin: var(--sp-24) var(--gutter) 0;
+  padding: var(--sp-20) 0 0;
   border-top: 1px solid var(--line);
 }
 .v35 #detail[data-look='page'] .block-head h2 {
-  font-size: 20px;
-  font-weight: 800;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
 }
 .v35 #detail[data-look='page'] .block-head .count {
   font-variant-numeric: tabular-nums;
@@ -1968,7 +1968,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 }
 @media (max-width: 370px) {
 .v35 #detail[data-look='page'] .detail-folio b {
-    font-size: 32px;
+    font-size: var(--fs-display);
 }
 }
 /* شريط Stable كان في التدفق (sticky)؛ شريط Debug عائم فوق الصفحة: مكانه يُحجز فوق الرأس */
@@ -1978,11 +1978,11 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
 .v35 #detail .mw-find {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-8);
   height: 44px;
-  margin: 12px 0 2px;
-  padding: 0 14px;
-  border-radius: 12px;
+  margin: var(--sp-12) 0 var(--sp-2);
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-md);
   background: var(--surface-2);
   color: var(--text-3);
 }
@@ -1994,11 +1994,11 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   background: none;
   color: var(--text-1);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-body);
   outline: none;
 }
 .v35 #detail .mw-find:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.v35 #detail .mw-find-empty { margin: 28px 0; text-align: center; color: var(--text-3); font-size: 14px; }
+.v35 #detail .mw-find-empty { margin: var(--sp-32) 0; text-align: center; color: var(--text-3); font-size: var(--fs-body); }
 
 /* ════ «ويبتوني» (قرار المالك، 12 نوفمبر): لغة المانجا كما هي، والفن طوليًا بنسبته بلا قص، والفصول خط زمني ════ */
 .v35 #detail[data-look='webtoon'] .mw-amb { display: none; }
@@ -2047,8 +2047,8 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   pointer-events: none;
   background: linear-gradient(to top, var(--bg) 14%, transparent);
 }
-.v35 #detail[data-look='webtoon'] .mw-center { position: relative; z-index: 2; margin-top: -150px; padding-bottom: 4px; }
-.v35 #detail[data-look='webtoon'] .mw-title { font-size: 32px; letter-spacing: -0.01em; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.55); }
+.v35 #detail[data-look='webtoon'] .mw-center { position: relative; z-index: 2; margin-top: -150px; padding-bottom: var(--sp-4); }
+.v35 #detail[data-look='webtoon'] .mw-title { font-size: var(--fs-display); letter-spacing: -0.01em; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.55); }
 .v35 #detail[data-look='webtoon'] .mw-chip { background: var(--veil-2); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .v35 #detail .wt-beat {
   /* سطر هادئ تحت التصنيفات بلون الصفحة نفسها: نقطة بلون التطبيق ونص ثانوي (كانت شارة خضراء فوق الفن).
@@ -2056,18 +2056,18 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: 20px;
-  margin: 14px 0 0;
+  margin: var(--sp-16) 0 0;
   color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
   line-height: 20px;
 }
 /* data-off لا hidden: «[hidden]» في core.css يلغي العرض كليًا (!important) فيضيع المكان المحجوز */
 .v35 #detail .wt-beat[data-off] { visibility: hidden; }
 .v35 #detail .wt-beat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.v35 #detail[data-look='webtoon'] .mw-acts { margin-top: 20px; }
+.v35 #detail[data-look='webtoon'] .mw-acts { margin-top: var(--sp-20); }
 /* الفصول: خط واحد، الرقم عقدة عليه، والشهور محطات */
 .v35 #detail[data-look='webtoon'] .mw-chs { position: relative; }
 .v35 #detail[data-look='webtoon'] .mw-chs::before {
@@ -2077,11 +2077,11 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   bottom: 0;
   inset-inline-start: 21px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: linear-gradient(var(--accent), var(--accent-soft) 70%, transparent);
 }
 .v35 #detail[data-look='webtoon'] .mw-ch { position: relative; border: 0; }
-.v35 #detail[data-look='webtoon'] .mw-ch .mw-ch-open { grid-template-columns: 48px minmax(0, 1fr); gap: 14px; }
+.v35 #detail[data-look='webtoon'] .mw-ch .mw-ch-open { grid-template-columns: 48px minmax(0, 1fr); gap: var(--sp-12); }
 .v35 #detail[data-look='webtoon'] .mw-ch .n {
   position: relative;
   z-index: 1;
@@ -2094,23 +2094,23 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   border-radius: 50%;
   background: var(--bg);
   box-shadow: inset 0 0 0 2px var(--accent-line);
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-title);
   color: var(--text-1);
   font-variant-numeric: tabular-nums;
 }
 .v35 #detail[data-look='webtoon'] .mw-ch.wt-new .n { background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); color: var(--on-accent); }
-.v35 #detail[data-look='webtoon'] .mw-ch .n.long { font-size: 11.5px; }
-.v35 #detail .wt-tag { margin-inline-start: 8px; padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font-size: 10.5px; font-weight: 800; vertical-align: 2px; }
+.v35 #detail[data-look='webtoon'] .mw-ch .n.long { font-size: var(--fs-caption); }
+.v35 #detail .wt-tag { margin-inline-start: var(--sp-8); padding: var(--sp-2) var(--sp-6); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-badge); font-weight: var(--fw-title); vertical-align: 2px; }
 .v35 #detail .wt-month {
   position: relative;
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin: 26px 0 8px;
-  padding-inline-start: 58px;
-  font-size: 15px;
-  font-weight: 800;
+  gap: var(--sp-8);
+  margin: var(--sp-24) 0 var(--sp-8);
+  padding-inline-start: var(--sp-64);
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-title);
   color: var(--text-1);
 }
 .v35 #detail .wt-month::before {
@@ -2120,13 +2120,13 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   top: 50%;
   width: 16px;
   height: 16px;
-  margin-top: -8px;
-  border-radius: 4px;
+  margin-top: calc(-1 * var(--sp-8));
+  border-radius: var(--r-xs);
   transform: rotate(45deg);
   background: var(--bg);
   box-shadow: inset 0 0 0 3px var(--accent);
 }
-.v35 #detail .wt-month small { font-size: 12px; font-weight: 600; color: var(--text-4); }
+.v35 #detail .wt-month small { font-size: var(--fs-caption); font-weight: var(--fw-label); color: var(--text-4); }
 
 /* غلاف وصل بعد ظهور صفحة العمل بنسبة غير نسبة مكانه: يبقى المكان كما ظهر ويُعرض الغلاف كاملًا داخله (shell.js) */
 .v35 #detail #detailCover > img.mw-fit { object-fit: contain; }
@@ -2163,7 +2163,7 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   display: inline-block;
   width: min(60%, 220px);
   height: 0.8em;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
   animation: v35-pulse 1.6s ease-in-out infinite;
 }

@@ -22,6 +22,7 @@ export const EXEMPT = [
   { file: /^old-webview/, why: 'صفحة مستقلة لنظام قديم لا يحمّل CSS التطبيق' },
   { file: /./, prop: /^(-webkit-)?mask/, why: 'القناع يقرأ الشفافية وحدها، ولونه لا يُرى' },
   { file: /^v35\/profile\.css$/, sel: /hue|rainbow|spectrum|pcp|picker/, prop: /background/, why: 'منتقي الألوان: طيف الألوان هو المحتوى' },
+  { file: /^v35\/server-sheet\.css$/, sel: /an-pick$/, prop: /^--fs-/, why: 'ورقة السيرفرات على الكمبيوتر تُقرأ من أبعد: درجة أعلى من السلّم نفسه، بأرقامه' },
   { file: /./, value: /var\(--pf-/, prop: /^--/, why: 'بطاقات الملف: لونها يختاره صاحب الملف، والحرفي احتياطه' },
 ];
 
@@ -172,6 +173,72 @@ export function shadowTokens(value) {
   const seen = new Set(); return next.filter((x) => { const k = x.trim(); if (/^var\(--shadow/.test(k) && seen.has(k)) return false; seen.add(k); return true; }).join(',');
 }
 
+// ───────────────────────── المقاسات: خط ووزن وسطر ومسافة وزاوية ─────────────────────────
+
+const SIZE = [['--fs-badge', 11], ['--fs-caption', 12], ['--fs-meta', 13], ['--fs-body', 14], ['--fs-body-lg', 15], ['--fs-title-sm', 17], ['--fs-title', 21], ['--fs-title-lg', 26], ['--fs-display', 32], ['--fs-hero', 42]];
+const SPACE = [2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64];
+const near = (list, x) => list.reduce((b, k) => (Math.abs(Math.log(k[1] / x)) < Math.abs(Math.log(b[1] / x)) - 1e-9 ? k : b));
+/** فوق 47 رقم مصوّر (ترتيب، موسم، عدّاد): رسم لا نص، يبقى بمقاسه. */
+const sizeToken = (px) => (px === 0 || px > 47 ? null : v(near(SIZE, Math.max(px, 11))[0]));
+const weightToken = (w) => v(w < 575 ? '--fw-text' : w < 641 ? '--fw-label' : w < 775 ? '--fw-strong' : '--fw-title');
+const lineToken = (n) => (n < 1.07 ? null : v(n < 1.29 ? '--lh-tight' : n < 1.44 ? '--lh-title' : n < 1.68 ? '--lh-body' : '--lh-read'));
+/** المسافة إلى أقرب درجة. التعادل: أفقيًا للأضيق (لا نص يُقصّ)، ورأسيًا للأوسع (تتنفس). والسالب كموجبه، فيبقى الزوج متطابقًا. */
+export function spaceToken(px, vertical = false) {
+  const a = Math.abs(px); if (a < 1.5 || a > 66) return null;
+  const best = SPACE.reduce((b, k) => { const d = Math.abs(k - a), e = Math.abs(b - a); return d < e || (d === e && vertical) ? k : b; });
+  return px < 0 ? `calc(-1 * ${v(`--sp-${best}`)})` : v(`--sp-${best}`);
+}
+/** `pill`: نصف الارتفاع أو أكثر. `cinema`: ستة في السينما شخصيتها. */
+export function radiusToken(px, { height = 0, cinema = false } = {}) {
+  if (px === 0) return null;
+  if (px >= 90 || (height > 20 && px * 2 >= height - 1)) return v('--r-pill');
+  if (cinema && px >= 5 && px <= 7) return v('--r-cinema');
+  return v(px <= 5 ? '--r-xs' : px < 10 ? '--r-sm' : px < 14 ? '--r-md' : px < 20 ? '--r-lg' : '--r-xl');
+}
+const CINEMA = /cinema|\.cn-|\.sw-|season-world/;
+const PX = /(?<![\w.-])(-?\d*\.?\d+)px\b/g;
+/**
+ * مكوّن الزر بنصّ: كبسولة في كل شاشة خارج السينما (المالك والقائد، 31 ديسمبر: «وحّد زوايا الأزرار»). كل محدِّد في القاعدة يجب أن
+ * يكون زرًا من القائمة، فلا تتحول بطاقة أو صف إلى كبسولة لأنها شاركت زرًا قاعدته.
+ */
+const BUTTON = /(\.(btn|vfu__btn|vacct__btn|profile-picker-btn|v7-plus|v7-btn|v7-simple-btn|v7-transfer-install|v7-export|v7-front|v7-rear|addon-button|an-btn|an-src-btn|an-pick-best|aw-play|aw-play--soon|sec-card__btn|sp-cta|mw-cta|mw-quick-btn|mw-selbtn|read-cta|load-more|rd-tl-retry|rd-tl-btn|ss-more-btn|tg-action|majlis-sheet-go|majlis-members-toggle|pp-retry|pp-url__go|pl-go|wl-cta|vs-pill-btn|cn-btn--block|dl-act|empty-act|text-btn--solid)(:not\([^)]*\)|:is\([^)]*\)|\[[^\]]*\])*|\.(profile-edit-actions|profile-crop-actions|profile-editor-v2__footer) button)$/;
+const isButton = (sel, file) => !(CINEMA.test(file) || /cinema|\.sw-/.test(sel)) && splitSelectors(sel).every((x) => BUTTON.test(x.trim()) && (!/\.cn-/.test(x) || /data-unified/.test(x)));
+const splitSelectors = (sel) => { const out = []; let depth = 0, from = 0; for (let i = 0; i < sel.length; i += 1) { if (sel[i] === '(') depth += 1; else if (sel[i] === ')') depth -= 1; else if (sel[i] === ',' && !depth) { out.push(sel.slice(from, i)); from = i + 1; } } out.push(sel.slice(from)); return out; };
+
+/** مقاس في تصريح واحد. `rule`: بقية تصريحات القاعدة نفسها (الارتفاع، الاتجاه). */
+export function scaleValue(d, value, rule, file) {
+  const px = (text, fn) => (/calc\(|env\(|clamp\(|max\(|min\(/.test(text) && !/^font/.test(d.prop) ? text : text.replace(PX, (m, n) => fn(parseFloat(n)) ?? m));
+  if (/calc\(|env\(/.test(value) && !/^(font|padding|margin|gap|row-gap|column-gap)/.test(d.prop)) return value; // حساب مرتبط بمقاسات أخرى: لا يُغيَّر طرف وحده
+  if (d.prop === 'font-size') return /cqw|vw|vh|vmin|min\(|max\(|clamp/.test(value) ? px(value, sizeToken) : /^\s*0?\.75rem/.test(value) ? value.replace(/0?\.75rem/, v('--fs-caption')) : px(value, sizeToken);
+  if (d.prop === 'font') return value.replace(/(?<![\w-])(\d{3}|bold)(?=\s)/, (m) => weightToken(m === 'bold' ? 700 : Number(m))).replace(/([\d.]+)px(\s*\/\s*)([\d.]+)(?![\d.]*px)/, (m, n, sl, l) => `${sizeToken(parseFloat(n)) ?? `${n}px`}${sl}${lineToken(parseFloat(l)) ?? l}`).replace(/(^|\s)([\d.]+)px(?=[\s/])/, (m, a, n) => `${a}${sizeToken(parseFloat(n)) ?? `${n}px`}`);
+  if (d.prop === 'font-weight') return value.replace(/\b(\d{3}|bold)\b/, (m) => weightToken(m === 'bold' ? 700 : Number(m)));
+  if (d.prop === 'line-height') return /px|%|em|var/.test(value) ? value : value.replace(/[\d.]+/, (m) => lineToken(parseFloat(m)) ?? m);
+  if (d.prop === 'letter-spacing') return value.replace(/^(\s*)-?0?\.?\d*\.?\d+px/, (m, a) => (Math.abs(parseFloat(m)) <= 0.7 ? `${a}0` : m)); // تباعد يفك وصل العربي ولا يُرى في اللاتيني
+  if (DOCK.test(d.sel)) return value;
+  if (/radius$/.test(d.prop) && /\d\s*\/|\/\s*\d/.test(value)) return value; // زاوية بيضاوية محسوبة مع scale (dock): ليست درجة
+  if (d.prop === 'border-radius' && isButton(d.sel, file) && !/50%|^\s*0/.test(value)) return value.replace(/^(\s*)[^!]*?(\s*(?:!important)?\s*)$/, `$1${v('--r-pill')}$2`);
+  if (/^--/.test(d.prop) && /-r$/.test(d.prop) && /^\s*2[2-9]px\s*$/.test(value)) return ` ${v('--r-pill')}`; // زاوية زر البنر: نصف ارتفاعه
+  if (/^border(-\w+){0,2}-radius$/.test(d.prop) || /^--[\w-]*(-r|radius)(-\w+)?$/.test(d.prop)) {
+    const h = Math.max(...['height', ...(/input|field|area|box|bubble|msg|card|row|item|compos/.test(d.sel) ? [] : ['min-height']), 'width'].map((k) => { const m = /^\s*([\d.]+)px/.exec(rule.get(k) ?? ''); return m && (k !== 'width' || rule.get('height') === rule.get('width')) ? parseFloat(m[1]) : 0; }));
+    return px(value, (n) => radiusToken(n, { height: h, cinema: CINEMA.test(file) || CINEMA.test(d.sel) }));
+  }
+  if (/^--[\w-]*(-g|gutter|gap|-pad|-row)$/.test(d.prop)) return px(value, (n) => spaceToken(n));
+  const fixed = /^\s*[\d.]+px/.test(rule.get('height') ?? '');
+  if (/^(padding|margin)(-|$)/.test(d.prop)) {
+    const side = d.prop.replace(/^(padding|margin)-?/, '');
+    if (side) { const vertical = /^(top|bottom|block)/.test(side) && !fixed; return px(value, (n) => spaceToken(n, vertical)); }
+    const bang = /\s*!important\s*$/.exec(value)?.[0] ?? ''; const lead = /^\s*/.exec(value)[0]; const parts = value.slice(lead.length, value.length - bang.length).trim().split(/\s+(?![^(]*\))/);
+    if (parts.length > 4 || /\/\*/.test(value)) return value;
+    return lead + parts.map((part, i) => px(part, (n) => spaceToken(n, !fixed && (parts.length === 1 ? false : i % 2 === 0)))).join(' ') + bang;
+  }
+  if (/^(gap|row-gap|column-gap)$/.test(d.prop)) {
+    const column = /column/.test(rule.get('flex-direction') ?? rule.get('flex-flow') ?? '') || (/grid/.test(rule.get('display') ?? '') && !/columns|flow/.test([...rule.keys()].join(' ')));
+    const lead = /^\s*/.exec(value)[0]; const parts = value.slice(lead.length).split(/\s+(?![^(]*\))/);
+    return lead + parts.map((part, i) => px(part, (n) => spaceToken(n, d.prop === 'row-gap' || (d.prop === 'gap' && (parts.length > 1 ? i === 0 : column))))).join(' ');
+  }
+  return value;
+}
+
 // ───────────────────────── الرموز المملوكة ─────────────────────────
 
 const OWNED = new Set([...readFileSync(join(WEB, TOKENS), 'utf8').matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]));
@@ -180,11 +247,14 @@ const RENAME = {
   '--surface': '--surface-1', '--surface2': '--surface-2', '--surface3': '--surface-3', '--line2': '--line-strong', '--line-soft': '--line',
   '--text': '--text-1', '--text-dim': '--text-3', '--muted': '--text-3', '--muted2': '--text-4', '--purple': '--accent', '--purple2': '--accent-press', '--purpleSoft': '--accent-text', '--good': '--success', '--shadow': '--shadow-3',
 };
+/** لوحة تحت محدِّد خاص لكن معناها «كل النص أكبر هنا»: قيمها من السلّم نفسه بأرقامها. */
 const PALETTE_SCOPE = /^(:root|html|\.v35|\.pwa-player|\.v35\.pe\b.*|html\[data-section='\w+'\])$|data-(section|home|tone)=|^\.v35 \.an-pick$|^\.v35, \.v35 \[data-tone\]/;
 
 /** نص ثانوي داخل بطاقة بيضاء: لون الأب في قاعدة أخرى، فيُعرف من المحدِّد. */
 const PAINT_CHILD = /--primary\b.*\bsmall|is-(on|picked) small|ms-tile--live \.ms-tile-line/;
 
+/** الشريط السفلي معتمد، ومقاساته محسوبة مع حركته في dock.js (خانات، كبسولة تنكمش): لا تُلمس مسافاته ولا زواياه. */
+const DOCK = /\.(dock|dock-[\w-]+|cap-[\w-]+|nav-pill|sec-opt[\w-]*)\b/;
 const exempt = (file, d, value) => EXEMPT.find((x) => x.file.test(file) && !x.js && (!x.sel || x.sel.test(d.sel)) && (!x.prop || x.prop.test(d.prop)) && (!x.value || x.value.test(value)));
 
 /** ما يُحوَّل في ملف CSS واحد. حتمي وثابت: transform(transform(x)) = transform(x). */
@@ -196,6 +266,7 @@ function pass(css, file) {
   const edits = []; const all = declarations(css);
   const paints = new Set(); // القواعد التي صارت خلفيتها اللون المختار: نصها --on-accent لا أبيض فوق أبيض
   const whites = new Set();
+  const rules = new Map(); for (const d of all) { if (!rules.has(d.rule)) rules.set(d.rule, new Map()); rules.get(d.rule).set(d.prop, css.slice(d.start, d.end)); }
   const convert = (d) => {
     const value = css.slice(d.start, d.end); const kind0 = kindOf(d.prop, value);
     let depth = []; let out = ''; let last = 0;
@@ -235,8 +306,12 @@ function pass(css, file) {
   for (const d of all) {
     if (/^@(font-face|property)/.test(d.sel) || edits.some((e) => e.from === d.from)) continue;
     const value = css.slice(d.start, d.end); if (exempt(file, d, value)) continue;
+    // `font: 700 14px/1 inherit` باطل في CSS فكان يُهمل، ومع var() يصير font: unset: يُكتب مفصّلًا كما قُصد
+    const short = d.prop === 'font' && /^\s*(\S+)\s+(\S+?)(?:\/(\S+))?\s+inherit\s*$/.exec(value);
+    if (short) { edits.push({ from: d.from, end: d.end, text: `font-weight: ${short[1]}; font-size: ${short[2]}${short[3] ? `; line-height: ${short[3]}` : ''}` }); continue; }
     let next = convert(d);
     if (d.prop === 'box-shadow') next = shadowTokens(next);
+    if (!/^@keyframes/.test(d.at) && !(OWNED.has(d.prop) && /^--/.test(d.prop))) next = scaleValue(d, next, rules.get(d.rule), file);
     if (d.prop === 'color' && paints.has(d.rule)) next = next.replace(/^(\s*)var\(--(text-1|on-paint)\)/, '$1var(--on-accent)');
     // الرمز المعروف لا يحتاج احتياطًا مكتوبًا بيده، والاسم القديم يصير اسمه الواحد
     next = next.replace(/var\(\s*(--[\w-]+)/g, (m, n) => (RENAME[n] ? `var(${RENAME[n]}` : m));
@@ -276,10 +351,19 @@ export const JS_EXEMPT = [
 
 export function measure() {
   const colors = new Map(); const purple = []; const surfaces = new Map();
+  const scales = { size: new Map(), weight: new Map(), radius: new Map(), space: new Map() };
+  const note = (k, x, at) => { if (!scales[k].has(x)) scales[k].set(x, []); scales[k].get(x).push(at); };
   for (const file of webFiles('.css')) {
     const css = readFileSync(join(WEB, file), 'utf8');
     for (const d of declarations(css)) {
       const value = css.slice(d.start, d.end).replace(/\/\*[\s\S]*?\*\//g, ''); if (/^@(font-face|property)/.test(d.sel) || exempt(file, d, value)) continue;
+      if (!/^@keyframes/.test(d.at) && file !== TOKENS) {
+        const at = `${file}:${css.slice(0, d.start).split('\n').length}`; const plain = value.replace(/(calc|env|clamp|max|min)\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\)/g, '');
+        if (/^font(-size)?$/.test(d.prop)) for (const m of value.matchAll(PX)) if (Number(m[1]) && Number(m[1]) <= 47) note('size', m[0], at);
+        if (d.prop === 'font-weight' || d.prop === 'font') for (const m of value.matchAll(/(?<![\w.-])\d{3}(?![\w.%])/g)) note('weight', m[0], at);
+        if (/radius$/.test(d.prop) && !DOCK.test(d.sel) && !/\d\s*\/|\/\s*\d/.test(value)) for (const m of plain.matchAll(PX)) if (Number(m[1])) note('radius', m[0], at);
+        if (/^(padding|margin|gap|row-gap|column-gap)/.test(d.prop) && !DOCK.test(d.sel)) for (const m of plain.matchAll(PX)) if (spaceToken(Number(m[1]))) note('space', m[0], at);
+      }
       for (const m of value.matchAll(COLOR)) {
         const c = parseColor(m[0]); if (!c) continue; const line = css.slice(0, d.start).split('\n').length; const at = `${file}:${line}`;
         if (isPurple(c)) purple.push([m[0], at]);
@@ -297,7 +381,7 @@ export function measure() {
       for (const m of code.matchAll(/#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\([^()]*\)/g)) { const c = parseColor(m[0]); if (!c || /^#\d+$/.test(m[0]) && m[0].length === 4 || !isPurple(c) || isExemptLine(file, line)) continue; purple.push([m[0], `${file}:${i + 1}`]); }
     });
   }
-  return { colors, purple, surfaces, counts: { colorsDistinct: colors.size, colorsUses: [...colors.values()].reduce((n, l) => n + l.length, 0), surfaces: surfaces.size, purple: purple.length } };
+  return { colors, purple, surfaces, scales, counts: { sizes: scales.size.size, weights: scales.weight.size, radii: scales.radius.size, spaces: scales.space.size, colorsDistinct: colors.size, colorsUses: [...colors.values()].reduce((n, l) => n + l.length, 0), surfaces: surfaces.size, purple: purple.length } };
 }
 
 // ───────────────────────── لا بنفسجي، في كل ما يُشحن ─────────────────────────
@@ -354,7 +438,7 @@ export function purpleImages(max = 0.02) {
   return bad;
 }
 
-const LABEL = { colorsDistinct: 'ألوان ثابتة مختلفة', colorsUses: 'استعمالاتها', surfaces: 'خلفيات داكنة مكتوبة بيدها', purple: 'بنفسجي' };
+const LABEL = { sizes: 'مقاسات خط خارج السلّم', weights: 'أوزان خط بأرقامها', radii: 'زوايا خارج السلّم', spaces: 'مسافات خارج السلّم', colorsDistinct: 'ألوان ثابتة مختلفة', colorsUses: 'استعمالاتها', surfaces: 'خلفيات داكنة مكتوبة بيدها', purple: 'بنفسجي' };
 export function check() {
   const { counts } = measure(); const budget = existsSync(BUDGET) ? JSON.parse(readFileSync(BUDGET, 'utf8')) : {};
   return { counts, budget, over: Object.keys(counts).filter((k) => counts[k] > (budget[k] ?? 0)) };
@@ -383,6 +467,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log('لغة التصميم ضمن الميزانية', counts);
   } else {
     const m = measure(); for (const [k, n] of Object.entries(m.counts)) console.log(`${LABEL[k]}: ${n}`);
-    if (rest.includes('--list')) { for (const [k, l] of [...m.colors].sort((a, b) => b[1].length - a[1].length)) console.log(`${String(l.length).padStart(4)}  ${k}  ${l.slice(0, 5).join(' | ')}`); console.log('بنفسجي:'); for (const [c, at] of m.purple) console.log(`  ${c} ${at}`); }
+    if (rest.includes('--list')) { for (const [k, l] of [...m.colors].sort((a, b) => b[1].length - a[1].length)) console.log(`${String(l.length).padStart(4)}  ${k}  ${l.slice(0, 5).join(' | ')}`); for (const [k, map] of Object.entries(m.scales)) { console.log(`${k}:`); for (const [x, l] of [...map].sort((a, b) => b[1].length - a[1].length)) console.log(`${String(l.length).padStart(4)}  ${x}  ${l.slice(0, 5).join(' | ')}`); } console.log('بنفسجي:'); for (const [c, at] of m.purple) console.log(`  ${c} ${at}`); }
   }
 }

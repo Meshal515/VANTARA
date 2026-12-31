@@ -4,7 +4,7 @@
 
 /* ───── مشترك ───── */
 /* عناوين الأقسام بصوت واحد كبير */
-.v35 :is(.aw, #detail, .cn-detail:not(.cn-sw)) :is(.wl-h h2, .wl-sec > h2, .aw-eps-titles h2, .an-rail-head h2, .aw-info > h2, .mw-h, .block-head h2, .cn-section-title, .cn-rail-head h2, .cn-eps-head h2) { font-size: 23px; line-height: 1.3; font-weight: 800; color: var(--text-1); }
+.v35 :is(.aw, #detail, .cn-detail:not(.cn-sw)) :is(.wl-h h2, .wl-sec > h2, .aw-eps-titles h2, .an-rail-head h2, .aw-info > h2, .mw-h, .block-head h2, .cn-section-title, .cn-rail-head h2, .cn-eps-head h2) { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-title); color: var(--text-1); }
 /* التبويب المختار يكبر من حافة البداية: كان يكبر من وسطه فتُقص حروفه الأولى عند حافة الشريط */
 .v35.v35 :is(.an-seasons, .aw-ranges, .mw-tabs) > :first-child { transform-origin: 100% 50%; }
 .v35.v35 .aw-episode-controls :is(.an-seasons, .aw-ranges) { padding-inline-start: 1px; }
@@ -18,87 +18,87 @@
 /* ═══════════ المانجا ═══════════ */
 /* الأنواع سطر لا كبسولات: أربع كتل متساوية قبل أول فصل كانت تتنافس */
 .v35 #detail:not([data-unified]) .mw-chips { gap: 0; min-height: 22px; flex-wrap: wrap; }
-.v35 #detail:not([data-unified]) .mw-chip { height: 22px; padding: 0; background: none; font-size: 14px; font-weight: 600; color: var(--text-2); }
-.v35 #detail:not([data-unified]) .mw-chip + .mw-chip::before { content: '·'; margin-inline: 8px; color: var(--text-3); }
-.v35 #detail .mw-stats { font-size: 14.5px; font-weight: 600; gap: 0; }
-.v35 #detail .mw-stats > span + span::before { content: '·'; margin-inline: 9px; color: var(--text-3); font-weight: 400; }
+.v35 #detail:not([data-unified]) .mw-chip { height: 22px; padding: 0; background: none; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 #detail:not([data-unified]) .mw-chip + .mw-chip::before { content: '·'; margin-inline: var(--sp-8); color: var(--text-3); }
+.v35 #detail .mw-stats { font-size: var(--fs-body-lg); font-weight: var(--fw-label); gap: 0; }
+.v35 #detail .mw-stats > span + span::before { content: '·'; margin-inline: var(--sp-8); color: var(--text-3); font-weight: var(--fw-text); }
 /* الزر الأساسي ومعه زران، بلغة الرئيسية؛ والتقدم خط داخل الزر نفسه لا كتلة تحته */
-.v35 #detail .mw-row { gap: 10px; }
-.v35 #detail .mw-cta { position: relative; overflow: hidden; height: 54px; border-radius: 27px; padding: 0 22px; }
-.v35 #detail .mw-square { flex: 0 0 54px; height: 54px; border-radius: 27px; background: var(--surface-2); color: var(--text-1); }
+.v35 #detail .mw-row { gap: var(--sp-8); }
+.v35 #detail .mw-cta { position: relative; overflow: hidden; height: 54px; border-radius: var(--r-pill); padding: 0 var(--sp-20); }
+.v35 #detail .mw-square { flex: 0 0 54px; height: 54px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-1); }
 .v35 #detail .mw-square[aria-pressed='true'] { color: var(--text-1); background: var(--surface-3); }
 .v35 #detail .mw-go { width: 26px; height: 26px; background: none; }
 .v35 #detail .mw-go .icon { width: 22px; height: 22px; transform: none; }
-.v35 #detail .mw-cta small { font-size: 12.5px; font-weight: 600; opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
+.v35 #detail .mw-cta small { font-size: var(--fs-meta); font-weight: var(--fw-label); opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
 .v35 #detail:not([data-look='resume']) .has-read:not(:disabled)::after { content: ''; position: absolute; inset: auto 0 0; height: 4px; background: currentColor; opacity: 0.55; transform: scaleX(var(--read, 0)); transform-origin: 100% 50%; }
 .v35 #detail:not([data-look='resume']) :is(.mw-line, .progress-bar) { display: none; }
-.v35 #detail .mw-progress-row { margin-top: 10px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.v35 #detail .mw-progress-row { margin-top: var(--sp-12); font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-2); }
 .v35 #detail .mw-faint { color: var(--text-2); }
-.v35 #detail :is(.mw-desc, .summary) { font-size: 15px; line-height: 1.85; color: var(--text-2); }
+.v35 #detail :is(.mw-desc, .summary) { font-size: var(--fs-body-lg); line-height: var(--lh-read); color: var(--text-2); }
 .v35 #detail :is(.mw-desc, .summary).clamped:dir(ltr) { padding-right: 1em; margin-right: -1em; }
 /* رأس الفصول وصفوفها */
-.v35 #detail .mw-shead { margin-bottom: 14px; }
-.v35 #detail :is(.mw-shead small, .mw-count, .mw-sort) { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
-.v35 #detail :is(.mw-src .source-chip, .mw-ranges button) { height: 36px; min-height: 36px; border-radius: 18px; background: none; padding: 0; margin-inline-end: 14px; font-size: 14px; color: var(--text-3); }
-.v35 #detail .mw-src .source-chip b { opacity: 1; font-size: 12.5px; }
+.v35 #detail .mw-shead { margin-bottom: var(--sp-16); }
+.v35 #detail :is(.mw-shead small, .mw-count, .mw-sort) { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 #detail :is(.mw-src .source-chip, .mw-ranges button) { height: 36px; min-height: 36px; border-radius: var(--r-pill); background: none; padding: 0; margin-inline-end: var(--sp-12); font-size: var(--fs-body); color: var(--text-3); }
+.v35 #detail .mw-src .source-chip b { opacity: 1; font-size: var(--fs-meta); }
 .v35 #detail .mw-src .source-chip[aria-checked='true'],
-.v35 #detail .mw-ranges button.on { background: none; color: var(--text-1); font-size: 15.5px; font-weight: 800; }
+.v35 #detail .mw-ranges button.on { background: none; color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
 /* 66px: يتسع لـ«262.5» بمقاسه؛ كان يخرج من عموده 8px (رحلة المحاكي) */
-.v35 #detail .mw-ch-open { grid-template-columns: 66px minmax(0, 1fr); padding: 13px 0; }
-.v35 #detail .mw-ch .n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: 24px; letter-spacing: -0.5px; text-align: start; }
-.v35 #detail .mw-ch .n.long { font-size: 16px; }
-.v35 #detail .mw-ch .t b { font-size: 15px; }
-.v35 #detail .mw-ch .t > span { margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.v35 #detail .mw-ch-open { grid-template-columns: 66px minmax(0, 1fr); padding: var(--sp-12) 0; }
+.v35 #detail .mw-ch .n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: var(--fs-title-lg); letter-spacing: 0; text-align: start; }
+.v35 #detail .mw-ch .n.long { font-size: var(--fs-title-sm); }
+.v35 #detail .mw-ch .t b { font-size: var(--fs-body-lg); }
+.v35 #detail .mw-ch .t > span { margin-top: var(--sp-2); font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-2); }
 .v35 #detail .mw-ch.read .t > span { color: var(--text-3); }
 .v35 #detail .mw-ch.plain .t > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.v35 #detail .mw-ch.plain .t > span { margin: 0; font-size: 14.5px; font-weight: 600; }
-.v35 #detail .mw-ch.plain .mw-ch-open { padding-block: 15px; }
+.v35 #detail .mw-ch.plain .t > span { margin: 0; font-size: var(--fs-body-lg); font-weight: var(--fw-label); }
+.v35 #detail .mw-ch.plain .mw-ch-open { padding-block: var(--sp-16); }
 /* لم يُقرأ: حلقة صغيرة هادئة بدل عين في كل صف. المقروء وحده له علامة تُرى */
 .v35 #detail .mw-ring { display: block; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-4); }
 .v35 #detail .mw-ch .st--read { color: var(--text-1); }
-.v35 #detail .mw-new { padding: 3px 9px; border-radius: 11px; background: var(--text-1); color: var(--bg); font-size: 12px; font-weight: 800; }
-.v35 #detail .mw-here { height: 26px; font-size: 12.5px; background: var(--surface-3); color: var(--text-1); }
+.v35 #detail .mw-new { padding: var(--sp-4) var(--sp-8); border-radius: var(--r-md); background: var(--text-1); color: var(--bg); font-size: var(--fs-caption); font-weight: var(--fw-title); }
+.v35 #detail .mw-here { height: 26px; font-size: var(--fs-meta); background: var(--surface-3); color: var(--text-1); }
 .v35 #detail .mw-ch.here { box-shadow: inset -3px 0 0 var(--accent); }
-.v35 #detail .mw-ch.here .mw-ch-open { padding-inline-start: 14px; }
+.v35 #detail .mw-ch.here .mw-ch-open { padding-inline-start: var(--sp-12); }
 .v35 #detail[data-look='page'] .block + .block, .v35 #detail[data-look='page'] .block { border: 0; box-shadow: none; }
 /* المعلومات وما يشبهه */
-.v35 #detail .mw-like { margin-top: 44px; }
-.v35 #detail .mw-like .mw-h { margin-bottom: 14px; }
-.v35 #detail .mw-info { margin-top: 44px; }
-.v35 #detail .mw-like > .mw-similar { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--mw-side, var(--gutter))); padding-inline: var(--mw-side, var(--gutter)); }
+.v35 #detail .mw-like { margin-top: var(--sp-48); }
+.v35 #detail .mw-like .mw-h { margin-bottom: var(--sp-16); }
+.v35 #detail .mw-info { margin-top: var(--sp-48); }
+.v35 #detail .mw-like > .mw-similar { display: flex; gap: var(--sp-12); overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--mw-side, var(--gutter))); padding-inline: var(--mw-side, var(--gutter)); }
 .v35 #detail .mw-like > .mw-similar > * { flex: 0 0 124px; min-width: 0; }
-.v35 #detail .mw-more, .v35 #detail .more-toggle { font-size: 14px; }
+.v35 #detail .mw-more, .v35 #detail .more-toggle { font-size: var(--fs-body); }
 
 /* «كلاسيكي»: كتاب مفتوح. ضوء الغلاف خلفه، والعدد مرة واحدة كرقم صفحة، والأفعال الثلاثة كتلة واحدة */
 .v35 #detail[data-look='page'] .detail-glow { display: block; height: 430px; }
 .v35 #detail[data-look='page'] .detail-glow img { position: absolute; left: 0; top: 0; width: 10%; height: 10%; object-fit: cover; transform-origin: 0 0; transform: scale(10); filter: blur(4.4px) saturate(1.25); opacity: 0; transition: opacity 400ms ease-out; }
 .v35 #detail[data-look='page'] .detail-glow img.ready { opacity: 0.42; }
 .v35 #detail[data-look='page'] .detail-glow::after { background: linear-gradient(to bottom, rgb(var(--ink) / 0.35), var(--bg) 96%); }
-.v35 #detail[data-look='page'] .detail-cover { border-radius: 4px 12px 12px 4px; box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); }
+.v35 #detail[data-look='page'] .detail-cover { border-radius: var(--r-xs) var(--r-md) var(--r-md) var(--r-xs); box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); }
 /* حافة الورق من جهة القلب: كتاب لا بطاقة */
-.v35 #detail[data-look='page'] .detail-meta { border: 0; padding-inline-start: 6px; gap: 7px; }
+.v35 #detail[data-look='page'] .detail-meta { border: 0; padding-inline-start: var(--sp-6); gap: var(--sp-6); }
 .v35 #detail[data-look='page'] .detail-folio { justify-content: flex-start; direction: rtl; }
 .v35 #detail[data-look='page'] .detail-folio b { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: 58px; letter-spacing: -3px; }
-.v35 #detail[data-look='page'] .detail-folio span { font-size: 15px; color: var(--text-2); }
-.v35 #detail[data-look='page'] .detail-kicker { font-size: 13.5px; color: var(--text-2); }
-.v35 #detail[data-look='page'] .detail-meta h1 { font-size: 24px; }
-.v35 #detail[data-look='page'] .detail-sub { justify-content: flex-start; font-size: 14px; font-weight: 600; color: var(--text-2); text-align: right; }
+.v35 #detail[data-look='page'] .detail-folio span { font-size: var(--fs-body-lg); color: var(--text-2); }
+.v35 #detail[data-look='page'] .detail-kicker { font-size: var(--fs-body); color: var(--text-2); }
+.v35 #detail[data-look='page'] .detail-meta h1 { font-size: var(--fs-title-lg); }
+.v35 #detail[data-look='page'] .detail-sub { justify-content: flex-start; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); text-align: right; }
 .v35 #detail[data-look='page'] #detailWho { display: block; }
-.v35 #detail[data-look='page'] .detail-cta { position: relative; z-index: 1; padding-top: 24px; }
-.v35 #detail[data-look='page'] .read-cta { position: relative; overflow: hidden; min-height: 54px; border-radius: 27px; }
-.v35 #detail[data-look='page'] .read-cta small { font-size: 13px; font-weight: 600; opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
-.v35 #detail[data-look='page'] .detail-quick { gap: 8px; margin-top: 10px; border: 0; }
-.v35 #detail[data-look='page'] .quick-btn { min-height: 48px; border-radius: 24px; background: var(--surface-1); font-size: 13.5px; font-weight: 700; }
+.v35 #detail[data-look='page'] .detail-cta { position: relative; z-index: 1; padding-top: var(--sp-24); }
+.v35 #detail[data-look='page'] .read-cta { position: relative; overflow: hidden; min-height: 54px; border-radius: var(--r-pill); }
+.v35 #detail[data-look='page'] .read-cta small { font-size: var(--fs-meta); font-weight: var(--fw-label); opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
+.v35 #detail[data-look='page'] .detail-quick { gap: var(--sp-8); margin-top: var(--sp-12); border: 0; }
+.v35 #detail[data-look='page'] .quick-btn { min-height: 48px; border-radius: var(--r-pill); background: var(--surface-1); font-size: var(--fs-body); font-weight: var(--fw-strong); }
 .v35 #detail[data-look='page'] .quick-btn + .quick-btn { border: 0; }
 .v35 #detail[data-look='page'] .quick-btn[aria-pressed='true'] { background: var(--surface-3); color: var(--text-1); }
-.v35 #detail[data-look='page'] .block { padding-top: 40px; }
-.v35 #detail[data-look='page'] .block > .mw-h { margin: 0 0 10px; }
-.v35 #detail[data-look='page'] .block-head { margin-bottom: 12px; }
+.v35 #detail[data-look='page'] .block { padding-top: var(--sp-40); }
+.v35 #detail[data-look='page'] .block > .mw-h { margin: 0 0 var(--sp-12); }
+.v35 #detail[data-look='page'] .block-head { margin-bottom: var(--sp-12); }
 .v35 #detail[data-look='page'] .block-head .count { display: none; }
-.v35 #detail[data-look='page'] .source-switch { padding: 0 0 8px; }
+.v35 #detail[data-look='page'] .source-switch { padding: 0 0 var(--sp-8); }
 .v35 #detail[data-look='page'] .source-row { margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
-.v35 #detail[data-look='page'] .source-chip { flex: none; height: 38px; min-height: 38px; padding: 0; margin-inline-end: 14px; border: 0; background: none; box-shadow: none; font-size: 14px; font-weight: 700; color: var(--text-3); }
-.v35 #detail[data-look='page'] .source-chip[aria-checked='true'] { color: var(--text-1); font-size: 15.5px; font-weight: 800; }
+.v35 #detail[data-look='page'] .source-chip { flex: none; height: 38px; min-height: 38px; padding: 0; margin-inline-end: var(--sp-12); border: 0; background: none; box-shadow: none; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-3); }
+.v35 #detail[data-look='page'] .source-chip[aria-checked='true'] { color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
 .v35 #detail[data-look='page'] .source-chip .icon { display: none; }
 .v35 #detail[data-look='page'] .mw-like { margin-top: 0; }
 .v35 #detail[data-look='page'] .mw-like > .mw-similar { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
@@ -108,48 +108,48 @@
 .v35 #detail[data-look='profile'] .mw-ban--cover .mw-ban-amb { display: block; inset: 0; }
 .v35 #detail[data-look='profile'] .mw-ban--cover .mw-ban-amb img { filter: blur(4.4px) saturate(1.3); }
 .v35 #detail[data-look='profile'] .mw-ban--cover .mw-ban-amb img.ready { opacity: 0.7; }
-.v35 #detail[data-look='profile'] .mw-title { font-size: 25px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.v35 #detail[data-look='profile'] .mw-title { font-size: var(--fs-title-lg); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .v35 #detail [id='detailStats'][hidden] { display: none; }
-.v35 #detail[data-look='profile'] :is(.mw-who, .mw-kick) { font-size: 14px; color: var(--text-2); }
+.v35 #detail[data-look='profile'] :is(.mw-who, .mw-kick) { font-size: var(--fs-body); color: var(--text-2); }
 .v35 #detail[data-look='profile'] .mw-nums { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.v35 #detail[data-look='profile'] .mw-nums b { font-size: 26px; font-family: Inter, 'Vantara Sans', system-ui, sans-serif; }
-.v35 #detail[data-look='profile'] .mw-nums small { font-size: 13px; color: var(--text-2); }
+.v35 #detail[data-look='profile'] .mw-nums b { font-size: var(--fs-title-lg); font-family: Inter, 'Vantara Sans', system-ui, sans-serif; }
+.v35 #detail[data-look='profile'] .mw-nums small { font-size: var(--fs-meta); color: var(--text-2); }
 
 /* «المعرض» و«من حيث وقفت» */
-.v35 #detail[data-look='gallery']:not([data-unified]) .mw-title { font-size: 27px; }
-.v35 #detail .mw-tabs button { font-size: 16px; font-weight: 700; color: var(--text-3); }
-.v35 #detail .mw-tabs button[aria-selected='true'] { font-size: 16px; color: var(--text-1); font-weight: 800; }
-.v35 #detail[data-look='resume'] .mw-cell { border-radius: 14px; }
-.v35 #detail[data-look='resume'] .mw-cell-n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
-.v35 #detail[data-look='resume'] .mw-cell-t { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.v35 #detail[data-look='gallery']:not([data-unified]) .mw-title { font-size: var(--fs-title-lg); }
+.v35 #detail .mw-tabs button { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); color: var(--text-3); }
+.v35 #detail .mw-tabs button[aria-selected='true'] { font-size: var(--fs-title-sm); color: var(--text-1); font-weight: var(--fw-title); }
+.v35 #detail[data-look='resume'] .mw-cell { border-radius: var(--r-lg); }
+.v35 #detail[data-look='resume'] .mw-cell-n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: 0; }
+.v35 #detail[data-look='resume'] .mw-cell-t { font-size: var(--fs-caption); font-weight: var(--fw-label); color: var(--text-2); }
 .v35 #detail[data-look='resume'] .mw-cell.here .mw-cell-t { color: inherit; }
 /* رقم الفصل يسود خانته: الدائرة لا تظهر إلا على المقروء، أو حين تمر الفأرة، أو في وضع التعليم. مساحة لمسها تبقى */
 .v35 #detail[data-look='resume'] .mw-cell:not(.read) .mw-cell-mark i { width: 7px; height: 7px; border-radius: 50%; box-shadow: none; border: 0; background: var(--text-4); }
 .v35 #detail[data-look='resume'] .mw-cell.here .mw-cell-mark i { background: currentColor; opacity: 0.6; }
-.v35 #detail[data-look='resume'] .mw-quick-btn { border-radius: 23px; font-size: 13.5px; color: var(--text-1); }
+.v35 #detail[data-look='resume'] .mw-quick-btn { border-radius: var(--r-pill); font-size: var(--fs-body); color: var(--text-1); }
 
 /* «ويبتوني»: خط الزمن أبيض وأسود. الجديد نقطة مضيئة، والقديم مفرّغ بخط رفيع */
 .v35 #detail[data-look='webtoon'] .mw-ch .n { box-shadow: inset 0 0 0 1.5px var(--veil-4); color: var(--text-1); }
-.v35 #detail[data-look='webtoon'] .mw-ch .n { font-size: 15px; letter-spacing: 0; text-align: center; }
+.v35 #detail[data-look='webtoon'] .mw-ch .n { font-size: var(--fs-body-lg); letter-spacing: 0; text-align: center; }
 .v35 #detail[data-look='webtoon'] .mw-ch.wt-new .n { background: var(--text-1); color: var(--bg); box-shadow: 0 0 0 5px var(--line-strong); }
 .v35 #detail[data-look='webtoon'] .mw-ch.read .n { box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--text-3); }
 .v35 #detail[data-look='webtoon'] .mw-ch.here { box-shadow: none; }
 .v35 #detail[data-look='webtoon'] .mw-ch.here .mw-ch-open { padding-inline-start: 0; }
-.v35 #detail[data-look='webtoon'] .mw-find { height: 48px; border-radius: 24px; background: var(--surface-1); margin-bottom: 18px; }
-.v35 #detail[data-look='webtoon'] .mw-find input { font-size: 15px; }
-.v35 #detail[data-look='webtoon'] .wt-beat { font-size: 14px; font-weight: 600; color: var(--text-2); }
-.v35 #detail[data-look='webtoon'] .mw-title { font-size: 32px; }
+.v35 #detail[data-look='webtoon'] .mw-find { height: 48px; border-radius: var(--r-pill); background: var(--surface-1); margin-bottom: var(--sp-16); }
+.v35 #detail[data-look='webtoon'] .mw-find input { font-size: var(--fs-body-lg); }
+.v35 #detail[data-look='webtoon'] .wt-beat { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-2); }
+.v35 #detail[data-look='webtoon'] .mw-title { font-size: var(--fs-display); }
 
 /* ═══════════ الأنمي ═══════════ */
 /* عنوان الحلقة سطران قبل أن يُقص */
-.v35 .aw .an-er-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: 15px; line-height: 1.35; }
+.v35 .aw .an-er-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: var(--fs-body-lg); line-height: var(--lh-title); }
 .v35 .aw .an-er-title:dir(ltr), .v35 .wl-card .sp > b:dir(ltr) { padding-right: 1em; margin-right: -1em; }
 .v35 .aw .an-er-copy { overflow: visible; }
-.v35 .aw :is(.an-er-sub, .an-er-meta) { font-size: 13px; color: var(--text-2); }
-.v35 .wl .tx > b { font-size: 15px; line-height: 1.35; }
-.v35 .wl .tx > p { font-size: 13px; color: var(--text-3); }
-.v35 .wl .tx > span { font-size: 13px; color: var(--text-2); }
-.v35 .wl .wl-desc { font-size: 15px; line-height: 1.8; }
+.v35 .aw :is(.an-er-sub, .an-er-meta) { font-size: var(--fs-meta); color: var(--text-2); }
+.v35 .wl .tx > b { font-size: var(--fs-body-lg); line-height: var(--lh-title); }
+.v35 .wl .tx > p { font-size: var(--fs-meta); color: var(--text-3); }
+.v35 .wl .tx > span { font-size: var(--fs-meta); color: var(--text-2); }
+.v35 .wl .wl-desc { font-size: var(--fs-body-lg); line-height: var(--lh-read); }
 /* «علّم»: داخل اللقطة كاملة، واللقطة من أعلى صفها */
 .v35 :is(.wl-screen, .wl-platform) .er { align-items: start; }
 .v35.v35 .wl-screen .er .wl-seen { inset-inline-start: 7px; top: 15px; }
@@ -158,70 +158,70 @@
 /* «معلومات»: القيمة بجانب اسمها، لا في طرف الشاشة الآخر */
 .v35 .wl .wl-facts > div { justify-content: flex-start; gap: 0; }
 /* عرض لا أساس مرونة: على الكمبيوتر الخانة عمودية، والأساس يصير ارتفاعًا فارغًا بين الاسم وقيمته */
-.v35 .wl .wl-facts > div > small { flex: none; min-width: 92px; color: var(--text-3); font-size: 13.5px; }
-.v35 .wl .wl-facts > div > b { text-align: right; font-size: 13.5px; font-weight: 600; color: var(--text-1); }
+.v35 .wl .wl-facts > div > small { flex: none; min-width: 92px; color: var(--text-3); font-size: var(--fs-body); }
+.v35 .wl .wl-facts > div > b { text-align: right; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-1); }
 .v35 .wl-episode .wl-facts { padding: 0; background: none; }
 /* الشخصيات: الاسم في وسط وجهه، سطران */
-.v35 .wl :is(.wl-ring, .wl-grid4) .ch > :is(b, span) { font-size: 13px; }
+.v35 .wl :is(.wl-ring, .wl-grid4) .ch > :is(b, span) { font-size: var(--fs-meta); }
 .v35 .wl .wl-ring .ch { align-content: start; }
 .v35 .wl .wl-grid4 .ch > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
 /* الاسم والمؤدي سطران فوق بعض مهما طالا (كانا مثبتين بمسافة ثابتة فيتراكبان) */
-.v35 .wl-card .wl-tall .ch { display: flex; flex-direction: column; justify-content: flex-end; padding: 0 9px 9px; }
+.v35 .wl-card .wl-tall .ch { display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--sp-8) var(--sp-8); }
 .v35 .wl-card .wl-tall .ch > img { position: absolute; inset: 0; object-fit: cover; }
 .v35 .wl-card .wl-tall .ch > :is(b, span) { position: relative; inset: auto; z-index: 2; text-align: right; }
-.v35 .wl-card .wl-tall .ch > b { font-size: 13.5px; line-height: 1.3; }
-.v35 .wl-card .wl-tall .ch > span { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+.v35 .wl-card .wl-tall .ch > b { font-size: var(--fs-body); line-height: var(--lh-title); }
+.v35 .wl-card .wl-tall .ch > span { margin-top: var(--sp-2); font-size: var(--fs-caption); color: var(--text-2); }
 .v35 .wl .wl-ring .ch > :is(b, span) { text-align: center; }
 /* «المنصة»: شريط التشغيل سطح مصمت، والاسم يُقص من آخره */
 .v35 .wl-dock { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-3), var(--shadow-up); }
-.v35 .wl-dock-text b { font-size: 15px; }
-.v35 .wl-dock-text small { display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
+.v35 .wl-dock-text b { font-size: var(--fs-body-lg); }
+.v35 .wl-dock-text small { display: flex; gap: var(--sp-6); font-size: var(--fs-meta); color: var(--text-2); }
 .v35 .wl-dock-text small > bdi:first-child:not(:last-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .v35 .wl-dock-text small > bdi:last-child:not(:first-child) { flex: none; }
 .v35 .wl-platform .wl-chars .ch { background: none; padding: 0; }
 .v35 .wl-platform .er.cur { box-shadow: inset -3px 0 0 var(--accent); border-radius: 0; background: none; outline: 0; }
 /* «البطاقة الطائرة»: الغلاف وحده في الضوء، بلا شعار شبحي مبتور خلفه */
 .v35 .wl-card .wl-logo-layer { display: none; }
-.v35 .wl-card .wl-info .wl-sub { font-size: 13.5px; color: var(--text-2); }
-.v35 .wl-card .sp > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: 14.5px; line-height: 1.35; }
-.v35 .wl-card .sp > span { font-size: 13px; color: var(--text-2); }
+.v35 .wl-card .wl-info .wl-sub { font-size: var(--fs-body); color: var(--text-2); }
+.v35 .wl-card .sp > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: var(--fs-body-lg); line-height: var(--lh-title); }
+.v35 .wl-card .sp > span { font-size: var(--fs-meta); color: var(--text-2); }
 /* القصة اللاتينية من حافة الصفحة العربية كبقية الأقسام */
 .v35 .aw .aw-about p:dir(ltr) { text-align: right; padding-right: 1em; margin-right: -1em; }
 /* سطر الحقائق بجانب الغلاف سطر واحد على الجوال: كانت «مكتمل» تنزل وحدها */
-@media (max-width: 699px) { .v35 .wl-screen .wl-mid .wl-meta { gap: 2px 8px; font-size: 13px; } }
+@media (max-width: 699px) { .v35 .wl-screen .wl-mid .wl-meta { gap: var(--sp-2) var(--sp-8); font-size: var(--fs-meta); } }
 /* «شاشة السينما»: «من نفس العالم» يُقرأ فوق أي صورة */
 .v35 .wl-screen .wl-world .wn.banner::after { background: linear-gradient(to left, rgb(var(--ink) / 0.94) 22%, rgb(var(--ink) / 0.62) 52%, rgb(var(--ink) / 0.12)); }
-.v35 .wl-screen .wl-world .wn .t b { font-size: 15px; }
-.v35 .wl-screen .wl-world .wn .t span { font-size: 13px; color: var(--text-1); }
+.v35 .wl-screen .wl-world .wn .t b { font-size: var(--fs-body-lg); }
+.v35 .wl-screen .wl-world .wn .t span { font-size: var(--fs-meta); color: var(--text-1); }
 .v35 .wl-screen .wl-world .wn > i { color: var(--text-2); }
 .v35 .wl-card .wn > :is(b, span) { text-align: center; }
 /* «الحلقة أولًا»: عنوانها سطران؛ وفي الشبكة الاسم سطران والمدة تحته لا بجانبه */
-.v35 .wl-episode .er .tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.v35 .wl-episode .er .tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .v35 .wl-episode .er .tx > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; padding-right: 0; margin-right: 0; text-align: right; }
 .v35 .wl-episode .er .tx > span { justify-self: start; }
 .v35 .wl-episode .er { align-content: start; }
-.v35 .wl-episode .wl-now h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; text-align: right; }
-.v35 .wl-episode .wl-now small { font-size: 14px; font-weight: 700; color: var(--text-1); }
-.v35 .wl-episode .wl-now p { font-size: 14.5px; }
+.v35 .wl-episode .wl-now h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-tight); text-align: right; }
+.v35 .wl-episode .wl-now small { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); }
+.v35 .wl-episode .wl-now p { font-size: var(--fs-body-lg); }
 
 /* ═══════════ السينما ═══════════ */
-.v35 .cn-detail:not(.cn-sw) .cn-ep-title { font-size: 15px; font-weight: 700; }
-.v35 .cn-detail:not(.cn-sw) :is(.cn-ep-sub, .cn-ep-over, .cn-eps-count) { font-size: 13px; }
+.v35 .cn-detail:not(.cn-sw) .cn-ep-title { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); }
+.v35 .cn-detail:not(.cn-sw) :is(.cn-ep-sub, .cn-ep-over, .cn-eps-count) { font-size: var(--fs-meta); }
 .v35 .cn-detail:not(.cn-sw) .cn-ep-sub { color: var(--text-2); }
-.v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: 15px; line-height: 1.8; }
-.v35 .cn-detail:not(.cn-sw) :is(.cn-detail-body > .cn-facts, .cn-genre-line) { font-size: 13.5px; color: var(--text-2); }
+.v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: var(--fs-body-lg); line-height: var(--lh-read); }
+.v35 .cn-detail:not(.cn-sw) :is(.cn-detail-body > .cn-facts, .cn-genre-line) { font-size: var(--fs-body); color: var(--text-2); }
 /* القصة القصيرة بالعربية: ثلاثة أسطر محجوزة لنص من سطرين تترك فراغًا فوق «المزيد». الحجز قبل وصولها وحده */
 .v35 .cn-detail .cn-synopsis.clamped:not(:empty):not(.cn-pending) { min-height: 0; }
 /* اسم الممثل كاملًا: عمود 74px كان يقص «McConaughey» من آخره */
-.v35 .cn-cast:not(.cn-cast--names) .cn-cast-strip { gap: 8px; }
+.v35 .cn-cast:not(.cn-cast--names) .cn-cast-strip { gap: var(--sp-8); }
 .v35 .cn-cast:not(.cn-cast--names) .cn-person { flex-basis: 86px; }
 /* «شوهدت» على اللقطة: لا تنافس زر التشغيل، وتضيء حين تُعلَّم */
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen { background: var(--shade-2); box-shadow: none; }
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen[aria-pressed='true'] { background: var(--accent); }
-.v35 .cn-detail .cn-similar :is(.cn-poster-art, .cn-poster > span:first-child) { border-radius: var(--cn-r, 6px); }
+.v35 .cn-detail .cn-similar :is(.cn-poster-art, .cn-poster > span:first-child) { border-radius: var(--cn-r, var(--r-cinema)); }
 /* «العرض الأول»: الملصق يحمل اسم العمل، فلا شعار ثانٍ تحته */
 .v35 .cn-detail[data-style='premiere']:has(.cn-look-poster .loaded) .cn-detail-mark { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { margin-top: 18px; }
+.v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { margin-top: var(--sp-20); }
 /* «الملصق»: الضوء ينتهي في الأسود قبل الزر بلا حد */
 .v35 .cn-detail[data-style='poster'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); background: none; }
 .v35 .cn-detail[data-style='poster'] .cn-detail-art::after { content: none; }
@@ -232,31 +232,31 @@
 
 /* ═══════════ الآيباد والكمبيوتر ═══════════ */
 @media (min-width: 700px) {
-  .v35 :is(.aw, #detail, .cn-detail:not(.cn-sw)) :is(.wl-h h2, .wl-sec > h2, .aw-eps-titles h2, .an-rail-head h2, .aw-info > h2, .mw-h, .block-head h2, .cn-section-title, .cn-rail-head h2, .cn-eps-head h2) { font-size: 28px; }
-  .v35 #detail :is(.mw-desc, .summary), .v35 .wl .wl-desc, .v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: 16px; }
-  .v35 #detail .mw-like > .mw-similar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 18px; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .v35 :is(.aw, #detail, .cn-detail:not(.cn-sw)) :is(.wl-h h2, .wl-sec > h2, .aw-eps-titles h2, .an-rail-head h2, .aw-info > h2, .mw-h, .block-head h2, .cn-section-title, .cn-rail-head h2, .cn-eps-head h2) { font-size: var(--fs-title-lg); }
+  .v35 #detail :is(.mw-desc, .summary), .v35 .wl .wl-desc, .v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: var(--fs-title-sm); }
+  .v35 #detail .mw-like > .mw-similar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-24) var(--sp-16); overflow: visible; margin-inline: 0; padding-inline: 0; }
 }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35.v35 .cn-detail[data-style='premiere']:not([data-unified]) .cn-eps { gap: 36px 26px; }
+  .v35.v35 .cn-detail[data-style='premiere']:not([data-unified]) .cn-eps { gap: var(--sp-40) var(--sp-24); }
   /* «العرض الأول»: ما بقي من الحلقة على لقطتها، لا خط معلّق في وسط الصفحة */
-  .v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-resume { grid-area: play; align-self: end; z-index: 2; width: auto; max-width: none; margin: 0 16px 9px; font-size: 12.5px; color: var(--text-1); pointer-events: none; }
-  .v35 .cn-detail[data-style='premiere'] .cn-look-still { padding-bottom: 34px; }
-  .v35 .cn-detail[data-style='premiere'] .cn-look-still .cn-still-go { margin-bottom: 12px; }
+  .v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-resume { grid-area: play; align-self: end; z-index: 2; width: auto; max-width: none; margin: 0 var(--sp-16) var(--sp-8); font-size: var(--fs-meta); color: var(--text-1); pointer-events: none; }
+  .v35 .cn-detail[data-style='premiere'] .cn-look-still { padding-bottom: var(--sp-32); }
+  .v35 .cn-detail[data-style='premiere'] .cn-look-still .cn-still-go { margin-bottom: var(--sp-12); }
   /* الأنماط الوسطية: خط ما بقي تحت زره بعرضه، لا في الطرف */
   .v35.v35 .cn-detail:is([data-style='poster'], [data-style='marquee']) .cn-detail-body > .cn-resume { max-width: 420px; margin-inline: auto; }
-  .v35.v35 .wl-episode .wl-series .wl-meta { gap: 2px 8px; }
+  .v35.v35 .wl-episode .wl-series .wl-meta { gap: var(--sp-2) var(--sp-8); }
   /* «الشريط العريض»: الشعار يُقرأ فوق أي صورة */
   .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 34%, transparent 92%); mask-image: linear-gradient(to bottom, #000 0, #000 34%, transparent 92%); }
   .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-mark { height: 104px; }
   .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-logo { max-height: 104px; }
   /* «الموحد»: سطر الحقائق سطر واحد، فلا يقع آخره على سطر الأنواع */
-  .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts { flex-wrap: nowrap; white-space: nowrap; gap: 8px; font-size: 13px; }
-  .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts > *::before { margin-inline-end: 8px; }
+  .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts { flex-wrap: nowrap; white-space: nowrap; gap: var(--sp-8); font-size: var(--fs-meta); }
+  .v35 .cn-detail[data-style][data-unified] .cn-detail-body > .cn-facts > *::before { margin-inline-end: var(--sp-8); }
   /* «البطاقة الطائرة»: الهوية بجانب غلافها، لا في الطرف الآخر من الصفحة */
-  .v35.v35 .wl-card .wl-head { grid-template-columns: 330px minmax(0, 1fr); gap: 64px; }
-  .v35 .wl-card .wl-info .wl-meta { font-size: 16px; }
+  .v35.v35 .wl-card .wl-head { grid-template-columns: 330px minmax(0, 1fr); gap: var(--sp-64); }
+  .v35 .wl-card .wl-info .wl-meta { font-size: var(--fs-title-sm); }
   /* «الحلقة أولًا»: عمود الحلقة لا يدخل تحت بطاقة العمل، والحلقات بعرض الصفحة كاملًا */
-  .v35.v35 .wl-episode .wl-headrow { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'now series'; gap: 56px; padding: 0 var(--gutter, 64px); }
+  .v35.v35 .wl-episode .wl-headrow { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'now series'; gap: var(--sp-48); padding: 0 var(--gutter, var(--sp-64)); }
   .v35.v35 .wl-episode .wl-now { max-width: 640px; }
   .v35.v35 .wl-episode .wl-series { grid-template-columns: 84px 1fr; }
   .v35.v35 .wl-episode .wl-series > img { width: 84px; }
@@ -267,15 +267,15 @@
   .v35.v35 .wl-episode .wl-body .wl-s-eps { grid-column: 1 / -1; grid-row: 3; }
   .v35.v35 .wl-episode .wl-body .wl-s-chars { grid-column: 1 / -1; grid-row: 4; }
   .v35.v35 .wl-episode .wl-body .wl-s-recs { grid-column: 1 / -1; grid-row: 5; }
-  .v35.v35 .wl-episode .wl-s-eps .wl-eprows { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; }
+  .v35.v35 .wl-episode .wl-s-eps .wl-eprows { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-32) var(--sp-20); }
   .v35 #detail[data-look='page'] .block :is(.source-switch, .work-insights) { margin-inline: 0; }
   .v35 #detail[data-look='page'] .detail-glow { height: 560px; }
   .v35 #detail[data-look='page'] .detail-glow img.ready { opacity: 0.3; }
   .v35 #detail[data-look='page'] .detail-meta { border-bottom: 0; }
   .v35 #detail[data-look='page'] .detail-meta .chips { gap: 0; }
   .v35 #detail[data-look='page'] .detail-folio b { font-size: 84px; }
-  .v35 #detail[data-look='page'] .detail-folio span { font-size: 20px; }
-  .v35 #detail[data-look='page'] .detail-meta h1 { font-size: 46px; }
+  .v35 #detail[data-look='page'] .detail-folio span { font-size: var(--fs-title); }
+  .v35 #detail[data-look='page'] .detail-meta h1 { font-size: var(--fs-hero); }
 }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   /* «الموحد»: كل ما تحت المنصة من حافة واحدة (كانت القصة في الوسط والحلقات على الحافة) */
@@ -290,8 +290,8 @@
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage .mw-cover { width: 100%; max-width: none; height: 62svh; aspect-ratio: auto; }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage #detailCover > img { object-fit: cover; object-position: 50% 14%; }
   /* لقطات أكبر، و«العرض الأول» لوحتان في الصف: عمود واحد بعرض الآيباد كان ثمانية أضعاف طول الشاشة */
-  .v35 .cn-detail:not(.cn-sw):not([data-style='premiere']) .cn-ep-row { grid-template-columns: 210px minmax(0, 1fr); gap: 18px; }
-  .v35 .cn-detail[data-style='premiere'] .cn-eps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
+  .v35 .cn-detail:not(.cn-sw):not([data-style='premiere']) .cn-ep-row { grid-template-columns: 210px minmax(0, 1fr); gap: var(--sp-16); }
+  .v35 .cn-detail[data-style='premiere'] .cn-eps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-24) var(--sp-16); }
   .v35 .cn-detail[data-style='marquee'] .cn-ep:first-child::before { top: 66px; }
   .v35 .cn-detail[data-style='marquee'] .cn-ep:last-child::before { height: 66px; }
   .v35 .cn-detail[data-style='marquee'] .cn-ep::after { top: 60px; }
@@ -300,16 +300,16 @@
   .v35 .cn-detail[data-style][data-unified] .cn-detail-art > .cn-img { object-position: 50% 24%; }
 }
 /* تباين ومقاس قيسا من الصفحة المرسومة: لا نص دون 12px، ولا أقل من 4.5 إلى 1 فوق أفتح لقطة */
-.v35 :is(.cn-detail, .aw, #detail) .work-insights-line { font-size: 13px; color: var(--text-2); }
-.v35 .cn-detail .cn-imdb b { font-size: 11px; }
-.v35 .cn-look-credits dt { font-size: 12.5px; color: var(--text-2); }
-.v35 .cn-look-credits dd { font-size: 17px; }
+.v35 :is(.cn-detail, .aw, #detail) .work-insights-line { font-size: var(--fs-meta); color: var(--text-2); }
+.v35 .cn-detail .cn-imdb b { font-size: var(--fs-badge); }
+.v35 .cn-look-credits dt { font-size: var(--fs-meta); color: var(--text-2); }
+.v35 .cn-look-credits dd { font-size: var(--fs-title-sm); }
 .v35.v35 .aw-episode-controls .an-season:not(.active) { color: var(--text-2); }
-.v35.v35 .aw-episode-controls .an-season :is(small, span) { font-size: 12px; }
+.v35.v35 .aw-episode-controls .an-season :is(small, span) { font-size: var(--fs-caption); }
 .v35 .aw-still .aw-still-cap { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9); }
 .v35 .aw-still::after { background: linear-gradient(to top, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.5) 30%, transparent 62%); }
 /* رقم الحلقة في الشريط المصغّر يُقرأ فوق أي لقطة */
-.v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px 5px; border-radius: 5px; background: var(--shade-3); font-size: 11px; font-weight: 800; text-shadow: none; }
+.v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px var(--sp-4); border-radius: var(--r-xs); background: var(--shade-3); font-size: var(--fs-badge); font-weight: var(--fw-title); text-shadow: none; }
 .v35 .cn-look-still .cn-still-art::after { background: linear-gradient(to top, rgb(var(--ink) / 0.9), rgb(var(--ink) / 0.5) 40%, transparent 78%); }
 /* اسم أطول من أربعة أسطر: علامة القصّ كاملة */
 .v35 #detail[data-look='profile'] .mw-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }

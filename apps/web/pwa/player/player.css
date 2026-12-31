@@ -88,32 +88,32 @@ html.pwa-playing body {
   inset-inline: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
   padding: calc(env(safe-area-inset-top, 0px) + 14px) max(20px, env(safe-area-inset-right, 0px)) 0 max(20px, env(safe-area-inset-left, 0px));
 }
 .pwa-player .pp-tools {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .pwa-player .pp-titles {
   flex: 1;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--sp-8);
   display: grid;
-  gap: 4px;
+  gap: var(--sp-4);
   text-align: start;
 }
 .pwa-player .pp-titles strong {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--fs-title-sm);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pwa-player .pp-titles small {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-2);
 }
 
@@ -155,9 +155,9 @@ html.pwa-playing body {
 .pwa-player .pp-times {
   display: flex;
   justify-content: space-between;
-  margin: 0 8px;
-  font-size: 13px;
-  font-weight: 700;
+  margin: 0 var(--sp-8);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
 }
 .pwa-player .pp-times span:last-child {
@@ -168,7 +168,7 @@ html.pwa-playing body {
 .pwa-player .pp-bar {
   position: relative;
   height: 44px;
-  margin: 0 10px;
+  margin: 0 var(--sp-8);
   display: flex;
   align-items: center;
   touch-action: none;
@@ -179,7 +179,7 @@ html.pwa-playing body {
   position: relative;
   width: 100%;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--veil-4);
   overflow: hidden;
   transition: height 120ms ease;
@@ -208,7 +208,7 @@ html.pwa-playing body {
   left: 0;
   width: 12px;
   height: 12px;
-  margin: -6px 0 0 -6px;
+  margin: calc(-1 * var(--sp-6)) 0 0 calc(-1 * var(--sp-6));
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 0 transparent;
@@ -217,7 +217,7 @@ html.pwa-playing body {
 .pwa-player .pp-bar--drag .pp-thumb {
   width: 16px;
   height: 16px;
-  margin: -8px 0 0 -8px;
+  margin: calc(-1 * var(--sp-8)) 0 0 calc(-1 * var(--sp-8));
   box-shadow: 0 0 0 6px var(--accent-soft);
 }
 
@@ -240,7 +240,7 @@ html.pwa-playing body {
 .pwa-player .pp-play {
   width: 60px;
   height: 60px;
-  margin: 0 26px;
+  margin: 0 var(--sp-24);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -258,13 +258,13 @@ html.pwa-playing body {
 .pwa-player .pp-quality {
   min-width: 48px;
   height: 32px;
-  margin: 8px;
-  padding: 0 10px;
-  border-radius: 24px;
+  margin: var(--sp-8);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-pill);
   background: var(--paint) !important;
   color: var(--on-paint) !important;
-  font-size: 12.5px !important;
-  font-weight: 800 !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: var(--fw-title) !important;
 }
 
 /* ── رسائل وحالات ── */
@@ -274,12 +274,12 @@ html.pwa-playing body {
   left: 50%;
   transform: translateX(-50%);
   max-width: min(86vw, 520px);
-  padding: 9px 16px;
-  border-radius: 20px;
+  padding: var(--sp-8) var(--sp-16);
+  border-radius: var(--r-xl);
   background: color-mix(in srgb, var(--surface-1) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
   text-align: center;
   pointer-events: none;
 }
@@ -297,7 +297,7 @@ html.pwa-playing body {
   left: 50%;
   width: 46px;
   height: 46px;
-  margin: -23px 0 0 -23px;
+  margin: calc(-1 * var(--sp-24)) 0 0 calc(-1 * var(--sp-24));
   pointer-events: none;
 }
 .pwa-player .pp-spinner i {
@@ -312,11 +312,11 @@ html.pwa-playing body {
   position: absolute;
   top: 50%;
   transform: translateY(-50%) scale(0.9);
-  padding: 12px 18px;
-  border-radius: 30px;
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--r-xl);
   background: color-mix(in srgb, var(--surface-1) 50%, transparent);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease, transform 120ms ease;
@@ -337,7 +337,7 @@ html.pwa-playing body {
   right: max(28px, env(safe-area-inset-right, 0px));
   width: 52px;
   height: 52px;
-  margin-top: -26px;
+  margin-top: calc(-1 * var(--sp-24));
   background: color-mix(in srgb, var(--surface-1) 80%, transparent) !important;
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -345,7 +345,7 @@ html.pwa-playing body {
 .pwa-player .pp-error,
 .pwa-player .pp-next {
   position: absolute;
-  border-radius: 22px;
+  border-radius: var(--r-xl);
   background: color-mix(in srgb, var(--surface-1) 95%, transparent);
   box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
 }
@@ -354,36 +354,36 @@ html.pwa-playing body {
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(88vw, 380px);
-  padding: 22px 24px 20px;
+  padding: var(--sp-24) var(--sp-24) var(--sp-20);
   text-align: center;
 }
 .pwa-player .pp-error strong {
   display: block;
-  font-size: 16px;
+  font-size: var(--fs-title-sm);
 }
 .pwa-player .pp-error p {
-  margin: 8px 0 16px;
-  font-size: 13px;
+  margin: var(--sp-8) 0 var(--sp-16);
+  font-size: var(--fs-meta);
   color: var(--text-3);
 }
 .pwa-player .pp-error__actions {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
   flex-wrap: wrap;
 }
 .pwa-player .pp-pill-btn {
   min-height: 40px;
-  padding: 0 16px;
-  border-radius: 20px;
+  padding: 0 var(--sp-16);
+  border-radius: var(--r-pill);
   background: var(--surface-3) !important;
-  font-size: 13.5px !important;
-  font-weight: 700 !important;
+  font-size: var(--fs-body) !important;
+  font-weight: var(--fw-strong) !important;
   color: var(--text-1) !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .pwa-player .pp-pill-btn--primary {
   background: var(--accent) !important;
@@ -401,22 +401,22 @@ html.pwa-playing body {
   bottom: 130px;
   left: max(28px, env(safe-area-inset-left, 0px));
   width: 240px;
-  padding: 14px 16px;
+  padding: var(--sp-16) var(--sp-16);
   display: grid;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 .pwa-player .pp-next small {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
 }
 .pwa-player .pp-next strong {
-  font-size: 17px;
+  font-size: var(--fs-title-sm);
 }
 .pwa-player .pp-next__count {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-2);
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
 }
 
 /* ── الأوراق (VSheet): من الأسفل، زوايا 22، مقبض ── */
@@ -433,8 +433,8 @@ html.pwa-playing body {
   max-height: 78%;
   display: flex;
   flex-direction: column;
-  padding: 8px 18px calc(env(safe-area-inset-bottom, 0px) + 14px);
-  border-radius: 22px 22px 0 0;
+  padding: var(--sp-8) var(--sp-16) calc(env(safe-area-inset-bottom, 0px) + 14px);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
   background: var(--surface-1);
   box-shadow: inset 0 1px 0 var(--line);
   transform: translate(-50%, 100%);
@@ -447,20 +447,20 @@ html.pwa-playing body {
   display: block;
   width: 36px;
   height: 4px;
-  margin: 0 auto 12px;
-  border-radius: 3px;
+  margin: 0 auto var(--sp-12);
+  border-radius: var(--r-xs);
   background: var(--veil-3);
 }
 .pwa-player .pp-sheet__head {
   display: grid;
-  gap: 5px;
-  margin-bottom: 12px;
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-12);
 }
 .pwa-player .pp-sheet__head strong {
-  font-size: 17px;
+  font-size: var(--fs-title-sm);
 }
 .pwa-player .pp-sheet__head small {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-3);
 }
 .pwa-player .pp-sheet__body {
@@ -469,25 +469,25 @@ html.pwa-playing body {
   scrollbar-width: none;
 }
 .pwa-player .pp-note {
-  margin: 6px 4px 0;
-  font-size: 12px;
+  margin: var(--sp-6) var(--sp-4) 0;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .pwa-player .pp-section {
-  margin: 16px 2px 8px;
-  font-size: 12.5px;
-  font-weight: 700;
+  margin: var(--sp-16) var(--sp-2) var(--sp-8);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
 }
 .pwa-player .pp-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .pwa-player .pp-tile {
   min-height: 72px;
-  padding: 12px 14px 10px;
-  border-radius: 16px;
+  padding: var(--sp-12) var(--sp-12) var(--sp-12);
+  border-radius: var(--r-lg);
   background: var(--surface-2) !important;
   box-shadow: inset 0 0 0 1px var(--line);
   display: flex;
@@ -506,11 +506,11 @@ html.pwa-playing body {
 .pwa-player .pp-tile__head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .pwa-player .pp-tile__head b {
   flex: 1;
-  font-size: 17px;
+  font-size: var(--fs-title-sm);
   letter-spacing: 0.08em;
 }
 .pwa-player .pp-tile.is-current .pp-tile__head b {
@@ -521,20 +521,20 @@ html.pwa-playing body {
 }
 .pwa-player .pp-tile__head em {
   font-style: normal;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 10px;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-strong);
+  padding: var(--sp-2) var(--sp-6);
+  border-radius: var(--r-md);
   color: var(--accent-text);
   background: var(--accent-soft);
 }
 .pwa-player .pp-tile__state {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-  font-size: 12px;
-  font-weight: 700;
+  gap: var(--sp-6);
+  margin-top: var(--sp-8);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
   color: var(--text-2);
 }
 .pwa-player .pp-tile--bad .pp-tile__state {
@@ -560,13 +560,13 @@ html.pwa-playing body {
 .pwa-player .pp-row-item {
   width: 100%;
   min-height: 56px;
-  padding: 10px 14px;
-  margin-bottom: 6px;
-  border-radius: 14px;
+  padding: var(--sp-12) var(--sp-12);
+  margin-bottom: var(--sp-6);
+  border-radius: var(--r-lg);
   background: var(--surface-2) !important;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-8);
   text-align: start;
 }
 .pwa-player .pp-row-item.is-on {
@@ -576,13 +576,13 @@ html.pwa-playing body {
 .pwa-player .pp-row-item__text {
   flex: 1;
   display: grid;
-  gap: 3px;
+  gap: var(--sp-4);
 }
 .pwa-player .pp-row-item__text strong {
-  font-size: 15px;
+  font-size: var(--fs-body-lg);
 }
 .pwa-player .pp-row-item__text small {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .pwa-player .pp-row-item__check {
@@ -591,14 +591,14 @@ html.pwa-playing body {
 .pwa-player .pp-episodes {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .pwa-player .pp-ep {
   min-height: 48px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--surface-2) !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
+  font-size: var(--fs-body-lg) !important;
+  font-weight: var(--fw-strong) !important;
 }
 .pwa-player .pp-ep.is-on {
   background: var(--accent) !important;
@@ -608,7 +608,7 @@ html.pwa-playing body {
 /* جوال عمودي: الأزرار الجانبية تُخفى ما عدا الأساسي، كي لا يتزاحم الصف */
 @media (max-width: 520px) {
   .pwa-player .pp-play {
-    margin: 0 12px;
+    margin: 0 var(--sp-12);
   }
   .pwa-player .pp-row {
     height: 56px;
@@ -635,10 +635,10 @@ html.pwa-playing body {
     display: none;
   }
   .pwa-player .pp-bottom {
-    padding-inline: 10px;
+    padding-inline: var(--sp-8);
   }
   .pwa-player .pp-play {
-    margin: 0 8px;
+    margin: 0 var(--sp-8);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -655,16 +655,16 @@ html.pwa-playing body {
   width: min(calc(100% - 24px), 340px);
   max-height: 60%;
   bottom: 12px;
-  border-radius: 20px;
+  border-radius: var(--r-xl);
 }
-.pwa-player .pp-sub-step { margin-block: 12px; }
-.pwa-player .pp-sub-step > small { display: block; margin-bottom: 7px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.pwa-player .pp-sub-step { margin-block: var(--sp-12); }
+.pwa-player .pp-sub-step > small { display: block; margin-bottom: var(--sp-8); font-size: var(--fs-meta); line-height: var(--lh-title); color: var(--text-2); }
 .pwa-player .pp-sub-step__pill {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px;
-  border-radius: 999px;
+  gap: var(--sp-12);
+  padding: var(--sp-4);
+  border-radius: var(--r-pill);
   background: var(--veil-1);
 }
 .pwa-player .pp-sub-step__pill button {
@@ -673,11 +673,11 @@ html.pwa-playing body {
   flex: none;
   border-radius: 50%;
   background: var(--veil-1);
-  font-size: 23px;
+  font-size: var(--fs-title);
 }
 .pwa-player .pp-sub-step__pill button:disabled { opacity: .3; }
 .pwa-player .pp-sub-step__pill output { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
-.pwa-player .pp-sub-hint { display: block; font-size: 12px; line-height: 1.4; color: var(--text-3); }
+.pwa-player .pp-sub-hint { display: block; font-size: var(--fs-caption); line-height: var(--lh-title); color: var(--text-3); }
 .pwa-player .pp-video::cue { font-size: var(--pp-subtitle-size, revert); }
 
 @media (min-width: 1024px) {
@@ -707,7 +707,7 @@ html.pwa-playing body {
   .pwa-player .pp-icon:hover { background: var(--veil-2); }
   .pwa-player .pp-play:hover { background: var(--veil-3) !important; }
   .pwa-player .pp-bar:hover .pp-track { height: 5px; }
-  .pwa-player .pp-bar:hover .pp-thumb { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+  .pwa-player .pp-bar:hover .pp-thumb { width: 14px; height: 14px; margin: calc(-1 * var(--sp-6)) 0 0 calc(-1 * var(--sp-6)); }
   .pwa-player .pp-row-item:hover,
   .pwa-player .pp-tile:hover,
   .pwa-player .pp-ep:hover { filter: brightness(1.18); }
@@ -724,13 +724,13 @@ html.pwa-playing body {
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: linear-gradient(to right, var(--paint) var(--level), rgb(255 255 255 / 0.28) var(--level));
   cursor: pointer;
   transition: width 200ms ease, opacity 200ms ease, margin 200ms ease;
 }
 .pwa-player .pp-volume:hover .pp-volume__range,
-.pwa-player .pp-volume:focus-within .pp-volume__range { width: 88px; opacity: 1; margin: 0 10px 0 2px; }
+.pwa-player .pp-volume:focus-within .pp-volume__range { width: 88px; opacity: 1; margin: 0 var(--sp-8) 0 var(--sp-2); }
 .pwa-player .pp-volume__range::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--paint); border: 0; }
 .pwa-player .pp-volume__range::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--paint); border: 0; }
 
@@ -739,19 +739,19 @@ html.pwa-playing body {
   position: absolute;
   bottom: 34px;
   transform: translateX(-50%);
-  padding: 5px 9px;
-  border-radius: 8px;
+  padding: var(--sp-6) var(--sp-8);
+  border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--surface-1) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
 }
 .pwa-player .pp-hover[hidden] { display: none; }
-.pwa-player .pp-marks { position: absolute; inset-inline: 0; top: 50%; height: 3px; margin-top: -1.5px; pointer-events: none; }
-.pwa-player .pp-marks i { position: absolute; inset-block: 0; background: var(--gold); border-radius: 2px; }
+.pwa-player .pp-marks { position: absolute; inset-inline: 0; top: 50%; height: 3px; margin-top: calc(-1 * var(--sp-2)); pointer-events: none; }
+.pwa-player .pp-marks i { position: absolute; inset-block: 0; background: var(--gold); border-radius: var(--r-xs); }
 
 /* زر التخطي: ظاهر وحده فوق شريط التحكم، كالـAPK */
 .pwa-player .pp-skip {
@@ -760,15 +760,15 @@ html.pwa-playing body {
   right: max(28px, env(safe-area-inset-right, 0px));
   bottom: 150px;
   min-height: 44px;
-  padding: 0 18px;
-  border-radius: 22px;
+  padding: 0 var(--sp-16);
+  border-radius: var(--r-pill);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   background: var(--paint) !important;
   color: var(--on-paint) !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
+  font-size: var(--fs-body) !important;
+  font-weight: var(--fw-title) !important;
   box-shadow: var(--shadow-2);
 }
 .pwa-player .pp-skip svg { width: 16px; height: 16px; }
@@ -780,13 +780,13 @@ html.pwa-playing body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-12);
   min-height: 46px;
-  padding: 0 14px;
-  margin-bottom: 6px;
-  border-radius: 12px;
+  padding: 0 var(--sp-12);
+  margin-bottom: var(--sp-6);
+  border-radius: var(--r-md);
   background: var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
 }
 .pwa-player .pp-metric span { color: var(--text-2); }
 .pwa-player .pp-metric b { font-variant-numeric: tabular-nums; text-align: end; }
@@ -794,11 +794,11 @@ html.pwa-playing body {
 .pwa-player .pp-metric--warn b { color: var(--warn); }
 .pwa-player .pp-metric--bad b { color: var(--bad); }
 .pwa-player kbd {
-  padding: 4px 9px;
-  border-radius: 7px;
+  padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--r-sm);
   background: var(--surface-3);
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--line);
-  font: 700 12.5px/1.2 ui-monospace, 'Vantara Sans', monospace;
+  font: var(--fw-strong) var(--fs-meta)/var(--lh-tight) ui-monospace, 'Vantara Sans', monospace;
   white-space: nowrap;
 }
 .pwa-player .pp-clip p { direction: ltr; }
@@ -814,7 +814,7 @@ html.pwa-playing body {
     right: 0;
     width: 400px;
     max-height: none;
-    padding: 24px 22px;
+    padding: var(--sp-24) var(--sp-20);
     border-radius: 0;
     box-shadow: inset 1px 0 0 var(--line), var(--shadow-3);
     transform: translateX(100%);
@@ -822,11 +822,11 @@ html.pwa-playing body {
   .pwa-player.pp--sheet .pp-sheet,
   .pwa-player.pp--sheet .pp-sheet--subtitle-adjust { transform: translateX(0); }
   .pwa-player .pp-sheet__grip { display: none; }
-  .pwa-player .pp-sheet__head strong { font-size: 19px; }
+  .pwa-player .pp-sheet__head strong { font-size: var(--fs-title); }
   .pwa-player .pp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pwa-player .pp-episodes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .pwa-player .pp-titles strong { font-size: 18px; }
-  .pwa-player .pp-titles small { font-size: 13.5px; }
+  .pwa-player .pp-titles strong { font-size: var(--fs-title-sm); }
+  .pwa-player .pp-titles small { font-size: var(--fs-body); }
 }
 
 /* ───────── شاشة الغرفة (مشاهدة معًا قبل البدء) ─────────
@@ -870,7 +870,7 @@ html.pwa-playing body {
   justify-content: space-between;
   padding: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
 }
-.pwa-player .pl-live { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--text-1); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.pwa-player .pl-live { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .pwa-player .pl-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
 .pwa-player .pl-live.is-warn i { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-soft); }
 .pwa-player .pl-close {
@@ -886,11 +886,11 @@ html.pwa-playing body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--sp-12);
 }
 .pwa-player .pl-logo { max-width: min(46vw, 520px); max-height: 22vh; object-fit: contain; object-position: right bottom; filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.55)); }
-.pwa-player .pl-title { margin: 0; max-width: 60vw; font-size: clamp(30px, 4.4vw, 56px); font-weight: 800; line-height: 1.12; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); }
-.pwa-player .pl-meta { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.pwa-player .pl-title { margin: 0; max-width: 60vw; font-size: clamp(var(--fs-display), 4.4vw, 56px); font-weight: var(--fw-title); line-height: var(--lh-tight); text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); }
+.pwa-player .pl-meta { margin: 0; font-size: var(--fs-body-lg); font-weight: var(--fw-label); color: var(--text-2); }
 /* الشعار (أو الاسم) بطبقتين كشاشة تحميل المشغّل: رمادية شفافة تحت، وملوّنة فوقها تمتلئ من اليسار بقدر تجهيز فيديوك
  * وتكتمل عند أول إطار. الظل على السفلية وحدها حتى لا تتضاعف الهالة. */
 .pwa-player .pl-mark { display: grid; justify-items: start; }
@@ -906,23 +906,23 @@ html.pwa-playing body {
   inset: auto 0 0;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: var(--sp-16);
   padding: 18px max(40px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
   border-top: 1px solid var(--line-strong);
 }
-.pwa-player .pl-faces { display: flex; flex: none; padding-inline-start: 8px; }
+.pwa-player .pl-faces { display: flex; flex: none; padding-inline-start: var(--sp-8); }
 .pwa-player .pl-face {
   position: relative;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-inline-start: -8px;
+  margin-inline-start: calc(-1 * var(--sp-8));
   border-radius: 50%;
   border: 2px solid var(--bg);
   background: var(--surface-3);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-title);
   color: var(--text-2);
 }
 .pwa-player .pl-face > * { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; overflow: hidden; }
@@ -949,33 +949,33 @@ html.pwa-playing body {
 }
 .pwa-player .pl-face.is-failed > * { filter: grayscale(1); opacity: 0.5; }
 @keyframes pl-pulse { from { transform: scale(0.92); opacity: 0.9; } to { transform: scale(1.22); opacity: 0; } }
-.pwa-player .pl-more-count { font-size: 12.5px; }
+.pwa-player .pl-more-count { font-size: var(--fs-meta); }
 
-.pwa-player .pl-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.pwa-player .pl-status { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pwa-player .pl-info { flex: 1; min-width: 0; display: grid; gap: var(--sp-4); }
+.pwa-player .pl-status { margin: 0; font-size: var(--fs-title-sm); font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pwa-player .pl-status.is-bad { color: var(--danger); }
-.pwa-player .pl-server { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text-3); white-space: nowrap; }
-.pwa-player .pl-server bdi { font-weight: 700; color: var(--text-1); }
+.pwa-player .pl-server { display: flex; align-items: center; gap: var(--sp-6); margin: 0; font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; }
+.pwa-player .pl-server bdi { font-weight: var(--fw-strong); color: var(--text-1); }
 .pwa-player .pl-server-state.is-ok { color: var(--success); }
 .pwa-player .pl-server-state.is-warn { color: var(--warning); }
 .pwa-player .pl-server-state.is-bad { color: var(--danger); }
 .pwa-player .pl-dot { opacity: 0.5; }
-.pwa-player .pl-link { padding: 0 2px; border: 0; background: none; color: var(--text-1); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--text-4); cursor: pointer; }
+.pwa-player .pl-link { padding: 0 var(--sp-2); border: 0; background: none; color: var(--text-1); font: inherit; font-weight: var(--fw-strong); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--text-4); cursor: pointer; }
 
-.pwa-player .pl-cta { display: flex; align-items: center; gap: 10px; flex: none; }
+.pwa-player .pl-cta { display: flex; align-items: center; gap: var(--sp-8); flex: none; }
 .pwa-player .pl-cta > * { flex-shrink: 0; }
 .pwa-player .pl-icon { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-1); background: var(--veil-1); cursor: pointer; }
 .pwa-player .pl-icon[aria-expanded="true"] { background: var(--veil-3); }
 .pwa-player .pl-go {
-  display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 28px;
+  display: inline-flex; align-items: center; gap: var(--sp-8); height: 48px; padding: 0 var(--sp-24);
   box-sizing: border-box; white-space: nowrap;
-  border: 1px solid transparent; border-radius: 999px; color: var(--text-1); background: var(--pl-accent);
-  font: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+  border: 1px solid transparent; border-radius: var(--r-pill); color: var(--text-1); background: var(--pl-accent);
+  font: inherit; font-size: var(--fs-title-sm); font-weight: var(--fw-title); cursor: pointer;
 }
-.pwa-player .pl-choose-server { padding-inline: 20px; border-color: var(--veil-3); background: var(--veil-2); }
+.pwa-player .pl-choose-server { padding-inline: var(--sp-20); border-color: var(--veil-3); background: var(--veil-2); }
 .pwa-player .pl-go:hover { filter: brightness(1.1); }
 .pwa-player .pl-go:disabled { opacity: 0.45; cursor: default; filter: none; }
-.pwa-player .pl-wait { font-size: 14.5px; font-weight: 700; color: var(--text-2); padding: 0 6px; }
+.pwa-player .pl-wait { font-size: var(--fs-body-lg); font-weight: var(--fw-strong); color: var(--text-2); padding: 0 var(--sp-6); }
 
 /* «⋯»: الديلاي */
 .pwa-player .pl-more {
@@ -985,8 +985,8 @@ html.pwa-playing body {
   inset-block-end: 100px;
   inset-inline-end: 40px;
   width: min(420px, calc(100% - 48px));
-  padding: 14px 16px;
-  border-radius: 14px;
+  padding: var(--sp-16) var(--sp-16);
+  border-radius: var(--r-lg);
   border: 1px solid var(--line-strong);
   background: var(--surface-2);
   box-shadow: var(--shadow-3);
@@ -1001,28 +1001,28 @@ html.pwa-playing body {
   width: min(440px, calc(100% - 48px));
   box-sizing: border-box;
   display: grid;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 14px;
+  gap: var(--sp-12);
+  padding: var(--sp-16) var(--sp-16);
+  border-radius: var(--r-lg);
   border: 1px solid color-mix(in srgb, var(--pl-accent, var(--accent)) 45%, transparent);
   background: var(--surface-2);
   box-shadow: var(--shadow-3);
 }
-.pwa-player .pl-suggest-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-1); }
-.pwa-player .pl-suggest-text bdi { font-weight: 700; }
-.pwa-player .pl-suggest-acts { display: flex; gap: 8px; }
+.pwa-player .pl-suggest-text { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-1); }
+.pwa-player .pl-suggest-text bdi { font-weight: var(--fw-strong); }
+.pwa-player .pl-suggest-acts { display: flex; gap: var(--sp-8); }
 .pwa-player .pl-suggest-acts .pl-go { flex: 1; justify-content: center; }
 .pwa-player .pp-lobby.is-counting .pl-suggest { visibility: hidden; }
 .pwa-player .pl-more, .pwa-player .pl-bar { box-sizing: border-box; }
-.pwa-player .pl-more-row { display: flex; align-items: center; gap: 12px; }
+.pwa-player .pl-more-row { display: flex; align-items: center; gap: var(--sp-12); }
 .pwa-player .pl-more-label { min-width: 0; }
 .pwa-player .pl-step { flex-shrink: 0; }
-.pwa-player .pl-more-label { flex: 1; display: grid; gap: 2px; }
-.pwa-player .pl-more-label b { font-size: 14.5px; }
-.pwa-player .pl-more-label small { font-size: 12px; color: var(--text-4); }
-.pwa-player .pl-step { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 22px; background: var(--veil-1); }
-.pwa-player .pl-step-btn { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; color: var(--text-1); background: var(--veil-2); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
-.pwa-player .pl-step output { direction: ltr; unicode-bidi: isolate; min-width: 58px; text-align: center; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pwa-player .pl-more-label { flex: 1; display: grid; gap: var(--sp-2); }
+.pwa-player .pl-more-label b { font-size: var(--fs-body-lg); }
+.pwa-player .pl-more-label small { font-size: var(--fs-caption); color: var(--text-4); }
+.pwa-player .pl-step { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-2); border-radius: var(--r-xl); background: var(--veil-1); }
+.pwa-player .pl-step-btn { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; color: var(--text-1); background: var(--veil-2); font: inherit; font-size: var(--fs-title-sm); font-weight: var(--fw-title); cursor: pointer; }
+.pwa-player .pl-step output { direction: ltr; unicode-bidi: isolate; min-width: 58px; text-align: center; font-size: var(--fs-body); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; }
 
 /* العدّ التنازلي المشترك */
 .pwa-player .pl-count {
@@ -1032,12 +1032,12 @@ html.pwa-playing body {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   background: var(--shade-3);
 }
-.pwa-player .pl-count b { font-size: clamp(96px, 16vw, 180px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.pwa-player .pl-count b { font-size: clamp(96px, 16vw, 180px); font-weight: var(--fw-title); line-height: 1; font-variant-numeric: tabular-nums; }
 .pwa-player .pl-count b.is-tick { animation: pl-tick 0.9s ease-out both; }
-.pwa-player .pl-count span { font-size: 16px; font-weight: 700; color: var(--text-2); }
+.pwa-player .pl-count span { font-size: var(--fs-title-sm); font-weight: var(--fw-strong); color: var(--text-2); }
 @keyframes pl-tick { from { transform: scale(1.35); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
 .pwa-player .pp-lobby.is-counting .pl-bar, .pwa-player .pp-lobby.is-counting .pl-more { visibility: hidden; }
 
@@ -1058,14 +1058,14 @@ html.pwa-playing body {
   }
   .pwa-player .pl-shade { background: linear-gradient(to top, rgb(var(--ink) / 0.92) 0%, rgb(var(--ink) / 0.4) 22%, rgb(var(--ink) / 0) 40%), linear-gradient(to bottom, rgb(var(--ink) / 0.4) 0%, rgb(var(--ink) / 0) 20%); }
   .pwa-player .pl-top { padding-top: max(10px, env(safe-area-inset-top)); }
-  .pwa-player .pl-hero { inset-block-end: 96px; inset-inline-end: auto; max-width: 44%; gap: 6px; }
+  .pwa-player .pl-hero { inset-block-end: 96px; inset-inline-end: auto; max-width: 44%; gap: var(--sp-6); }
   .pwa-player .pl-logo { max-height: 30vh; max-width: 100%; }
-  .pwa-player .pl-title { font-size: 28px; }
-  .pwa-player .pl-meta { font-size: 13px; }
-  .pwa-player .pl-bar { gap: 12px; padding-top: 10px; padding-bottom: var(--pl-bottom); padding-inline: max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-left)); border-top: 0; }
+  .pwa-player .pl-title { font-size: var(--fs-title-lg); }
+  .pwa-player .pl-meta { font-size: var(--fs-meta); }
+  .pwa-player .pl-bar { gap: var(--sp-12); padding-top: var(--sp-12); padding-bottom: var(--pl-bottom); padding-inline: max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-left)); border-top: 0; }
   .pwa-player .pl-face { width: 38px; height: 38px; }
-  .pwa-player .pl-status { font-size: 14.5px; }
-  .pwa-player .pl-go { height: 44px; padding: 0 22px; font-size: 15px; }
+  .pwa-player .pl-status { font-size: var(--fs-body-lg); }
+  .pwa-player .pl-go { height: 44px; padding: 0 var(--sp-20); font-size: var(--fs-body-lg); }
   .pwa-player .pl-icon { width: 42px; height: 42px; }
   .pwa-player .pl-more { inset-block-end: calc(64px + var(--pl-bottom)); inset-inline-end: max(24px, env(safe-area-inset-left)); }
 }
@@ -1079,11 +1079,11 @@ html.pwa-playing body {
     mask-image: linear-gradient(to bottom, #000 64%, transparent 100%);
   }
   .pwa-player .pl-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.5), rgb(var(--ink) / 0) 30%); }
-  .pwa-player .pl-top { padding-inline: 16px; }
-  .pwa-player .pl-hero { position: relative; inset: auto; margin-top: -44px; padding: 0 20px; align-items: center; text-align: center; }
+  .pwa-player .pl-top { padding-inline: var(--sp-16); }
+  .pwa-player .pl-hero { position: relative; inset: auto; margin-top: calc(-1 * var(--sp-48)); padding: 0 var(--sp-20); align-items: center; text-align: center; }
   .pwa-player .pl-logo { max-width: 76vw; max-height: 15vh; object-position: center bottom; }
   .pwa-player .pl-mark { justify-items: center; }
-  .pwa-player .pl-title { max-width: 90vw; font-size: 32px; }
+  .pwa-player .pl-title { max-width: 90vw; font-size: var(--fs-display); }
   /* الأشخاص والحالة في منتصف المساحة بين الشعار و«ابدأ» (الذي يبقى في الأسفل) */
   .pwa-player .pl-bar {
     position: relative;
@@ -1091,23 +1091,23 @@ html.pwa-playing body {
     flex: 1;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    padding: 28px 20px max(20px, env(safe-area-inset-bottom));
+    gap: var(--sp-12);
+    padding: var(--sp-32) var(--sp-20) max(20px, env(safe-area-inset-bottom));
     border-top: 0;
   }
   .pwa-player .pl-faces { margin-top: auto; }
-  .pwa-player .pl-face { width: 54px; height: 54px; margin-inline-start: -10px; }
+  .pwa-player .pl-face { width: 54px; height: 54px; margin-inline-start: calc(-1 * var(--sp-8)); }
   .pwa-player .pl-info { flex: none; text-align: center; justify-items: center; }
-  .pwa-player .pl-status { white-space: normal; font-size: 17px; }
-  .pwa-player .pl-cta { margin-top: auto; width: 100%; padding-top: 18px; }
-  .pwa-player .pl-go, .pwa-player .pl-wait { flex: 1; justify-content: center; text-align: center; height: 52px; border-radius: 999px; padding-inline: 12px; gap: 6px; }
+  .pwa-player .pl-status { white-space: normal; font-size: var(--fs-title-sm); }
+  .pwa-player .pl-cta { margin-top: auto; width: 100%; padding-top: var(--sp-20); }
+  .pwa-player .pl-go, .pwa-player .pl-wait { flex: 1; justify-content: center; text-align: center; height: 52px; border-radius: var(--r-pill); padding-inline: var(--sp-12); gap: var(--sp-6); }
   .pwa-player .pl-wait { display: grid; place-items: center; background: var(--veil-1); }
   .pwa-player .pl-more { inset: auto 16px calc(84px + var(--pl-bottom)); width: auto; }
   .pwa-player .pl-suggest { inset: auto 16px calc(84px + var(--pl-bottom)); width: auto; }
   .pwa-player .pl-more-row { flex-wrap: wrap; }
   .pwa-player .pl-more-label { flex-basis: 100%; }
   .pwa-player .pl-icon { width: 44px; height: 44px; }
-  .pwa-player .pl-cta { gap: 8px; }
+  .pwa-player .pl-cta { gap: var(--sp-8); }
 }
 @media (prefers-reduced-motion: reduce) {
   .pwa-player .pl-bg img, .pwa-player .pl-face::before, .pwa-player .pl-count b.is-tick { animation: none; }
@@ -1115,18 +1115,18 @@ html.pwa-playing body {
 .pwa-player.pp--lobby .pp-together { display: none; }
 
 /* ديلاي الفيديو أثناء المشاهدة */
-.pwa-player .pp-offset { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 12px; }
+.pwa-player .pp-offset { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); margin: var(--sp-8) 0 var(--sp-12); }
 .pwa-player .pp-offset__btn {
   min-width: 52px;
   height: 44px;
-  border-radius: 22px;
+  border-radius: var(--r-pill);
   background: var(--surface-3) !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
+  font-size: var(--fs-body) !important;
+  font-weight: var(--fw-title) !important;
   font-variant-numeric: tabular-nums;
 }
 .pwa-player .pp-offset__btn:hover { filter: brightness(1.2); }
-.pwa-player .pp-offset__value { min-width: 84px; text-align: center; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pwa-player .pp-offset__value { min-width: 84px; text-align: center; font-size: var(--fs-title); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; }
 
 /* ── تصميم الغرفة المعتمد (14 نوفمبر، tools/together/mockups/room-mockup.html) ──
    زر أزرق واحد للخطوة الحالية، أزرار بزوايا 14px لا بيضاوية، الحاضرون يمينًا ثم ⋯ والحلقات والسيرفر والبدء.
@@ -1134,51 +1134,51 @@ html.pwa-playing body {
 .pwa-player .pl-mark { min-height: clamp(64px, 11vw, 150px); visibility: hidden; align-items: end; }
 .pwa-player .pl-mark[data-ready] { visibility: visible; }
 .pwa-player .pl-logo { max-width: min(36vw, 460px); max-height: 20vh; object-position: left bottom; }
-.pwa-player .pl-kind { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--text-3); }
-.pwa-player .pl-episode { margin: 0; font-size: clamp(30px, 3.2vw, 48px); font-weight: 900; line-height: 1.1; text-shadow: 0 3px 18px rgba(0, 0, 0, 0.45); }
-.pwa-player .pl-episode-title { display: block; font-size: clamp(14px, 1.3vw, 19px); font-weight: 600; color: var(--text-2); }
-.pwa-player .pl-steps { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
-.pwa-player .pl-step-bars { display: flex; gap: 4px; direction: ltr; }
-.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: 2px; background: var(--veil-3); transition: background 240ms ease; }
+.pwa-player .pl-kind { margin: var(--sp-4) 0 0; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-3); }
+.pwa-player .pl-episode { margin: 0; font-size: clamp(var(--fs-display), 3.2vw, 48px); font-weight: var(--fw-title); line-height: var(--lh-tight); text-shadow: 0 3px 18px rgba(0, 0, 0, 0.45); }
+.pwa-player .pl-episode-title { display: block; font-size: clamp(var(--fs-body), 1.3vw, var(--fs-title)); font-weight: var(--fw-label); color: var(--text-2); }
+.pwa-player .pl-steps { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-4); font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-2); }
+.pwa-player .pl-step-bars { display: flex; gap: var(--sp-4); direction: ltr; }
+.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: var(--r-xs); background: var(--veil-3); transition: background 240ms ease; }
 .pwa-player .pl-step-bars i.is-done { background: var(--paint); }
 .pwa-player .pl-step-bars i.is-now { background: var(--pl-accent); }
-.pwa-player .pl-icon { border-radius: 14px; width: 50px; height: 50px; background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
+.pwa-player .pl-icon { border-radius: var(--r-lg); width: 50px; height: 50px; background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
 .pwa-player .pl-icon svg { width: 24px; height: 24px; }
-.pwa-player .pl-go { border-radius: 14px; height: 50px; padding: 0 20px; color: var(--text-1); background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
-.pwa-player .pl-choose-server { padding-inline: 18px; border-color: var(--line-strong); background: color-mix(in srgb, var(--surface-1) 55%, transparent); }
+.pwa-player .pl-go { border-radius: var(--r-pill); height: 50px; padding: 0 var(--sp-20); color: var(--text-1); background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
+.pwa-player .pl-choose-server { padding-inline: var(--sp-16); border-color: var(--line-strong); background: color-mix(in srgb, var(--surface-1) 55%, transparent); }
 .pwa-player .pl-go.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }
-.pwa-player .pl-server-val { font-weight: 700; font-size: 14px; color: var(--text-2); }
+.pwa-player .pl-server-val { font-weight: var(--fw-strong); font-size: var(--fs-body); color: var(--text-2); }
 /* البدء: صورة الحلقة ← دائرة بمثلث (متمركز بصريًا: المثلث مزاح نحو رأسه) ← «البدء» */
 .pwa-player .pl-start {
-  display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 4px 18px 4px 4px; box-sizing: border-box;
-  border: 1px solid var(--line-strong); border-radius: 14px; background: color-mix(in srgb, var(--surface-1) 55%, transparent);
-  color: var(--text-4); font: inherit; font-size: 16px; font-weight: 900; cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--sp-8); height: 50px; padding: var(--sp-4) var(--sp-16) var(--sp-4) var(--sp-4); box-sizing: border-box;
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface-1) 55%, transparent);
+  color: var(--text-4); font: inherit; font-size: var(--fs-title-sm); font-weight: var(--fw-title); cursor: pointer;
 }
 .pwa-player .pl-start.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }
 .pwa-player .pl-start:disabled { cursor: default; }
-.pwa-player .pl-start-thumb { width: 72px; height: 40px; object-fit: cover; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pwa-player .pl-start-thumb { width: 72px; height: 40px; object-fit: cover; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pwa-player .pl-start:not(.is-primary) .pl-start-thumb { filter: grayscale(0.7) brightness(0.55); }
 .pwa-player .pl-start-play { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--veil-3); }
 .pwa-player .pl-start.is-primary .pl-start-play { background: var(--pl-on-accent, var(--paint)); color: var(--pl-accent); }
 .pwa-player .pl-start-play svg { width: 14px; height: 14px; }
-.pwa-player .pl-start-label { padding-inline-end: 4px; }
+.pwa-player .pl-start-label { padding-inline-end: var(--sp-4); }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .pwa-player .pl-hero { inset-inline-start: 56px; bottom: 132px; gap: 12px; }
-  .pwa-player .pl-bar { padding-inline: 56px; gap: 12px; }
-  .pwa-player .pl-go, .pwa-player .pl-start { height: 56px; font-size: 17px; border-radius: 16px; }
-  .pwa-player .pl-icon { width: 56px; height: 56px; border-radius: 16px; }
-  .pwa-player .pl-start-thumb { width: 84px; height: 46px; border-radius: 11px; }
+  .pwa-player .pl-hero { inset-inline-start: 56px; bottom: 132px; gap: var(--sp-12); }
+  .pwa-player .pl-bar { padding-inline: var(--sp-48); gap: var(--sp-12); }
+  .pwa-player .pl-go, .pwa-player .pl-start { height: 56px; font-size: var(--fs-title-sm); border-radius: var(--r-lg); }
+  .pwa-player .pl-icon { width: 56px; height: 56px; border-radius: var(--r-lg); }
+  .pwa-player .pl-start-thumb { width: 84px; height: 46px; border-radius: var(--r-md); }
   .pwa-player .pl-start-play { width: 32px; height: 32px; }
   .pwa-player .pl-face { width: 46px; height: 46px; }
-  .pwa-player .pl-status { font-size: 17px; }
-  .pwa-player .pl-server { font-size: 14px; }
+  .pwa-player .pl-status { font-size: var(--fs-title-sm); }
+  .pwa-player .pl-server { font-size: var(--fs-body); }
 }
 @media (max-height: 500px) {
   .pwa-player .pl-mark { min-height: 56px; }
-  .pwa-player .pl-episode { font-size: 26px; }
-  .pwa-player .pl-go, .pwa-player .pl-start { height: 44px; font-size: 14px; border-radius: 12px; }
-  .pwa-player .pl-icon { width: 44px; height: 44px; border-radius: 12px; }
-  .pwa-player .pl-start-thumb { width: 58px; height: 34px; border-radius: 9px; }
+  .pwa-player .pl-episode { font-size: var(--fs-title-lg); }
+  .pwa-player .pl-go, .pwa-player .pl-start { height: 44px; font-size: var(--fs-body); border-radius: var(--r-md); }
+  .pwa-player .pl-icon { width: 44px; height: 44px; border-radius: var(--r-md); }
+  .pwa-player .pl-start-thumb { width: 58px; height: 34px; border-radius: var(--r-sm); }
 }
 /* تعتيم يساري تكيّفي: --pl-dim (0..1) يقيسه lobby.js من إضاءة البنر (0 للغامق)؛ بنر أبيض ناصع من اليسار (أركين) يضيع عليه
    زر الخروج والبطاقة والشريط. لا تعتيم ثابت على كل الأعمال. */
@@ -1192,7 +1192,7 @@ html.pwa-playing body {
   .pwa-player .pl-start {
     position: absolute; inset-inline-end: max(40px, env(safe-area-inset-left)); bottom: calc(100% + 28px);
     display: grid; place-items: center; width: clamp(320px, 26vw, 520px); height: auto; aspect-ratio: 16 / 9; padding: 0; gap: 0;
-    overflow: hidden; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--line-strong); color: var(--text-1);
+    overflow: hidden; border-radius: var(--r-md); background: var(--surface-3); border: 1px solid var(--line-strong); color: var(--text-1);
     box-shadow: var(--shadow-3);
   }
   .pwa-player .pl-start.is-primary { background: var(--surface-3); border-color: var(--line-strong); }
@@ -1208,12 +1208,12 @@ html.pwa-playing body {
   /* التمركز البصري: مركز ثقل المثلث (11.67 من 24) يسبق مركز الإطار قليلًا، فيُزاح نحو رأسه بقدر الفرق (~2.3%) لا أكثر */
   .pwa-player .pl-start-play svg { width: 46%; height: 46%; transform: translateX(2.3%); }
   .pwa-player .pl-start-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; }
-  .pwa-player .pl-start-meta { position: absolute; z-index: 2; inset-inline: 14px; bottom: 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-1); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+  .pwa-player .pl-start-meta { position: absolute; z-index: 2; inset-inline: 14px; bottom: 10px; display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-meta); font-weight: var(--fw-strong); color: var(--text-1); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
   .pwa-player .pl-start-meta i { font-style: normal; opacity: 0.6; }
 }
 @media (min-width: 761px) and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .pwa-player .pl-start { inset-inline-end: 56px; }
-  .pwa-player .pl-start-meta { font-size: 14px; inset-inline: 18px; bottom: 12px; }
+  .pwa-player .pl-start-meta { font-size: var(--fs-body); inset-inline: 18px; bottom: 12px; }
 }
 @media (min-width: 761px) and (max-height: 500px) {
   .pwa-player .pl-start { width: clamp(190px, 24vw, 260px); bottom: calc(100% + 16px); }
@@ -1223,36 +1223,36 @@ html.pwa-playing body {
 .pl-side-wrap { position: absolute; inset: 0; z-index: 30; }
 .pl-side-scrim { position: absolute; inset: 0; background: var(--shade-2); }
 .pl-side { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(500px, 46vw); display: flex; flex-direction: column; background: var(--surface-2); border-inline-end: 1px solid var(--line-strong); color: var(--text-1); direction: rtl; }
-.pl-side-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line-strong); }
-.pl-side-title { flex: 1; display: grid; gap: 2px; }
-.pl-side-title strong { font-size: 18px; }
-.pl-side-title small { font-size: 13px; color: var(--text-3); font-weight: 600; }
-.pl-side-close { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--veil-1); color: var(--text-1); font-size: 22px; cursor: pointer; }
-.pl-side-list { flex: 1; overflow-y: auto; padding: 10px; display: grid; align-content: start; gap: 6px; scrollbar-width: thin; }
-.pl-season { padding: 12px 12px 0; display: grid; gap: 8px; }
+.pl-side-head { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-20) var(--sp-20) var(--sp-12); border-bottom: 1px solid var(--line-strong); }
+.pl-side-title { flex: 1; display: grid; gap: var(--sp-2); }
+.pl-side-title strong { font-size: var(--fs-title-sm); }
+.pl-side-title small { font-size: var(--fs-meta); color: var(--text-3); font-weight: var(--fw-label); }
+.pl-side-close { width: 40px; height: 40px; border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--veil-1); color: var(--text-1); font-size: var(--fs-title); cursor: pointer; }
+.pl-side-list { flex: 1; overflow-y: auto; padding: var(--sp-8); display: grid; align-content: start; gap: var(--sp-6); scrollbar-width: thin; }
+.pl-season { padding: var(--sp-12) var(--sp-12) 0; display: grid; gap: var(--sp-8); }
 .pl-season[hidden] { display: none; }
-.pl-season-btn { position: relative; display: grid; gap: 2px; justify-items: start; padding: 8px 14px 9px; padding-inline-end: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+.pl-season-btn { position: relative; display: grid; gap: var(--sp-2); justify-items: start; padding: var(--sp-8) var(--sp-12) var(--sp-8); padding-inline-end: var(--sp-40); border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
 .pl-season-btn[aria-expanded="true"] { background: var(--veil-3); border-color: var(--veil-4); }
-.pl-season-btn small { font-size: 12px; font-weight: 700; color: var(--text-4); }
-.pl-season-btn b { font-size: 15px; }
+.pl-season-btn small { font-size: var(--fs-caption); font-weight: var(--fw-strong); color: var(--text-4); }
+.pl-season-btn b { font-size: var(--fs-body-lg); }
 .pl-season-btn i { position: absolute; inset-inline-end: 14px; top: 50%; translate: 0 -50%; font-style: normal; color: var(--text-2); }
-.pl-season-menu { max-height: min(52vh, 460px); overflow-y: auto; display: grid; gap: 2px; padding: 6px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--veil-3); scrollbar-width: thin; }
+.pl-season-menu { max-height: min(52vh, 460px); overflow-y: auto; display: grid; gap: var(--sp-2); padding: var(--sp-6); border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--veil-3); scrollbar-width: thin; }
 .pl-season-menu[hidden] { display: none; }
-.pl-season-opt { display: grid; gap: 2px; justify-items: start; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+.pl-season-opt { display: grid; gap: var(--sp-2); justify-items: start; min-height: 48px; padding: var(--sp-6) var(--sp-12); border: 0; border-radius: var(--r-md); background: none; color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
 .pl-season-opt:hover { background: var(--veil-1); }
-.pl-season-opt b { font-size: 14.5px; }
+.pl-season-opt b { font-size: var(--fs-body-lg); }
 .pl-season-opt.is-on b { color: var(--accent-text); }
 .pl-season-opt.is-on b::before { content: '✓  '; }
-.pl-season-opt small { font-size: 12.5px; color: var(--text-4); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-ep { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 12px; border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pl-season-opt small { font-size: var(--fs-meta); color: var(--text-4); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-ep { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-6); border-radius: var(--r-md); border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .pl-ep:hover { background: var(--veil-1); }
 .pl-ep.is-on { border-color: var(--pl-accent, var(--accent)); background: var(--accent-soft); }
-.pl-ep-img { flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--surface-3); }
+.pl-ep-img { flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-3); }
 .pl-ep-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pl-ep-text { display: grid; gap: 3px; min-width: 0; }
-.pl-ep-text b { font-size: 15px; }
-.pl-ep-text small { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-ep-text em { justify-self: start; font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: var(--pl-accent, var(--accent)); }
+.pl-ep-text { display: grid; gap: var(--sp-4); min-width: 0; }
+.pl-ep-text b { font-size: var(--fs-body-lg); }
+.pl-ep-text small { font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-ep-text em { justify-self: start; font-style: normal; font-size: var(--fs-badge); font-weight: var(--fw-title); padding: 1px var(--sp-6); border-radius: var(--r-sm); background: var(--pl-accent, var(--accent)); }
 
 /* ═══════════════════ Glass: أدوات المشغّل (المرحلة 5، الخطة 8.7؛ تشتت 10 على الحافة، الأوراق 0) ═══════════════════
  * تحت html[data-material='glass'] وحدها: المظهر الحالي لا يتغير. الويب: الفيديو في الصفحة نفسها فيكسره الزجاج.
@@ -1301,7 +1301,7 @@ html.desktop-overlay[data-material='glass'] .pwa-player :is(.pp-pill, .pp-next, 
 /* أزرار متجاورة = كبسولة زجاج واحدة (كمجموعات أزرار iOS)، لا دوائر متلاصقة (ملاحظة المالك على الجرس والبحث).
  * أدوات الترويسة (.pp-tools) ومجموعتا الشريط السفلي. أزرار الوسط (رجوع 10، تشغيل، تقديم 10) تبقى دوائر متباعدة. */
 html[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)):has(> :is(.pp-icon, .pp-volume, .pp-quality):not([hidden]) ~ :is(.pp-icon, .pp-quality):not([hidden])) {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--veil-1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
@@ -1359,6 +1359,6 @@ html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-play, .pp-unlock, .pp-
 }
 html[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)) .pp-icon:active {
   scale: 1;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--veil-3) !important;
 }

@@ -24,7 +24,7 @@ describe('manga scroll depth lives in the shared depth table', () => {
     // المانجا: المسرح يذوب في الصفحة فيلتصق الغلاف بالصفحة كلها، والمسافات بعده حشوة لا هامش شفاف
     expect(css).toMatch(/#detail\[data-look\]\[data-unified\] \.mw-stage \{ display: contents; \}/);
     expect(css).toMatch(/#detail\[data-look\]\[data-unified\] \.mw-lift \{\s*position: sticky;\s*top: 0;/);
-    expect(css).toMatch(/#detail\[data-look\]\[data-unified\] > \.mw-tabbed \{ margin-top: 0; padding-top: 28px; \}/);
+    expect(css).toMatch(/#detail\[data-look\]\[data-unified\] > \.mw-tabbed \{ margin-top: 0; padding-top: var\(--sp-\d+\); \}/);
     // الإطار بنسبة الملصق نفسها، لا نسبة محفوظة من نمط آخر
     expect(css).not.toMatch(/data-unified\] \.aw-hero \{[^}]*var\(--aw-ratio/);
   });

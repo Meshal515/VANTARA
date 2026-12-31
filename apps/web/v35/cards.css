@@ -10,8 +10,8 @@
  *   الضغط:   تصغير 0.97 بمنحنى واحد (transform فقط)
  */
 .v35 {
-  --card-r: var(--r-md, 12px);
-  --card-r-sm: var(--r-sm, 8px);
+  --card-r: var(--r-md);
+  --card-r-sm: var(--r-sm);
   --card-ring: inset 0 0 0 1px var(--line-strong);
   --card-sk: var(--surface-2);
   --card-title-size: 13px;
@@ -50,7 +50,7 @@
 .v35.v35 :is(.work-title, .an-card-title, .cn-poster-title, .uv-t1, .ul-title, .us-t1, .up-title, .uv-rv-t, .uv-slot-title) {
   font-size: var(--card-title-size);
   line-height: var(--card-title-line);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   text-align: right;
 }
@@ -73,9 +73,9 @@
 }
 
 /* ── الصفحات الفرعية للموحد (الرائج، آخر التحديثات، جدول البث): شبكة بالسلّم نفسه ── */
-.v35.v35 .uv-page .uv-grid { gap: 18px 10px; }
+.v35.v35 .uv-page .uv-grid { gap: var(--sp-20) var(--sp-8); }
 .v35.v35 .uv-page .uv-grid .uv-po { display: grid; align-content: start; min-width: 0; }
-.v35.v35 .uv-page .uv-grid .uv-t1 { margin-top: 8px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35.v35 .uv-page .uv-grid .uv-t1 { margin-top: var(--sp-8); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .v35.v35 :is(.poster, .an-poster, .cn-poster-art, .uv-art, .ul-art, .us-art, .up-art, .uv-rv-art) { transition: none; }
@@ -100,47 +100,47 @@
 /* مساحة الموحد = مساحة المانجا (ملاحظة المالك: فراغ يمين ويسار): هامش الصفحة نفسه 16px لا هامشان (كان
  * page-body بهامشه + هامش المكتبة = 36px)، وشبكة الثلاثة بتباعد «آخر التحديثات» في المانجا 14×10 */
 .v35.v35 :is(#unifiedLibrary, #unifiedDiscover) { padding-inline: 0; }
-.v35.v35 .ul { --ul-g: var(--gutter, 16px); }
-.v35.v35 .ud { --ud-g: var(--gutter, 16px); }
-.v35.v35 .uv { --uv-g: var(--gutter, 16px); }
-.us-page { --us-g: 16px; }
-.v35.v35 :is(.ul-grid, .ul-recent-grid, .us-grid, .uv-page .uv-grid) { gap: 14px 10px; }
-.v35.v35 .uv-page .uv-grid { padding-inline: 16px; }
-.v35.v35 .ul-peek, .v35.v35 .uv-rv-grid { gap: 10px; }
+.v35.v35 .ul { --ul-g: var(--gutter, var(--sp-16)); }
+.v35.v35 .ud { --ud-g: var(--gutter, var(--sp-16)); }
+.v35.v35 .uv { --uv-g: var(--gutter, var(--sp-16)); }
+.us-page { --us-g: var(--sp-16); }
+.v35.v35 :is(.ul-grid, .ul-recent-grid, .us-grid, .uv-page .uv-grid) { gap: var(--sp-16) var(--sp-8); }
+.v35.v35 .uv-page .uv-grid { padding-inline: var(--sp-16); }
+.v35.v35 .ul-peek, .v35.v35 .uv-rv-grid { gap: var(--sp-8); }
 /* مكوّنات الموحد خارج .uv (فلتر النوع في المكتبة الموحدة uv-tabs) كانت بلا --uv-g فتلتصق بالحافة (0) */
-.v35.v35 { --uv-g: var(--gutter, 16px); }
+.v35.v35 { --uv-g: var(--gutter, var(--sp-16)); }
 /* «الرائج الآن» في اكتشف: --us-g معرّف في صفحة البحث فقط، فكانت القائمة ملتصقة بالحافة (0). هامش 16 وصفوف تتنفس */
-.v35.v35 { --us-g: var(--gutter, 16px); }
-.v35.v35 .ud .us-rank-row { padding: 16px 0; gap: 16px; }
+.v35.v35 { --us-g: var(--gutter, var(--sp-16)); }
+.v35.v35 .ud .us-rank-row { padding: var(--sp-16) 0; gap: var(--sp-16); }
 .v35.v35 .ud .us-rank li + li .us-rank-row { border-top-color: var(--line-strong); }
 
 /* ── أقسام المصادر أسفل «آخر التحديثات» في رئيسية المانجا (بمرجع VANTARA الأصلي فقط) ── */
 .v35 .mg-sources {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding-inline: var(--gutter, 16px);
+  gap: var(--sp-24);
+  padding-inline: var(--gutter, var(--sp-16));
 }
 .v35 .mg-sources__list {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: var(--sp-24);
 }
 .v35 .mg-src {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-12);
 }
 .v35 .mg-src__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--sp-8);
 }
 .v35 .mg-src__id {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-8);
   min-width: 0;
 }
 /* الرقم المفرّغ: مطابق لأسلوب .v35 .an-rank في anime.css */
@@ -148,9 +148,9 @@
   flex: none;
   min-width: 24px;
   font-family: Inter, 'Vantara Sans', system-ui, sans-serif;
-  font-size: 32px;
+  font-size: var(--fs-display);
   line-height: 0.82;
-  font-weight: 800;
+  font-weight: var(--fw-title);
   letter-spacing: -1.5px;
   color: var(--bg);
   -webkit-text-stroke: 1.5px color-mix(in srgb, var(--text-2) 55%, transparent);
@@ -171,13 +171,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11.5px;
-  font-weight: 800;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-title);
   color: var(--text-2);
 }
 .v35 .mg-src__name {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -187,12 +187,12 @@
 .v35 .mg-src__covers {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--sp-8);
 }
 @media (min-width: 720px) {
   .v35 .mg-src__covers {
     grid-template-columns: repeat(4, minmax(0, 152px));
-    gap: 12px;
+    gap: var(--sp-12);
   }
 }
 .v35 .mg-src__cover {
@@ -233,13 +233,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 22px 12px;
+  gap: var(--sp-12);
+  padding: var(--sp-24) var(--sp-12);
   text-align: center;
 }
 .v35 .mg-src__state-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
   color: var(--text-3);
 }
 .v35 .mg-src__state-btn {
@@ -248,10 +248,10 @@
   background: var(--surface-2);
   color: var(--text-1);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 8px 20px;
-  border-radius: 999px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
+  padding: var(--sp-8) var(--sp-20);
+  border-radius: var(--r-pill);
   cursor: pointer;
 }
 .v35 .mg-src__state-btn:active { opacity: 0.75; }
@@ -263,9 +263,9 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
-  padding: 12px 16px;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
+  padding: var(--sp-12) var(--sp-16);
   border-radius: var(--card-r);
   cursor: pointer;
   width: 100%;

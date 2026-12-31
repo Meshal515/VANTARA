@@ -1,12 +1,12 @@
 @font-face{font-family:Vantara;src:url('/fonts/NotoSansArabic.var.woff2') format('woff2');font-weight:400 800;font-display:swap}
 body{margin:0;background:var(--bg);color:var(--text-1);font-family:Vantara,sans-serif}
-.desktop-shell{min-height:100vh}.desktop-shell .app{padding:20px 24px 60px;max-width:1500px;margin:auto}
-.desktop-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 24px;border-bottom:1px solid var(--line-strong);background:var(--surface-1);position:sticky;top:0;z-index:40}
-.desktop-brand{display:flex;align-items:center;gap:10px;color:inherit;font-weight:800;text-decoration:none}.desktop-brand small{color:var(--text-4);font-size:12px}
-.desktop-header nav,.desktop-pages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.desktop-pages{max-width:1452px;margin:16px auto 0;padding:0 24px}
-.desktop-shell button,.desktop-header a[data-desktop-accounts]{cursor:pointer;font:inherit}.desktop-header button,.desktop-pages button,.desktop-header a[data-desktop-accounts]{background:var(--surface-3);border:1px solid var(--line-strong);border-radius:10px;padding:8px 14px;color:inherit;text-decoration:none}
+.desktop-shell{min-height:100vh}.desktop-shell .app{padding:var(--sp-20) var(--sp-24) var(--sp-64);max-width:1500px;margin:auto}
+.desktop-header{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-20);padding:var(--sp-16) var(--sp-24);border-bottom:1px solid var(--line-strong);background:var(--surface-1);position:sticky;top:0;z-index:40}
+.desktop-brand{display:flex;align-items:center;gap:var(--sp-8);color:inherit;font-weight:var(--fw-title);text-decoration:none}.desktop-brand small{color:var(--text-4);font-size:var(--fs-caption)}
+.desktop-header nav,.desktop-pages{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-8)}.desktop-pages{max-width:1452px;margin:var(--sp-16) auto 0;padding:0 var(--sp-24)}
+.desktop-shell button,.desktop-header a[data-desktop-accounts]{cursor:pointer;font:inherit}.desktop-header button,.desktop-pages button,.desktop-header a[data-desktop-accounts]{background:var(--surface-3);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:var(--sp-8) var(--sp-12);color:inherit;text-decoration:none}
 .desktop-pages button[aria-current=page]{border-color:var(--accent);color:var(--accent-text)}.desktop-shell :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.desktop-shell #utilityTitle{font-size:24px;margin:0 0 20px}.desktop-toast{position:fixed;bottom:24px;left:24px;max-width:560px;background:var(--surface-3);border:1px solid var(--accent);border-radius:12px;padding:16px;z-index:10010}
+.desktop-shell #utilityTitle{font-size:var(--fs-title-lg);margin:0 0 var(--sp-20)}.desktop-toast{position:fixed;bottom:24px;left:24px;max-width:560px;background:var(--surface-3);border:1px solid var(--accent);border-radius:var(--r-md);padding:var(--sp-16);z-index:10010}
 .desktop-shell .sheet-backdrop{z-index:1000}.desktop-shell .page{min-height:50vh}.desktop-shell .home-view{min-width:0}
-.desktop-install button{font:inherit;color:inherit;background:var(--surface-3);border:1px solid var(--accent);border-radius:8px;padding:8px 14px;margin:8px;cursor:pointer}
-@media(max-width:720px){.desktop-header{align-items:flex-start;flex-direction:column;padding:14px 16px}.desktop-shell .app{padding:16px}.desktop-pages{padding:0 16px}.desktop-header nav{gap:6px}.desktop-toast{right:16px;left:16px}}
+.desktop-install button{font:inherit;color:inherit;background:var(--surface-3);border:1px solid var(--accent);border-radius:var(--r-sm);padding:var(--sp-8) var(--sp-12);margin:var(--sp-8);cursor:pointer}
+@media(max-width:720px){.desktop-header{align-items:flex-start;flex-direction:column;padding:var(--sp-16) var(--sp-16)}.desktop-shell .app{padding:var(--sp-16)}.desktop-pages{padding:0 var(--sp-16)}.desktop-header nav{gap:var(--sp-6)}.desktop-toast{right:16px;left:16px}}

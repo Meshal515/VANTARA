@@ -50,7 +50,7 @@
   .v35 .wl .wl-recs {
     display: grid !important;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 26px 16px;
+    gap: var(--sp-24) var(--sp-16);
     margin-inline: 0;
     padding: 0;
     overflow: visible;
@@ -70,18 +70,18 @@
     object-fit: cover;
   }
   .v35 .wl .wl-recs .rc b {
-    font-size: 13px;
+    font-size: var(--fs-meta);
   }
   .v35 .wl .wl-recs .rc span {
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   /* ── حلقات «البطاقة الطائرة»: نفس البطاقة، والحالية مرفوعة بإطار اللون، بشبكة بدل شريط ── */
   .v35 .wl-card .wl-strip {
     display: grid !important;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 30px 18px;
-    padding: 22px var(--wl-g) 8px !important;
+    gap: var(--sp-32) var(--sp-16);
+    padding: var(--sp-24) var(--wl-g) var(--sp-8) !important;
     overflow: visible;
     scroll-snap-type: none !important;
     align-items: start !important;
@@ -102,10 +102,10 @@
   .v35 .wl-card .wl-world {
     display: grid !important;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 28px 16px;
+    gap: var(--sp-32) var(--sp-16);
     justify-items: center;
     margin-inline: 0;
-    padding: 10px 0 4px;
+    padding: var(--sp-12) 0 var(--sp-4);
     overflow: visible;
     cursor: auto;
   }
@@ -129,7 +129,7 @@
   .v35 .wl-card .wl-tall {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 14px;
+    gap: var(--sp-12);
     overflow: visible;
   }
   .v35 .wl-card .wl-tall .ch {
@@ -141,7 +141,7 @@
   .v35 .aw .an-strip {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 26px 16px;
+    gap: var(--sp-24) var(--sp-16);
     overflow: visible;
     scroll-snap-type: none;
     padding-bottom: 0;
@@ -153,7 +153,7 @@
   }
   .v35 .aw .an-strip.aw-cast-strip {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 20px 12px;
+    gap: var(--sp-20) var(--sp-12);
   }
   .v35 .aw .aw-cast-strip .aw-person {
     width: auto;
@@ -170,10 +170,10 @@
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .v35 #detail[data-look='page'] {
     --side: 300px;
-    --side-gap: 48px;
+    --side-gap: var(--sp-48);
     max-width: 1440px;
     margin-inline: auto;
-    padding: 0 var(--gutter) 56px;
+    padding: 0 var(--gutter) var(--sp-64);
   }
   .v35 #detail[data-look='page'].page.active {
     display: flow-root;
@@ -190,8 +190,8 @@
     width: var(--side);
     position: sticky;
     top: 72px;
-    margin-top: 12px;
-    padding-bottom: 24px;
+    margin-top: var(--sp-12);
+    padding-bottom: var(--sp-24);
   }
   .v35 #detail[data-look='page'] .detail-side > * {
     margin-inline: 0;
@@ -210,22 +210,22 @@
     object-fit: contain;
   }
   .v35 #detail[data-look='page'] .detail-cta {
-    padding-top: 18px;
+    padding-top: var(--sp-20);
   }
   .v35 #detail[data-look='page'] .read-cta {
     min-height: 56px;
-    border-radius: 10px;
+    border-radius: var(--r-pill);
   }
   .v35 #detail[data-look='page'] .detail-quick {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: 12px;
+    margin-top: var(--sp-12);
   }
   .v35 #detail[data-look='page'] .quick-btn:hover {
     background: var(--surface-1);
   }
   .v35 #detail[data-look='page'] .detail-progress {
-    margin-top: 16px;
+    margin-top: var(--sp-16);
   }
   .v35 #detail[data-look='page'] :is(.detail-meta, .source-switch, .work-insights, .block) {
     margin-left: 0;
@@ -241,28 +241,28 @@
     border-inline-start: 0;
     padding-inline-start: 0;
     margin-top: 72px;
-    padding: 0 0 22px;
+    padding: 0 0 var(--sp-24);
     border-bottom: 1px solid var(--line);
-    gap: 10px;
+    gap: var(--sp-8);
     height: auto;
   }
   /* «فصلًا» بحجم يُقرأ بجانب الرقم الكبير (كان 12px تحت رقم 40px) */
   .v35 #detail[data-look='page'] .detail-folio span {
-    font-size: 18px;
+    font-size: var(--fs-title-sm);
     color: var(--text-2);
   }
   .v35 #detail[data-look='page'] .detail-meta h1 {
-    font-size: 44px;
-    line-height: 1.12;
-    letter-spacing: -0.5px;
+    font-size: var(--fs-hero);
+    line-height: var(--lh-tight);
+    letter-spacing: 0;
   }
   .v35 #detail[data-look='page'] .detail-meta .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--sp-8);
   }
   .v35 #detail[data-look='page'] .source-switch {
-    padding-top: 18px;
+    padding-top: var(--sp-20);
   }
   .v35 #detail[data-look='page'] .source-row {
     margin: 0;
@@ -270,11 +270,11 @@
     flex-wrap: wrap;
   }
   .v35 #detail[data-look='page'] #summaryBlock {
-    margin-top: 26px;
+    margin-top: var(--sp-24);
   }
   .v35 #detail[data-look='page'] .summary {
-    font-size: 15.5px;
-    line-height: 1.85;
+    font-size: var(--fs-body-lg);
+    line-height: var(--lh-read);
     max-width: 75ch;
   }
   .v35 #detail[data-look='page'] .chapter-row:hover {
@@ -283,7 +283,7 @@
   /* الشريط الجانبي مطوي: المساحة تكفي، فالفصول عمودان */
   .v35.rail-collapsed #detail[data-look='page'] .chapter-list {
     column-count: 2;
-    column-gap: 48px;
+    column-gap: var(--sp-48);
     column-rule: 1px solid var(--line);
   }
   .v35.rail-collapsed #detail[data-look='page'] .chapter-row {
@@ -293,7 +293,7 @@
 @media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
   .v35 #detail[data-look='page'] {
     --side: 340px;
-    --side-gap: 64px;
+    --side-gap: var(--sp-64);
   }
 }
 
@@ -312,7 +312,7 @@
     /* الألواح بارتفاع يُبقي الاسم وزر القراءة كاملًا في الشاشة الأولى (قانون الكمبيوتر 2): كان الزر مقصوصًا أسفل
      * الطية بـ100svh - 270px (VD1). 340px = الهامش العلوي + الاسم والمعلومات تحت الألواح + الزر وهامشه */
     --wt-h: clamp(400px, calc(100svh - 340px), 880px);
-    --wt-gap: 14px;
+    --wt-gap: var(--sp-12);
     padding: 0 0 72px;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage {
@@ -321,7 +321,7 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-rows: var(--wt-h) auto;
     column-gap: var(--wt-gap);
-    padding: 64px var(--gutter) 0;
+    padding: var(--sp-64) var(--gutter) 0;
     overflow: visible;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage::after {
@@ -335,7 +335,7 @@
     width: 100%;
     height: 100%;
     min-width: 0;
-    border-radius: 18px;
+    border-radius: var(--r-lg);
     object-fit: cover;
     filter: brightness(0.58) saturate(1.08);
     opacity: 0;
@@ -368,7 +368,7 @@
     height: 100%;
     max-height: none;
     aspect-ratio: var(--art-ratio, 2 / 3);
-    border-radius: 18px;
+    border-radius: var(--r-lg);
     overflow: hidden;
     box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
   }
@@ -386,10 +386,10 @@
     max-width: 760px;
     text-align: center;
     justify-items: center;
-    gap: 12px;
+    gap: var(--sp-12);
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-title {
-    font-size: clamp(40px, 3.6vw, 60px);
+    font-size: clamp(var(--fs-hero), 3.6vw, 60px);
     line-height: 1.05;
     letter-spacing: -0.02em;
     text-shadow: 0 8px 36px rgba(0, 0, 0, 0.7);
@@ -398,7 +398,7 @@
     justify-content: center;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stats {
-    font-size: 15px;
+    font-size: var(--fs-body-lg);
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .wt-beat[data-off] {
     display: none;
@@ -406,12 +406,12 @@
   /* القراءة في المنتصف بعرض مريح */
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-acts {
     max-width: 560px;
-    margin: 22px auto 0;
+    margin: var(--sp-24) auto 0;
     padding-inline: 0;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-tabbed {
     max-width: 1180px;
-    margin: 30px auto 0;
+    margin: var(--sp-32) auto 0;
     padding-inline: var(--gutter);
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-tabs {
@@ -436,7 +436,7 @@
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-chs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 88px;
-    row-gap: 6px;
+    row-gap: var(--sp-6);
     padding-inline-start: 0;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-chs::before {
@@ -448,10 +448,10 @@
     top: 104px;
     z-index: 3;
     justify-content: center;
-    margin: 26px 0 10px;
-    padding: 30px 0 10px;
+    margin: var(--sp-24) 0 var(--sp-12);
+    padding: var(--sp-32) 0 var(--sp-12);
     background: linear-gradient(var(--bg) 80%, transparent);
-    font-size: 18px;
+    font-size: var(--fs-title-sm);
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .wt-month::before {
     inset-inline-start: calc(50% - 8px);
@@ -459,8 +459,8 @@
     margin-top: 0;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-ch {
-    border-radius: 14px;
-    padding: 6px 10px;
+    border-radius: var(--r-lg);
+    padding: var(--sp-6) var(--sp-8);
     background: color-mix(in srgb, var(--surface-1) 55%, transparent);
     transition: background-color 200ms ease, transform 200ms ease;
   }
@@ -481,7 +481,7 @@
   .v35 .cn-detail .cn-cast-strip {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 20px 12px;
+    gap: var(--sp-20) var(--sp-12);
     margin-inline: 0;
     padding-inline: 0;
     overflow: visible;
@@ -501,7 +501,7 @@
   .v35 .cn-detail .cn-strip {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 26px 16px;
+    gap: var(--sp-24) var(--sp-16);
     padding-inline: 0;
     overflow: visible;
     scroll-snap-type: none;
@@ -528,7 +528,7 @@
   }
   .v35 .cn-detail-body > .cn-credits {
     grid-template-columns: repeat(auto-fill, minmax(110px, max-content) minmax(220px, 1fr));
-    column-gap: 18px;
+    column-gap: var(--sp-16);
   }
 }
 
@@ -575,7 +575,7 @@
       'cast cast cast'
       'credits credits credits'
       'similar similar similar';
-    column-gap: 40px;
+    column-gap: var(--sp-40);
     align-items: end;
     margin-top: -330px;
     text-align: start;
@@ -583,14 +583,14 @@
   .v35 .cn-detail[data-style='premiere'] .cn-look-poster { grid-area: poster; align-self: end; margin: 0; }
   .v35 .cn-detail[data-style='premiere'] .cn-detail-mark { grid-area: mark; justify-content: flex-start; height: auto; margin: 0; max-width: none; }
   .v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-logo { margin-inline: 0; max-width: 100%; max-height: 110px; object-position: right bottom; }
-  .v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-text { text-align: start; font-size: 40px; }
+  .v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-text { text-align: start; font-size: var(--fs-hero); }
   .v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { grid-area: facts; justify-content: flex-start; max-width: none; }
   .v35 .cn-detail[data-style='premiere'] .cn-genre-line { grid-area: genre; text-align: start; max-width: none; }
   .v35 .cn-detail[data-style='premiere'] .cn-btn--play { grid-area: play; max-width: none; align-self: end; }
   .v35 .cn-detail[data-style='premiere'] .cn-sources { grid-area: sources; }
-  .v35 .cn-detail[data-style='premiere'] .cn-about { grid-area: about; margin-top: 36px; }
+  .v35 .cn-detail[data-style='premiere'] .cn-about { grid-area: about; margin-top: var(--sp-40); }
   /* الحلقات بلا مساحة في الشبكة كانت تقع تلقائيًا في عمود الملصق (200px: صور 60px وعناوين «A Little …») */
-  .v35 .cn-detail[data-style='premiere'] .cn-episodes { grid-area: episodes; margin-top: 40px; }
+  .v35 .cn-detail[data-style='premiere'] .cn-episodes { grid-area: episodes; margin-top: var(--sp-40); }
   .v35 .cn-detail[data-style='premiere'] .cn-cast { grid-area: cast; }
   .v35 .cn-detail[data-style='premiere'] .cn-credits { grid-area: credits; }
   .v35 .cn-detail[data-style='premiere'] .cn-similar { grid-area: similar; }
@@ -653,7 +653,7 @@
     grid-column: 1 / -1;
     grid-row: 1;
     margin-inline: calc(var(--gutter) * -1);
-    margin-bottom: 18px;
+    margin-bottom: var(--sp-20);
   }
   /* الهيكل يذوب: كل جزء يأخذ مكانه في المنصة مباشرة */
   .v35 .aw[data-style][data-unified] :is(.aw-main, .aw-stage, .aw-body, .aw-below),
@@ -677,7 +677,7 @@
     max-height: none;
     aspect-ratio: 2 / 3;
     margin: 0;
-    border-radius: 18px;
+    border-radius: var(--r-lg);
     overflow: hidden;
     box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
   }
@@ -721,13 +721,13 @@
   .v35 .cn-detail[data-style][data-unified] .cn-facts {
     grid-row: var(--ul-r2);
     align-self: start;
-    margin-top: 14px;
+    margin-top: var(--sp-16);
   }
   .v35 .aw[data-style][data-unified] .aw-genres,
   .v35 .cn-detail[data-style][data-unified] .cn-genre-line {
     grid-row: var(--ul-r2);
     align-self: start;
-    margin-top: 46px;
+    margin-top: var(--sp-48);
   }
   .v35 :is(.aw, .cn-detail)[data-style][data-unified] :is(.an-mark, .cn-detail-mark) {
     justify-content: flex-end;
@@ -741,8 +741,8 @@
   }
   .v35 :is(.aw, .cn-detail)[data-style][data-unified] :is(.an-mark-text, .cn-mark-text),
   .v35 #detail[data-look][data-unified] .mw-title {
-    font-size: clamp(30px, 2.8vw, 54px);
-    line-height: 1.08;
+    font-size: clamp(var(--fs-display), 2.8vw, 54px);
+    line-height: var(--lh-tight);
     overflow-wrap: anywhere;
     letter-spacing: -0.02em;
     text-align: end;
@@ -754,7 +754,7 @@
   }
   .v35 #detail[data-look][data-unified] .mw-center {
     display: grid;
-    gap: 12px;
+    gap: var(--sp-12);
     justify-items: end;
   }
 
@@ -779,18 +779,18 @@
   .v35 .cn-detail[data-style][data-unified] .cn-sources {
     grid-row: var(--ul-r2);
     align-self: start;
-    margin-top: 16px;
+    margin-top: var(--sp-16);
   }
   .v35 .cn-detail[data-style][data-unified] .cn-btn--play {
     min-height: 56px;
-    border-radius: 14px;
+    border-radius: var(--r-lg);
   }
 
   /* المانجا: زر القراءة بعرض الجناح، وزرّا المكتبة والقراءة مع الأصدقاء تحته (كانا يضغطانه في جناح ضيق) */
   .v35 #detail[data-look][data-unified] > .mw-acts .mw-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--sp-8);
   }
   .v35 #detail[data-look][data-unified] > .mw-acts .mw-cta {
     order: -1;
@@ -816,7 +816,7 @@
   .v35 .aw[data-style][data-unified] .aw-about,
   .v35 .cn-detail[data-style][data-unified] .cn-about,
   .v35 #detail[data-look][data-unified] > .mw-tabbed {
-    margin-top: 56px;
+    margin-top: var(--sp-64);
   }
   .v35 .aw[data-style][data-unified] .aw-about,
   .v35 .cn-detail[data-style][data-unified] .cn-about {
@@ -836,7 +836,7 @@
    * لكل عمل باقية (الخط الواصل للعمود الواحد فقط) */
   .v35 .wl-platform .wl-world {
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    column-gap: 40px;
+    column-gap: var(--sp-40);
   }
   .v35 .wl-platform .wl-world::before { content: none; }
   /* «شاشة السينما»: بطاقات «من نفس العالم» تحمل بنر العمل العريض؛ في صف واحد بعرض 128px كان يظهر منه 15–40%.
@@ -854,11 +854,11 @@
   .v35 .aw .an-strip.aw-cast-strip,
   .v35 .cn-detail .cn-cast-strip {
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 24px 14px;
+    gap: var(--sp-24) var(--sp-12);
   }
   .v35 .aw .aw-face { width: 92px; height: 92px; }
-  .v35 .aw .aw-person-name { font-size: 13px; }
-  .v35 .aw .aw-person-va { font-size: 11.5px; }
+  .v35 .aw .aw-person-name { font-size: var(--fs-meta); }
+  .v35 .aw .aw-person-va { font-size: var(--fs-caption); }
   .v35 .cn-detail .cn-face { width: 92px; height: 92px; }
   /* «المحور»: صور الحلقات 176px داخل صفوف بنصف عرض الصفحة؛ أكبر بتناسب الصف */
   .v35 .aw[data-style='core'] .aw-main .an-er-main { grid-template-columns: clamp(176px, 40%, 240px) minmax(0, 1fr); }
@@ -875,11 +875,11 @@
   /* الحلقات: صف بعرض الصفحة (1038px) وصورة 132×74 ووصف بسطر طويل؛ عمودان بصور أكبر */
   .v35 .cn-detail:not([data-unified]) .cn-eps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 32px;
-    row-gap: 8px;
+    column-gap: var(--sp-32);
+    row-gap: var(--sp-8);
   }
-  .v35 .cn-detail .cn-ep-row { grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
-  .v35 .cn-detail .cn-ep-art { border-radius: 8px; }
+  .v35 .cn-detail .cn-ep-row { grid-template-columns: 200px minmax(0, 1fr); gap: var(--sp-16); }
+  .v35 .cn-detail .cn-ep-art { border-radius: var(--r-sm); }
 
   /* صفوف أدوات تصير لفًّا أفقيًا مع البيانات الطويلة فقط (لم يُظهرها الفحص بعمل من 3 مواسم و200 فصل):
    * نطاقات الحلقات وتبويبات المواسم (One Piece أكثر من 1100 حلقة)، ونطاقات الفصول والمصادر في المانجا
@@ -887,7 +887,7 @@
   .v35 :is(.aw-episode-controls .aw-ranges, .aw-episode-controls .an-seasons, .wl-ranges, .em-seasons, #detail .mw-ranges, #detail[data-look='page'] .source-row, .cn-chips) {
     flex-wrap: wrap;
     overflow: visible;
-    row-gap: 8px;
+    row-gap: var(--sp-8);
   }
 }
 
@@ -898,7 +898,7 @@
   .v35 .wl-platform .wl-chars { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
   .v35 .wl-platform .wl-chars .ch { min-width: 0; }
   .v35 .wl-platform .wl-chars :is(b, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .v35 .wl-platform .wl-world { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: 28px; }
+  .v35 .wl-platform .wl-world { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: var(--sp-24); }
 }
 
 /* ═══ «المحور» على الكمبيوتر: التصميم نفسه (الغلاف في الوسط والشعار تحته)، أحجام أكبر وفراغات محسوبة ═══
@@ -917,10 +917,10 @@
   /* اللقطة أعرض فيقترب ارتفاعها من عمود المعلومات بجانبها */
   .v35 .aw[data-style='core']:not([data-unified]) .aw-main { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); }
   .v35 .aw[data-style='core']:not([data-unified]) .aw-main .aw-still-play { width: 56px; height: 56px; }
-  .v35 .aw[data-style='core']:not([data-unified]) .aw-main .aw-still-cap b { font-size: 17px; }
+  .v35 .aw[data-style='core']:not([data-unified]) .aw-main .aw-still-cap b { font-size: var(--fs-title-sm); }
   /* الحلقات: أعمدة من العرض (عمودان في 1366، ثلاثة في الأعرض) فلا يتمدد الصف 700px وبين العنوان ودائرة
    * «شوهدت» فراغ يصل 300px */
-  .v35 .aw[data-style='core']:not([data-unified]) .aw-main .an-er-list { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); column-gap: 36px; }
+  .v35 .aw[data-style='core']:not([data-unified]) .aw-main .an-er-list { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); column-gap: var(--sp-32); }
   .v35 .aw[data-style='core']:not([data-unified]) .aw-main .an-er-main { grid-template-columns: clamp(200px, 46%, 260px) minmax(0, 1fr); }
 }
 
@@ -932,7 +932,7 @@
   .v35 .wl-screen .wl-ring {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-    gap: 22px 14px;
+    gap: var(--sp-24) var(--sp-12);
     justify-content: stretch;
   }
   .v35 .wl-screen .wl-ring .ch { min-width: 0; }
@@ -940,7 +940,7 @@
   /* القيم اللاتينية (OLM) لها dir=auto فبدايتها اليسار، وقاعدة anime.css (start) بعد هذا الملف بالخصوصية نفسها؛
    * «div >» يرفعها، واليمين صراحة لأن الخانة عربية */
   .v35 :is(.wl-card, .wl-screen) .wl-s-facts .wl-facts > div > :is(small, b) { text-align: right; }
-  .v35 :is(.wl-card, .wl-screen) .wl-s-facts .wl-facts b { font-size: 15px; }
+  .v35 :is(.wl-card, .wl-screen) .wl-s-facts .wl-facts b { font-size: var(--fs-body-lg); }
 }
 
 /* ═══ «الحلقة أولًا» — بعد المراجعة بالعين (15 نوفمبر) ═══
@@ -949,7 +949,7 @@
  * الآن شبكة واحدة بالعمودين نفسيهما: القصة والحلقات بجانب «من نفس العالم»، والشخصيات بجانب «معلومات»،
  * ثم «إذا عجبك هذا» بعرض الصفحة. الأقسام والترتيب كما هي. */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 .wl-episode .wl-body { grid-template-rows: auto auto auto auto; row-gap: 48px; align-items: start; }
+  .v35 .wl-episode .wl-body { grid-template-rows: auto auto auto auto; row-gap: var(--sp-48); align-items: start; }
   .v35 .wl-episode :is(.wl-left, .wl-right) { display: contents; }
   .v35 .wl-episode .wl-body .wl-desc { grid-column: 1; grid-row: 1; }
   .v35 .wl-episode .wl-body .wl-s-eps { grid-column: 1; grid-row: 2; }
@@ -979,7 +979,7 @@
   .v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-logo { max-height: 76px; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6)); }
   .v35 .cn-detail[data-style='marquee'] .cn-genre-line { color: var(--text-2); }
   .v35 .cn-detail[data-style='marquee'] .cn-look-credits dt { color: var(--text-2); }
-  .v35 .cn-detail[data-style='marquee'] .cn-episodes { margin-top: 48px; }
+  .v35 .cn-detail[data-style='marquee'] .cn-episodes { margin-top: var(--sp-48); }
   /* شريط الأرقام (IMDb · المواسم · السنة) خارج قاعدة التوسيط بعرض 580 فانزاح لجهة البداية (498–1078 بدل 269–849):
    * نفس عمود الشعار والتشغيل */
   .v35 .cn-detail[data-style='marquee'] .cn-detail-body > .cn-look-credits { width: 100%; max-width: 580px; margin-inline: auto; }
