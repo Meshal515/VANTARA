@@ -99,7 +99,7 @@ internal object QuickSeam {
         if (rows.isEmpty()) return room to null
         val first = rows.first(); val last = rows.last()
         val part = TextArea(t.cx, t.top + (first + last + 1) / 2f * t.step, t.top + first * t.step, t.step, t.half.copyOfRange(first, last + 1), t.jag)
-        return room to BubbleStyle(style.role, style.size, style.fill, style.stroke, style.glow, style.slant, style.rotate, style.weight, style.paper, style.flat, part)
+        return room to BubbleStyle(style.role, style.size, style.fill, style.stroke, style.glow, style.slant, style.rotate, style.weight, style.paper, style.flat, part, style.fade)
     }
 
     /** نصف سابق للمنطقة نفسها: معظمه داخلها. */

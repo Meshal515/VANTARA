@@ -76,10 +76,12 @@ internal object QuickEyes {
 
     // ── أسطر بلا لغة ──
 
-    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean) {
+    /** [cores]: أسطر فُصلت وبينها خيوط، بلا الخيوط: منها يُقاس الحرف ولونه، أما [lines] ففيها كل الحبر. */
+    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean, val cores: List<Box>? = null) {
         /** أسطر بارتفاع حرف لقياس الأسلوب: العمود خاناته، والأسطر المائلة المتداخلة أسطر مكوّناتها ([own]). وإلا بدا الحرف بطول العمود. */
         fun rows(own: List<Box>): List<Box> = when {
             vertical -> lines.flatMap { c -> val n = maxOf(1, Math.round(c.h / glyph.toFloat())); (0 until n).map { Box(c.x1, c.y1 + c.h * it / n, c.x2, c.y1 + c.h * (it + 1) / n) } }
+            cores != null -> cores
             lines.any { it.h > glyph * 1.6f } && own.isNotEmpty() -> own
             else -> lines
         }
@@ -88,7 +90,7 @@ internal object QuickEyes {
     /** أسطر أو أعمدة من إسقاط الحبر نفسه: كل بكسل حبر داخل سطر، والمقطع الكوري أو الصيني لا يُقسم أجزاءً. [letter]: ارتفاع مكوّن الحبر. */
     fun layout(ink: ByteMask, x0: Int, y0: Int, letter: Int = Int.MAX_VALUE / 4): Layout? {
         val b = ink.bounds() ?: return null
-        val rows = runs(ink, b, true); val cols = runs(ink, b, false)
+        val solid = runs(ink, b, true); val rows = solid.flatMap { unstick(ink, b, it) }; val cols = runs(ink, b, false)
         val w = b[2] - b[0]; val h = b[3] - b[1]
         val vertical = when {
             rows.size == 1 -> h > w * 1.6f
@@ -101,9 +103,33 @@ internal object QuickEyes {
             part.bounds()?.let { Box(it[0] + x0, it[1] + y0, it[2] + x0, it[3] + y0) }
         }
         if (lines.isEmpty()) return null
-        val size = lines.map { if (vertical) it.w else it.h }.sorted()
+        val cores = if (vertical || rows.size == solid.size) null else lines.map { core(ink, it, x0, y0) }
+        val size = (cores ?: lines).map { if (vertical) it.w else it.h }.sorted()
         // أسطر مائلة تتداخل في الإسقاط فتبدو سطرًا واحدًا عاليًا: المقطع لا يزيد على ضعفي جزئه، وإلا صُغّر النص حتى لا يُقرأ
-        return Layout(lines, minOf(size[size.size / 2], (letter * 2.2f).toInt()), vertical)
+        return Layout(lines, minOf(size[size.size / 2], (letter * 2.2f).toInt()), vertical, cores)
+    }
+
+    /** السطر من أول صف كثيف إلى آخر صف كثيف: بلا ما يسيل منه وما يتطاير فوقه. */
+    private fun core(m: ByteMask, l: Box, x0: Int, y0: Int): Box {
+        val dense = IntArray(l.h) { y -> var n = 0; for (x in l.x1 until l.x2) if (m.data[(l.y1 - y0 + y) * m.width + x - x0].toInt() != 0) n++; n }
+        val need = dense.sorted()[l.h * 3 / 4] * 0.4f
+        return Box(l.x1, l.y1 + dense.indexOfFirst { it >= need }, l.x2, l.y1 + dense.indexOfLast { it >= need } + 1)
+    }
+
+    /**
+     * سطران أو أكثر يصل بينهما خيط حبر (حرف مائل، خط ممزّق يسيل على ما تحته): الإسقاط يراهما سطرًا واحدًا بضعف الارتفاع، فتُصغَّر
+     * المقصوصة إلى نصف مقاسها أو أقل. «ONE THOUSAND CAVALRYMEN!» وصلت إلى Luna بحرف ارتفاعه 12 بكسل فعادت بلا ترجمة (المالك، 31
+     * ديسمبر 2026). ما بين السطرين خيوط لا تبلغ جزءًا من عشرة من كثافة السطر، وأنحف موضع داخل حرف (سيقان E وعنق S) أكثف من ذلك.
+     */
+    private fun unstick(m: ByteMask, b: IntArray, run: IntArray): List<IntArray> {
+        val h = run[1] - run[0]
+        if (h < 24 || b[2] - b[0] < h * 0.8f) return listOf(run)
+        val dense = IntArray(h) { y -> var n = 0; for (x in b[0] until b[2]) if (m.data[(run[0] + y) * m.width + x].toInt() != 0) n++; n }
+        val full = dense.sorted()[h * 3 / 4]; val edge = maxOf(1, h / 4)
+        val at = (edge until h - edge).minByOrNull { y -> dense[y - 1] + dense[y] + dense[y + 1] } ?: return listOf(run)
+        if (dense[at - 1] + dense[at] + dense[at + 1] > full * 3 * 0.07f) return listOf(run)
+        if (minOf((0 until at).maxOf { dense[it] }, (at until h).maxOf { dense[it] }) < full * 0.5f) return listOf(run)
+        return unstick(m, b, intArrayOf(run[0], run[0] + at)) + unstick(m, b, intArrayOf(run[0] + at, run[1]))
     }
 
     private fun gap(r: List<IntArray>) = if (r.size < 2) 0f else r.zipWithNext().map { (a, b) -> b[0] - a[1] }.average().toFloat()

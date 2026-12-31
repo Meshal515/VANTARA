@@ -312,7 +312,8 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         }
         // اللون للرسام أولًا: حرف لوّنه الأصل يبقى بلونه، مهما كانت النبرة أو الوصفة
         val ground = style.stroke?.color ?: style.glow?.color ?: style.paper; val free = neutral(style.fill); var fill = style.fill; var gradient: LetterPlan.Gradient? = null
-        if (free && recipe != null && recipe.ink.isNotEmpty()) { val c = recipe.ink.map { LetterStyleProbe.readable(it, ground) }; if (c.size > 1) gradient = LetterPlan.Gradient(c[0], c[1], recipe.down) else fill = c[0] }
+        if (style.fade != null) gradient = LetterPlan.Gradient(style.fade.first, style.fade.second, true)
+        else if (free && recipe != null && recipe.ink.isNotEmpty()) { val c = recipe.ink.map { LetterStyleProbe.readable(it, ground) }; if (c.size > 1) gradient = LetterPlan.Gradient(c[0], c[1], recipe.down) else fill = c[0] }
         else if (free && look.gradient) gradient = if (light(style.fill)) LetterPlan.Gradient(0xff5a4d, 0xb3121a, false) else LetterPlan.Gradient(0xd80a12, 0x1c0204, false)
         // البرق نور: على ورق فاتح خيط باهت يعبر الحروف، فيصير توهجًا بلونه. وعلى السواد صاعقة
         val shines = { f: Recipe.Fx -> f.k == "glow" || (f.k == "lightning" && light(ground)) }; val halo = recipe?.fx?.firstOrNull(shines)

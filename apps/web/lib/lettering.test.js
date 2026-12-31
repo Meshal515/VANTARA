@@ -185,6 +185,11 @@ describe('النبرة والحزمة', () => {
     expect(set(texts.talk, {}, { mood: 'vow' }).gradient).toBeTruthy();
     expect(set(texts.talk, { fill: '#2146c8' }, { mood: 'vow' }).gradient).toBeNull();
   });
+  // «ONE THOUSAND CAVALRYMEN!»: أحمر داكن ينزل ذهبيًا (المالك، 31 ديسمبر 2026)
+  it('تدرّج الأصل ينزل على العربي كما هو، ولا يغلبه لون نبرة ولا وصفة', () => {
+    const p = set(texts.shout, { fill: '#111111', fade: ['#140505', '#4e3b14'] }, { mood: 'vow', recipe: { ink: ['#2146c8'], flow: 'across', edge: 'clean', fx: [] } });
+    expect(p.gradient).toEqual({ from: '#140505', to: '#4e3b14', flow: 'down' });
+  });
   it('فقاعة واحدة لا تحمل عائلتي خط، مهما كان الصوت والكلمة المشدودة؛ إلا بطاقة التعريف', () => {
     const { faces, sources } = JSON.parse(readFileSync(here('../../../tools/translation/fonts/packs.json'), 'utf8'));
     const familyOf = (f) => sources[faces[f.slice(3)].source].family;

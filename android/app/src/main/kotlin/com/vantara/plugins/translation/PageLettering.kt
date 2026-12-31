@@ -21,17 +21,17 @@ class TextArea(val cx: Float, val cy: Float, val top: Int, val step: Int, val ha
 /** أسلوب فقاعة كامل من الأصل: يُحسب مرة واحدة، ترسمه الطبقة السريعة والصورة النهائية معًا (العقد 5). */
 class BubbleStyle(
     val role: String, val size: Float, val fill: Int, val stroke: LetterInk.Edge?, val glow: LetterInk.Edge?,
-    val slant: Float, val rotate: Float, val weight: Int, val paper: Int, val flat: Boolean, val area: TextArea,
+    val slant: Float, val rotate: Float, val weight: Int, val paper: Int, val flat: Boolean, val area: TextArea, val fade: Pair<Int, Int>? = null,
 ) {
     fun json(): JSONObject = JSONObject().put("role", role).put("size", round(size)).put("fill", hex(fill))
         .put("stroke", stroke?.let { JSONObject().put("color", hex(it.color)).put("width", round(it.width)) } ?: JSONObject.NULL)
         .put("glow", glow?.let { JSONObject().put("color", hex(it.color)).put("size", round(it.width)) } ?: JSONObject.NULL)
         .put("slant", round(slant)).put("rotate", round(rotate)).put("weight", weight).put("align", "center")
-        .put("paper", hex(paper)).put("flat", flat)
+        .put("paper", hex(paper)).put("flat", flat).apply { fade?.let { put("fade", JSONArray(listOf(hex(it.first), hex(it.second)))) } }
         .put("rows", JSONObject().put("cx", round(area.cx)).put("cy", round(area.cy)).put("top", area.top).put("step", area.step).put("half", JSONArray(area.half.toList())))
 
     /** الأسلوب نفسه بإحداثيات نافذة أو شريحة مزاحة. */
-    fun shift(dx: Int, dy: Int) = if (dx == 0 && dy == 0) this else BubbleStyle(role, size, fill, stroke, glow, slant, rotate, weight, paper, flat, TextArea(area.cx + dx, area.cy + dy, area.top + dy, area.step, area.half, area.jag))
+    fun shift(dx: Int, dy: Int) = if (dx == 0 && dy == 0) this else BubbleStyle(role, size, fill, stroke, glow, slant, rotate, weight, paper, flat, TextArea(area.cx + dx, area.cy + dy, area.top + dy, area.step, area.half, area.jag), fade)
 
     companion object {
         val ROLES = listOf("speech", "thought", "narration", "shout", "whisper", "sign")
@@ -49,7 +49,8 @@ class BubbleStyle(
                 edge("stroke", "width", 0.5), edge("glow", "size", 1.0), num(o, "slant", -30.0, 30.0), num(o, "rotate", -45.0, 45.0),
                 o.getInt("weight").also { require(it in 100..900) }, color(o.getString("paper")), o.getBoolean("flat"),
                 TextArea(num(r, "cx", 0.0, width.toDouble()), num(r, "cy", 0.0, height.toDouble()), r.getInt("top").also { require(it in -height..height) },
-                    r.getInt("step").also { require(it in 1..height) }, IntArray(halves.length()) { halves.getInt(it).also { v -> require(v in 0..width) } }))
+                    r.getInt("step").also { require(it in 1..height) }, IntArray(halves.length()) { halves.getInt(it).also { v -> require(v in 0..width) } }),
+                o.optJSONArray("fade")?.let { color(it.getString(0)) to color(it.getString(1)) })
         }.getOrNull()
     }
 }
@@ -100,7 +101,7 @@ object PageLettering {
         val slant = if (i.slant - lean >= 8f) 8f else 0f
         // علامة تعجب وحافة مسننة ظن لا وزن: الوزن مما ثقّله الأصل أو كبّره، وبه وحده تُكذَّب نبرة هادئة من المترجم
         val weight = if (heavy >= 1.3f || (role == "shout" && (heavy >= 1.22f || rel >= 1.18f))) 900 else if (heavy <= 0.70f || role == "whisper") 500 else 700
-        return BubbleStyle(role, size, fill, stroke, glow, slant, i.rotate, weight, i.paper, i.flat, area)
+        return BubbleStyle(role, size, fill, stroke, glow, slant, i.rotate, weight, i.paper, i.flat, area, i.fade?.let { (a, z) -> LetterStyleProbe.readable(a, i.paper) to LetterStyleProbe.readable(z, i.paper) })
     }
 
     /** الدور من الأصل لا من الظن: نوع المنطقة وعلاماتها، ثم كِبر حرفها وثقله وحافة فقاعتها. */
