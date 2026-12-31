@@ -110,6 +110,20 @@ async function journey(name, run) {
 /** أطول رحلة سليمة دقيقتان. ما تجاوز أربعًا عالق: يسقط بدليله ولا يحبس ما بعده (رحلة علقت 12 دقيقة بلا سطر واحد، 31 ديسمبر 2026). */
 const JOURNEY_LIMIT = 240_000;
 const inTime = (work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error(`علقت أكثر من ${JOURNEY_LIMIT / 60_000} دقائق`)), JOURNEY_LIMIT); })]).finally(() => clearTimeout(t)); };
+/**
+ * التطبيق على رئيسيته، من أي شاشة تركته عليها الرحلة قبلها: زر الرجوع كما يفعل المستخدم، وإلا إقلاع. كانت كل رحلة تنتظر الرئيسية
+ * وحدها، فرحلة تنتهي في «الإضافات» تُسقط خمسًا سليمة بعدها (31 ديسمبر 2026).
+ */
+async function homePage() {
+  const at = async (page, ms) => page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: ms }).then(() => true, () => false);
+  let page = await appPage(device, PKG, 60_000);
+  if (await at(page, 6_000)) return page;
+  for (let i = 0; i < 4; i += 1) { await device.shell('input keyevent KEYCODE_BACK'); page = await appPage(device, PKG, 60_000); if (await at(page, 1_500)) return page; }
+  await device.shell(`am force-stop ${PKG}`); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return page;
+}
 async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
@@ -1390,8 +1404,7 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
 await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
 
 await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط، و«الحقوق والتراخيص» في «المساعدة» أولها أننا لا نرتبط بأحد', async () => {
-  const page = await appPage(device, PKG, 60_000);
-  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const page = await homePage();
   const local = await page.evaluate(reportFromSettings);
   // «المساعدة» نفسها: هنا لأن هذه الرحلة وحدها تصل الإعدادات بحساب
   const rights = await page.evaluate(openRights, VISIBLE_FN);
@@ -1483,11 +1496,10 @@ await journey('إحصائيات المتابعة (31 ديسمبر): الدائر
   return out;
 });
 await journey('التحميلات (31 ديسمبر): تبويبان لا يختلطان، وبطاقة واحدة للأنواع، بلا إطار فارغ', async () => {
-  const ready = async () => { const p = await appPage(device, PKG, 60_000); await p.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 }); return p; };
-  let page = await ready();
+  let page = await homePage();
   await page.evaluate(plantDownloads, { cover: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="300"%3E%3Crect width="200" height="300" fill="%233a6"/%3E%3C/svg%3E' });
   await page.reload();
-  page = await ready();
+  page = await homePage();
   const r = await page.evaluate(readDownloads);
   await page.evaluate(clearDownloads);
   if (!r.opened || r.queue.rows.length !== 3 || r.queue.cards || r.device.rows || !r.device.cards || r.blank || r.sideways > 0 || new Set(r.queue.rows.map((x) => x.height)).size > 1 || r.queue.rows.some((x) => !x.art || x.more < 40)) throw new Error(JSON.stringify(r));
@@ -1507,20 +1519,17 @@ await journey('الدخول والخوادم (31 ديسمبر): لا قفزة ب
 });
 
 await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح عمل من رئيسية نازلة، والرجوع، والتنقل من الشريط، ولا شيء آخر يتحرك معها', async () => {
-  const page = await appPage(device, PKG, 60_000);
-  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const page = await homePage();
   return oneMotion({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
 await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {
-  const page = await appPage(device, PKG, 60_000);
-  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const page = await homePage();
   return openFast({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
 await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح عمل في كل قسم، وما وصل بعده لا يرمش ما رأيته', async () => {
-  const page = await appPage(device, PKG, 60_000);
-  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const page = await homePage();
   const openSection = async (id) => {
     if (!(await page.evaluate(() => Boolean(document.querySelector('#home.active'))))) { await device.shell('input keyevent KEYCODE_BACK'); await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 10_000 }); await page.waitForTimeout(900); }
     if ((await page.evaluate(() => document.querySelector('.v35').dataset.section)) === id) return;
@@ -1531,8 +1540,7 @@ await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح
 });
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
-  const page = await appPage(device, PKG, 60_000);
-  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const page = await homePage();
   return backJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
