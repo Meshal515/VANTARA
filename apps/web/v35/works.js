@@ -1116,7 +1116,7 @@ export function mergeWorkPages(items) {
  * يبقى العمل «عاشقيًّا» لأن العاشق ردّ أولًا.
  */
 export async function browseLive({ kind = 'catalogue', page = 1, query = '', genre = null } = {}, onUpdate = () => {}, {
-  concurrency = 6, shouldContinue = () => true,
+  concurrency = 6, shouldContinue = () => true, resting = null,
 } = {}) {
   const [, list] = await Promise.all([
     loadAliases().catch(() => {}),
@@ -1139,11 +1139,23 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     if (bestScore(index, query) >= 3) return;
     aliasPrefetch = queryNames(query).catch(() => []);
   };
+  // الرسم التالي بعد هدوء بقدر ما كلّف هذا: كان كل مصدر يرد يعيد ترتيب القائمة كلها بعد 180ms، فلا يبقى لخيط الواجهة وقت يرد فيه على
+  // ضغطة (مقطع المالك من جواله، 31 ديسمبر 2026)
+  let cost = 0, asleep = null;
+  /** القائمة مرتبة، تُحسب مرة لما وصل: كانت تُحسب ثانية عند آخر مصدر وهي هي. */
+  let latest = null, saw = -1;
+  const listed = () => { const now = okSources + also.length; if (query || !latest || now !== saw) { saw = now; latest = ranked(index, positions, mode, { query, also }).map(toV35Work); } return latest; };
+  const later = () => { timer ??= setTimeout(flush, Math.max(180, cost * 8)); };
   const flush = () => {
     clearTimeout(timer);
     timer = null;
     if (!shouldContinue()) return;
-    onUpdate({ items: ranked(index, positions, mode, { query, also }).map(toV35Work), hasNextPage, page });
+    // القائمة ليست على الشاشة (المستخدم داخل عمل منها): ما يصل يُحفظ، ويُحسب مرة حين يرجع إليها
+    const away = resting?.();
+    if (away) { asleep ??= away.then(() => { asleep = null; flush(); }); return; }
+    const from = performance.now();
+    onUpdate({ items: listed(), hasNextPage, page });
+    cost = performance.now() - from;
   };
   const earlyAliasTimer = query ? setTimeout(startAliasPrefetch, 1500) : null;
   const maxWorkers = Math.max(1, Math.min(Number.isFinite(concurrency) ? concurrency : 6, list.length));
@@ -1166,7 +1178,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
         if (!showedFirst && positions.size) {
           showedFirst = true;
           flush();
-        } else timer ??= setTimeout(flush, 180);
+        } else later();
       } catch (error) {
         failedSources += 1;
         completedSources += 1;
@@ -1179,6 +1191,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
   await Promise.all(Array.from({ length: maxWorkers }, worker));
   clearTimeout(earlyAliasTimer);
   clearTimeout(timer);
+  await resting?.();
   if (!shouldContinue()) return { items: [], hasNextPage: false, page, okSources, failedSources, totalSources: list.length };
   flush();
   // البحث بالياباني أو باسم بديل: جولة ثانية بأسماء العمل التي تعرفها المصادر (فقط إن لم يُوجد العمل بما كُتب)
@@ -1195,7 +1208,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
             if (!shouldContinue()) return;
             okSources += 1;
             addPage(index, positions, source, value);
-            timer ??= setTimeout(flush, 180);
+            later();
           } catch {}
         }
       };
@@ -1227,7 +1240,8 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     flush();
   }
   return {
-    items: shouldContinue() ? ranked(index, positions, mode, { query, also }).map(toV35Work) : [],
+    // البحث يحكم على الأجنبي بعد وصوله (AniList)، فيُعاد؛ والقائمة كما رُسمت آخر مرة
+    items: shouldContinue() ? (query ? ranked(index, positions, mode, { query, also }).map(toV35Work) : listed()) : [],
     hasNextPage,
     page,
     okSources,

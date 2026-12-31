@@ -42,6 +42,23 @@ export function whenArrived(page, fn, { calm = false } = {}) {
   }
   (calm ? q.calm : q.now).push(fn);
 }
+// صفحة غادرها المستخدم إلى ما فتحه منها: حسابها ينتظر رجوعه، فلا يأخذ من وقت الصفحة التي أمامه
+const back = new WeakMap();
+const seen = (page) => page.isConnected && page.classList.contains('active');
+/** `page` ليست أمام المستخدم، أو ما زالت تدخل: وعد يُوفى حين تستقر أمامه. وإلا null (اعمل الآن). */
+export function awayFrom(page) {
+  if (!page) return null;
+  if (seen(page)) return arriving(page) ? new Promise((r) => { whenArrived(page, r); }) : null;
+  if (!back.has(page)) { let go; const promise = new Promise((r) => { go = r; }); back.set(page, { promise, go }); }
+  return back.get(page).promise;
+}
+/** القشرة أظهرت `page`: من ينتظرها يبدأ بعد أن تصل. */
+export function pageBack(page) {
+  const wait = page && back.get(page);
+  if (!wait) return;
+  back.delete(page);
+  whenArrived(page, wait.go);
+}
 export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) : fn());
 /** صورة وصلت: تظهر الآن، أو مع بقية ما ينتظر وصول صفحتها. ظهورها وفكّها في منتصف الحركة يقطعانها. */
 export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);

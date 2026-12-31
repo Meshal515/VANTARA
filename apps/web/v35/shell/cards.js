@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { whenSeen } from '../arrival.js';
+import { awayFrom, whenSeen } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { available, describe } from '../works.js';
 import { normalizeTitle } from '../../lib/catalog.js';
@@ -18,7 +18,7 @@ import { markCard, takesPress } from '../card-life.js';
 import { releaseNote, wideCards } from '../plural.js';
 import { reconcileCardNodes } from '../card-reconcile.js';
 import { imageLoadingNode, imageFallbackNode } from '../image-loading.js';
-import { ambiguousNames, learnAliases, noteAmbiguousNames, noteOfficialIds, officialIdMap } from '../../lib/manga-alias-store.js';
+import { ambiguousNames, learnAliases, learnAliasesOf, noteAmbiguousNames, noteOfficialIds, officialIdMap } from '../../lib/manga-alias-store.js';
 import { agoAr } from '../updates-view.js';
 
 export function createCards(ctx) {
@@ -69,9 +69,12 @@ export function createCards(ctx) {
 
   const DETACHED_GRACE_MS = 10_000;
 
+  // مرة كل ثانيتين لكل خريطة: قائمة من 800 بطاقة تنتظر كانت تُمر كلها مع كل بطاقة تُضاف (ثلاثمئة ألف مرور في رسم واحد)
+  const sweptAt = new WeakMap();
   const sweepDetached = (map, release) => {
-    if (map.size < 120) return;
     const now = Date.now();
+    if (map.size < 120 || now - (sweptAt.get(map) ?? 0) < 2_000) return;
+    sweptAt.set(map, now);
     for (const node of [...map.keys()]) {
       if (node.isConnected || now - (registeredAt.get(node) ?? 0) < DETACHED_GRACE_MS) continue;
       map.delete(node); release?.(node);
@@ -544,7 +547,7 @@ export function createCards(ctx) {
       batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); const m = matches.get(title); resolveArt(m?.art ? { ...m.art, genres: m.genres ?? [] } : null); });
       // الهوية الرسمية المؤكدة تُتعلَّم (ID1، ID2): المعرّف دليل دمج، وأسماء AniList البديلة أسماء للعمل نفسه. تُستعمل في بناء
       // الفهرس التالي لا في البطاقات الظاهرة الآن (لا يتبدل شيء تحت عينك). الحارسان في matchMangaIdentity وفي الدمج نفسه
-      const learnedIds = [];
+      const learnedIds = [], learnedNames = [];
       // اسم لأكثر من عمل في AniList: لا يُدمج به بين مصدرين بعد الآن (canonicalIndex: ambiguous)
       const ambiguousKeys = batch.filter(({ title }) => matches.get(title)?.ambiguous).map(({ title }) => normalizeTitle(title)).filter(Boolean);
       if (ambiguousKeys.length) noteAmbiguousNames(ambiguousKeys);
@@ -553,8 +556,9 @@ export function createCards(ctx) {
         if (!identity) continue;
         const key = normalizeTitle(title);
         learnedIds.push([key, identity.id]);
-        learnAliases(key, identity.names);
+        learnedNames.push([key, identity.names]);
       }
+      learnAliasesOf(learnedNames);
       if (learnedIds.length) noteOfficialIds(learnedIds);
     } catch {
       batch.forEach(({ title, resolve, resolveArt }) => { ratingPromises.delete(title); artPromises.delete(title); resolve(null); resolveArt(null); });
@@ -743,7 +747,32 @@ export function createCards(ctx) {
 
   const renderStrip = (target, items) => reconcileCards(target, items.slice(0, Number(target.dataset.limit) || 14));
 
-  const renderGrid = (target, items) => reconcileCards(target, items);
+  const renderGrid = (target, items) => { filling.delete(target); reconcileCards(target, items); };
+  /**
+   * قائمة تكبر والمستخدم يتصفحها: ما رآه وأول شاشتين الآن، والبقية بطاقات قليلة في كل فراغ من الخيط. كانت مئات البطاقات البعيدة تُبنى
+   * في مهمة واحدة مع كل مصدر يرد، فيقف التمرير. ومن غادر القائمة لا يُبنى له شيء حتى يرجع.
+   */
+  const filling = new WeakMap();
+  const spare = (fn) => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(fn, { timeout: 300 }) : setTimeout(fn, 16));
+  function growGrid(target, items, { now = 30, step = 8 } = {}) {
+    const mine = {};
+    let n = Math.max(now, [...target.children].filter((x) => x.dataset.workId).length);
+    reconcileCards(target, items.slice(0, n));
+    if (n >= items.length) return void filling.delete(target);
+    filling.set(target, mine);
+    let last = target.lastElementChild;
+    const more = () => {
+      // رُسمت من جديد أو صار مكانها شيء آخر: هذه الدفعة لم تعد لها
+      if (filling.get(target) !== mine || target.lastElementChild !== last) return;
+      const away = awayFrom(target.closest('.page'));
+      if (away) return void away.then(more);
+      target.append(...items.slice(n, n + step).map((work) => card(work)));
+      last = target.lastElementChild;
+      n += step;
+      if (n < items.length) spare(more); else filling.delete(target);
+    };
+    spare(more);
+  }
 
   const skeletonCards = (n) =>
     Array.from({ length: n }, () => {
@@ -784,5 +813,5 @@ export function createCards(ctx) {
     return true;
   }
 
-  return { DEX_TRIED_KEY, askDeleteForAll, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+  return { DEX_TRIED_KEY, askDeleteForAll, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, growGrid, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
 }

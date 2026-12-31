@@ -3,6 +3,7 @@ import { joinTabs } from './join.js';
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
+import { freezeLog } from '../lib/freeze-log.js';
 import '../lib/perf-monitor.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
@@ -86,7 +87,7 @@ import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { closeOpenMenu, releaseMenu } from './watch-menu.js';
 import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
-import { arriving, expectArrival, settling, whenArrived, whenStill } from './arrival.js';
+import { arriving, expectArrival, pageBack, settling, whenArrived, whenStill } from './arrival.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -257,7 +258,8 @@ const initialOf = (text) => [...String(text || '؟').trim()][0]?.toUpperCase() ?
  *           report?: (input: object) => Promise<unknown> }} deps
  */
 export function mountV35(deps, { page = 'home' } = {}) {
-  void diagnosticsUi.initialize();
+  // Debug: كل حبسة للواجهة تُكتب باسم من سببها (الإعدادات › المتقدم › وقفات الواجهة)
+  void diagnosticsUi.initialize().then(() => { if (diagnosticsUi.available()) freezeLog({ where: () => [root.dataset.section, currentPage()].filter(Boolean).join('/') }).start(); });
   const { sync } = deps;
   const sharedLatest = createSourceLatest(sync);
   let collectorMode = null, collectorBusy = false, collectorUpdatedAt = 0;
@@ -682,6 +684,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function paintDecided() { return cardsSection().paintDecided.apply(this, arguments); }
   function ratingFor() { return cardsSection().ratingFor.apply(this, arguments); }
   function renderGrid() { return cardsSection().renderGrid.apply(this, arguments); }
+  function growGrid() { return cardsSection().growGrid.apply(this, arguments); }
   function renderStrip() { return cardsSection().renderStrip.apply(this, arguments); }
   function showAddMangaSource() { return cardsSection().showAddMangaSource.apply(this, arguments); }
   function skeletonCards() { return cardsSection().skeletonCards.apply(this, arguments); }
@@ -2259,6 +2262,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get globalPopular() { return globalPopular; },
       get latestFirstPage() { return latestFirstPage; },
       get uniqueById() { return uniqueById; },
+      get growGrid() { return growGrid; },
       get renderGrid() { return renderGrid; },
       get toast() { return toast; },
       get skeletonCards() { return skeletonCards; },
@@ -2955,6 +2959,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => { p.classList.toggle('active', p.id === id); p.classList.toggle('is-waiting', p.id !== id && state.stack.includes(p.id)); });
+    if (from !== id) pageBack(q(id));
     const nav = q('bottomNav');
     if (dockPage(id)) {
       const entering = nav.hidden && from !== id;
@@ -3631,6 +3636,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     };
   }
+  function openFreezes() {
+    const log = freezeLog(), text = log.text(deps.version);
+    openSheet((body) => {
+      const pre = el('pre', 'rd-stalls-report', text);
+      pre.dir = 'auto';
+      const copy = el('button', 'btn btn-primary btn-block', 'انسخ السجل'), wipe = el('button', 'btn btn-secondary btn-block', 'امسحه وابدأ من جديد');
+      copy.type = wipe.type = 'button';
+      copy.onclick = () => void navigator.clipboard?.writeText(text).then(() => toast('نُسخ السجل'), () => toast('تعذّر النسخ'));
+      wipe.onclick = () => { log.clear(); closeSheet(); renderSettings(); };
+      body.append(el('h3', null, 'وقفات الواجهة'), pre, copy, wipe);
+    });
+  }
   /** أدوات الفحص: لمن فعّلها، ولا شيء منها يحتاجه أحد كل يوم. */
   function renderAdvanced({ group, row, toggle }) {
     const api = deps.settings;
@@ -3641,6 +3658,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       diagnosticsUi.visible() && globalThis.Capacitor?.Plugins?.AnimeEngine ? row('أداء مصادر السينما', { run: () => cinema.openSourcesDebug() }) : null,
       diagnosticsUi.visible() && available() ? row('فحص المصادر', { run: openSourceCheck }) : null,
       anime.sourcesAvailable?.() ? row('صحة مصادر الأنمي', { run: () => anime.openSourcesHealth() }) : null,
+      diagnosticsUi.available() ? row('وقفات الواجهة', { value: String(freezeLog().list().length || 'لا وقفات'), run: openFreezes, about: 'سجل التعليق والبطء واللاق' }) : null,
       diagnosticsUi.available() ? row('شاشة التحديث الإجباري', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') }) : null,
     ], { scope: 'device' });
     // التحديثات تتراجع وحدها عن واجهة معطوبة؛ هذا للحالة التي لا يراها الكود
@@ -4948,6 +4966,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         paintNotifyDots();
         requestAnimationFrame(() => window.scrollTo({ top: savedScroll, behavior: 'instant' }));
       }
+      pageBack(q(currentPage()));
       if (state.heroItems.length) restartHero();
       if (currentPage() === 'majlis') renderSocial();
       refreshChapters();

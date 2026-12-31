@@ -33,24 +33,50 @@ export function keepListing(key, items) {
   try { void writeKv(kvKey(key), JSON.parse(JSON.stringify(kept))); } catch { /* عمل لا يُحفظ: تبقى نسخة الذاكرة */ }
 }
 
+const editionIds = (w) => (w?._work?.editions ?? []).map((e) => `${e.sourceId}|${e.manga?.url ?? ''}`);
+const marks = (w) => [String(w.id), ...editionIds(w), ...(w._work?.keys ?? []).map((k) => `ext:${k}`)];
+/**
+ * `next` ينضم إلى `shown`: عمل ظاهر كسب نسخة يُدمج وحده في مكانه، وعمل كما هو يبقى كائنه نفسه (فلا تُمس بطاقته)، والجديد في الآخر. كان كل
+ * مصدر يرد يدمج القائمة كلها بنفسها من جديد: ألف عمل على خيط الواجهة لأجل عشرين.
+ */
+export function joinWorks(shown, next, merge) {
+  const groups = new Map(), order = [];
+  const place = (w, fresh) => {
+    const ids = marks(w), hits = [...new Set(ids.map((id) => groups.get(id)).filter(Boolean))];
+    let group = hits[0];
+    if (!group) order.push(group = { shown: [], fresh: [] });
+    // بطاقتان ظاهرتان تبيّن أنهما عمل واحد: في موضع أسبقهما
+    for (const other of hits.slice(1)) { group.shown.push(...other.shown); group.fresh.push(...other.fresh); other.gone = true; for (const [id, g] of groups) if (g === other) groups.set(id, group); }
+    (fresh ? group.fresh : group.shown).push(w);
+    for (const id of ids) groups.set(id, group);
+  };
+  for (const w of shown) place(w, false);
+  for (const w of next) place(w, true);
+  return order.filter((g) => !g.gone).flatMap(({ shown: was, fresh }) => {
+    if (was.length === 1) { const have = new Set(editionIds(was[0])); if (fresh.every((w) => editionIds(w).every((id) => have.has(id)))) return was; }
+    return was.length + fresh.length === 1 ? fresh : merge([...was, ...fresh]);
+  });
+}
+
 /**
  * صفحة واحدة في `list` ({ items }). `paint` مع كل ما ينضم. يعود حين ترد المصادر كلها أو تنتهي المهلة بعد أول البطاقات،
  * ويرمي حين لا يرد مصدر واحد. `current` كاذبة: غادر المستخدم القائمة، فلا يُكتب فيها شيء.
  */
-export function loadListingPage(list, spec, { live, merge, paint, current = () => true, patience = PATIENCE_MS, key = null }) {
+export function loadListingPage(list, spec, { live, merge, paint, current = () => true, patience = PATIENCE_MS, key = null, resting = null }) {
   return new Promise((resolve, reject) => {
     let done = false, timer = null;
     const end = (hasNextPage) => { if (done) return; done = true; clearTimeout(timer); resolve({ page: spec.page, hasNextPage }); };
-    const add = (part) => {
+    const add = (part, whole = false) => {
       if (!current() || !part?.items?.length) return;
       const first = !list.items.length;
-      list.items = merge([...list.items, ...part.items]);
+      // ما ينضم وحده يُحسب مع كل مصدر، والقائمة كلها مرة حين ترد كلها
+      list.items = first || whole ? merge([...list.items, ...part.items]) : joinWorks(list.items, part.items, merge);
       paint({ first });
       if (!done) timer ??= setTimeout(end, patience, true);
     };
-    live(spec, add, { shouldContinue: current }).then((r) => {
+    live(spec, add, { shouldContinue: current, resting }).then((r) => {
       if (!r.items?.length && !r.okSources && r.failedSources) return done ? undefined : reject(new Error('لم يرد أي مصدر'));
-      add(r);
+      add(r, true);
       if (key && spec.page === 1 && current()) keepListing(key, r.items);
       return end(Boolean(r.hasNextPage));
     }).catch((error) => { if (!done) { done = true; clearTimeout(timer); reject(error); } });

@@ -363,11 +363,11 @@ export function createIdentityGraph({ officialOf = () => null, now = () => Date.
 
   /**
    * الشفاء: كل مكوّن فيه معرّفان رسميان مختلفان يُقطع بين حامليهما (حواف المستخدم باقية). يُنادى بعد أي تعلّم
-   * لمعرّف رسمي. يرجع الحواف المقطوعة.
+   * لمعرّف رسمي (`refs`: ما تغيّر رقمه وحده). يرجع الحواف المقطوعة.
    */
-  function heal() {
+  function heal(refs = null) {
     const cuts = [];
-    const queue = [...adj.keys()];
+    const queue = refs ? refs.filter((r) => adj.has(r)) : [...adj.keys()];
     const done = new Set();
     // طابور عمل: كل قطع يُعيد الجزأين للفحص، فسلسلة دمج خاطئ طويلة تُشفى كلها مهما طالت. ينتهي لأن كل دورة إما
     // تقطع حافة (عددها محدود) أو تُعلِّم مكوّنًا منتهيًا

@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { whenSeen, whenStill } from '../arrival.js';
+import { awayFrom, whenSeen, whenStill } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { available, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks, sourcesVersion } from '../works.js';
 import { listingKey, loadListingPage, peekListing, storedListing } from '../live-listing.js';
@@ -14,7 +14,7 @@ import { backfillEdition, pendingBackfill } from '../covers.js';
 import { mergeEditions } from '../work-ref.js';
 
 export function createUpdates(ctx) {
-  const { GENRES, el, emptyState, genreAr, globalPopular, latestFirstPage, mountImage, openAnimeRef, openCategories, openCinemaRef, openWork, orderedSafeMangaSources, renderGrid, showAddMangaSource, showPage, skeletonCards, titleOf, toast, uniqueById, workFromRef, workOfEvent, writeJson } = ctx;
+  const { GENRES, el, emptyState, genreAr, globalPopular, growGrid, latestFirstPage, mountImage, openAnimeRef, openCategories, openCinemaRef, openWork, orderedSafeMangaSources, renderGrid, showAddMangaSource, showPage, skeletonCards, titleOf, toast, uniqueById, workFromRef, workOfEvent, writeJson } = ctx;
   // live: currentPage, latestRunnerRef, q, root, searchTerm, searches, state
 
   // ───────────────────────── آخر التحديثات (Update Engine) ─────────────────────────
@@ -201,10 +201,10 @@ export function createUpdates(ctx) {
       const live = requested.genre || !(requested.kind === 'globalPopular' || (requested.kind === 'latestListing' && page === 1));
       const r = live
         ? await loadListingPage(requested, requested.genre ? { genre: requested.genre.names, page } : { kind: requested.kind, page }, {
-          live: browseLive, merge: mergeWorkPages, current: () => requested === ctx.state.collection, key: listingKey(requested),
+          live: browseLive, merge: mergeWorkPages, current: () => requested === ctx.state.collection, key: listingKey(requested), resting: () => awayFrom(ctx.q('collection')),
           paint: ({ first }) => whenStill(ctx.q('collection'), () => {
             if (requested !== ctx.state.collection) return;
-            renderGrid(ctx.q('collectionGrid'), requested.items);
+            growGrid(ctx.q('collectionGrid'), requested.items);
             if (first) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
           }),
         })
@@ -298,14 +298,14 @@ export function createUpdates(ctx) {
     try {
       const version = discoverVersion, list = { items: ctx.state.catalog };
       const r = await loadListingPage(list, { kind: 'catalogue', page: ctx.state.catalogPage + 1 }, {
-        live: browseLive, merge: mergeWorkPages, current: () => version === sourcesVersion() && ctx.state.catalog === list.items,
-        paint: () => { ctx.state.catalog = list.items; if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), list.items); },
+        live: browseLive, merge: mergeWorkPages, current: () => version === sourcesVersion() && ctx.state.catalog === list.items, resting: () => awayFrom(ctx.q('discover')),
+        paint: () => { ctx.state.catalog = list.items; if (!ctx.state.discoverQuery) growGrid(ctx.q('discoverGrid'), list.items); },
       });
       stale = discoverVersion !== sourcesVersion();
       if (stale) return;
       ctx.state.catalogPage = r.page;
       ctx.state.catalogHasNext = r.hasNextPage;
-      if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
+      if (!ctx.state.discoverQuery) growGrid(ctx.q('discoverGrid'), ctx.state.catalog);
       btn.hidden = !ctx.state.catalogHasNext || !!ctx.state.discoverQuery;
     } catch {
       // تبحث الآن: فشل الكتالوج لا يمسح نتائجك، ويُعاد حين تمسح البحث

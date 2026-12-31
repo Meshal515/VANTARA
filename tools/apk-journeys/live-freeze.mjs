@@ -53,6 +53,10 @@ const added = await page.evaluate(async (pkgs) => {
 }, PKGS);
 console.log('الإضافات:', JSON.stringify(added));
 
+const sh = async (c) => (await device.shell(c)).toString().trim();
+console.log('المتصفح:', await sh('dumpsys webviewupdate | grep -m1 "Current WebView"'), '| عزل الملفات:', await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0]));
+/** عمليات الرسم التابعة للتطبيق: أكثر من واحدة = الصفحات المخفية على خيط غير خيط الواجهة. */
+const renderers = async () => (await sh(`ps -A -o PID,NAME | grep -iE 'sandboxed_process|webview_zygote:|:sandboxed' | grep -v grep`)).split('\n').filter(Boolean);
 /** يفتح القائمة ثم عملًا منها بعد ثلاث ثوانٍ، ويسجل. */
 async function round(name) {
   page = await launch();
@@ -60,8 +64,8 @@ async function round(name) {
   await wait(6_000);
   const pid = (await device.shell(`pidof ${PKG}`)).toString().trim().split(/\s+/)[0];
   execFileSync('adb', ['forward', 'tcp:9444', `localabstract:webview_devtools_remote_${pid}`]);
-  const hidden = new Map(), t0 = Date.now(); let polling = true;
-  const poll = (async () => { while (polling) { try { for (const t of await (await fetch('http://127.0.0.1:9444/json', { signal: AbortSignal.timeout(2_000) })).json()) if (!/^https:\/\/localhost/.test(t.url)) { const k = `${t.type} ${t.url.slice(0, 90)}`, s = hidden.get(k) ?? [Date.now() - t0, 0]; s[1] = Date.now() - t0; hidden.set(k, s); } } catch { /* خيط مشغول */ } await wait(400); } })();
+  const hidden = new Map(), t0 = Date.now(); let polling = true, most = [];
+  const poll = (async () => { while (polling) { try { for (const t of await (await fetch('http://127.0.0.1:9444/json', { signal: AbortSignal.timeout(2_000) })).json()) if (!/^https:\/\/localhost/.test(t.url)) { const k = `${t.type} ${t.url.slice(0, 90)}`, s = hidden.get(k) ?? [Date.now() - t0, 0]; s[1] = Date.now() - t0; hidden.set(k, s); } } catch { /* خيط مشغول */ } const now = await renderers().catch(() => []); if (now.length > most.length) most = now; await wait(400); } })();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 4000 });
   await page.evaluate(() => {
@@ -86,13 +90,14 @@ async function round(name) {
   console.log(`وقفات: ${seen.gaps.length}، مجموعها ${seen.gaps.reduce((s, g) => s + g[1], 0)}ms، أطولها ${Math.max(0, ...seen.gaps.map((g) => g[1]))}ms`);
   console.log(seen.gaps.map(([a, d]) => `${(a / 1000).toFixed(1)}s:${d}`).join(' '));
   for (const f of [...seen.frames].sort((a, b) => b.ms - a.ms).slice(0, 14)) console.log(`  إطار ${(f.at / 1000).toFixed(1)}s ${f.ms}ms ← ${f.scripts.join(' | ') || 'بلا كود من صفحتنا'}`);
+  console.log(`عمليات الرسم: ${most.length} ← ${most.join(' ؛ ')}`);
   console.log('الدوال (المجموع):'); for (const line of heaviest(profile)) console.log(`  ${line}`);
   console.log('صفحات مخفية:'); for (const [k, [a, b]] of hidden) console.log(`  ${(a / 1000).toFixed(1)}–${(b / 1000).toFixed(1)}s ${k}`);
 }
 function heaviest(p, n = 26) {
   const by = new Map(p.nodes.map((x) => [x.id, x])), up = new Map(); for (const x of p.nodes) for (const c of x.children ?? []) up.set(c, x.id);
   const all = new Map(), nm = (x) => `${x.callFrame.functionName || '(بلا اسم)'} ${x.callFrame.url.split('/').slice(-2).join('/')}:${x.callFrame.lineNumber + 1}`;
-  p.samples.forEach((id, i) => { const ms = (p.timeDeltas[i] ?? 0) / 1000; if (/^\((idle|program|root)\)/.test(by.get(id).callFrame.functionName)) return; const seen = new Set(); for (let c = id; c != null; c = up.get(c)) { const k = nm(by.get(c)); if (!seen.has(k)) { seen.add(k); all.set(k, (all.get(k) ?? 0) + ms); } } });
+  p.samples.forEach((id, i) => { const ms = (p.timeDeltas[i] ?? 0) / 1000; if (/^\((idle|program|root)\)/.test(by.get(id).callFrame.functionName)) return; const seen = new Set(); for (let c = id; c != null; c = up.get(c)) { const k = nm(by.get(c)).slice(0, 90); if (!seen.has(k)) { seen.add(k); all.set(k, (all.get(k) ?? 0) + ms); } } });
   return [...all].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, ms]) => `${Math.round(ms)}ms ${k}`);
 }
 await round('live-1');

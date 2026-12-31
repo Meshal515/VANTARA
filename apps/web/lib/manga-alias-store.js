@@ -10,6 +10,7 @@
 import { storageFor } from './roomy-storage.js';
 import { saveWithRelief } from './storage-relief.js';
 import { RANK, createIdentityGraph } from './work-identity.js';
+import { aliasesTouched } from './catalog.js';
 
 const KEY = 'vantara.manga.aliases.v1';
 const TWINS_KEY = 'vantara.manga.twins.v1';
@@ -32,6 +33,27 @@ const write = (key, value) => {
   if (!ok) storageFailures++;
   return ok;
 };
+
+/**
+ * ما يتعلّمه الجهاز من القوائم (أسماء وأرقام رسمية) يُكتب مرة بعد أن يهدأ، لا مع كل اسم: تحويل أربعة آلاف عمل إلى نص كان يقع عشرين مرة
+ * لكل عشرين بطاقة، على خيط الواجهة نفسه. والخروج من التطبيق يكتب ما بقي فورًا. سجل الدمج والفصل (بيانات المستخدم) يبقى فوريًا.
+ */
+const SAVE_MS = 1500;
+const unsaved = new Map();
+let saveTimer = null;
+export function flushLearned() {
+  clearTimeout(saveTimer); saveTimer = null;
+  const all = [...unsaved];
+  unsaved.clear();
+  for (const [key, valueOf] of all) write(key, valueOf());
+}
+function writeSoon(key, valueOf) {
+  unsaved.set(key, valueOf);
+  if (globalThis.document?.visibilityState === 'hidden') return flushLearned();
+  saveTimer ??= setTimeout(flushLearned, SAVE_MS);
+}
+globalThis.document?.addEventListener?.('visibilitychange', () => { if (globalThis.document.visibilityState === 'hidden') flushLearned(); });
+globalThis.addEventListener?.('pagehide', flushLearned);
 
 let shipped = {};
 let learned = read(KEY);
@@ -82,16 +104,28 @@ export function aliasMap() {
 }
 
 /** ما قالته صفحة عمل عن أسمائه الأخرى. */
-export function learnAliases(key, names) {
-  const clean = [...new Set((names ?? []).filter((n) => typeof n === 'string' && n.trim()))].slice(0, 20);
-  if (!key || !clean.length) return;
-  const prev = learned[key] ?? [];
-  if (clean.every((n) => prev.includes(n))) return;
-  learned[key] = [...new Set([...prev, ...clean])];
+export const learnAliases = (key, names) => learnAliasesOf([[key, names]]);
+/** دفعة أعمال معًا [[مفتاح، أسماؤه]]: الخريطة نفسها يُحدَّث فيها ما تغيّر وحده، والحفظ مرة. */
+export function learnAliasesOf(pairs) {
+  const changed = new Set();
+  for (const [key, names] of pairs ?? []) {
+    const clean = [...new Set((names ?? []).filter((n) => typeof n === 'string' && n.trim()))].slice(0, 20);
+    if (!key || !clean.length) continue;
+    const prev = learned[key] ?? [];
+    if (clean.every((n) => prev.includes(n))) continue;
+    learned[key] = [...new Set([...prev, ...clean])];
+    changed.add(key);
+  }
+  if (!changed.size) return;
   const keys = Object.keys(learned);
-  if (keys.length > MAX_LEARNED) for (const k of keys.slice(0, keys.length - MAX_LEARNED)) delete learned[k];
-  write(KEY, learned);
-  rebuild();
+  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEARNED))) { delete learned[k]; changed.add(k); }
+  writeSoon(KEY, () => learned);
+  const now = aliasMap();
+  for (const key of changed) {
+    const names = [...new Set([shipped, learned, twins.aliases ?? {}].flatMap((source) => source[key] ?? []))];
+    if (names.length) now.set(key, names); else now.delete(key);
+  }
+  aliasesTouched(now, changed);
 }
 
 // ───────── المعرّف الرسمي (ID1): عنوان البطاقة ← معرّف AniList المؤكد ─────────
@@ -104,21 +138,20 @@ let officialMap = null;
 
 /** [[مفتاح العنوان المطبَّع، معرّف AniList]] من مطابقة مؤكدة؛ يُحفظ مرة للدفعة. */
 export function noteOfficialIds(pairs) {
-  let changed = false;
+  const changed = new Set();
   for (const [key, id] of pairs ?? []) {
     if (!key || !Number.isSafeInteger(id) || id <= 0 || official[key] === id) continue;
     delete official[key];
     official[key] = id;
-    changed = true;
+    changed.add(key);
   }
-  if (!changed) return false;
-  const keys = Object.keys(official);
-  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_OFFICIAL))) delete official[k];
-  officialMap = null;
-  write(OFFICIAL_KEY, official);
-  // معرّف جديد قد يكشف دمجًا قديمًا خاطئًا: يُقطع الآن (ويبقى مسجّلًا)
-  graph.invalidate();
-  if (graph.heal().length) saveGraph();
+  if (!changed.size) return false;
+  const keys = Object.keys(official), out = keys.slice(0, Math.max(0, keys.length - MAX_OFFICIAL));
+  for (const k of out) delete official[k];
+  if (officialMap) { for (const k of changed) officialMap.set(k, official[k]); for (const k of out) officialMap.delete(k); }
+  writeSoon(OFFICIAL_KEY, () => official);
+  // معرّف جديد قد يكشف دمجًا قديمًا خاطئًا: يُقطع الآن (ويبقى مسجّلًا). ولا يُفحص إلا العمل الذي عُرف رقمه
+  if (graph.heal([...changed].flatMap((k) => [`ext:${k}`, k])).length) saveGraph();
   return true;
 }
 
@@ -144,7 +177,7 @@ export function noteAmbiguousNames(keys) {
   const all = Object.keys(ambiguous);
   for (const k of all.slice(0, Math.max(0, all.length - MAX_AMBIGUOUS))) delete ambiguous[k];
   ambiguousCache = null;
-  write(AMBIGUOUS_KEY, ambiguous);
+  writeSoon(AMBIGUOUS_KEY, () => ambiguous);
   return true;
 }
 export function ambiguousNames() {
@@ -281,6 +314,7 @@ openGraph();
 
 /** للاختبار فقط. */
 export function _reset() {
+  flushLearned();
   splits = read(SPLITS_KEY);
   official = read(OFFICIAL_KEY);
   officialMap = null;

@@ -11,6 +11,7 @@ import { mergeEditions } from '../work-ref.js';
 import { fetchMangaPopular } from '../../lib/manga-meta.js';
 import { motionActive, fadeIn } from '../page-motion.js';
 import { canonicalRefOf } from '../../lib/manga-alias-store.js';
+import { awayFrom } from '../arrival.js';
 import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
 import { noteSourceTiers } from '../../lib/source-policy.js';
@@ -262,7 +263,11 @@ export function createHome(ctx) {
         if (!ctx.state.collection.items.length) ctx.state.collection.items = recentFromLatest(items, []);
         renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
       }
-    }, { concurrency: 3 }).then((result) => {
+    }, {
+      concurrency: 3,
+      // تُحسب للرئيسية ولقائمة «الآن» وحدهما: من فتح عملًا والمصادر ترد لا يُقطع عليه، وما وصل يُرسم حين يرجع
+      resting: () => { const waits = [ctx.q('home'), ctx.q('collection')].map(awayFrom); return waits.every(Boolean) ? Promise.race(waits) : null; },
+    }).then((result) => {
       latestResult = { ...result, at: Date.now() };
       return latestResult;
     }).finally(() => { latestJob = null; });

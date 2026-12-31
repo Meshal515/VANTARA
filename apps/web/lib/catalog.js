@@ -112,8 +112,22 @@ export function titleForms(title) {
 	return withX !== title.trim() ? [title, withX] : [title];
 }
 
+// الاسم نفسه يُسأل عنه مئات المرات في كل دمج (كل مصدر يرد، كل بطاقة، كل فهرس)، وتطبيعه سبع استبدالات: كان نصف وقت الدمج
+const NORMAL_MAX = 12_000;
+const normal = new Map();
+/** ذاكرة محدودة لدالة صرف على نص: حين تمتلئ تُنسى نصفها الأقدم. */
+function kept(memo, max, key, make) {
+	const hit = memo.get(key);
+	if (hit !== undefined) return hit;
+	if (memo.size >= max) { let drop = max >> 1; for (const k of memo.keys()) { memo.delete(k); if (--drop <= 0) break; } }
+	const value = make(key);
+	memo.set(key, value);
+	return value;
+}
 export function normalizeTitle(raw) {
-	if (typeof raw !== 'string') return '';
+	return typeof raw === 'string' ? kept(normal, NORMAL_MAX, raw, normalized) : '';
+}
+function normalized(raw) {
 	const folded = fold(decodeEntities(raw).replace(LANGUAGE_TAG, ' ').replace(GROUP_TAG, ' '));
 	const kept = folded
 		.split(' ')
@@ -315,7 +329,8 @@ export function mirrorFamily(sourceId) {
 const scriptOf = (word) => (/[a-z0-9]/.test(word) ? 'latin' : 'other');
 
 /** كلمات المفتاح المميِّزة (بلا حشو): «the magic emperor» ← [magic, emperor]. */
-const keyWords = (key) => meaningful(normalizeTitle(key));
+const wordsMemo = new Map(), looseMemo = new Map();
+const keyWords = (key) => kept(wordsMemo, NORMAL_MAX, String(key ?? ''), (k) => Object.freeze(meaningful(normalizeTitle(k))));
 
 /**
  * المفرد للمقارنة فقط (لا للعرض ولا للمفتاح): «machinations» ← «machination»،
@@ -332,7 +347,7 @@ export function singular(word) {
 }
 const looseJoin = (words) => words.map(singular).join(' ');
 /** مفتاح المقارنة المرنة لعنوان: الكلمات المميِّزة بمفردها. */
-export const looseKey = (title) => looseJoin(keyWords(title));
+export const looseKey = (title) => kept(looseMemo, NORMAL_MAX, String(title ?? ''), (t) => looseJoin(keyWords(t)));
 
 /**
  * هل اسم البطاقة `key` من أسماء عملٍ آخر البديلة؟ يرجع الدليل أو null.
@@ -476,6 +491,7 @@ export function slugName(manga) {
 // تعلّم)، فتُجهَّز مرة لكل خريطة. كانت تُعاد مع كل فهرس: فتح «مكتبتي» يبني سبعة فهارس (عدد كل تبويب)، فيُطبَّع
 // جدول الأسماء كله سبع مرات على الخيط الرئيسي (≈400ms بإبطاء ×4) لحظة اللمس.
 const preparedCache = new WeakMap();
+const NOBODY = Object.freeze([]);
 // وكل عمل يُفتح لأول مرة يتعلّم أسماءه فتُبنى خريطة جديدة: كان جدول الأعمال كله يُطبَّع من جديد مع كل فتحة (81ms بإبطاء ×4)
 // في منتصف الانتقال. أسماء عمل لم تتغير تُؤخذ كما طُبِّعت
 const preparedNames = new Map();
@@ -500,9 +516,33 @@ function preparedAliases(aliases) {
 			byWord.get(k).add(owner);
 		}
 	}
-	hit = { prepared, byWord };
+	hit = { prepared, byWord, claimers: new Map() };
 	preparedCache.set(aliases, hit);
 	return hit;
+}
+/**
+ * تعلّم الجهاز أسماء `keys` في الخريطة نفسها: يُحدَّث ما يخصها وحده. كانت كل عشرين بطاقة تبني جدول آلاف الأعمال من جديد وتعيد سؤال كل
+ * اسم «من يملكك؟»، والمستخدم داخل عمل يضغط السهم فلا يُرد عليه (مقطع المالك من جواله، 31 ديسمبر 2026).
+ */
+export function aliasesTouched(aliases, keys) {
+	const hit = preparedCache.get(aliases);
+	if (!hit) return;
+	const touched = new Set();
+	for (const owner of keys) {
+		for (const { words } of hit.prepared.get(owner) ?? []) for (const w of words) touched.add(singular(w));
+		const names = aliases.get(owner);
+		if (!names) { hit.prepared.delete(owner); continue; }
+		const list = namesOf(owner, names);
+		hit.prepared.set(owner, list);
+		for (const { words } of list) for (const w of words) {
+			const k = singular(w);
+			touched.add(k);
+			if (!hit.byWord.has(k)) hit.byWord.set(k, new Set());
+			hit.byWord.get(k).add(owner);
+		}
+	}
+	// جواب «من يملك هذا الاسم؟» يتغير لمن كلماته كلها في ما تغيّر، وما سواه باقٍ
+	for (const key of hit.claimers.keys()) if (keyWords(key).every((w) => touched.has(singular(w)))) hit.claimers.delete(key);
 }
 
 /** مفتاح نسخة باسم مشترك: الاسم ثم بصمة قصيرة ثابتة للعائلة والرابط (يبقى مقروءًا ومرجعًا صالحًا `ext:`). */
@@ -519,16 +559,21 @@ export function canonicalIndex({ aliases = new Map(), officialIds = new Map(), s
 	const editionOfficials = new Map();
 	// الأسماء المحفوظة مطبَّعة مرة، وفهرس كلماتها (بالمفرد) فلا يُقارن اسم إلا بمن
 	// يشاركه كلماته (آلاف الأعمال بلا كلفة تربيعية)
-	const { prepared, byWord } = preparedAliases(aliases);
-	const staticClaimers = (key) => {
-		const words = keyWords(key);
-		let candidates = null;
+	const { prepared, byWord, claimers } = preparedAliases(aliases);
+	const staticClaimers = (key) => kept(claimers, NORMAL_MAX, key, claimersOf);
+	const claimersOf = (key) => {
+		const words = keyWords(key), sets = [];
 		for (const w of words) {
 			const set = byWord.get(singular(w));
-			if (!set) return [];
-			candidates = candidates ? new Set([...candidates].filter((o) => set.has(o))) : new Set(set);
+			if (!set) return NOBODY;
+			sets.push(set);
 		}
-		return [...(candidates ?? [])].filter((owner) => owner !== key && evidenceIn(words, prepared.get(owner))).sort();
+		if (!sets.length) return NOBODY;
+		// من أندر كلمة: «the» و«of» عند آلاف الأعمال، والكلمة النادرة عند واحد أو اثنين
+		sets.sort((a, b) => a.size - b.size);
+		const out = [];
+		for (const owner of sets[0]) if (owner !== key && sets.every((set) => set.has(owner)) && evidenceIn(words, prepared.get(owner))) out.push(owner);
+		return out.sort();
 	};
 
 	let state = null;

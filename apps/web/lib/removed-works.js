@@ -68,14 +68,14 @@ function writeLocal(map, id) {
 }
 
 /** هل هذا المفتاح لعمل محذوف من التطبيق؟ حذفه المالك من خادمه، أو هو في سجل العري الذي يأتي مع التطبيق لكل الخوادم. */
-export function isRemovedKey(key) {
-  if (isNudeKey(key)) return true;
+export const isRemovedKey = (key) => isRemovedAny([key]);
+/** أي مفتاح من مفاتيح العمل محذوف ⇒ العمل محذوف. ما حذفه المالك يُقرأ مرة لكل عمل، لا لكل مفتاح من مفاتيحه. */
+export function isRemovedAny(keys) {
+  const list = (keys ?? []).filter(Boolean);
+  if (!list.length || list.some(isNudeKey)) return list.length > 0;
   const set = activeTokens();
-  if (!set.size || !key) return false;
-  return set.has(workToken(key));
+  return set.size > 0 && list.some((key) => set.has(workToken(key)));
 }
-/** أي مفتاح من مفاتيح العمل محذوف ⇒ العمل محذوف. */
-export const isRemovedAny = (keys) => (keys ?? []).some(isRemovedKey);
 
 /**
  * يحذف العمل من التطبيق كله (المالك). `keys`: كل مفاتيحه المعروفة (المرجع الموحّد ومفاتيح المصادر).
