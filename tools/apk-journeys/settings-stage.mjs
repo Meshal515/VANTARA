@@ -61,7 +61,7 @@ export async function arrangeHome() {
   stage.querySelector('.hs-item--hero .hs-main').click();
   [...stage.querySelectorAll('.hs-source')].find((b) => b.textContent === 'الأعلى تقييمًا').click();
   stage.querySelector('.hs-item[data-id="genres"] .hs-main').click();
-  [...stage.querySelectorAll('.hs-act')].find((b) => b.textContent.includes('أخفِ الصف')).click();
+  [...stage.querySelectorAll('.hs-do')].find((b) => b.textContent.includes('أخفِ الصف')).click();
   releaseLivePreview(); stage.remove();
   return localStorage.getItem('vantara.homeLayout.v1:journey-settings');
 }
@@ -70,5 +70,32 @@ export async function readArranged() {
   const { homePlan, layoutScope } = await import('/lib/home-layout.js');
   const plan = homePlan('anime', 'journey-settings');
   return { hero: plan.hero, genres: plan.shows('genres'), top: plan.shows('top'), scope: layoutScope('journey-settings') };
+}
+/** كتالوج أضافه بلاطةً بصورة SVG من جهازه (فيها سكربت لا يجوز أن يعمل): يُحفظ ملفها في قاعدة التطبيق. */
+export async function placeTile() {
+  const { addOwnCatalog, patchHomeLayout } = await import('/lib/home-layout.js');
+  const { artFromFile } = await import('/lib/catalog-art.js');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240"><script>window.top.__tileScript = 1</script><rect width="400" height="240" fill="#e23b2e"/></svg>';
+  const art = await artFromFile(new File([svg], 'art.svg', { type: 'image/svg+xml' }));
+  const id = addOwnCatalog('anime', 'journey-settings', { title: 'ليالي الرعب', spec: { world: 'anime', genre: 'Horror' } });
+  patchHomeLayout('anime', 'journey-settings', () => ({ shapes: { [id]: 'tile' }, arts: { [id]: art } }));
+  return { id, art };
+}
+/** بعد إعادة التشغيل: البلاطة مرسومة وصورتها ظاهرة بلونها، والضغط يفتح صفحتها. */
+export async function seeTile({ visibleSrc }) {
+  const visible = new Function(`return (${visibleSrc})`)();
+  const [{ createHomeCatalogs }, { homePlan }] = await Promise.all([import('/v35/home-catalogs.js'), import('/lib/home-layout.js')]);
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const stage = el('div', 'v35'); stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000;overflow:auto';
+  document.body.append(stage);
+  let opened = null;
+  const home = createHomeCatalogs({ section: 'anime', el, account: () => 'journey-settings', shaped: () => el('i'), adapt: (x) => x, openCatalog: (spec, from) => { opened = { title: spec.title, genre: spec.genre, art: Boolean(spec.art?.src), from: Boolean(from?.node) }; } });
+  stage.append(...home.arrange(homePlan('anime', 'journey-settings'), []));
+  const tile = stage.querySelector('.hc-tile');
+  for (let i = 0; i < 60 && !stage.querySelector('.hc-art img')?.naturalWidth; i++) await new Promise((r) => setTimeout(r, 50));
+  const img = stage.querySelector('.hc-art img'), seen = { name: tile?.textContent, visible: visible(tile), image: Boolean(img?.naturalWidth) && (() => { const r = img.getBoundingClientRect(); return document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 5).includes(img) && getComputedStyle(img).visibility === 'visible'; })(), height: Math.round(tile?.getBoundingClientRect().height ?? 0), script: window.__tileScript ?? null };
+  tile?.click();
+  home.destroy(); stage.remove();
+  return { ...seen, opened };
 }
 export const forgetArranged = () => { for (const k of Object.keys(localStorage)) if (k.includes('journey-settings')) localStorage.removeItem(k); };

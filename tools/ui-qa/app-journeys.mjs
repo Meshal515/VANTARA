@@ -94,7 +94,7 @@ await journey('أبلغ عن مشكلة: من الإعدادات، والمسو�
 });
 
 await journey('زر الرجوع يغلق لوحة الرمز والصفحة تحتها كما هي', {}, async (p) => {
-  await settings(p, 'الخصوصية'); await p.evaluate(() => document.querySelector('.sec-card__btn').click()); await sleep(900);
+  await settings(p, 'الحساب والأمان'); await p.locator('.page.active .setting', { hasText: 'رمز PIN' }).click(); await sleep(900);
   expect(await p.evaluate(() => document.querySelectorAll('.vpin').length) === 1, 'لم تفتح لوحة الرمز');
   await back(p);
   const s = await p.evaluate(() => [document.querySelectorAll('.vpin').length, document.querySelector('.page.active')?.id].join());

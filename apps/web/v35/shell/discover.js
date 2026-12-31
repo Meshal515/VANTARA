@@ -5,6 +5,8 @@
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { fromAnilist, imdbScene, mangaWork, seasonNow } from '../../lib/discover-feed.js';
 import { recentStore } from '../../lib/recent-searches.js';
+import { anilistIdOf } from '../../lib/addon-anime.js';
+import { libraryShelves } from '../library-model.js';
 import { createNewsPage } from '../discover/news.js';
 import { createSearchPage } from '../discover/search.js';
 import { createDiscoverWorld } from '../discover/world.js';
@@ -22,7 +24,13 @@ export function createDiscoverShell(ctx) {
   root.dataset.discover = 'world';
   const rows = (table) => sync.rows(table, (r) => r.user_id === ctx.me() && !r.removed);
 
+  async function openAddonItem(x) {
+    const id = await anilistIdOf(x.addonWork);
+    if (!id) return void ctx.toast('لم نجد صفحة هذا العمل. جرّب البحث باسمه.');
+    return ctx.openAnimeRef(`anime:${id}`, { title: x.title, cover: x.cover });
+  }
   function openItem(x) {
+    if (x.addonWork) return void openAddonItem(x);
     if (x.kind === 'anime') return ctx.openAnimeRef(x.ref, { title: x.title, cover: x.small ?? x.cover });
     if (x.kind === 'cinema') return ctx.openCinemaRef(x.ref, { title: x.title, cover: x.cover, type: x.type ?? null });
     if (root.dataset.section !== 'manga') { ctx.writeSection('manga'); ctx.applySection('manga'); }
@@ -102,8 +110,18 @@ export function createDiscoverShell(ctx) {
     world.enter(kind);
     return true;
   }
+  /** أعمال كتالوج صنعه من مكتبته: رف كامل، أو أعمال بعينها. أحدثها أولًا في الرف، وكما رتّبها في غيره. */
+  function libraryItems(spec) {
+    const shelves = libraryShelves(sync, ctx.me());
+    const found = spec.shelf ? shelves[spec.shelf] ?? [] : (() => { const by = new Map(shelves.all.concat(shelves.recent).map((x) => [x.ref, x])); return (spec.refs ?? []).map((r) => by.get(r.ref) ?? { ref: r.ref, section: kindOfRef(r.ref), title: r.title, cover: null }); })();
+    return found.filter((x) => x.title).map((x) => {
+      const kind = x.section ?? kindOfRef(x.ref), id = String(x.ref).split(':')[1];
+      return { kind, ref: x.ref, n: kind === 'anime' ? Number(id) : id, type: null, title: x.title, cover: x.cover, small: x.cover, wide: kind === 'cinema' ? imdbScene(id) : null, logo: null, color: null, genres: [], score: null, year: null, form: null, count: null, status: null, popularity: 0, text: '', ...(kind === 'manga' && { work: ctx.workFromRef(x.ref, x.title, x.cover) }) };
+    });
+  }
+  const shelfSizes = (worlds) => Object.fromEntries(['favorite', 'later', 'following'].map((id) => [id, libraryItems({ shelf: id }).filter((x) => worlds.includes(x.kind)).length]));
   return {
-    ...world, openFrom,
+    ...world, openFrom, libraryItems, shelfSizes,
     search: (o) => search.open(o),
     /** صفحة «آخر التحديثات» لكل الأقسام، من أي مكان كان يفتحها. */
     news: (section) => { news.open(section); return true; },

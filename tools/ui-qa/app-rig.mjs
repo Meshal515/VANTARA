@@ -158,7 +158,7 @@ export const LEAKS = () => {
   window.__live = () => { const out = {}; for (const v of live.values()) out[v] = (out[v] ?? 0) + 1; return out; };
 };
 
-export async function launchApp({ viewport = { width: 390, height: 844 }, installed = true, sourceDelay = 60, rate = 1, leaks = false, webgl = !process.env.NO_WEBGL, native = true } = {}) {
+export async function launchApp({ viewport = { width: 390, height: 844 }, installed = true, sourceDelay = 60, rate = 1, leaks = false, webgl = !process.env.NO_WEBGL, native = true, touch = true } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const p = new URL(req.url, 'http://local').pathname;
@@ -179,7 +179,7 @@ export async function launchApp({ viewport = { width: 390, height: 844 }, instal
   await new Promise((r) => server.once('listening', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-precise-memory-info'] });
-  const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 1, locale: 'ar-SA', serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, locale: 'ar-SA', serviceWorkers: 'block' });
   if (!webgl) await context.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); }; });
   await context.addInitScript(() => { window.__long = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch { /* */ } });
   if (leaks) await context.addInitScript(LEAKS);

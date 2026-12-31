@@ -228,7 +228,17 @@ export function createScheduler({ run, concurrency = 3, backgroundSlots = 1, tim
   };
 }
 
+/** الصفحة التي بعدها أو قبلها. `double`: الغلاف وحده، ثم كل صفحتين معًا. */
+export function stepPage(at, step, count, double = false) {
+  const last = Math.max(0, count - 1);
+  if (!double) return Math.max(0, Math.min(at + step, last));
+  const lead = at === 0 ? 0 : at % 2 ? at : at - 1;
+  const next = step > 0 ? (lead === 0 ? 1 : lead + 2) : lead <= 1 ? 0 : lead - 2;
+  return next > last ? lead : next;
+}
+
 // ───────────────────────── الإعدادات ─────────────────────────
+// القيم في lib/tune/reading.js. ما هنا قراءة المحفوظ القديم لنقله مرة.
 
 export const SETTINGS_KEY = 'vantara.reader.settings';
 

@@ -5,6 +5,8 @@
 import './languages.js';
 import './watching.js';
 import './extras.js';
+import './downloads.js';
+import './reading.js';
 import { pref, prefDefs } from '../prefs.js';
 import { EXTRAS } from '../../v35/extras/index.js';
 
@@ -19,6 +21,16 @@ export const TUNE_PAGES = Object.freeze({
       { title: 'بعد الحلقة', rows: [one('play.next'), { title: 'المقدمة والنهاية', prefs: ['play.intro', 'play.outro'] }, one('play.sleep')] },
     ],
   },
+  read: {
+    title: 'القراءة',
+    groups: [
+      { title: 'الصفحة', rows: [one('read.mode', { view: 'reading' }), { title: 'ترتيبها', prefs: ['read.dir', 'read.fit', 'read.double', 'read.width', 'read.gap'], view: 'reading' }, { title: 'الخلفية والسطوع', prefs: ['read.bg', 'read.dim'], view: 'reading' }] },
+      { title: 'اللمس', rows: [one('read.tap'), one('read.edge'), { title: 'التكبير', prefs: ['read.zoom', 'read.pinch'] }, one('read.volume')] },
+      { title: 'وأنت تقرأ', rows: [one('read.next'), one('read.awake')] },
+    ],
+  },
+  // تحت «الإضافات» و«التحميلات» في الصفحة نفسها (settings/pages.js)
+  content: { title: 'المحتوى', groups: [{ title: 'التحميل', rows: [one('dl.wifi'), one('dl.quality'), one('dl.parallel'), one('dl.clean')] }] },
   // كل ميزة سطر يُقلب في مكانه، ومعه سطر يقول ما تفعل: أسماؤها جديدة على من يقرؤها أول مرة
   extras: { title: 'المزايا الإضافية', groups: [{ title: null, explain: true, rows: EXTRAS.map((x) => one(`extra.${x.id}`)) }] },
 });
@@ -46,5 +58,7 @@ export function rowValue(row) {
   if (row.id === 'play.wifi' && row.defs.length > 1 && pref('play.mobile') !== 'same') return `${valueText(row.defs[0])}، و${valueText(row.defs[1])} بالجوال`;
   if (row.id === 'play.intro' && pref('play.outro') !== pref('play.intro')) return 'مختلفتان';
   if (row.id === 'play.hold') return null;
+  if (row.id === 'read.zoom') return pref('read.zoom') && pref('read.pinch') ? 'مفعّل' : pref('read.zoom') ? 'بلمستين' : pref('read.pinch') ? 'بإصبعين' : 'مطفأ';
+  if (row.id === 'read.bg' && pref('read.dim') < 100) return `${valueText(row.defs[0])}، ${pref('read.dim')}%`;
   return valueText(row.defs[0]);
 }

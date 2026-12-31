@@ -2,7 +2,7 @@
 // القياس بعين المستخدم على المتصفح: tools/ui-qa/transition-judge.mjs
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { DUR, EASE, hold, installTabMotion, repaint, reveal, settled, swapImage, weave } from './motion-system.js';
+import { DUR, EASE, hold, installTabMotion, redraw, repaint, reveal, settled, swapImage, weave } from './motion-system.js';
 
 let calls, frames;
 /** صف رأسي: كل ابن تحت الذي قبله بارتفاعه (data-h)، وداخله كذلك. */
@@ -197,6 +197,29 @@ describe('محتوى يتبدّل في مكانه', () => {
     host().append(...html(card('a')));
     hold(host())();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('إعادة رسم قائمة', () => {
+  const rows = (...names) => `<div class="list">${names.map((x) => `<p>${x}</p>`).join('')}</div>`;
+  it('ما رُسم كما كان عقدته نفسها، وما تغيّر أو أُضيف وحده جديد، والترتيب ترتيب الرسم الأخير', () => {
+    host().append(...html(`<h3>أ</h3>${rows('1', '2', '3')}${rows('ثابت')}`));
+    const [title, , fixed] = host().children, [one, two, three] = host().children[1].children;
+    redraw(host(), () => host().replaceChildren(...html(`<h3>أ</h3>${rows('0', '1', 'اثنان', '3')}${rows('ثابت')}`)));
+    expect(host().textContent).toBe('أ01اثنان3ثابت');
+    expect(host().children[0]).toBe(title);
+    expect(host().children[2]).toBe(fixed);
+    const now = [...host().children[1].children];
+    expect([now[1], now[3]]).toEqual([one, three]);
+    expect(now).not.toContain(two);
+  });
+  it('صفّان متطابقان لا تُستعمل عقدة أحدهما للاثنين، ورسم أول في حاوية فارغة يبقى', () => {
+    host().append(...html(rows('س')));
+    redraw(host(), () => host().replaceChildren(...html(rows('س', 'س'))));
+    expect(host().textContent).toBe('سس');
+    host().replaceChildren();
+    redraw(host(), () => host().append(...html(rows('ص'))));
+    expect(host().textContent).toBe('ص');
   });
 });
 

@@ -170,6 +170,15 @@ class AnimeEngine(context: Context) {
     private fun sourceTitle(id: String): String = runtimeSources[id]?.entry?.name ?: entry(id)?.name ?: "المصدر"
 
 
+    /** إعدادات الإضافة نفسها ومعرّف ملفها. null: لا شاشة لها، أو ليست إضافة Aniyomi. */
+    suspend fun configurable(id: String): Pair<String, eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource>? {
+        val source = loader.obtain(entry(id)?.extension ?: return null)
+        return (source as? eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource)?.let { source.id.toString() to it }
+    }
+
+    /** بعد تغيير إعدادات الإضافة: نسختها المحمّلة قرأت القديم، فيُحمَّل المصدر من جديد عند أول طلب. */
+    fun reload(id: String) = synchronized(this) { adapters.remove(id); loadErrors.remove(id) }
+
     /** المصدر جاهزًا للعمل، أو null مع سبب في [loadErrors]. */
     suspend fun adapter(id: String): AnimeAdapter? {
         runtimeSources[id]?.let { return it.adapter.takeIf { _ -> it.entry.enabled && it.entry.disabledReason == null } }

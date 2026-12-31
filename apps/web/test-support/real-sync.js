@@ -4,14 +4,17 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vi } from 'vitest';
+import { afterAll, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import worker, { hashDeviceSecret } from '../../../services/sync-worker/src/secure-index.ts';
 import { sqliteEnv } from '../../../services/sync-worker/src/test-d1.ts';
 import { createAccount } from '../../../services/sync-worker/src/accounts.ts';
+
+const tempDirs = new Set();
+afterAll(() => { for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true }); tempDirs.clear(); });
 
 const { createSqliteLatestStore } = createRequire(import.meta.url)('../../desktop/latest-store.cjs');
 const PEPPER = 'device-pepper-for-tests-only-32-chars-x';
@@ -83,7 +86,10 @@ export async function device(server, deviceId, userIds) {
       .run(deviceId, userId, hash, 1, 1);
   }
   // مخزن ويندوز الحقيقي (SQLite على القرص). `bridgeMs`: كلفة عبور الجسر لكل نداء (أندرويد وويندوز) عند القياس
-  const latestDb = createSqliteLatestStore({ dir: mkdtempSync(join(tmpdir(), 'vantara-latest-')) });
+  const latestDir = mkdtempSync(join(tmpdir(), 'vantara-latest-'));
+  // يُحذف مع انتهاء ملف الاختبار: تركه ملأ القرص بواحد وعشرين ألف مجلد (31 ديسمبر 2026)
+  tempDirs.add(latestDir);
+  const latestDb = createSqliteLatestStore({ dir: latestDir });
   // `eventMs`: كلفة كتابة كل حدث، والنداءات خلف بعضها كما في جسر أندرويد البطيء
   let line = Promise.resolve();
   const bridge = {

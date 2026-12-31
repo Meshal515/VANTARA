@@ -806,6 +806,30 @@ class ExtensionEnginePlugin : Plugin() {
 
 
 
+    /** إعدادات الإضافة نفسها (ConfigurableSource): قائمة فارغة حين لا شاشة لها. */
+    @PluginMethod
+    fun sourcePreferences(call: PluginCall) = preferences(call) { id, source -> SourcePreferences.read(themed(), id, source::setupPreferenceScreen) }
+
+    @PluginMethod
+    fun setSourcePreference(call: PluginCall) = preferences(call) { id, source ->
+        require(SourcePreferences.write(themed(), id, call.getString("key").orEmpty(), call.data.opt("value"), source::setupPreferenceScreen)) { "SOURCE_PREFERENCE_REFUSED" }
+        // النسخ المحمّلة من هذه الحزمة قرأت القيمة القديمة: تُحمَّل من جديد عند أول طلب
+        val pkg = splitSourceId(requireSourceId(call).substringBefore('#')).first
+        loaded.keys.filter { splitSourceId(it.substringBefore('#')).first == pkg }.forEach { loaded.remove(it) }
+        SourcePreferences.read(themed(), id, source::setupPreferenceScreen)
+    }
+
+    private fun themed() = android.view.ContextThemeWrapper(activity ?: context, com.vantara.app.R.style.AppTheme)
+    private fun preferences(call: PluginCall, run: (String, eu.kanade.tachiyomi.source.ConfigurableSource) -> org.json.JSONArray) {
+        scope.launch {
+            try {
+                val source = obtain(requireSourceId(call))
+                val list = (source as? eu.kanade.tachiyomi.source.ConfigurableSource)?.let { kotlinx.coroutines.withContext(Dispatchers.Main) { run(source.id.toString(), it) } } ?: org.json.JSONArray()
+                call.resolve(JSObject().put("items", list))
+            } catch (t: Throwable) { fail(call, t) }
+        }
+    }
+
     /** تنزيل ⇒ تحقّق بصمة ⇒ تحميل من ملف. يُستدعى مرة، ثم يُخدَم من الذاكرة. */
     @PluginMethod
     fun prepare(call: PluginCall) {

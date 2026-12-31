@@ -80,7 +80,8 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { DUR, SHIFT, releaseMotion, run, weave } from './motion-system.js';
+import { closeOpenMenu, releaseMenu } from './watch-menu.js';
+import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -758,6 +759,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function homeSection() {
     return (homeSection$ ??= createHome({
       get el() { return el; },
+      get listen() { return listen; },
       get openCollection() { return openCollection; },
       get renderStrip() { return renderStrip; },
       get sync() { return sync; },
@@ -792,6 +794,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get emptyState() { return emptyState; },
       get refreshHomeUpdates() { return refreshHomeUpdates; },
       get showAddMangaSource() { return showAddMangaSource; },
+      get catalogWorks() { return catalogWorks; }, get openCatalog() { return openCatalog; },
       get homeCheckedAt() { return homeCheckedAt; }, set homeCheckedAt(v) { homeCheckedAt = v; },
     }));
   }
@@ -1383,7 +1386,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const sort = q('chapterSort')?.querySelector('span');
     if (sort) sort.textContent = state.chapterNewestFirst ? 'الأحدث أولًا' : 'الأقدم أولًا';
     const nextKey = chapterKeyOf(ref, next);
-    state.chaptersPainted = { ref, nextKey };
+    const again = state.chaptersPainted?.work === w; // العمل نفسه (رجوع من القارئ): صفوفه الباقية هي نفسها
+    state.chaptersPainted = { ref, nextKey, work: w };
     const parts = [];
     for(const source of w._lockedSources??[]){
       const note=el('p','chapter-locked-note');
@@ -1440,7 +1444,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const panel = q('chapterPanel');
     // أول فصول تحل محل الهيكل والصفحة ظاهرة: تظهر في مكانه بتلاشٍ واحد، لا دفعة
     const fromSkeleton = Boolean(panel.querySelector(':scope > [aria-busy="true"]'));
-    panel.replaceChildren(...parts);
+    if (again && !fromSkeleton) redraw(panel, () => panel.replaceChildren(...parts)); else panel.replaceChildren(...parts);
     if (fromSkeleton && currentPage() === 'detail') settleIn(panel);
   }
   // ‹5› shell/chapter-translation.js: declarations that were here moved with the section above
@@ -1709,21 +1713,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get downloadsDeps() { return experienceSection().downloadsDeps; },
       get q() { return q; },
       get closeDetailMenu() { return closeDetailMenu; },
-      get detailMenuAway() { return detailMenuAway; }, set detailMenuAway(v) { detailMenuAway = v; },
     }));
   }
   function openMangaDownload() { return workBarSection().openMangaDownload.apply(this, arguments); }
   function toggleDetailMenu() { return workBarSection().toggleDetailMenu.apply(this, arguments); }
-  let detailMenuAway = null;
   function closeDetailMenu() {
+    if (q('detailMenu')?.classList.contains('open')) releaseMenu();
     q('detailMenu')?.classList.remove('open');
     q('detailScrim')?.classList.remove('open');
     q('detailTools')?.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'false');
-    if (detailMenuAway) {
-      document.removeEventListener('pointerdown', detailMenuAway, true);
-      document.removeEventListener('keydown', detailMenuAway, true);
-      detailMenuAway = null;
-    }
   }
 
   // ── «المعرض»: تبويبات الفصول وعن العمل ومشابهة ──
@@ -1996,9 +1994,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
       get writeSection() { return writeSection; }, get applySection() { return applySection; }, get titleOf() { return titleOf; }, get genreLabel() { return librarySection().genreLabel; }, get state() { return state; },
-      get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; },
+      get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; }, get workFromRef() { return workFromRef; },
     }));
   }
+  // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج من مكان بلاطته (home-catalogs.js)
+  const catalogWorks = (spec) => discoverShell()?.libraryItems(spec) ?? [];
+  const openCatalog = (spec, from = null) => (discoverShell() ? discoverShell().catalog(spec, from) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
   let cinemaPager = null;
   const unifiedDiscover = createUnifiedDiscover({
     el, glyph,
@@ -2690,7 +2691,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(accountSecuritySection().MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
-    if (accountSecuritySection().MAIN_PAGES.includes(id)) state.stack = [];
+    // وجهات الشريط بداية طريق جديد. و«الاجتماع» ليس منها: يُفتح من جرس أو ملف أو قائمة، والرجوع منه إلى من فتحه
+    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') state.stack = [];
     else if (push && from !== id) state.stack.push(from);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
@@ -3129,7 +3131,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   function renderSettings() {
     releaseLivePreview();
-    if (!wideSettings()) return renderSettingsInto(currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null, null);
+    if (!wideSettings()) {
+      const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
+      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم
+      return pane ? renderSettingsInto(pane, null) : redraw(q('settingsBody'), () => renderSettingsInto(null, null));
+    }
     const host = q('settingsBody');
     if (!host) return;
     if (!categoryOf(state.settingsWide) || (state.settingsWide === 'serverManage' && !settingsOwner())) state.settingsWide = shownCategories().find((c) => c.id === 'watch')?.id ?? shownCategories()[0].id;
@@ -3174,7 +3180,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       for (const r of box.querySelectorAll('.setting')) out.push({ cat: id, in: c.title, icon: c.icon, title: r.querySelector('strong')?.textContent ?? '', text: r.dataset.about ?? '' });
     }
     for (const [title, text] of [['النمط', 'صفحة العمل شكل المانجا الأنمي السينما كلاسيكي المعرض الملف ويبتوني المحور المنصة'], ['البنر', 'السينمائي الهادي المتوسع الرئيسية'], ['اللون', 'لون القسم أبيض ذهبي أزرق أحمر ألوان'], ['الخلفية', 'أسود صافٍ داكن OLED زجاجي'], ['الحركة', 'أنيميشن تقليل'], ['التوحيد', 'توحيد المحتوى النمط الموحد']]) out.push({ cat: 'appearance', title, text });
-    for (const [title, text] of [['ترتيب صفوف الرئيسية', 'اسحب رتب رئيسيتي'], ['إخفاء صف من الرئيسية', 'أظهر رئيسيتي'], ['مصدر البنر', 'كتالوج رئيسيتي'], ['اسم الصف وشكله', 'أغلفة عريض مرقم رئيسيتي']]) out.push({ cat: 'myHome', in: 'رئيسيتي', icon: 'home', title, text });
+    for (const [title, text] of [['ترتيب صفوف الرئيسية', 'اسحب رتب رئيسيتي'], ['أضف كتالوجًا إلى الرئيسية', 'تصنيف قائمة مجموعة بلاطة صورة gif svg رئيسيتي'], ['إخفاء صف من الرئيسية', 'أظهر رئيسيتي'], ['مصدر البنر', 'كتالوج رئيسيتي'], ['اسم الصف وشكله', 'أغلفة عريض مرقم رئيسيتي']]) out.push({ cat: 'myHome', in: 'رئيسيتي', icon: 'home', title, text });
     return out;
   }
   // إضافة جديدة: كتالوجاتها تُعرض للاختيار بعد أن تنهي شاشة الإضافات رسالتها
@@ -3218,9 +3224,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       });
     }
     // صفحات الضبط من تعريفات prefs: تحفظ وتحدّث نفسها
-    if (tune.isTune(pane)) tune.render(body, pane, { wide, openRow: settingsRow });
+    const tuned = () => { if (tune.isTune(pane)) tune.render(body, pane, { wide, openRow: settingsRow }); };
     if (isStudio(pane)) return void renderLook(body, wide);
+    // «المحتوى»: الإضافات والتحميلات أولًا، ثم ضبط التحميل
+    if (pane !== 'content') tuned();
     settingsPages().render(pane, body);
+    if (pane === 'content') tuned();
   }
   /** «المظهر»: «الشكل» و«رئيسيتي»، كلاهما بمعاينة حية يحفظ ويحدّثها بنفسه بلا إعادة رسم الصفحة. */
   function renderLook(body, wide) {
@@ -3228,6 +3237,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       el, glyph, toast, patchAppearance, wide, section: root.dataset.section, account: sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime,
       // المظهر يغيّر الألوان فقط؛ البنية وحدها تعيد التجربة (الشريط والرئيسية)
       apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
+      openSheet, closeSheet, genreAr, catalogWorks, shelfSizes: (worlds) => discoverShell()?.shelfSizes(worlds) ?? {},
       works: myWorks, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
       onChange: () => { refreshHomeRows(); pushHomeLayout(); },
       scope: sync.localMode ? null : {
@@ -4024,6 +4034,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     data: {
       plan: () => homePlan('unified', sync.user?.userId ?? null),
       addons: { account: () => sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime },
+      catalogWorks,
       continue: () => unifiedFeed(collectItems((t, pick) => sync.rows(t, pick), { userId: me(), cinemaTypes: readJson('vantara.cinema.types.v2', {}) })),
       animeHome: () => experienceSection().unifiedData.anime,
       cinema: () => experienceSection().unifiedData.cinema,
@@ -4064,6 +4075,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     },
     open: {
       item: (it) => openUnified(it),
+      catalog: openCatalog,
       manga: openManga,
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
@@ -4219,8 +4231,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
     if (closeSheet() || closeDrawer() || room.close() || profile?.closeNote()) return true;
-    // صفحة العمل: قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
-    if (currentPage() === 'detail' && q('detailMenu')?.classList.contains('open')) return closeDetailMenu() ?? true;
+    // صفحة العمل (الأقسام الثلاثة): قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
+    if (closeOpenMenu()) return true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
     return goBack();
   }
@@ -4418,6 +4430,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   // «التحميلات»: الصفحة وورقة البدء ومدخلها في ترويسة مكتبتي (downloads.js)
   const downloadsUI = createDownloadsUI({
+    openDownloadSettings: () => openSetting('content'),
     root, q, el, toast, openSheet, closeSheet, currentPage,
     // «حذف المقروء/المشاهَد»: من علامات حسابك نفسها (مفتاح فصل المانجا هو مفتاح التنزيل)
     consumed: (item) => {
@@ -4460,7 +4473,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
-    openUpdates: (section) => openUpdates(section),
+    openUpdates: (section) => openUpdates(section), catalogWorks, openCatalog,
     addonRuntime: deps.addonRuntime,
     // عمل برقم IMDb في كتالوج أنمي: صفحته في السينما
     openCinema: (m) => openCinemaRef(`cinema:${m.id}`, { title: m.title, cover: m.poster, type: m.type ?? null }),
@@ -4501,7 +4514,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // ترشيح فيلم أو مسلسل: نفس ورقة المانجا والأنمي، بمرجع `cinema:` يفتحه المجلس في قسمه
     share: (work) => recommendWork(work),
     room: sync.localMode ? null : (work) => room.openRoom({ ...work, at: work.at ?? room.placeOf(work.ref) }),
-    openUpdates: (section) => openUpdates(section),
+    openUpdates: (section) => openUpdates(section), catalogWorks, openCatalog,
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
