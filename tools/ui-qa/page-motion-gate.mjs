@@ -13,7 +13,7 @@ const DOORS = [
   ['اكتشف ← تصنيف', '#worldDiscover .dw-door', 'discover'],
   ['اكتشف ← مشهد عريض', '#worldDiscover .dw-because-head', 'discover'],
   ['تصنيف ← عمل', '#discoverList .dw-po', 'discoverList'],
-  ['تصنيف ← عمل ثانٍ', '#discoverList .dw-po:nth-of-type(3)', 'discoverList'],
+  ['تصنيف ← عمل ثانٍ', '#discoverList .dw-po ~ .dw-po ~ .dw-po', 'discoverList'],
 ];
 const a = await openApp({ size, section: 'manga', slow: 1 });
 const cdp = await a.page.context().newCDPSession(a.page);
@@ -27,7 +27,8 @@ const film = (sel) => a.run((s) => new Promise((done) => {
     const n = document.querySelector(s);
     n.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const r = n.getBoundingClientRect();
-    (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button, a, [role=button]') ?? n).click();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    (n.contains(hit) ? hit.closest('button, a, [role=button]') : n).click();
   } else window.__shell.handleBack();
   const alpha = (n) => { let o = 1; for (let x = n; x?.nodeType === 1; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
   const STILL = 'h1, input:not([type=file]), [role=tablist], [data-act=back], .dw-back, .aw-bar button';

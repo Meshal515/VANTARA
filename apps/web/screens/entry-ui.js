@@ -210,6 +210,12 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   const hold = holdWorld();
   hold.world.node.classList.add('eworld--over');
   document.body.append(veil);
+  // شاشة الدخول نفسها تبقى تحت الستار حتى يكتمل: كانت الرئيسية تحل محلها في إطار، فيختفي الوجه والأزرار فجأة
+  const gate = document.querySelector('.gate');
+  const drop = () => { left?.disconnect(); if (gate?.parentElement === document.body) gate.remove(); };
+  const left = gate && typeof MutationObserver === 'function' ? new MutationObserver(() => { if (gate.isConnected) return; left.disconnect(); gate.inert = true; gate.style.zIndex = '999'; veil.before(gate); }) : null;
+  left?.observe(gate.parentElement, { childList: true });
+  setTimeout(drop, DUR.exit + 20);
   run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
   const born = performance.now();
   let ended = false;
@@ -224,7 +230,7 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
     run(veil, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, fill: 'forwards', onDone: () => veil.remove() });
     setTimeout(() => veil.remove(), DUR.small + 400); // حركة أوقفها النظام لا تترك الستار
     if (!page) return;
-    pageIn(page);
+    pageIn(page, { alone: true }); // الستار قد غطى من قبل: تظهر من أول إطار
     const dock = document.querySelector('.v35 #bottomNav:not([hidden])');
     if (dock) dockIn(dock);
   };
@@ -240,6 +246,7 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
       if (ended) return;
       ended = true;
       clearTimeout(timer);
+      drop();
       veil.remove();
       hold.world.node.classList.remove('eworld--over');
       hold.world.to(currentWorld() === hold.world ? 'gate' : 'welcome');
