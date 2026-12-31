@@ -85,10 +85,13 @@ async function journey(name, run) {
   if (ONLY && !ONLY.test(name)) return;
   await attempt(name, run);
 }
+/** أطول رحلة سليمة دقيقتان. ما تجاوز أربعًا عالق: يسقط بدليله ولا يحبس ما بعده (رحلة علقت 12 دقيقة بلا سطر واحد، 31 ديسمبر 2026). */
+const JOURNEY_LIMIT = 240_000;
+const inTime = (work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error(`علقت أكثر من ${JOURNEY_LIMIT / 60_000} دقائق`)), JOURNEY_LIMIT); })]).finally(() => clearTimeout(t)); };
 async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
-    const detail = await run();
+    const detail = await inTime(run());
     results.push({ name, ok: true, ms: Date.now() - started, ...detail });
     console.log(`✓ ${name} (${Date.now() - started}ms)`);
   } catch (error) {
