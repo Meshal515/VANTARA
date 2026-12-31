@@ -19,12 +19,12 @@ export function seedHistory(count) {
 /** ما على الشاشة الآن. `mark`: عقد هذه اللقطة تُعلَّم، فتُعرف بعد الرجوع أهي نفسها. */
 export function readScreen(mark) {
   const seen = (n) => { const r = n.getBoundingClientRect(); return r.width > 4 && r.bottom > 0 && r.top < innerHeight && n.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }); };
-  const nodes = [...document.querySelectorAll('.page.active .an-hc, .page.active .setting, .page.active .pf-card')].filter(seen);
+  const nodes = [...document.querySelectorAll('.page.active .an-hc, .page.active .sg-row, .page.active .pf-card')].filter(seen);
   if (mark) for (const n of nodes) n.__journey = mark;
   return {
     page: document.querySelector('.page.active')?.id, y: Math.round(scrollY), nodes: nodes.length, marks: nodes.map((n) => n.__journey ?? null),
     tab: [...document.querySelectorAll('.page.active .library-tab.active, .page.active .pf-tab.is-on')].filter(seen).map((n) => n.textContent.trim()).join(),
-    menu: Boolean(document.querySelector('.page.active .aw-menu.open')), drawer: Boolean(document.querySelector('.drawer.open')), note: [...document.querySelectorAll('.pf-note')].some(seen), exited: Boolean(window.__exited),
+    menu: Boolean(document.querySelector('.page.active .aw-menu.open')), drawer: Boolean(document.querySelector('#drawerBackdrop.open')), note: [...document.querySelectorAll('.pf-seal-note')].some(seen), exited: Boolean(window.__exited),
   };
 }
 const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
@@ -69,8 +69,17 @@ export async function backJourney({ page, pressBack }) {
   done.push(await back('قائمة المزيد في صفحة العمل', async () => { await click(page, '.page.active .aw-tools [aria-haspopup]'); await wait(700); }));
   await pressBack(); await wait(1200);
 
+  // رفوف الملف: ثلاثة أعمال إلى المفضلة والقائمة من ⋮ البطاقة، كما يضيفها المستخدم
+  await page.evaluate(async () => {
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const i of [0, 1, 2]) for (const key of ['favorite', 'list']) {
+      document.querySelectorAll('#animeLibrary .an-hc .cw-more')[i].click(); await pause(500);
+      document.querySelector(`#sheetBody .sheet-item[data-key="${key}"]`).click(); await pause(500);
+    }
+  });
+
   await click(page, '#bottomNav [data-arg="settings"]'); await wait(1200);
-  done.push(await back('فئة من الإعدادات', async () => { await click(page, '.page.active .setting', 'التحميلات والتخزين'); await wait(1200); }));
+  done.push(await back('فئة من الإعدادات', async () => { await click(page, '.page.active .sg-row, .page.active .setting', 'الإشعارات'); await wait(1200); }));
   done.push(await back('ملفي من الإعدادات', async () => { await page.evaluate(() => document.querySelector('[data-act="drawerNavigate"][data-arg="profile"]').click()); await wait(1800); }));
 
   // الملف: تبديل القسم والرجوع إليه لا يبني غلافًا، وشرح القفل يُغلق وحده
@@ -83,7 +92,7 @@ export async function backJourney({ page, pressBack }) {
     tabs[0].click(); await pause(900);
     return { tabs: tabs.length, other, same: was.length > 0 && cards().every((n, i) => n === was[i]) };
   });
-  if (kept.tabs > 1 && !(kept.other && kept.same)) throw new Error(`تبويبات الملف: ${JSON.stringify(kept)}`);
-  if (await page.evaluate(() => Boolean(document.querySelector('.pf-tab-box .pf-seal')))) done.push(await back('شرح القفل', async () => { await click(page, '.pf-tab-box .pf-seal'); await wait(700); }));
+  if (!(kept.tabs > 1 && kept.other && kept.same)) throw new Error(`تبويبات الملف: ${JSON.stringify(kept)}`);
+  if (await page.evaluate(() => Boolean(document.querySelector('.pf-seal')))) done.push(await back('شرح القفل', async () => { await click(page, '.pf-seal'); await wait(700); }));
   return { done, kept };
 }

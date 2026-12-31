@@ -193,6 +193,7 @@
     /* الغلاف الصغير يكرر العمل بجانب صورته ويقص اسمه: الاسم يأخذ السطر */
     .v35.v35 .hs-resume > [data-shelf] .ah-cw-poster { display: none; }
     .v35.v35 .hs-resume > [data-shelf] :is(.ah-cw-name > b, .cn-wide-title) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; white-space: normal; }
+    .v35.v35.v35 .hs-resume > [data-shelf] :is(.ah-cw-meta, .cn-wide-sub) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; }
     /* أقل من أربعة بجانب المشهد: عمود واحد بارتفاعه، كل بطاقة تكبر حتى تملأ نصيبها. ولا أحد بجانبه: السطر كله له */
     :is(.v35, #cl #cl) .hs-resume > [data-shelf]:not(:has(> :nth-child(4))) { --side: 1; }
     .v35.v35 .hs-resume:has(> [data-shelf][hidden]) > .hs-lead-box { grid-column: 1 / -1; }
@@ -214,7 +215,6 @@
   :is(.v35, #cl #cl) [data-shelf] > * > .uv-slot-title { margin-top: var(--sp-2); }
 
   /* تشكيلة اليوم تحت بنر الأنمي: أعمدة كاملة على هامش الصفحة. وحين يتسع نصيب الغلاف يقف اسمه بجانبه بدل أن يتضخم */
-  .v35 .ah-cover-name { display: none; }
   :is(.v35, #cl #cl) .ah-lineup {
     --gap: var(--sp-12);
     container: lineup / inline-size;

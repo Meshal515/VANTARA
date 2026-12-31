@@ -13,6 +13,7 @@
  */
 
 import { packFor, packId, packs } from './lettering.js';
+import { basePack, customized, voicedPack } from './tune/lettering.js';
 
 const KEY = 'vantara.translate.settings';
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'auto', speed: 'smart', review: true });
@@ -96,8 +97,10 @@ export function chosenPack(ref, storage = globalThis.localStorage) { const id = 
 export const choosePack = (ref, pack, storage = globalThis.localStorage) => writeLook(ref, { pack }, storage);
 export function packOf(ref, storage = globalThis.localStorage) {
   const look = readLooks(storage)[ref];
-  return chosenPack(ref, storage) ?? packFor(look?.genre, { quiet: look?.quiet === true, face: look?.face ?? look?.auto });
+  return voicedPack(chosenPack(ref, storage) ?? basePack() ?? packFor(look?.genre, { quiet: look?.quiet === true, face: look?.face ?? look?.auto }));
 }
+/** الحزمة حين تغلب ما رُسم سابقًا: اختارها للعمل، أو غيّر خطًا أو صوتًا في الإعدادات. ما حُفظ بغيرها يُرسم من جديد بلا ترجمة. */
+export const forcedPack = (ref, storage = globalThis.localStorage) => (chosenPack(ref, storage) || customized() ? packOf(ref, storage) : null);
 /** أعمال تجاور هذا في قراءتك: لا يأخذ عملان منها خطًا واحدًا ما دام غيره يناسب. */
 const NEIGHBOURS = 6;
 /** طابع العمل كما وصل مع صفحة (`body.work`): عالمه، وهل هو واقعي هادئ، وخطه. رد بلا أحدها لا يمحو ما عُرف. */

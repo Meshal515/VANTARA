@@ -3582,7 +3582,9 @@ html[dir='rtl'] .v35 .aw-menu::before {
 .v35 .ah-cover--aired .ah-cover-img img { filter: brightness(0.6) saturate(0.7); }
 .v35 .ah-cover > b { display: block; margin-top: var(--sp-8); font-size: var(--fs-meta); font-weight: var(--fw-title); font-variant-numeric: tabular-nums; }
 .v35 .ah-cover--aired > b { color: var(--text-2); }
-.v35 .ah-cover-st { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-2); font-size: var(--fs-caption); color: var(--text-3); white-space: nowrap; }
+/* اسم العمل بجانب غلافه: للشاشة العريضة جدًا وحدها (card-life.css) */
+.v35 .ah-cover-name { display: none; }
+.v35 .ah-cover-st { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 .v35 .ah-cover--soon .ah-cover-st,
 .v35 .ah-cover--now .ah-cover-st { color: var(--accent-text); font-weight: var(--fw-strong); }
 .v35 .ah-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

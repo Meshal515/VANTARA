@@ -450,6 +450,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const sheetController = createSheetController(q('sheet'), q('sheetBody'));
   const openSheet = sheetController.open;
   const closeSheet = sheetController.close;
+  /** ورقة فُتح منها عمل: الرجوع من العمل إليها لا إلى الصفحة تحتها. `open(top)` يعيدها بموضع تمريرها. */
+  let sheetReturn = null;
+  const leaveSheet = (open) => { sheetReturn = { page: currentPage(), depth: state.stack.length, top: q('sheetBody').scrollTop, open }; closeSheet(); };
   function sheetItem(icon, label, run, { pressed, danger } = {}) {
     const b = el('button', `sheet-item${danger ? ' sheet-item--danger' : ''}`);
     b.type = 'button';
@@ -2355,6 +2358,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get openNativeAddonSource() { return openNativeAddonSource; },
       get goBack() { return goBack; },
       get openSheet() { return openSheet; },
+      get leaveSheet() { return leaveSheet; },
       get closeSheet() { return closeSheet; },
       get sheetItem() { return sheetItem; },
       get applySection() { return applySection; },
@@ -2692,7 +2696,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
     // وجهات الشريط بداية طريق جديد. و«الاجتماع» ليس منها: يُفتح من جرس أو ملف أو قائمة، والرجوع منه إلى من فتحه
-    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') state.stack = [];
+    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') { state.stack = []; sheetReturn = null; }
     else if (push && from !== id) state.stack.push(from);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
@@ -2895,6 +2899,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var socialSection$;
   function socialSection() {
     return (socialSection$ ??= createSocial({
+      get openSettingsPane() { return openSettingsPane; },
       get q() { return q; },
       get emptyState() { return emptyState; },
       get state() { return state; },
@@ -2942,9 +2947,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     // الكمبيوتر: الاستوديو يأخذ مكان قائمة الفئات، فالرجوع منه إليها
     if (wideSettings() && (isStudio(state.settingsWide) || upOf(state.settingsWide))) { state.settingsWide = upOf(state.settingsWide); renderSettings(); return true; }
-    const prev = state.stack.pop();
+    const prev = state.stack.pop(), sheet = sheetReturn;
     if (prev) {
       showPage(prev, { push: false });
+      if (sheet && sheet.page === prev && sheet.depth === state.stack.length) { sheetReturn = null; void sheet.open(sheet.top); }
       if (unifiedReturn && prev === unifiedReturn.page && root.dataset.content === 'unified') {
         const surface = unifiedSurfaces()[unifiedReturn.kind];
         // showPage holds the outgoing work opaque while this origin fades in.
@@ -3071,7 +3077,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ───────────────────────── الإعدادات ─────────────────────────
   // الترتيب في settings-center.js، والصفحات في settings/pages.js وserver-page.js، والضبط في settings/tune.js. هنا فتحها ووصلها.
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
-  const tune = createTune({ el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
+  const tune = createTune({ openPage: (id) => openSettingsPane(id), el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
   teardown.push(() => tune.destroy());
   // الكمبيوتر: القائمة عمود ثابت والصفحة بجانبها. الجوال: صفحة لكل اسم
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
@@ -3172,7 +3178,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */
   function settingsIndex() {
     const out = [];
-    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), 'advanced']) {
+    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), ...(supports('translation') ? ['letters'] : []), 'torrent', 'advanced']) {
       if (tune.isTune(id)) out.push(...tuneIndex(id));
       if (!settingsPages().has(id)) continue;
       const box = el('div'), c = categoryOf(id);
@@ -4224,6 +4230,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
   /** زرّ الرجوع (أندرويد وEsc): الورقة ثم الدرج ثم الصفحة السابقة. */
   function handleBack() {
+    if (cardLife.opened) return cardLife.close() ?? true; // نافذة البطاقة فوق كل صفحة: زر الرجوع في التابلت يعيدها إلى غلافها
     if (editor?.open) return editor.handleBack();
     if (unifiedSearch.close()) return true;
     if (unifiedDiscover.back()) return true;

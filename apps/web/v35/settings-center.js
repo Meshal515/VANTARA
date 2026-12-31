@@ -22,6 +22,8 @@ export const CATEGORIES = Object.freeze([
 const INNER = Object.freeze([
   { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', words: 'الأعضاء الدعوات الطلبات مفتاح الترجمة لوحة المالك' },
   { id: 'trust', icon: 'users', title: 'الاسترداد والثقة' },
+  { id: 'letters', icon: 'edit', title: 'خط الترجمة', parent: 'read' },
+  { id: 'torrent', icon: 'magnet', title: 'التورنت', parent: 'watch' },
   { id: 'storage', icon: 'downloads', title: 'المساحة', parent: 'content' },
   { id: 'advanced', icon: 'sliders', title: 'المتقدم', parent: 'about' },
 ]);

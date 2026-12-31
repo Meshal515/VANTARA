@@ -16,7 +16,7 @@
 import { chapterLang } from './works.js';
 import { TRANSLATE_ERRORS, forgetPage } from '../lib/translate.js';
 import { packId } from '../lib/lettering.js';
-import { choosePack, chosenPack, onTranslateSettings, packOf, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
+import { choosePack, chosenPack, forcedPack, onTranslateSettings, packOf, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
 import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
@@ -337,7 +337,7 @@ export function createReaderTranslation(deps) {
     seriesRef: ref, seriesTitle: title, sourceId: seg.row.sourceId, chapterKey: keyOf(seg.row),
     chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
     pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: askedLang(seg.row.lang), runId,
-    ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}), ...(chosenPack(ref) ? { pack: chosenPack(ref) } : {}),
+    ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}), ...(forcedPack(ref) ? { pack: forcedPack(ref) } : {}),
   });
 
   /** صفحة في خط الصفحة السريعة: عربيها يُعرض وهو يصل، والصورة النهائية تتبعه. */
