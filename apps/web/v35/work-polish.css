@@ -45,7 +45,7 @@
 .v35 #detail .mw-ranges button.on { background: none; color: var(--text-1); font-size: var(--fs-body-lg); font-weight: var(--fw-title); }
 /* 66px: يتسع لـ«262.5» بمقاسه؛ كان يخرج من عموده 8px (رحلة المحاكي) */
 .v35 #detail .mw-ch-open { grid-template-columns: 66px minmax(0, 1fr); padding: var(--sp-12) 0; }
-.v35 #detail .mw-ch .n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: var(--fs-title-lg); letter-spacing: 0; text-align: start; }
+.v35 #detail .mw-ch .n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: var(--fs-title); letter-spacing: 0; text-align: start; }
 .v35 #detail .mw-ch .n.long { font-size: var(--fs-title-sm); }
 .v35 #detail .mw-ch .t b { font-size: var(--fs-body-lg); }
 .v35 #detail .mw-ch .t > span { margin-top: var(--sp-2); font-size: var(--fs-meta); font-weight: var(--fw-text); color: var(--text-2); }

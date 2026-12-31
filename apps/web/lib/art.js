@@ -14,6 +14,7 @@
  * الترحيل: قرار محفوظ بالصيغة السابقة (vantara.manga.art.v2) يُقرأ ولا يُمسح.
  */
 import { chooseBanner, chooseCover, probe as probeImage } from './manga-art.js';
+import { storageFor } from './roomy-storage.js';
 import { saveWithRelief } from './storage-relief.js';
 
 const KEY = 'vantara.art.v1';
@@ -29,7 +30,7 @@ export const isOfficialArt = (url) => /\/\/s\d+\.anilist\.co\/|\/\/img\.anili\.s
 /**
  * @param {{ storage?: Storage|null, probe?: (url: string, ms?: number) => Promise<{url:string,width:number,height:number}|null> }} [o]
  */
-export function createArtStore({ storage = globalThis.localStorage ?? null, probe = probeImage, refsOf = (id) => [id] } = {}) {
+export function createArtStore({ storage = storageFor(KEY), probe = probeImage, refsOf = (id) => [id] } = {}) {
   let all = null;
   let legacy = undefined;
   const read = () => {
