@@ -2903,9 +2903,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // صفحة لم تُبنَ من قبل تُبنى الآن، مخفيةً وقبل أي كتابة في الصفحتين: كانت تُبنى بعد إطار من الضغطة، فيُحسب أسلوبها مرتين وتنتظرها
     // الحركة. وما بُني يظهر كما تُرك، ويُحدَّث حين يصل (`refresh`)
     const libraryOf = `${root.dataset.content}|${root.dataset.section}|${me()}`;
+    if (from !== id && !sectionSwitch) expectArrival(q(id));
     const newLibrary = id === 'library' && from !== id && !librariesBuilt.has(libraryOf);
     if (newLibrary) { librariesBuilt.add(libraryOf); renderActiveLibrary(); }
     if (id === 'settings' && from !== id && !wideSettings()) { usageAsked = false; renderSettings('settings'); }
+    const newDiscover = id === 'discover' && from !== id && push && Boolean(discoverShell());
+    if (newDiscover) discoverShell().show();
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
     const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
@@ -2980,7 +2983,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       requestAnimationFrame(() => setTimeout(() => { if (request === pageMotionRequest && currentPage() === id) fn(); }, 0));
     };
     if (id === 'library' && !newLibrary) refresh(renderActiveLibrary);
-    if (id === 'discover') afterDock(() => {
+    if (id === 'discover' && !newDiscover) afterDock(() => {
       if (discoverShell()) return discoverShell().show();
       if (root.dataset.content === 'unified') return unifiedDiscover.render(q('unifiedDiscover'));
       if (inAnime) anime.showDiscover();

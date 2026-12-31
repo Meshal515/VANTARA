@@ -8,8 +8,8 @@
  * أول مرة يُقرأ كاملًا، والقراءات كل قراءة كاملة. «مقروء» = خُمس الفصل ووقت فعلي، والخادم يتحقق.
  */
 
+import { weaveSeen } from './arrival.js';
 import { sectionOfRef } from './anime-account.js';
-import { weave } from './motion-system.js';
 import { createShelves } from './profile/shelves.js';
 import { createSeals } from './profile/seal.js';
 import { glyph, iconButton } from './icons.js';
@@ -561,7 +561,7 @@ export function createProfile(ctx) {
     const now = JSON.stringify(says);
     if (page.said[key] === now) return;
     page.said[key] = now;
-    weave(host, change);
+    weaveSeen(host, change);
   }
 
   /** ما يصل بعد الرسم: الحضور والأرقام وأفضل خمسة. */

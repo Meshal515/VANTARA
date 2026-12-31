@@ -6,6 +6,7 @@
  *
  * الأرقام من insights-model.js، والوقت من `/v1/insights/:id` وحده. ومن يراها: lib/insight-privacy.js، والحكم في الخادم.
  */
+import { weaveSeen } from './arrival.js';
 import { AUDIENCES, insightChoice, insightFields, totalFields, totalShown } from '../lib/insight-privacy.js';
 import { glyph } from './icons.js';
 import { reduced, weave } from './motion-system.js';
@@ -153,7 +154,7 @@ export function createPersonInsights({
     const works = r?.locked ? [] : worksOf({ content: contentOf(person), units: mine() ? units : [], filter, hidden: hidden() }), max = works[0]?.activeMs || 0, most = Math.max(1, ...works.map((w) => w.completed));
     const said = r?.locked ? sealed() : el('p', 'ins-quiet', r || mine() ? 'لا وقت مسجّل هنا بعد.' : 'لم تصل أعماله. أعد المحاولة بعد قليل.');
     const next = works.length ? shelfOf(title, works, (w) => (max ? w.activeMs / max : w.completed / most)) : [el('h2', null, title), said];
-    weave(at, () => at.replaceChildren(...next));
+    weaveSeen(at, () => at.replaceChildren(...next));
   }
   /** وصل جديد والصفحة مفتوحة: يتغيّر ما تغيّر في مكانه. */
   function refresh() { if (!person || !at.firstChild) return; readMine(); draw(); }

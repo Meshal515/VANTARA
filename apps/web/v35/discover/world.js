@@ -4,6 +4,7 @@
  *
  * كل مقطع بتركيب مختلف عمدًا: لا رف أغلفة يتكرر. والبحث صفحة وحده (search.js).
  */
+import { whenArrived } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { addonPages } from '../../lib/addon-pages.js';
 import { catalogKey, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
@@ -366,7 +367,11 @@ export function createDiscoverWorld(ctx) {
     feed ??= savedFeed();
     if (feed) paintBody();
     scene.refresh();
-    if (!fresh(feed)) void refresh();
+    if (!fresh(feed)) {
+      paintEmpty();
+      // الطلب ومعالجة ردوده (مئات الأعمال) بعد أن تصل الصفحة: هيكلها حاضر من أول إطار
+      whenArrived(q('discover'), () => void refresh(), { calm: true });
+    }
     offDepth ??= mountDepth('discover', 'scene', { hero: scene.host, scope: '.v35 #worldDiscover', styleId: 'discover-depth', spanOf: () => scene.host.offsetHeight, active: () => ctx.currentPage() === 'discover', hostOf: () => ui.root, prefix: 'dw' });
   }
   return {

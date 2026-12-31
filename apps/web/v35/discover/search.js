@@ -2,8 +2,8 @@
  * البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
+import { weaveSeen, whenArrived, whenStill } from '../arrival.js';
 import { GENRES, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
-import { weave } from '../motion-system.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
 export function createSearchPage(ctx) {
@@ -48,7 +48,7 @@ export function createSearchPage(ctx) {
       s.append(row);
       out.unshift(s);
     }
-    if (ui.results.childElementCount) weave(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
+    if (ui.results.childElementCount) weaveSeen(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
   }
   /** عشرة أعمال بترتيبها: الرقم كبير خلف غلافه، تسحبها بإصبعك. */
   function topTen(items) {
@@ -233,6 +233,13 @@ export function createSearchPage(ctx) {
     /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي، بطاقة من رفيق): يُكتب في الحقل ويُطلب فورًا. */
     open({ focus = true, world: from = 'all', query: asked = null } = {}) {
       if (!ui) build();
+      const page = q('search');
+      // ما تُفتح عليه يُبنى قبل أن تُظهر، ولوحة المفاتيح تفتح حين تصل: كانت تفتح في منتصف دخولها فتقص الشاشة وهي تتحرك
+      if (!asked && !query) {
+        world = WORLDS.some(([k]) => k === from) ? from : 'all';
+        ui.worlds.set(world);
+        idle();
+      }
       ctx.showPage('search');
       if (asked) {
         world = WORLDS.some(([k]) => k === from) ? from : 'all';
@@ -240,13 +247,8 @@ export function createSearchPage(ctx) {
         ui.input.value = asked;
         return void setQuery(asked, { now: true });
       }
-      if (!query) {
-        world = WORLDS.some(([k]) => k === from) ? from : 'all';
-        ui.worlds.set(world);
-        idle();
-        if (!feed()) void readyFeed().then((got) => { starting = got; if (!query) idle(); }, () => {});
-      }
-      if (focus) setTimeout(() => ui.input.focus(), 60);
+      if (!query && !feed()) whenArrived(page, () => void readyFeed().then((got) => { starting = got; if (!query) whenStill(page, idle); }, () => {}), { calm: true });
+      if (focus) whenArrived(page, () => ui.input.focus());
     },
     state: () => ({ world, query }),
     destroy() { controller?.abort(); clearTimeout(timer); clearTimeout(later); clearTimeout(saying); },

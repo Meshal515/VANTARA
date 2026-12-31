@@ -765,7 +765,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime.css` ~4.0kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +16
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +26 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
-- `arrival.js` ~80L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, whenStill, whenSeen, paintSays — tests: arrival.test.js
+- `arrival.js` ~80L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, whenStill, whenSeen, paintSays, weaveSeen — tests: arrival.test.js
 - `card-life.css` ~450L — ═════════════ البطاقات على الكمبيوتر والآيباد (card-life.js، card-window.js، card-paths.js) ═════════════ — tests: card-paths.test.js
 - `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +8 — tests: card-facts.test.js, card-life.test.js, profile-page.test.js
 - `card-paths.js` ~250L — التنقل بين البطاقات على الكمبيوتر والآيباد: صفوف تتقلب صفحةً صفحة بسهمين يظهران عند المرور، والأسهم في لوحة… — exports: SHELVES, neighbour, pageStep, installCardPaths — tests: card-paths.test.js
@@ -944,7 +944,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `host.js` ~40L — ما تعرفه القشرة عن أعمال المستخدم وتحتاجه «التحميلات»: أين وقف في حلقة أو فيلم على الجهاز، وماذا أنهى في ال… — exports: createDownloadsHost — tests: downloads-page.test.js
 - `manage.js` ~150L — قسم من downloads.js: ⋮ الصفحة، والتحديد المتعدد، والإلغاء الجماعي. — exports: createDownloadsManage
 - `on-device.js` ~150L — قسم من downloads.js: ما على الجهاز عملًا عملًا بغلافه ومساحته، وحفظ فن العمل مع تحميله، والشاشة قبل أول تحميل. — exports: createDownloadsOnDevice
-- `page.js` ~250L — قسم من downloads.js: الصفحة. تبويبان لا يختلط ما فيهما: «جاري التحميل» بطاقات ما لم يكتمل، و«على الجهاز» شب… — exports: createDownloadsPage
+- `page.js` ~300L — قسم من downloads.js: الصفحة. تبويبان لا يختلط ما فيهما: «جاري التحميل» بطاقات ما لم يكتمل، و«على الجهاز» شب… — exports: createDownloadsPage
 - `tracks.js` ~20L — المسارات بأسمائها: «العربية · OpenSubtitles» لا «ar، ar، ar». المتكرر يُجمع بعدده («العربية · Subsource ×3»). — exports: trackList
 - `words.js` ~150L — كلام «التحميلات» وتجميعها، بلا DOM: كلمة واحدة للشيء الواحد («تحميل» لا «تنزيل» مرة وهذا مرة)، والسبب بما ي… — exports: stateWord, isFailed, isActive, unitText, unitsText, mixedCount, failure, technical +8 — tests: downloads-page.test.js
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton

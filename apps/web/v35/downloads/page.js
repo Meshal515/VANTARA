@@ -2,11 +2,12 @@
 //
 // العقد لا يُعاد بناؤها: لكل عمل عقدة واحدة تبقى ما بقي (keyed)، فلا تُطلب صورة مرتين ولا يومض غلاف حين يكتمل جاره. ما يدخل
 // ويخرج موصول بـweave، والتقدّم وحده يكتب نص بطاقته وشريطها. والتبويبان يبقيان مبنيين: التبديل بينهما لا يبني ولا يطلب.
+import { weaveSeen } from '../arrival.js';
 import { STATES, onDeviceWorks } from '../../lib/downloads/model.js';
 import { formatBytes, formatSpeed } from '../../lib/downloads/units.js';
 import { countLabel } from '../plural.js';
 import { glyph } from '../icons.js';
-import { DUR, cancel, run, weave } from '../motion-system.js';
+import { DUR, cancel, run } from '../motion-system.js';
 import { isFailed, spaceFacts } from './words.js';
 
 const TABS = [['queue', 'جاري التحميل'], ['device', 'على الجهاز']];
@@ -228,7 +229,7 @@ export function createDownloadsPage($ctx) {
     const moved = !first && says !== ui.says && ui.pane === view.tab;
     ui.pane = view.tab;
     ui.says = says;
-    if (moved) weave(host, change); else change();
+    if (moved) weaveSeen(host, change); else change();
   }
 
   /**

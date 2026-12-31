@@ -55,9 +55,13 @@ export function paintSays(host, says, change) {
   const now = JSON.stringify(says);
   if (said.get(host) === now && host.childElementCount) return false;
   said.set(host, now);
-  const page = host.closest?.('.page');
-  if (page && (!page.classList.contains('active') || arriving(page))) change(); else weave(host, change);
+  weaveSeen(host, change);
   return true;
+}
+/** غيّر محتوى `host` موصولًا بما كان فيه، إن كانت صفحته أمام العين؛ وإلا فالتغيير وحده. */
+export function weaveSeen(host, change, options) {
+  const page = host?.closest?.('.page');
+  if (page && (!page.classList.contains('active') || arriving(page))) change(); else weave(host, change, options);
 }
 
 function pump(page, q) {

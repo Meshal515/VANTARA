@@ -3,6 +3,7 @@
  * إطار لا عنصر داخل الصفحة: مقاسات الشاشة (الجوال والكمبيوتر) وارتفاعها من أبعاد المعاينة نفسها، فتعمل قواعد الشكل كما
  * تعمل في التطبيق. واحد حي في الشاشة دائمًا، ويُهدم حين يُغادَر مكانه، فلا يبقى في الذاكرة.
  */
+import { whenArrived } from '../arrival.js';
 import { DUR, run } from '../motion-system.js';
 
 const PHONE_MAX = 700;
@@ -78,8 +79,12 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
     setTimeout(() => { if (!dead && !whole && !full) api.focus('hero'); if (!dead) run(cover, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, onDone: () => { cover.hidden = true; } }); }, DUR.page);
   };
   globalThis.addEventListener?.('message', onReady);
-  fit();
-  writeDocument(frame, Boolean(state.works));
+  // مستند كامل بأوراقه وسكربتاته: يُفتح بعد أن تصل الصفحة، ومكانه محجوز بغطائه. فتحه أثناء دخولها وقف بها ربع ثانية بمعالج ×4
+  whenArrived(host.closest?.('.page'), () => {
+    if (dead) return;
+    fit();
+    writeDocument(frame, Boolean(state.works));
+  });
 
   const controller = {
     node: host,

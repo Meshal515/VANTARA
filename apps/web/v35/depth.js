@@ -212,7 +212,7 @@ export function mountDepth(section, look, { hero, bar = null, scope, styleId, sp
     return bar ? bindSettled({ hero, bar, active }) : () => {};
   }
   const key = `${section}|${look}|${globalThis.innerWidth || 0}`;
-  const dims = { span: spans.get(key) || spanOf() || 300, vh: globalThis.innerHeight || 800 };
+  const dims = { span: spans.get(key) || (arriving(hero.closest?.('.page')) ? 0 : spanOf()) || 300, vh: globalThis.innerHeight || 800 };
   const motion = depthMotion(section, look, { hero, dims, scope, spec, ...(hostOf ? { hostOf } : {}), ...(prefix ? { prefix } : {}) });
   write(tag, motion.css());
   // عند رأس الصفحة لا يُرى فرق بين مدى ومدى، فصفحة في طريقها لا تُكتب ورقتها: كتابتها تعيد حساب الأسلوب بين الضغطة والحركة

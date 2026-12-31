@@ -499,7 +499,7 @@ export function createCinemaHeaderTools(ctx) {
     });
     if (!partial && ctx.state.local?.ref !== refOf(m.id)) {
       const season = m.type === 'series' ? ctx.state.season : null;
-      startWarm(m);
+      calmly(() => { if (ctx.state.detail?.id === m.id) startWarm(m); });
       // قطعتان لا تُريان في أول نظرة، وعمل صفحة غادرها صاحبها لا يُسأل عنه
       calmly(() => { if (ctx.state.detail?.id === m.id) void paintSources(m, season); });
       calmly(() => { if (ctx.state.detail?.id === m.id) void arabize(m, season); });
