@@ -38,9 +38,10 @@ class AnimeDns(
 
     private val bootstrap: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .callTimeout(10, TimeUnit.SECONDS)
+            // المحلّلان معًا أقل من مهلة المصدر (12 ثانية): كانا 20، فشبكة تحجبهما تُسقط كل مصدر قبل أن يُسأل DNS النظام
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
             .build()
     }
 
@@ -63,6 +64,9 @@ class AnimeDns(
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
+    /** شبكة تحجب DoH (مدرسة، عمل): بعد أول فشل والنظام يرد، لا يُنتظر مع كل موقع. يُجرَّب من جديد بعد دقائق. */
+    @Volatile private var blockedUntil = 0L
+
     override fun lookup(hostname: String): List<InetAddress> = resolve(hostname, preferDoh(hostname))
 
     /**
@@ -75,8 +79,9 @@ class AnimeDns(
     private fun resolve(hostname: String, dohFirst: Boolean): List<InetAddress> {
         cache[hostname]?.takeIf { it.until > System.currentTimeMillis() }?.let { return it.addresses }
         return if (dohFirst) {
-            runCatching { viaDoh(hostname) }.getOrNull()?.also { remember(hostname, it) }
-                ?: system.lookup(hostname)
+            val doh = runCatching { viaDoh(hostname) }
+            doh.getOrNull()?.also { remember(hostname, it) }
+                ?: system.lookup(hostname).also { if (doh.exceptionOrNull() is Unreachable) blockedUntil = System.currentTimeMillis() + BLOCKED_MS }
         } else {
             val plain = runCatching { system.lookup(hostname) }
             val good = plain.getOrNull()?.takeUnless { isSinkhole(it) }
@@ -89,16 +94,26 @@ class AnimeDns(
     fun compare(hostname: String): Pair<Result<List<InetAddress>>, Result<List<InetAddress>>> =
         runCatching { system.lookup(hostname) } to runCatching { viaDoh(hostname) }
 
+    /** لم يصل أي محلّل (مهلة أو رفض اتصال)، لا «الاسم غير موجود». */
+    private class Unreachable(message: String) : UnknownHostException(message)
+
+    private fun unreachable(e: Throwable) = generateSequence(e) { it.cause }.take(6).any { it is java.io.IOException && it !is UnknownHostException }
+
     private fun viaDoh(hostname: String): List<InetAddress> {
+        if (System.currentTimeMillis() < blockedUntil) throw UnknownHostException("DoH: الشبكة تحجبه الآن")
         var last: Throwable? = null
+        var silent = true
         for (resolver in dohResolvers ?: resolvers.map { it.second }) {
             try {
                 val found = usable(resolver.lookup(hostname))
+                silent = false
                 if (found.isNotEmpty() && !isSinkhole(found)) return found
             } catch (e: Throwable) {
                 last = e
+                if (!unreachable(e)) silent = false
             }
         }
+        if (silent) throw Unreachable("DoH: $hostname (${last?.message ?: "بلا رد"})")
         throw UnknownHostException("DoH: $hostname (${last?.message ?: "بلا نتيجة"})")
     }
 
@@ -115,6 +130,7 @@ class AnimeDns(
 
     companion object {
         private const val TTL_MS = 10 * 60_000L
+        private const val BLOCKED_MS = 3 * 60_000L
 
         /** هل للجوال عنوان IPv6 عام على واجهة شغّالة؟ (بدونه IPv6 = ENETUNREACH) */
         fun deviceHasIpv6(): Boolean = runCatching {

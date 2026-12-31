@@ -128,13 +128,13 @@ class DownloadRunner(
      */
     private fun hls(start: DownloadJob, dir: File, listener: Listener): DownloadJob {
         var job = start
-        val text = transfers.text(job.url, job.headers)
+        val (text, at) = transfers.page(job.url, job.headers)
         val playlists = mutableListOf<Pair<String, String>>() // (اسم محلي، رابط)
         var master: HlsPlaylist.Master? = null
         val renditionLines = mutableListOf<String>()
         val streamLine: String
         if (HlsPlaylist.isMaster(text)) {
-            val m = HlsPlaylist.parseMaster(text, job.url)
+            val m = HlsPlaylist.parseMaster(text, at)
             master = m
             val v = HlsPlaylist.chooseVariant(m, job.quality) ?: throw DownloadFailure("SOURCE", "قائمة HLS بلا نسخ")
             playlists += "video.m3u8" to v.uri
@@ -161,8 +161,8 @@ class DownloadRunner(
 
         // كل القوائم أولًا: نعرف إجمالي المقاطع قبل البدء، ونرفض المحمي قبل تنزيل أي بايت
         val medias = playlists.map { (local, url) ->
-            val body = if (local == "video.m3u8" && master == null) text else transfers.text(url, job.headers)
-            val media = HlsPlaylist.parseMedia(body, url)
+            val (body, base) = if (local == "video.m3u8" && master == null) text to at else transfers.page(url, job.headers)
+            val media = HlsPlaylist.parseMedia(body, base)
             if (media.drm) throw DownloadFailure("DRM", "المحتوى محمي")
             if (!media.endList) throw DownloadFailure("UNSUPPORTED", "بث مباشر لا ملف")
             if (media.segments.isEmpty()) throw DownloadFailure("SOURCE", "قائمة بلا مقاطع")

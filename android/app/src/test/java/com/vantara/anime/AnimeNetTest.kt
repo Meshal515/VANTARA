@@ -106,6 +106,23 @@ class AnimeNetTest {
         assertEquals(listOf(ip("2606:4700::1")), noV6.usable(listOf(ip("2606:4700::1"))))
     }
 
+    // قراءة الكود (31 ديسمبر 2026): شبكة تحجب DoH كانت تنتظره مع كل موقع حتى تنتهي مهلة المصدر
+    @Test fun `a network that blocks DoH is asked once, not once per host`() {
+        var doh = 0
+        val dead = Dns { doh++; throw java.net.SocketTimeoutException("timeout") }
+        val dns = AnimeDns(preferDoh = { true }, system = { listOf(ip("93.184.216.34")) }, hasIpv6 = { false }, dohResolvers = listOf(dead, dead))
+        for (i in 1..5) assertEquals(listOf(ip("93.184.216.34")), dns.lookup("site$i.example"))
+        assertEquals(2, doh)
+    }
+
+    @Test fun `a name DoH does not know is not a blocked network`() {
+        var doh = 0
+        val unknown = Dns { doh++; throw java.net.UnknownHostException("NXDOMAIN") }
+        val dns = AnimeDns(preferDoh = { true }, system = { listOf(ip("93.184.216.34")) }, hasIpv6 = { false }, dohResolvers = listOf(unknown))
+        dns.lookup("a.example"); dns.lookup("b.example")
+        assertEquals(2, doh)
+    }
+
     @Test fun `failures list every address attempt, not just the first`() {
         val first = java.net.ConnectException("connect failed: ENETUNREACH")
         first.addSuppressed(java.net.SocketTimeoutException("connect timed out"))

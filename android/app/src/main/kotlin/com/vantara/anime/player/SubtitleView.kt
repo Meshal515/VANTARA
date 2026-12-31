@@ -42,15 +42,21 @@ class SubtitleView(context: Context) : TextView(context) {
         invalidate()
     }
 
+    // تبديل لون الحرف أثناء الرسم يطلب إطارًا جديدًا، فكان نمط «حد أسود» يعيد رسم الشاشة بلا توقف ما دام السطر ظاهرًا
+    private var drawing = false
+    override fun invalidate() { if (!drawing) super.invalidate() }
+
     // الحد يُرسم تحت الحرف لا فوقه، فلا يأكل من سماكته
     override fun onDraw(canvas: Canvas) {
         if (outline > 0f) {
+            drawing = true
             val ink = currentTextColor
             paint.style = Paint.Style.STROKE; paint.strokeWidth = outline; paint.strokeJoin = Paint.Join.ROUND
             setTextColor(Color.BLACK)
             super.onDraw(canvas)
             paint.style = Paint.Style.FILL
             setTextColor(ink)
+            drawing = false
         }
         super.onDraw(canvas)
     }

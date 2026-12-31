@@ -49,6 +49,9 @@ class DownloadRunnerTest {
                 return when {
                     path.startsWith("/video.mkv") -> rangeResponse(video, request.getHeader("Range")).apply { if (slow) throttleBody(video.size / 4L + 1, 500, java.util.concurrent.TimeUnit.MILLISECONDS) }
                     path.startsWith("/page") -> MockResponse().setHeader("Content-Type", "text/html").setBody("<!DOCTYPE html><html>nope</html>")
+                    path == "/go/watch" -> MockResponse().setResponseCode(302).setHeader("Location", "/cdn/9/index.m3u8")
+                    path == "/cdn/9/index.m3u8" -> MockResponse().setBody("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns0.ts\n#EXTINF:6.0,\ns1.ts\n#EXT-X-ENDLIST\n")
+                    path.startsWith("/go/") -> MockResponse().setResponseCode(404)
                     path == "/master.m3u8" -> MockResponse().setBody(
                         "#EXTM3U\n" +
                             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",LANGUAGE=\"ja\",NAME=\"Japanese\",DEFAULT=YES,URI=\"audio/ja.m3u8\"\n" +
@@ -218,6 +221,14 @@ class DownloadRunnerTest {
         assertEquals(16, done.segmentsTotal)
         assertEquals(16, (0 until 4).sumOf { p -> File(dir, "p$p").listFiles { f -> f.name.endsWith(".seg") }!!.size })
         assertTrue(File(dir, "p0/s3.seg").readText().contains("seg:/1080/s3.ts"))
+    }
+
+    // قراءة الكود (31 ديسمبر 2026): رابط يحوّل إلى مكان آخر يعمل في المشغّل ويفشل تنزيله 404
+    @Test fun `HLS behind a redirect resolves its relative segments where the playlist really is`() {
+        val store = store()
+        val done = DownloadRunner(store, transfers()).run(job("/go/watch", kind = "HLS")) {}
+        assertEquals("ready", done.state)
+        assertTrue(File(store.dir("dl_test1"), "p0/s1.seg").readText().contains("seg:/cdn/9/s1.ts"))
     }
 
     @Test fun `HLS resume skips saved segments`() {

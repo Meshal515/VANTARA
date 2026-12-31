@@ -142,11 +142,14 @@ class Transfers(private val client: (url: String, headers: Map<String, String>) 
     }
 
     /** نص صغير (قائمة HLS، ترجمة): بحد أقصى حتى لا يُحمَّل ملف ضخم في الذاكرة. */
-    fun text(url: String, headers: Map<String, String>, max: Int = 8 * 1024 * 1024): String =
+    fun text(url: String, headers: Map<String, String>, max: Int = 8 * 1024 * 1024): String = page(url, headers, max).first
+
+    /** النص وعنوانه بعد التحويل: الروابط النسبية في قائمة HLS تُحل عليه لا على ما طلبناه، كما يفعل المشغّل. */
+    fun page(url: String, headers: Map<String, String>, max: Int = 8 * 1024 * 1024): Pair<String, String> =
         execute(request(url, headers), headers).use { r ->
             val bytes = r.body?.byteStream()?.use { it.readNBytesCompat(max + 1) } ?: ByteArray(0)
             if (bytes.size > max) throw DownloadFailure("SOURCE", "القائمة أكبر من المتوقع")
-            String(bytes, Charsets.UTF_8)
+            String(bytes, Charsets.UTF_8) to r.request.url.toString()
         }
 
     /** مقطع أو مفتاح كامل إلى ملف (مع مدى بايتات اختياري). يكتب إلى .tmp ثم يعيد التسمية: لا مقطع نصف مكتوب. */

@@ -41,6 +41,8 @@ class TranslationJobService : Service() {
             intent?.getIntExtra(EXTRA_DONE, 0) ?: 0,
             intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0,
         )
+        starting = false
+        if (stopAsked) { stopAsked = false; stopSelf() }
         // العملية إن قُتلت لا تُعاد وحدها: الطابور يُستأنف حين تفتح التطبيق
         return START_NOT_STICKY
     }
@@ -76,6 +78,9 @@ class TranslationJobService : Service() {
         private const val MAX_RUN_MS = 6L * 60 * 60 * 1000
 
         @Volatile private var instance: TranslationJobService? = null
+        /** طُلب بدؤها ولم تصل بعد: إيقافها قبل أن تعرض إشعارها يقتل النظام به التطبيق كله، فتوقف نفسها بعده. */
+        @Volatile private var starting = false
+        @Volatile private var stopAsked = false
 
         /**
          * يبدأ الخدمة أو يحدّث إشعارها. يرجع false إن رفض النظام بدءها (JS1): Android 12+ يرمي
@@ -84,16 +89,19 @@ class TranslationJobService : Service() {
          * ويُستأنف عند فتح التطبيق إن قُتلت.
          */
         fun update(context: Context, title: String, text: String, done: Int, total: Int): Boolean {
+            stopAsked = false
             val running = instance
             if (running != null) {
                 return runCatching { running.show(title, text, done, total) }.isSuccess
             }
             val intent = Intent(context, TranslationJobService::class.java)
                 .putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_DONE, done).putExtra(EXTRA_TOTAL, total)
-            return runCatching { ContextCompat.startForegroundService(context, intent) }.isSuccess
+            starting = true
+            return runCatching { ContextCompat.startForegroundService(context, intent) }.onFailure { starting = false }.isSuccess
         }
 
         fun stop(context: Context) {
+            if (starting) { stopAsked = true; return }
             context.stopService(Intent(context, TranslationJobService::class.java))
         }
 
