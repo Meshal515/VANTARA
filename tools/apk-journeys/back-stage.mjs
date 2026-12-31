@@ -20,12 +20,30 @@ export function seedHistory(count) {
 export function readScreen(mark) {
   const seen = (n) => { const r = n.getBoundingClientRect(); return r.width > 4 && r.bottom > 0 && r.top < innerHeight && n.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }); };
   const nodes = [...document.querySelectorAll('.page.active .an-hc, .page.active .sg-row, .page.active .pf-card')].filter(seen);
-  if (mark) for (const n of nodes) n.__journey = mark;
+  if (mark) { for (const n of nodes) n.__journey = mark; window.__wasNodes = nodes.map((n) => [n, n.outerHTML]); window.__rebuilt = []; }
   return {
     page: document.querySelector('.page.active')?.id, y: Math.round(scrollY), nodes: nodes.length, marks: nodes.map((n) => n.__journey ?? null),
     tab: [...document.querySelectorAll('.page.active .library-tab.active, .page.active .pf-tab.is-on')].filter(seen).map((n) => n.textContent.trim()).join(),
     menu: Boolean(document.querySelector('.page.active .aw-menu.open')), drawer: Boolean(document.querySelector('#drawerBackdrop.open')), note: [...document.querySelectorAll('.pf-seal-note')].some(seen), exited: Boolean(window.__exited),
   };
+}
+/** من أعاد بناء مكتبة أو قائمة، وماذا تغيّر في أول بطاقة ضاعت: سقوط بلا هذا لا يُعرف سببه (31 ديسمبر 2026: سقط مرة من ثلاث). */
+export function watchRebuilds() {
+  if (window.__rebuilt) return;
+  window.__rebuilt = [];
+  for (const name of ['replaceChildren', 'replaceWith', 'remove']) {
+    const own = Element.prototype[name];
+    Element.prototype[name] = function (...a) {
+      if (this.matches?.('.an-hc, .sg-row, .pf-card') || (name === 'replaceChildren' && this.querySelector?.('.an-hc, .sg-row, .pf-card'))) window.__rebuilt.push(`${Math.round(performance.now())} ${name} على ${this.id || this.className}: ${new Error().stack.split('\n').slice(2, 8).map((l) => l.trim().replace(/^at |https?:\/\/[^/]+/g, '')).join(' < ')}`);
+      return own.apply(this, a);
+    };
+  }
+}
+export function whyRebuilt() {
+  const lost = (window.__wasNodes ?? []).find(([n]) => !n.isConnected), now = [...document.querySelectorAll('.page.active .an-hc, .page.active .sg-row, .page.active .pf-card')];
+  let change = lost ? 'ضاعت بلا بديل' : 'كلها في مكانها، والظاهر منها غيرها';
+  if (lost) for (const n of now) { const a = lost[1], b = n.outerHTML; if (n.dataset.ref !== lost[0].dataset.ref) continue; let i = 0; while (i < a.length && a[i] === b[i]) i += 1; change = i === a.length ? 'البديل مطابق لها حرفًا بحرف' : `«${a.slice(Math.max(0, i - 60), i + 90)}» صار «${b.slice(Math.max(0, i - 60), i + 90)}»`; break; }
+  return `${change} | ${(window.__rebuilt ?? []).slice(-4).join(' ؛ ')}`.slice(0, 1800);
 }
 const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
   const n = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width && (!t || x.textContent.trim().startsWith(t)));
@@ -65,7 +83,8 @@ async function round(page, pressBack, name, open, expected = (was) => was) {
   const wrong = ['page', 'tab', 'menu', 'drawer', 'note'].filter((k) => now[k] !== want[k]);
   if (Math.abs(now.y - want.y) > 4) wrong.push('y');
   if (want === was && was.nodes && now.marks.filter((m) => m === mark).length < was.nodes) wrong.push('أُعيد رسمها');
-  if (wrong.length) throw new Error(`${name}: ${wrong.join('، ')} | كان ${JSON.stringify({ ...want, marks: undefined })} وصار ${JSON.stringify({ ...now, marks: undefined })}`);
+  const why = wrong.includes('أُعيد رسمها') ? ` | ${await page.evaluate(whyRebuilt)}` : '';
+  if (wrong.length) throw new Error(`${name}: ${wrong.join('، ')}${why} | كان ${JSON.stringify({ ...want, marks: undefined })} وصار ${JSON.stringify({ ...now, marks: undefined })}`);
   return { name, y: now.y };
 }
 
@@ -76,6 +95,7 @@ export async function backJourney({ page, pressBack }) {
   await page.evaluate(() => { localStorage.setItem('vantara.section', 'anime'); location.reload(); });
   await wait(1500); await home(); await wait(3000);
   await page.evaluate(watchMotion);
+  await page.evaluate(watchRebuilds);
   const done = [];
 
   done.push(await back('القائمة الجانبية', async () => { await click(page, '.page.active [data-act="openDrawer"]'); await wait(900); }));
@@ -84,7 +104,8 @@ export async function backJourney({ page, pressBack }) {
   await click(page, '#animeLibrary .library-tab', 'آخر المشاهدات'); await wait(900);
   await page.evaluate(() => scrollTo({ top: 520, behavior: 'instant' })); await wait(500);
   const openWork = async () => { await page.evaluate(() => [...document.querySelectorAll('#animeLibrary .an-hc')].find((n) => n.getBoundingClientRect().top > 60).click()); await wait(2500); };
-  done.push(await back('عمل من آخر المشاهدات', openWork));
+  // ثلاث مرات: الأولى قد تصادف ما يصل بعد الإقلاع، والرجوع واحد في كل مرة
+  for (const time of ['', ' ثانية', ' ثالثة']) done.push(await back(`عمل من آخر المشاهدات${time}`, openWork));
 
   await openWork();
   done.push(await back('قائمة المزيد في صفحة العمل', async () => { await click(page, '.page.active .aw-tools [aria-haspopup]'); await wait(700); }));
