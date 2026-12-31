@@ -213,6 +213,17 @@ describe('إعادة رسم قائمة', () => {
     expect([now[1], now[3]]).toEqual([one, three]);
     expect(now).not.toContain(two);
   });
+  it('مفتاح تغيّر حاله ونصه كما هو: يُرسم من جديد، فلا يبقى على حاله القديم', () => {
+    const row = (on) => { const [n] = html('<label><span>الخصوصية</span><input type="checkbox"></label>'); n.querySelector('input').checked = on; return n; };
+    const group = (...rows) => { const g = document.createElement('div'); g.append(...rows); return g; };
+    host().append(group(row(true), row(false)));
+    const [first, second] = host().firstElementChild.children;
+    redraw(host(), () => host().replaceChildren(group(row(false), row(false))));
+    const now = [...host().firstElementChild.children];
+    expect(now.map((n) => n.querySelector('input').checked)).toEqual([false, false]);
+    expect(now).not.toContain(first);
+    expect(now).toContain(second);
+  });
   it('صفّان متطابقان لا تُستعمل عقدة أحدهما للاثنين، ورسم أول في حاوية فارغة يبقى', () => {
     host().append(...html(rows('س')));
     redraw(host(), () => host().replaceChildren(...html(rows('س', 'س'))));
