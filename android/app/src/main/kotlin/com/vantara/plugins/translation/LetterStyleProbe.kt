@@ -17,6 +17,8 @@ class LetterInk(
     val heft: Float, val cap: Int, val paper: Int, val flat: Boolean,
     /** لون أعلى النص ثم لون أسفله، حين لوّنه الأصل بتدرّج ينزل عليه (أحمر داكن ينتهي ذهبيًا). */
     val fade: Pair<Int, Int>? = null,
+    /** حرف ممزّق الحافة يتطاير منه رذاذ، لا حرف نظيف. */
+    val torn: Boolean = false,
 ) {
     class Edge(val color: Int, val width: Float)
 }
@@ -76,7 +78,7 @@ object LetterStyleProbe {
             val seen = (if (core.n >= 12) core else whole).median()
             // حرف أرفع من بكسلين كله حافة: رماديه مزيج مع الورق لا لون
             val thin = heft * cap < 3.2f && contrast(seen, back) > 2.2
-            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) against(back) else snap(seen), null, null, slant, rotate, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back)) }
+            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) against(back) else snap(seen), null, null, slant, rotate, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && torn(ink, x0, y0, boxes, heft * cap)) }
 
         // فوق الرسم: مسافة موقَّعة عن حافة الحرف، موجبة خارجه وسالبة داخله
         val d = distances(w, h, inside)
@@ -127,6 +129,34 @@ object LetterStyleProbe {
         // تدرّج لا اختلاف حروف: كل نطاق أقرب إلى آخره مما قبله، وأحد الطرفين له لون يُرى
         if (span < 40 || (neutral(a, 24) && neutral(z, 24)) || seen.zipWithNext().any { (p, q) -> diff(q, z) > diff(p, z) + 8 }) return null
         return a to z
+    }
+
+    /**
+     * الخط الممزّق يترك حول حروفه رذاذًا (قطعًا أصغر من نصف سماكة الضربة)، وتخرج من حروفه خيوط أنحف من ثلثها. أيّهما وحده يقع في خط
+     * نظيف (نقطة، ذيل حرف)، واجتماعهما لا. «ONE THOUSAND CAVALRYMEN!» بخمسة عروض (690 إلى 1080): الخيوط 1.0% إلى 2.3% من الحبر،
+     * والنصوص النظيفة 0.1% ولا رذاذ فيها.
+     */
+    private fun torn(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, stroke: Float): Boolean {
+        if (stroke < 6f) return false
+        val b = lines.reduce { a, c -> a.union(c) }
+        val m = ink.clipped(max(0, b.x1 - x0), max(0, b.y1 - y0), min(ink.width, b.x2 - x0), min(ink.height, b.y2 - y0))
+        val parts = m.components().second.filter { it.area >= 2 }
+        val specks = parts.count { it.area < stroke * stroke * 0.6f }
+        if (specks < 3 || specks < parts.size * 0.4f) return false
+        return threads(m, max(2, (stroke * 0.33f).roundToInt())) >= 0.006f
+    }
+
+    /** نصيب الحبر الذي لا يتسع لمربع ضلعه [k] في أي موضع: الخيوط والأطراف الحادة. */
+    private fun threads(m: ByteMask, k: Int): Float {
+        val w = m.width; val h = m.height; val sum = IntArray((w + 1) * (h + 1))
+        for (y in 0 until h) { var row = 0; for (x in 0 until w) { if (m.data[y * w + x].toInt() != 0) row++; sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row } }
+        val fits = IntArray((w + 1) * (h + 1)) // مواضع المربع الممتلئ، مجموعة
+        for (y in 0 until h) { var row = 0; for (x in 0 until w) { if (x + k <= w && y + k <= h && sum[(y + k) * (w + 1) + x + k] - sum[y * (w + 1) + x + k] - sum[(y + k) * (w + 1) + x] + sum[y * (w + 1) + x] == k * k) row++; fits[(y + 1) * (w + 1) + x + 1] = fits[y * (w + 1) + x + 1] + row } }
+        var ink = 0; var thin = 0
+        for (y in 0 until h) for (x in 0 until w) if (m.data[y * w + x].toInt() != 0) { ink++
+            val a = max(0, x - k + 1); val c = max(0, y - k + 1)
+            if (fits[(y + 1) * (w + 1) + x + 1] - fits[c * (w + 1) + x + 1] - fits[(y + 1) * (w + 1) + a] + fits[c * (w + 1) + a] == 0) thin++ }
+        return if (ink == 0) 0f else thin.toFloat() / ink
     }
 
     /** ميل الحروف (أعمدة أحدّ) وميل السطور (صفوف أحدّ): أعلى مجموع مربعات بين زوايا قليلة على عيّنة نقاط. */

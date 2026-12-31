@@ -17,6 +17,8 @@ class Tone(val mood: String? = null, val emphasis: List<String> = emptyList(), v
 class Recipe(val ink: List<Int>, val down: Boolean, val edge: String, val fx: List<Fx>, val grow: DoubleArray?, val hit: String?, val lean: Double, val rise: Double) {
     class Fx(val k: String, val amt: Double, val color: Int?)
     val pressed get() = edge != "clean" || fx.any { it.k != "glow" }
+    /** حروف تسيل بنفسها: لا يرسم الحبر قطراته فوقها ثانية. */
+    fun dry() = Recipe(ink, down, edge, fx.filter { it.k != "drip" }, grow, hit, lean, rise)
 
     companion object {
         private val EFFECTS = setOf("drip", "splatter", "crack", "frost", "flame", "lightning", "smoke", "glow")
@@ -41,7 +43,7 @@ class Recipe(val ink: List<Int>, val down: Boolean, val edge: String, val fx: Li
 }
 
 /** وجه من الحزم بقياساته المحسوبة عند البناء (نسب من حجم الخط). */
-class Face(val id: String, val scale: Double, val asc: Double, val desc: Double, val lead: Double, val tatweel: Double, val gap: Double = 1.0, val bold: String = id)
+class Face(val id: String, val scale: Double, val asc: Double, val desc: Double, val lead: Double, val tatweel: Double, val gap: Double = 1.0, val bold: String = id, val cut: String? = null)
 
 /** فقاعة منضّدة: كل ما يلزم لرسمها بوحدات الصورة. */
 class LetterPlan(
@@ -95,19 +97,31 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         }.toMap() } }
     }
 
-    private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?): Look {
+    /** خطوط الذروة ومتى تأتي: نظير `peakOf` في lettering.js، والسبب مشروح هناك. */
+    private fun peakOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?, recipe: Recipe?): String? {
+        val hushed = pack?.substringBefore('!')?.endsWith("~") == true
+        if (hushed || kind == "thought" || style.role == "thought" || (mood in INWARD && !style.torn)) return null
+        if (recipe != null && !recipe.fx.all { it.k in PLAIN_FX }) return null
+        if (recipe != null && recipe.fx.any { it.k == "drip" }) return "bleed"
+        return (if (style.torn || recipe != null) PEAKS[mood] else null) ?: if (style.torn) "slash" else null
+    }
+
+    private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?, recipe: Recipe? = null): Look {
         val book = book(pack); val role = if (kind == "thought") "thought" else style.role
         val told = if (role == "thought" && (mood.isNullOrEmpty() || mood in INWARD)) null else LOOKS[mood]
         val base = told ?: if (mood == "calm" && role == "shout" && style.weight < 900) SPEECH else ROLES[role] ?: SPEECH
         val mine = voices(pack)[if (told != null) GROUP_OF[mood] else if (base === SPEECH) "speech" else ROLE_GROUP[role] ?: "speech"]
+        val peak = if (mine?.face != null) null else peakOf(style, mood, pack, kind, recipe)
+        if (peak != null) return Look(peak, max(1.14, base.k) * (mine?.k ?: 1.0), maxOf(base.slant, style.slant.toDouble(), 5.0), peak == "wrath" || peak == "bleed", base.shadow, base.haze, peak)
         val light = mine?.face ?: book[base.face] ?: book["speech"]!!; val id = if (mine?.bold == true) faces[light]!!.bold else light
         // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
         return Look(id, if (mine != null && mine.k != 1.0) base.k * mine.k else base.k, max(base.slant, style.slant.toDouble()), base.gradient, base.shadow, base.haze, faces[id]!!.bold)
     }
 
-    fun fit(style: BubbleStyle, arabic: String, tone: Tone, pack: String?, pageWidth: Int): LetterPlan? {
+    fun fit(style: BubbleStyle, arabic: String, asked: Tone, pack: String?, pageWidth: Int): LetterPlan? {
         val text = polish(arabic); if (text.isEmpty()) return null
-        val seen = lookOf(style, tone.mood, pack, tone.kind); val lean = tone.recipe?.lean ?: 0.0
+        val seen = lookOf(style, asked.mood, pack, asked.kind, asked.recipe)
+        val tone = if (seen.face == "bleed" && asked.recipe != null) Tone(asked.mood, asked.emphasis, asked.recipe.dry(), asked.kind) else asked; val lean = tone.recipe?.lean ?: 0.0
         val look = if (lean == 0.0) seen else Look(seen.face, seen.k, lean, seen.gradient, seen.shadow, seen.haze, seen.heavy); val plan = place(text, style, look, tone, pack, pageWidth); val talk = book(pack)["speech"]!!
         // صوت خطه أعرض من مكانه: القراءة أولى، فيعود إلى خط الحوار
         if (tone.mood == "title" || look.face == talk || (plan != null && !plan.cramped)) return plan
@@ -298,17 +312,20 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     }
 
     /** كلمات السطر على خط واحد مستقيم، كلٌّ في مكانها: تقريب الخط بين كلمتين عبر المسافة يختلف بين المحركين. */
-    private fun settle(line: Row, cx: Double, heavy: String): List<LetterPlan.Word> {
+    private fun settle(line: Row, cx: Double, heavy: String, turn: IntArray): List<LetterPlan.Word> {
         var right = cx + line.w / 2
-        return line.words.map { word -> val w = word.w * line.size; val x = right - w / 2; right -= w + line.space * line.size; LetterPlan.Word(word.text, if (word.heavy) heavy else line.face, x, line.y, line.size * word.scale, w, word.heavy) }
+        // قصّتا الخط الواحد تتناوبان على الكلمات (`cutOf` في lettering.js)
+        fun cut(face: String) = faces[face]!!.cut?.let { if (turn[0]++ % 2 == 1) it else face } ?: face
+        return line.words.map { word -> val w = word.w * line.size; val x = right - w / 2; right -= w + line.space * line.size; LetterPlan.Word(word.text, cut(if (word.heavy) heavy else line.face), x, line.y, line.size * word.scale, w, word.heavy) }
     }
 
     private fun dress(rows: List<Row>, style: BubbleStyle, look: Look, size: Double, recipe: Recipe?): LetterPlan {
         val box = doubleArrayOf(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY); val cx = style.area.cx.toDouble()
+        val turn = intArrayOf(0)
         val lines = rows.map { r ->
             val rise = r.words.maxOf { it.up } * r.size; val drop = r.words.maxOf { it.down } * r.size
             box[0] = min(box[0], cx - r.w / 2); box[2] = max(box[2], cx + r.w / 2); box[1] = min(box[1], r.y - rise); box[3] = max(box[3], r.y + drop)
-            LetterPlan.Line(r.words.joinToString(" ") { it.text }, cx, r.y, r.w, r.size, r.face, rise, drop, settle(r, cx, look.heavy))
+            LetterPlan.Line(r.words.joinToString(" ") { it.text }, cx, r.y, r.w, r.size, r.face, rise, drop, settle(r, cx, look.heavy, turn))
         }
         // اللون للرسام أولًا: حرف لوّنه الأصل يبقى بلونه، مهما كانت النبرة أو الوصفة
         val ground = style.stroke?.color ?: style.glow?.color ?: style.paper; val free = neutral(style.fill); var fill = style.fill; var gradient: LetterPlan.Gradient? = null
@@ -353,6 +370,8 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         private val DRAWN = setOf("angry", "rage", "vow", "shout", "epic", "lord", "playful")
         private val INWARD = setOf("calm", "tender", "broken")
         private val SPEECH = Look("speech")
+        private val PEAKS = mapOf("scream" to "slash", "shout" to "clash", "angry" to "clash", "rage" to "wrath", "vow" to "wrath", "menace" to "claw", "inhuman" to "claw", "lord" to "claw")
+        private val PLAIN_FX = setOf("glow", "drip")
         private val VOICE = Regex("([a-z]+)=([a-z0-9-]*),(\\d{2,3}),(b?)")
         private val GROUPS = setOf("speech", "thought", "narration", "shout", "rage", "whisper", "fun", "dread")
         private val GROUP_OF = mapOf("shout" to "shout", "scream" to "shout", "angry" to "rage", "rage" to "rage", "menace" to "rage", "tender" to "whisper", "broken" to "whisper", "whisper" to "whisper", "playful" to "fun",

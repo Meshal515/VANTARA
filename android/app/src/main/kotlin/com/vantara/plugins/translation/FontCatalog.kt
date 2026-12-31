@@ -135,7 +135,7 @@ class FontCatalog(private val assets: AssetManager) {
         private val GLOW = listOf(1.0 to 0.05, 0.88 to 0.08, 0.76 to 0.12, 0.64 to 0.17, 0.52 to 0.24, 0.4 to 0.33, 0.28 to 0.45, 0.16 to 0.6)
         internal fun readFaces(all: JSONObject): Map<String, Face> {
             val out = HashMap<String, Face>()
-            for (id in all.keys()) { val f = all.getJSONObject(id); out[id] = Face(id, f.getDouble("scale"), f.getDouble("asc"), f.getDouble("desc"), f.getDouble("lead"), f.getDouble("tatweel"), f.getDouble("gap"), f.optString("bold", id)) }
+            for (id in all.keys()) { val f = all.getJSONObject(id); out[id] = Face(id, f.getDouble("scale"), f.getDouble("asc"), f.getDouble("desc"), f.getDouble("lead"), f.getDouble("tatweel"), f.getDouble("gap"), f.optString("bold", id), f.optString("cut").ifEmpty { null }) }
             return out
         }
         internal fun readPacks(all: JSONObject): Map<String, Map<String, String>> {

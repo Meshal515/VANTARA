@@ -181,7 +181,22 @@ const ROLE_LOOKS = { shout: LOOKS.shout, whisper: { face: 'speech' }, thought: {
 /** نبرات هادئة لا تنزع من التأمل خطه: `thought` يُعرف من نوع الفقاعة، والأقوى منها يغلبه. */
 const INWARD = new Set(['calm', 'tender', 'broken']);
 
-export function lookOf(style, mood, pack, kind) {
+/**
+ * خطوط الذروة (المالك، 31 ديسمبر 2026: «هذه نوع الخطوط اللي أبيها… كلها لها معنى، بس ما أبيها متكررة»): حرف ممزّق أو يسيل، ولكلٍّ
+ * معنى. `slash` صدمة، `wrath` انتقام، `claw` وحش أو سيد، `clash` قتال وأمر، `bleed` دم. لا تأتي إلا إن كان حرف الأصل نفسه ممزّقًا
+ * (`style.torn`)، أو قال المخرج إنها لحظة الفصل (`recipe`، ثلاث في الفصل على الأكثر). الصراخ العادي يبقى بخطه النظيف.
+ */
+const PEAKS = { scream: 'slash', shout: 'clash', angry: 'clash', rage: 'wrath', vow: 'wrath', menace: 'claw', inhuman: 'claw', lord: 'claw' };
+/** أثر يرسمه الحبر على الحرف (نار، صقيع، شرخ) يكفيه حرف نظيف: تمزيق فوقه زحمة. */
+const PLAIN_FX = new Set(['glow', 'drip']);
+export function peakOf(style, mood, pack, kind, recipe) {
+  if (hushed(pack) || kind === 'thought' || style.role === 'thought' || INWARD.has(mood) && !style.torn) return null;
+  if (recipe && !recipe.fx.every((f) => PLAIN_FX.has(f.k))) return null;
+  if (recipe?.fx.some((f) => f.k === 'drip')) return 'bleed';
+  return own(PEAKS, style.torn || recipe ? mood : null) ?? (style.torn ? 'slash' : null);
+}
+
+export function lookOf(style, mood, pack, kind, recipe = null) {
   const book = bookOf(pack);
   // التأمل يعرفه المترجم من المشهد (`kind`) أو الأصل من قوسيه
   const role = kind === 'thought' ? 'thought' : style.role;
@@ -189,6 +204,9 @@ export function lookOf(style, mood, pack, kind) {
   // calm من المترجم تكسر ظن الشكل: علامة تعجب في فقاعة هادئة ليست صراخًا إلا إن كبّرها الأصل أو ثقّلها
   const base = told ?? (mood === 'calm' && role === 'shout' && style.weight < 900 ? ROLE_LOOKS.speech : own(ROLE_LOOKS, role) ?? ROLE_LOOKS.speech);
   const mine = voicesOf(pack)?.[told ? own(GROUP_OF, mood) : base === ROLE_LOOKS.speech ? 'speech' : own(ROLE_GROUP, role) ?? 'speech'];
+  // خط اختاره الشخص لهذا الصوت يغلب خط الذروة
+  const peak = mine?.face ? null : peakOf(style, mood, pack, kind, recipe);
+  if (peak) return { ...base, k: Math.max(1.14, base.k ?? 1) * (mine?.k ?? 1), face: peak, heavy: peak, slant: Math.max(base.slant ?? 0, style.slant ?? 0, 5), gradient: peak === 'wrath' || peak === 'bleed' };
   const light = mine?.face ?? book[base.face] ?? book.speech, id = mine?.bold ? FACES[light].bold ?? light : light;
   // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
   return { ...base, ...(mine && mine.k !== 1 && { k: (base.k ?? 1) * mine.k }), face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
@@ -425,8 +443,10 @@ export function letterBubble(region, arabic, { pageWidth, pack, mood, emphasis, 
   const text = polish(arabic);
   if (!text) return null;
   const style = region.style ?? styleFrom(region, pageWidth);
-  const recipe = recipeOf(raw);
-  const look = lookOf(style, mood, pack, kind);
+  let recipe = recipeOf(raw);
+  const look = lookOf(style, mood, pack, kind, recipe);
+  // حروف تسيل بنفسها: لا يرسم الحبر قطراته فوقها ثانية
+  if (look.face === 'bleed' && recipe) recipe = { ...recipe, fx: recipe.fx.filter((f) => f.k !== 'drip') };
   if (recipe?.lean) look.slant = recipe.lean;
   const plan = place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure);
   // صوت خطه أعرض من مكانه: القراءة أولى، فيعود إلى خط الحوار
@@ -577,10 +597,12 @@ function settle(line, rows, gap) {
 /** التلوين والتأثير: لون الأصل وحدّه وتوهجه كما قيست، ثم تأثير النبرة الواحد أو وصفة المخرج. */
 function dress(lines, style, look, rows, size, space, recipe) {
   const box = [Infinity, Infinity, -Infinity, -Infinity];
+  let turn = 0; // قصّتا الخط الواحد تتناوبان على الكلمات: كلمة تتكرر لا تتمزّق بالشكل نفسه كأنها ختم
+  const cutOf = (face) => (FACES[face].cut && turn++ % 2 ? FACES[face].cut : face);
   const out = lines.map((line) => {
     box[0] = Math.min(box[0], rows.cx - line.w / 2); box[2] = Math.max(box[2], rows.cx + line.w / 2);
     for (const w of line.words) { box[1] = Math.min(box[1], line.y - w.up * line.size); box[3] = Math.max(box[3], line.y + w.down * line.size); }
-    const words = settle(line, rows, line.space ?? space).map(({ heavy, ...w }) => ({ ...w, family: family(heavy ? look.heavy : line.face) }));
+    const words = settle(line, rows, line.space ?? space).map(({ heavy, ...w }) => ({ ...w, family: family(cutOf(heavy ? look.heavy : line.face)) }));
     return { text: line.words.map((w) => w.text).join(' '), x: rows.cx, y: line.y, width: line.w, size: line.size, family: family(line.face), words };
   });
   // اللون للرسام أولًا: حرف لوّنه الأصل يبقى بلونه، مهما كانت النبرة أو الوصفة
@@ -678,8 +700,8 @@ export function lettersReady(pack) {
   });
 }
 /** وجه النبرة بعينها: يُنتظر قبل رسم فقاعتها فقط. */
-export function moodReady(pack, mood, kind) {
+export function moodReady(pack, mood, kind, { style = null, recipe = null } = {}) {
   const book = bookOf(pack);
-  const faces = [...voiceFaces(pack), book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : [])];
-  return Promise.all([...new Set(faces.flatMap((f) => [f, FACES[f].bold ?? f]))].map(load)).then((all) => all.every(Boolean));
+  const faces = [...voiceFaces(pack), book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : []), ...(style ? [peakOf(style, mood, pack, kind, recipeOf(recipe))].filter(Boolean) : [])];
+  return Promise.all([...new Set(faces.flatMap((f) => [f, FACES[f].bold ?? f, FACES[f].cut ?? f]))].map(load)).then((all) => all.every(Boolean));
 }

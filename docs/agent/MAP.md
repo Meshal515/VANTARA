@@ -213,7 +213,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `InpaintPolicy.kt` ~10L — exports: InpaintPolicy
 - `Inpainter.kt` ~80L — exports: Inpainter
 - `Layout.kt` ~30L — exports: TextLayout, ArabicLayout
-- `LetterStyleProbe.kt` ~200L — exports: LetterInk, LetterStyleProbe
+- `LetterStyleProbe.kt` ~250L — exports: LetterInk, LetterStyleProbe
 - `Masks.kt` ~350L — exports: ByteMask, PackedMask
 - `MissingTextSweep.kt` ~50L — exports: MissingTextSweep
 - `ModelStore.kt` ~250L — exports: ModelStore, ModelDownload
@@ -240,7 +240,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `SmoothFill.kt` ~300L — exports: SmoothFill
 - `TranslationJobService.kt` ~150L — exports: TranslationJobService
 - `TranslationPlugin.kt` ~550L — exports: TranslationPlugin
-- `Typesetter.kt` ~400L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
+- `Typesetter.kt` ~450L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
 - `Visibility.kt` ~60L — exports: Visibility
 - `WhiteningRepair.kt` ~10L — exports: WhiteningRepair
 
@@ -548,7 +548,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `latest-store.js` ~250L — مخزن «آخر التحديثات» المحلي الدائم (خطة 27 نوفمبر، المرحلة 2). — exports: SCHEMA_VERSION, normalizeEvent, mergeEvent, createIndexedDbBackend, pickBackend, openLatestStore — tests: audit-sync-20261223.test.js, digest.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js +8
 - `latest-threads.js` ~400L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, shownHere, recordLocalEvents, forgetUnsent, pushThreads, restoreBackup, syncBackup +3 — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, field-fixes-20261207.test.js, great-stabilization.integration.test.js +1
 - `lettering-packs.js` ~10L — مولَّد من tools/translation/fonts/packs.json بأداة build.py: لا يُحرَّر باليد. النسخة نفسها في manifest.jso… — exports: FACES, PACKS, GENRES, CALM, FALLBACK, DIALOGUE_FACES — tests: lettering.test.js, reader-bubbles.test.js
-- `lettering.js` ~700L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, packId, VOICE_GROUPS, VOICE_SIZE, withVoices, MOODS, polish +14 — tests: lettering.test.js, translate-settings.test.js
+- `lettering.js` ~700L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, packId, VOICE_GROUPS, VOICE_SIZE, withVoices, MOODS, polish +15 — tests: lettering.test.js, translate-settings.test.js
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
 - `luna-core.js` ~1.4kL — نواة Luna المشتركة: البرومبت، المخطط، محلّل البث، وقواعد التصحيح. يعمل بها الخادم — exports: LUNA_MODEL, LUNA_RESPONSES_URL, LUNA_PRICE_PER_M, LUNA_EFFORTS, LUNA_KINDS, leftOf, LUNA_MOODS, LUNA_TERM_KINDS +51 — tests: luna-core.test.js
 - `luna-device.js` ~250L — الترجمة بمفتاح «هذا الجهاز» (العقد 4): النداء من الطبقة الأصلية إلى OpenAI مباشرة، ولا يمر على أي خادم — exports: deviceSpendKey, createDeviceStream — tests: luna-device.test.js

@@ -452,6 +452,105 @@
    "source": "arefruqaa",
    "kashida": false,
    "gap": 0.62
+  },
+  "slash": {
+   "source": "arefruqaa",
+   "kashida": false,
+   "gap": 0.62,
+   "tear": {
+    "wave": 5,
+    "spike": 185
+   },
+   "cut": "slash-b"
+  },
+  "wrath": {
+   "source": "rakkas",
+   "kashida": false,
+   "tear": {
+    "wave": 7,
+    "spike": 240,
+    "ends": 0.95,
+    "along": 0.05
+   },
+   "cut": "wrath-b"
+  },
+  "claw": {
+   "source": "rakkas",
+   "kashida": false,
+   "tear": {
+    "wave": 5.5,
+    "spike": 185,
+    "seed": 11
+   },
+   "cut": "claw-b"
+  },
+  "clash": {
+   "source": "lalezar",
+   "tear": {
+    "wave": 5.5,
+    "spike": 170,
+    "ends": 0.7
+   },
+   "cut": "clash-b"
+  },
+  "bleed": {
+   "source": "lalezar",
+   "tear": {
+    "wave": 3,
+    "spike": 200,
+    "bleed": 0.5,
+    "nick": 0
+   },
+   "cut": "bleed-b"
+  },
+  "slash-b": {
+   "source": "arefruqaa",
+   "kashida": false,
+   "gap": 0.62,
+   "tear": {
+    "wave": 5,
+    "spike": 185,
+    "seed": 57
+   }
+  },
+  "wrath-b": {
+   "source": "rakkas",
+   "kashida": false,
+   "tear": {
+    "wave": 7,
+    "spike": 240,
+    "ends": 0.95,
+    "along": 0.05,
+    "seed": 57
+   }
+  },
+  "claw-b": {
+   "source": "rakkas",
+   "kashida": false,
+   "tear": {
+    "wave": 5.5,
+    "spike": 185,
+    "seed": 61
+   }
+  },
+  "clash-b": {
+   "source": "lalezar",
+   "tear": {
+    "wave": 5.5,
+    "spike": 170,
+    "ends": 0.7,
+    "seed": 57
+   }
+  },
+  "bleed-b": {
+   "source": "lalezar",
+   "tear": {
+    "wave": 3,
+    "spike": 200,
+    "bleed": 0.5,
+    "nick": 0,
+    "seed": 57
+   }
   }
  },
  "packs": {

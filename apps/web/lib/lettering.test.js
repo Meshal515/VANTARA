@@ -202,6 +202,25 @@ describe('النبرة والحزمة', () => {
       expect(pulled.size / FACES[pulled.family.slice(3)].scale, at).toBeGreaterThan((plain.size / FACES[plain.family.slice(3)].scale) * (pulled.family === plain.family ? 1.15 : 1.1));
     }
   });
+  // «كلها لها معنى، بس ما أبيها متكررة» (المالك، 31 ديسمبر 2026)
+  it('خطوط الذروة: لكل لحظة خطها، ولا تأتي إلا لأصل ممزّق أو لحظة المخرج، والصراخ العادي نظيف', () => {
+    const face = (over, opts) => set(texts.shout, over, opts).lines[0].family;
+    const torn = Object.fromEntries(['scream', 'shout', 'rage', 'vow', 'inhuman', 'lord', 'calm'].map((mood) => [mood, face({ torn: true }, { mood })]));
+    expect(torn).toEqual({ scream: 'VT-slash', shout: 'VT-clash', rage: 'VT-wrath', vow: 'VT-wrath', inhuman: 'VT-claw', lord: 'VT-claw', calm: 'VT-slash' });
+    for (const mood of ['scream', 'shout', 'rage', 'vow', 'inhuman']) expect(face({}, { mood }), mood).not.toMatch(/slash|clash|wrath|claw|bleed/);
+    expect(face({}, { mood: 'vow', recipe: { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } })).toBe('VT-bleed');
+    expect(face({}, { mood: 'inhuman', recipe: { ink: ['#7bd13a'] } })).toBe('VT-claw');
+    // حروف تسيل بنفسها لا تُضغط قطراتها ثانية؛ والنار يرسمها الحبر على حرف نظيف
+    expect(set(texts.shout, {}, { mood: 'vow', recipe: { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] } }).art).toBe(false);
+    expect(face({}, { mood: 'shout', recipe: { fx: [{ k: 'flame', amt: 0.6 }] } })).not.toMatch(/clash/);
+    // عمل هادئ، وخط اختاره الشخص
+    expect(face({ torn: true }, { mood: 'shout', pack: 'drama~' })).not.toMatch(/clash|slash/); expect(face({ torn: true }, { mood: 'shout', pack: 'murim!shout=rubik,110,b' })).toMatch(/rubik/);
+  });
+  it('كلمة تتكرر في خط الذروة لا تتمزّق بالشكل نفسه: قصّتان تتناوبان بالعرض نفسه', () => {
+    const words = set('الدم بالدم الدم بالدم', { torn: true, rows: area(540, 600, 900, 300, 'rect') }, { mood: 'vow' }).lines.flatMap((l) => l.words);
+    expect(words.map((w) => w.family)).toEqual(['VT-wrath', 'VT-wrath-b', 'VT-wrath', 'VT-wrath-b']);
+    for (const f of ['slash', 'wrath', 'claw', 'clash', 'bleed']) { const { cut, ...own } = FACES[f]; expect(FACES[cut]).toEqual(own); }
+  });
   it('لا طبقات مكررة خلف الصرخة: حرفها وحده وما رسمه الأصل', () => {
     const p = set(texts.shout, {}, { mood: 'scream' });
     expect(p.motion ?? null).toBeNull(); expect(p.shadow).toBeNull(); expect(p.glow).toBeNull(); expect(p.stroke).toBeNull(); expect(p.slant).toBe(9);
@@ -261,7 +280,9 @@ describe('وصفة المخرج', () => {
   });
   it('اللون وحده لا يطلب رسمًا أصليًا، والحافة والأثر يطلبانه', () => {
     expect(set(texts.talk, {}, { recipe: { ink: ['#c1121f'], fx: [{ k: 'glow', amt: 0.4 }] } }).art).toBe(false);
-    expect(set(texts.talk, {}, { recipe: { ink: ['#c1121f'], edge: 'worn' } }).art).toBe(true); expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'drip', amt: 0.4 }] } }).art).toBe(true);
+    expect(set(texts.talk, {}, { recipe: { ink: ['#c1121f'], edge: 'worn' } }).art).toBe(true); expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'splatter', amt: 0.4 }] } }).art).toBe(true);
+    // القطرات صارت في الحرف نفسه (خط `bleed`)، فتظهر مع النص من أول لحظة بلا انتظار الجهاز (31 ديسمبر 2026)
+    expect(set(texts.talk, {}, { recipe: { fx: [{ k: 'drip', amt: 0.4 }] } }).art).toBe(false);
   });
 });
 
@@ -278,7 +299,7 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
   it('الحزم المولّدة هي نفسها عند أندرويد', () => {
     const m = JSON.parse(readFileSync(here('../../../android/app/src/main/assets/fonts/translation-v2/manifest.json'), 'utf8'));
     expect(m.packs).toEqual(PACKS); expect(m.genres).toEqual(GENRES); expect(m.calm).toEqual(CALM); expect(m.fallback).toBe(FALLBACK);
-    for (const [id, f] of Object.entries(m.faces)) { expect(FACES[id]).toEqual({ scale: f.scale, asc: f.asc, desc: f.desc, lead: f.lead, tatweel: f.tatweel, gap: f.gap, avg: f.avg, ...(f.bold ? { bold: f.bold } : {}) }); expect(existsSync(here(`../fonts/lettering/${id}.woff2`))).toBe(true); }
+    for (const [id, f] of Object.entries(m.faces)) { expect(FACES[id]).toEqual({ scale: f.scale, asc: f.asc, desc: f.desc, lead: f.lead, tatweel: f.tatweel, gap: f.gap, avg: f.avg, ...(f.bold ? { bold: f.bold } : {}), ...(f.cut ? { cut: f.cut } : {}) }); expect(existsSync(here(`../fonts/lettering/${id}.woff2`))).toBe(true); }
   });
   it('الحالات المشتركة مع Typesetter.kt', () => {
     const cases = [];
@@ -297,6 +318,10 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     for (const mood of ['calm', 'shout', 'memory']) add(`plain/${mood}`, texts.talk, {}, { pack: 'legend~', mood });
     // اختيار الشخص لصوت بعينه، من معرّف الحزمة نفسه: خطه وحجمه وثقله، وما لا نعرفه يسقط وحده
     for (const [i, voices] of ['shout=rubik,120,b', 'speech=alexandria,110,;rage=lalezar,100,', 'whisper=,85,;thought=mirza,100,b', 'narration=plex,90,', 'nope=zain,100,;shout=../x,100,;rage=zain,999,', ''].entries()) for (const mood of [undefined, 'calm', 'shout', 'rage', 'whisper', 'memory']) for (const role of ['speech', 'narration']) add(`voices/${i}/${mood}/${role}`, texts.talk, { role }, { pack: `${i % 2 ? 'legend~' : 'murim'}!${voices}`, ...(mood && { mood }) });
+    // خطوط الذروة: الأصل الممزّق، ولحظة المخرج، وما يُبقي الخط النظيف
+    for (const mood of ['calm', 'shout', 'scream', 'rage', 'vow', 'inhuman', 'lord', 'angry', 'whisper']) add(`torn/${mood}`, texts.talk, { torn: true, rows: area(540, 600, 640, 420) }, { pack: 'murim', mood });
+    add('torn/quiet', texts.shout, { torn: true }, { pack: 'drama~', mood: 'shout' }); add('torn/mine', texts.shout, { torn: true }, { pack: 'murim!shout=rubik,110,b', mood: 'shout' });
+    for (const [i, recipe] of [{ ink: ['#7bd13a', '#12501a'], flow: 'down' }, { ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] }, { fx: [{ k: 'flame', amt: 0.6 }] }].entries()) for (const mood of ['inhuman', 'vow', 'shout']) add(`peak/${i}/${mood}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'hunter', mood, recipe });
     add('cramped', texts.long, { rows: area(540, 600, 260, 200) }, { pack: 'street' }); for (const w of [150, 180]) add(`narrow voice/${w}`, 'ابتعدوا عنه الآن!', { rows: area(540, 600, w, 130) }, { pack: 'hunter', mood: 'shout' });
     add('null', texts.long, { rows: area(540, 600, 130, 90) }, { pack: 'hunter' });
     add('tiny', 'ومن يحضر الجعة عند زيارة مريض في المستشفى؟', { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) }, { pack: 'hunter' });

@@ -32,7 +32,10 @@ function fontReady(key, load, again) {
 const packReady = (pack, again) => fontReady(pack, () => lettersReady(pack), again);
 /** وجه نبرة بعينها (غضب، صراخ): تُعرض الفقاعة بمتن الحزمة حتى يصل، ثم تأخذه. */
 const BASE_VOICES = new Set(['speech', 'narration']); // وجهاهما مع متن الحزمة
-const faceReady = (pack, { mood, kind }, again) => (!mood && (!kind || BASE_VOICES.has(kind))) || fontReady(`${pack}|${mood ?? ''}|${kind ?? ''}`, () => moodReady(pack, mood, kind), again);
+const faceReady = (pack, { mood, kind, recipe = null }, style, again) => {
+  const loud = Boolean(style?.torn || recipe); // خط ذروة: وجهه من الأصل أو الوصفة، لا من النبرة وحدها
+  return (!loud && !mood && (!kind || BASE_VOICES.has(kind))) || fontReady(`${pack}|${mood ?? ''}|${kind ?? ''}|${loud ? `${style?.torn ? 1 : 0}${JSON.stringify(recipe?.fx ?? null)}` : ''}`, () => moodReady(pack, mood, kind, { style, recipe }), again);
+};
 /** خطوط الحزمة تُطلب مع فتح الفصل، قبل أول عربي. */
 export const warmLetters = (pack) => void packReady(pack, () => {});
 
@@ -108,12 +111,12 @@ export function paintLayer(frame, img, state, again = () => {}) {
     // النص نفسه قد يعود بنبرة أو وصفة (نظرة المحرّر): الفقاعة تأخذها
     const said = arabic && JSON.stringify([arabic, hit.kind, hit.mood, hit.emphasis, hit.recipe]);
     const old = layer.drawn.get(region.id);
-    if ((old && old.said === said && !(old.plain && faceReady(pack, hit, again))) || (!old && !arabic)) continue;
+    if ((old && old.said === said && !(old.plain && faceReady(pack, hit, region.style, again))) || (!old && !arabic)) continue;
     old?.nodes.forEach((n) => n.remove());
     layer.drawn.delete(region.id);
     if (!arabic) continue;
     if (!packReady(pack, again)) continue;
-    const plain = !faceReady(pack, hit, again);
+    const plain = !faceReady(pack, hit, region.style, again);
     const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, emphasis: hit.emphasis, recipe: hit.recipe });
     const glyph = Number(region.glyphHeight) || (plan?.size ?? 0) * 0.5;
     const own = layer;

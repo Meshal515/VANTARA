@@ -44,6 +44,16 @@ class LetterStyleTest {
         val f = p.probe(a, b).fade!!
         assertTrue(LetterStyleProbe.diff(f.first, 0x280505) <= 16); assertTrue(LetterStyleProbe.diff(f.second, 0x644b14) <= 16)
     }
+    // خطوط الذروة تأتي حين يكون حرف الأصل نفسه ممزّقًا: رذاذ حوله وخيوط منه. أحدهما وحده في خط نظيف (نقط، ذيل حرف)
+    @Test fun `torn lettering is known by its specks and its threads together`() {
+        fun page(specks: Boolean, threads: Boolean): Boolean {
+            val p = Page(700, 220, 0xffffff); val l = p.letters(40, 60, 9, 80, 16, 0x101010)
+            fun dot(x: Int, y: Int, w: Int, h: Int) { for (yy in y until y + h) for (xx in x until x + w) { p.put(xx, yy, 0x101010); p.ink[xx, yy] = 1 } }
+            for (k in 0 until 9) { val x = 40 + k * 48; if (specks) { dot(x + 22, 70 + k * 5, 4, 5); dot(x + 26, 110 - k * 3, 5, 4) }; if (threads) { dot(x + 3, 140, 2, 30); dot(x + 10, 34, 2, 26) } }
+            return p.probe(Box(l.x1, 34, l.x2, 170)).torn
+        }
+        assertTrue(page(specks = true, threads = true)); assertFalse(page(specks = true, threads = false)); assertFalse(page(specks = false, threads = true)); assertFalse(page(specks = false, threads = false))
+    }
     @Test fun `plain lettering, and one coloured word, are not a fade`() {
         val p = Page(500, 220, 0xffffff); assertNull(p.probe(p.letters(40, 30, 14, 60, 8, 0x101010), p.letters(40, 120, 14, 60, 8, 0x141212)).fade)
         val q = Page(500, 220, 0xffffff); assertNull(q.probe(q.letters(40, 30, 14, 60, 8, 0xc01020), q.letters(40, 120, 14, 60, 8, 0xc01020)).fade)

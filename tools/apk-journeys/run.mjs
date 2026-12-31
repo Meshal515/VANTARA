@@ -42,6 +42,7 @@ import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../u
 import { VISIBLE_FN } from './visible.mjs';
 import { oneMotion } from './ag3-motion-stage.mjs';
 import { staysSeen } from './steady-stage.mjs';
+import { clearPeak, peakFaces } from './peak-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -1235,6 +1236,12 @@ await journey('ترجمة فصل (30 ديسمبر): يُقرأ بالعربي ف
   const dpr = await page.evaluate(() => devicePixelRatio);
   const press = (x, y, ms) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${ms}`);
   return translateJourney(page, { press, shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
+});
+
+await journey('خطوط الذروة (31 ديسمبر): لكل لحظة خطها ولونها من الحزمة نفسها، والصراخ العادي نظيف، والكلمة المتكررة لا تتمزّق بالشكل نفسه', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  try { return await peakFaces(page); } finally { await page.screenshot({ path: join(OUT, 'peak-faces.png') }).catch(() => {}); await clearPeak(page); }
 });
 
 await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاهرة، والمفتاح المرفوض لا يُحفظ ولا يبقى في الصفحة ولا في سجل الجهاز', async () => {
