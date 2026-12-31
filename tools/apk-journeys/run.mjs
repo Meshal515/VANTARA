@@ -17,7 +17,7 @@ import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-st
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
-import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
@@ -953,6 +953,20 @@ await journey('ضبط التورنت (31 ديسمبر): يصل المحرك ال
   if (!before.on || before.peers !== 400 || before.down !== 0 || !same) throw new Error('الأساس تغيّر: ' + JSON.stringify(before));
   if (wild.down !== 256 * 1024 || wild.up !== 0 || wild.peers !== 400 || wild.warm !== 'wifi' || wild.idleBytes !== 0 || !wild.wifiOnly) throw new Error('الحدود الآمنة: ' + JSON.stringify(wild));
   return { wild };
+});
+
+await journey('الحسابات المرتبطة (31 ديسمبر): الجسر يصل الخدمة ويرفض الإزالة، والسر مشفّر، والرجوع من المتصفح يصل هذا التطبيق', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const { open, removal, kept, gone } = await page.evaluate(linkBridge);
+  // أي رد من AniList نفسه (200، أو 429 حين تزدحم شبكة المحاكي) يثبت أن الجسر وصل
+  if (!(open.status >= 200)) throw new Error('الخدمة لم ترد: ' + JSON.stringify(open));
+  if (removal.refused !== 'link_not_allowed') throw new Error('طلب إزالة لم يُرفض: ' + JSON.stringify(removal));
+  if (kept !== 'x' || gone !== null) throw new Error(`السر: ${kept} ثم ${gone}`);
+  await device.shell(`am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${PKG}://link/mal?code=a&state=b'`);
+  let back = null;
+  for (let i = 0; i < 20 && !back; i++) { await new Promise((r) => setTimeout(r, 250)); back = await page.evaluate(linkBack); }
+  if (back !== `${PKG}://link/mal?code=a&state=b`) throw new Error('الرجوع لم يصل: ' + back);
+  return { status: open.status };
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

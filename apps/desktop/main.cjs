@@ -101,6 +101,7 @@ function clearFinishedUpdate() {
   if (!attempt || updater.attemptFailed(attempt, appVersion)) return;
   require('node:fs').promises.rm(updatesDir(), { recursive: true, force: true }).catch(() => {});
 }
+const { linkRequest, isLinkReturn } = require('./link-api.cjs');
 const settingsWindows = new Set();
 /** أذونات كل جلسة صريحة: واجهة VANTARA كما كانت، وصفحات إعداد الإضافات لا تحتاج إلا النسخ وملء الشاشة. */
 const SETTINGS_PARTITION = 'persist:vantara-addon-settings';
@@ -157,6 +158,7 @@ function openSettings(url) {
   settingsWindows.add(popup);
   popup.on('closed', () => settingsWindows.delete(popup));
   const capture = (event, target) => {
+    if (isLinkReturn(target)) { event.preventDefault(); publish({ type: 'link/return', url: target }); popup.close(); window.show(); window.focus(); return; }
     if (/^stremio:/i.test(target)) {
       event.preventDefault();
       try { publish({ type: 'addon/install', url: configuredAddonUrl(target) }); popup.close(); window.show(); window.focus(); }
@@ -352,6 +354,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
   register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[...allowedServerOrigins]));
   register('secret-store', require('./secret-store.cjs').createSecretStore({ dir: path.join(app.getPath('userData'), 'secrets'), safeStorage }));
   register('request-cloudflare-api', args => cloudflareApiRequest(args,(url,options)=>net.fetch(url,options)));
+  register('request-linked', args => linkRequest(args,(url,options)=>net.fetch(url,options),appVersion));
   register('show-app',()=>{videoHost?.hide();window.show();window.focus();return true;});
   register('show-player',()=>{videoHost?.show();window.show();window.focus();return true;});
   register('player-viewport',args=>{overlay?.viewport(args);return videoHost?.viewport(args)??false;});

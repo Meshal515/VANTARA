@@ -102,6 +102,7 @@ import { refreshHomeLooks } from './home-look.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
 import { createSettingsPages } from './settings/pages.js';
+import { createRows } from './settings/rows.js';
 import { createTune } from './shell/tune.js';
 import { mountExtras } from './extras/index.js';
 import { tuneIndex, tuneLine } from './settings/tune.js';
@@ -151,6 +152,7 @@ import { createDrawerNav } from './shell/drawer-nav.js';
 import { createAccountSecurity } from './shell/account-security.js';
 import { createSocial } from './shell/social.js';
 import { createServerManage, manageError, settle } from './shell/server-manage.js';
+import { createLinkSection } from './shell/links.js';
 import { createOwnerPanel } from './shell/owner-panel.js';
 import { createSectionSwitcher } from './shell/section-switcher.js';
 import { createExperience } from './shell/experience.js';
@@ -3074,6 +3076,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
   const tune = createTune({ openPage: (id) => openSettingsPane(id), el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
   teardown.push(() => tune.destroy());
+  const linked = createLinkSection({ el, glyph, sync, toast, openSheet, closeSheet, openPage: (id) => openSettingsPane(id), refresh: () => refreshSettings(), ago: (at) => deps.settings?.ago?.(at) ?? '',
+    isOpen: (id) => onSettings() && (wideSettings() ? state.settingsWide : currentPage() === 'settingsPane' && state.settingsPane) === id });
+  teardown.push(() => linked.destroy());
   // الكمبيوتر: القائمة عمود ثابت والصفحة بجانبها. الجوال: صفحة لكل اسم
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
   const settingsOwner = () => !sync.localMode && canManageDangerZone(sync);
@@ -3229,6 +3234,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (isStudio(pane)) return void renderLook(body, wide);
     // «المحتوى»: الإضافات والتحميلات أولًا، ثم ضبط التحميل
     if (pane !== 'content') tuned();
+    if (linked.has(pane)) linked.render(pane, body, createRows({ el, glyph, body, openSheet, closeSheet }));
     settingsPages().render(pane, body);
     if (pane === 'content') tuned();
   }
@@ -3401,7 +3407,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       mountStorage: (body) => void downloadsUI.mountStorage(body, { videoDownloads: () => downloadsUI.open(), translationModels: () => openSettingsPane('read'), extensions: () => openAddons() }),
       openReport: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }), openWhatsNew, updateCheck,
       hasAdvanced: () => currentPlatform() === 'pwa' || diagnosticsUi.available() || Boolean(anime.sourcesAvailable?.()) || Boolean(deps.settings?.resetWeb && available()),
-      renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
+      linkRows: (row) => linked.rows(row), renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
     }));
   }
 
@@ -4193,6 +4199,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
     if (tables.includes('settings') || tables.includes('session')) tune.refresh();
+    if (tables.includes('session')) void linked.flush();
     if (tables.includes('settings')) { followHomeLayout(); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); }
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس

@@ -361,6 +361,7 @@
   .v35 .is-ar .sh-bubble { font-size: 18px; }
   .v35 .sh-btn { grid-column: auto; margin: 0; }
   .v35 .sh-sync { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .v35 .ln-head { grid-template-columns: minmax(0, 1fr) auto; }
   .v35 .sec-card__acts { max-width: 460px; }
 }
 @media (min-width: 1024px) {
@@ -435,6 +436,11 @@
 .v35 .sh-server-face.is-big { all: unset; position: relative; display: grid; place-items: center; width: 112px; height: 112px; border-radius: 32px; overflow: hidden; background: var(--surface-3); font-size: 44px; font-weight: 800; color: var(--text-1); cursor: pointer; }
 .v35 .sh-server-face.is-big img { width: 100%; height: 100%; object-fit: cover; }
 .v35 .st-cam { position: absolute; inset: auto 0 0; display: grid; place-items: center; height: 34px; background: var(--shade-3); color: var(--text-1); }
+
+/* الحسابات المرتبطة (shell/links.js) */
+.v35 .ln-head { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
+.v35 .ln-head.is-bad small { color: var(--warning); }
+.v35 .ln-code { display: block; padding: 18px 0; font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; color: var(--text-1); user-select: all; }
 
 /* الضبط المفتوح (settings/tune.js) */
 .v35 .tn-editor { gap: 18px; }

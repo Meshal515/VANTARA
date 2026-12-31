@@ -36,6 +36,14 @@
                 <data android:scheme="vantara" />
             </intent-filter>
 
+            <!-- الرجوع من صفحة موافقة خدمة القوائم. المخطط باسم الحزمة: Stable وDebug على جوال واحد لا يأخذ أحدهما رمز الآخر. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="link" />
+            </intent-filter>
+
         </activity>
 
         <!-- لا يُفتح إلا بطلب المستخدم؛ معزول عبر Chromium MULTI_PROFILE عن ملف "Default" الخاص بواجهة التطبيق. -->
