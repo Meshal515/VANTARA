@@ -1,0 +1,89 @@
+/**
+ * خريطة الرجوع على الجهاز (30 ديسمبر 2026): أهم خمسة مسارات بزر رجوع أندرويد الحقيقي داخل الحساب المحلي. الرجوع خطوة واحدة
+ * إلى الشاشة نفسها، بتبويبها وموضع تمريرها (±4px) وعقدها نفسها. ومعها تبويبات الملف (الغلاف يبقى) وشرح القفل.
+ * الخريطة كاملة على المتصفح: tools/ui-qa/back-map.mjs. مسار المحادثة يحتاج خادمًا، فهو هناك لا هنا.
+ * `pressBack`: ضغطة الزر الحقيقي. لا تعتمد على الشبكة: السجل يُزرع بصيغته على الجهاز.
+ */
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** سجل مشاهدة يكفي للتمرير، بالصيغة التي يحفظها التطبيق (vantara.anime.watch.v2)، بأغلفة مدمجة. */
+export function seedHistory(count) {
+  const key = Object.keys(localStorage).find((k) => k.startsWith('vantara.anime.watch.v2.user.'));
+  if (!key) throw new Error('لا حساب محلي له سجل مشاهدة');
+  const art = (i) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${i * 23} 50% 40%)"/></svg>`)}`;
+  const all = {};
+  for (let i = 1; i <= count; i += 1) all[900000 + i] = { id: 900000 + i, title: `عمل الرحلة ${i}`, format: 'TV', poster: art(i), banner: null, episode: 3, at: Date.now() - i * 3_600_000, episodes: { 3: { position: 600, duration: 1440 } } };
+  localStorage.setItem(key, JSON.stringify(all));
+}
+
+/** ما على الشاشة الآن. `mark`: عقد هذه اللقطة تُعلَّم، فتُعرف بعد الرجوع أهي نفسها. */
+export function readScreen(mark) {
+  const seen = (n) => { const r = n.getBoundingClientRect(); return r.width > 4 && r.bottom > 0 && r.top < innerHeight && n.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }); };
+  const nodes = [...document.querySelectorAll('.page.active .an-hc, .page.active .setting, .page.active .pf-card')].filter(seen);
+  if (mark) for (const n of nodes) n.__journey = mark;
+  return {
+    page: document.querySelector('.page.active')?.id, y: Math.round(scrollY), nodes: nodes.length, marks: nodes.map((n) => n.__journey ?? null),
+    tab: [...document.querySelectorAll('.page.active .library-tab.active, .page.active .pf-tab.is-on')].filter(seen).map((n) => n.textContent.trim()).join(),
+    menu: Boolean(document.querySelector('.page.active .aw-menu.open')), drawer: Boolean(document.querySelector('.drawer.open')), note: [...document.querySelectorAll('.pf-note')].some(seen), exited: Boolean(window.__exited),
+  };
+}
+const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
+  const n = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width && (!t || x.textContent.trim().startsWith(t)));
+  if (!n) throw new Error(`لا يوجد ${s} ${t ?? ''}`);
+  n.click();
+}, [selector, text]);
+
+/** افتح، ارجع، وقارن بما كان قبل الفتح. */
+async function round(page, pressBack, name, open, expected = (was) => was) {
+  const mark = `${name}-${Date.now()}`, was = await page.evaluate(readScreen, mark);
+  await open();
+  const there = await page.evaluate(readScreen, null);
+  if (JSON.stringify({ ...there, marks: 0 }) === JSON.stringify({ ...was, marks: 0 })) throw new Error(`${name}: لم يُفتح شيء`);
+  await pressBack();
+  await wait(1200);
+  const now = await page.evaluate(readScreen, null), want = expected(was, there);
+  const wrong = ['page', 'tab', 'menu', 'drawer', 'note'].filter((k) => now[k] !== want[k]);
+  if (Math.abs(now.y - want.y) > 4) wrong.push('y');
+  if (want === was && was.nodes && now.marks.filter((m) => m === mark).length < was.nodes) wrong.push('أُعيد رسمها');
+  if (wrong.length) throw new Error(`${name}: ${wrong.join('، ')} | كان ${JSON.stringify({ ...want, marks: undefined })} وصار ${JSON.stringify({ ...now, marks: undefined })}`);
+  return { name, y: now.y };
+}
+
+export async function backJourney({ page, pressBack }) {
+  const home = () => page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const back = (name, open, expected) => round(page, pressBack, name, open, expected);
+  await page.evaluate(seedHistory, 16);
+  await page.evaluate(() => { localStorage.setItem('vantara.section', 'anime'); location.reload(); });
+  await wait(1500); await home(); await wait(3000);
+  const done = [];
+
+  done.push(await back('القائمة الجانبية', async () => { await click(page, '.page.active [data-act="openDrawer"]'); await wait(900); }));
+
+  await click(page, '#bottomNav [data-arg="library"]'); await wait(1500);
+  await click(page, '#animeLibrary .library-tab', 'آخر المشاهدات'); await wait(900);
+  await page.evaluate(() => scrollTo({ top: 520, behavior: 'instant' })); await wait(500);
+  const openWork = async () => { await page.evaluate(() => [...document.querySelectorAll('#animeLibrary .an-hc')].find((n) => n.getBoundingClientRect().top > 60).click()); await wait(2500); };
+  done.push(await back('عمل من آخر المشاهدات', openWork));
+
+  await openWork();
+  done.push(await back('قائمة المزيد في صفحة العمل', async () => { await click(page, '.page.active .aw-tools [aria-haspopup]'); await wait(700); }));
+  await pressBack(); await wait(1200);
+
+  await click(page, '#bottomNav [data-arg="settings"]'); await wait(1200);
+  done.push(await back('فئة من الإعدادات', async () => { await click(page, '.page.active .setting', 'التحميلات والتخزين'); await wait(1200); }));
+  done.push(await back('ملفي من الإعدادات', async () => { await page.evaluate(() => document.querySelector('[data-act="drawerNavigate"][data-arg="profile"]').click()); await wait(1800); }));
+
+  // الملف: تبديل القسم والرجوع إليه لا يبني غلافًا، وشرح القفل يُغلق وحده
+  await page.evaluate(() => document.querySelector('[data-act="drawerNavigate"][data-arg="profile"]').click()); await wait(1800);
+  const kept = await page.evaluate(async () => {
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms)), tabs = [...document.querySelectorAll('.pf-tab')], cards = () => [...document.querySelectorAll('.pf-pane:not(.pf-off) .pf-card')];
+    if (tabs.length < 2) return { tabs: tabs.length };
+    const was = cards();
+    tabs[1].click(); await pause(900); const other = document.querySelector('.pf-tab.is-on') === tabs[1];
+    tabs[0].click(); await pause(900);
+    return { tabs: tabs.length, other, same: was.length > 0 && cards().every((n, i) => n === was[i]) };
+  });
+  if (kept.tabs > 1 && !(kept.other && kept.same)) throw new Error(`تبويبات الملف: ${JSON.stringify(kept)}`);
+  if (await page.evaluate(() => Boolean(document.querySelector('.pf-tab-box .pf-seal')))) done.push(await back('شرح القفل', async () => { await click(page, '.pf-tab-box .pf-seal'); await wait(700); }));
+  return { done, kept };
+}

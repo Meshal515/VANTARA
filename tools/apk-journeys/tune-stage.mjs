@@ -69,3 +69,16 @@ export function nodes(xml) {
   }
   return out;
 }
+
+/** أزرار الصوت في القراءة: بجسر القارئ نفسه. `null` من الجسر: الجهاز لا يعرفها. */
+export async function listenVolume(on) {
+  const { systemReader } = await import('/lib/tune/reading.js');
+  window.__turns = [];
+  window.__volume?.off();
+  window.__volume = systemReader.volumeKeys((step) => window.__turns.push(step));
+  window.__volume?.set(on);
+  await new Promise((r) => setTimeout(r, 400));
+  return Boolean(window.__volume);
+}
+export const volumeTurns = () => window.__turns.slice();
+export const releaseVolume = () => { window.__volume?.off(); window.__volume = null; };

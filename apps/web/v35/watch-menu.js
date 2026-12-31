@@ -67,3 +67,23 @@ export function asButton(node, label) {
   });
   return node;
 }
+
+// ───── قائمة «المزيد» داخل صفحة عمل ─────
+let menu = null; // واحدة مفتوحة على الأكثر
+/**
+ * قائمة فُتحت فوق الصفحة: لمسة خارجها أو Esc أو زر الرجوع تغلقها وحدها، والصفحة باقية (كان الرجوع في الأنمي والسينما يخرج
+ * من العمل وقائمته مفتوحة). `inside` ما لمسه لا يغلقها، و`close` يخفيها.
+ */
+export function holdMenu(inside, close) {
+  releaseMenu();
+  const away = (e) => {
+    if (e.type === 'keydown') { if (e.key !== 'Escape') return; e.stopPropagation(); }
+    else if (inside.some((n) => n?.contains(e.target))) return;
+    closeOpenMenu();
+  };
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, away, true);
+  menu = { close, off: () => { for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, away, true); } };
+}
+export function releaseMenu() { menu?.off(); menu = null; }
+/** يغلق المفتوحة إن وُجدت، ويقول هل وُجدت. */
+export function closeOpenMenu() { const now = menu; releaseMenu(); now?.close(); return Boolean(now); }

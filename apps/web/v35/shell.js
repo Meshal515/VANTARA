@@ -80,7 +80,8 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { DUR, SHIFT, releaseMotion, run, weave } from './motion-system.js';
+import { closeOpenMenu, releaseMenu } from './watch-menu.js';
+import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -1385,7 +1386,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const sort = q('chapterSort')?.querySelector('span');
     if (sort) sort.textContent = state.chapterNewestFirst ? 'الأحدث أولًا' : 'الأقدم أولًا';
     const nextKey = chapterKeyOf(ref, next);
-    state.chaptersPainted = { ref, nextKey };
+    const again = state.chaptersPainted?.work === w; // العمل نفسه (رجوع من القارئ): صفوفه الباقية هي نفسها
+    state.chaptersPainted = { ref, nextKey, work: w };
     const parts = [];
     for(const source of w._lockedSources??[]){
       const note=el('p','chapter-locked-note');
@@ -1442,7 +1444,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const panel = q('chapterPanel');
     // أول فصول تحل محل الهيكل والصفحة ظاهرة: تظهر في مكانه بتلاشٍ واحد، لا دفعة
     const fromSkeleton = Boolean(panel.querySelector(':scope > [aria-busy="true"]'));
-    panel.replaceChildren(...parts);
+    if (again && !fromSkeleton) redraw(panel, () => panel.replaceChildren(...parts)); else panel.replaceChildren(...parts);
     if (fromSkeleton && currentPage() === 'detail') settleIn(panel);
   }
   // ‹5› shell/chapter-translation.js: declarations that were here moved with the section above
@@ -1711,21 +1713,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get downloadsDeps() { return experienceSection().downloadsDeps; },
       get q() { return q; },
       get closeDetailMenu() { return closeDetailMenu; },
-      get detailMenuAway() { return detailMenuAway; }, set detailMenuAway(v) { detailMenuAway = v; },
     }));
   }
   function openMangaDownload() { return workBarSection().openMangaDownload.apply(this, arguments); }
   function toggleDetailMenu() { return workBarSection().toggleDetailMenu.apply(this, arguments); }
-  let detailMenuAway = null;
   function closeDetailMenu() {
+    if (q('detailMenu')?.classList.contains('open')) releaseMenu();
     q('detailMenu')?.classList.remove('open');
     q('detailScrim')?.classList.remove('open');
     q('detailTools')?.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'false');
-    if (detailMenuAway) {
-      document.removeEventListener('pointerdown', detailMenuAway, true);
-      document.removeEventListener('keydown', detailMenuAway, true);
-      detailMenuAway = null;
-    }
   }
 
   // ── «المعرض»: تبويبات الفصول وعن العمل ومشابهة ──
@@ -2695,7 +2691,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(accountSecuritySection().MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
-    if (accountSecuritySection().MAIN_PAGES.includes(id)) state.stack = [];
+    // وجهات الشريط بداية طريق جديد. و«الاجتماع» ليس منها: يُفتح من جرس أو ملف أو قائمة، والرجوع منه إلى من فتحه
+    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') state.stack = [];
     else if (push && from !== id) state.stack.push(from);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
@@ -3134,7 +3131,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   function renderSettings() {
     releaseLivePreview();
-    if (!wideSettings()) return renderSettingsInto(currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null, null);
+    if (!wideSettings()) {
+      const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
+      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم
+      return pane ? renderSettingsInto(pane, null) : redraw(q('settingsBody'), () => renderSettingsInto(null, null));
+    }
     const host = q('settingsBody');
     if (!host) return;
     if (!categoryOf(state.settingsWide) || (state.settingsWide === 'serverManage' && !settingsOwner())) state.settingsWide = shownCategories().find((c) => c.id === 'watch')?.id ?? shownCategories()[0].id;
@@ -4230,8 +4231,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
     if (closeSheet() || closeDrawer() || room.close() || profile?.closeNote()) return true;
-    // صفحة العمل: قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
-    if (currentPage() === 'detail' && q('detailMenu')?.classList.contains('open')) return closeDetailMenu() ?? true;
+    // صفحة العمل (الأقسام الثلاثة): قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
+    if (closeOpenMenu()) return true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
     return goBack();
   }

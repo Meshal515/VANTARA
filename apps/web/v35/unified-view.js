@@ -18,7 +18,7 @@ import { paletteFromAccent } from '../lib/silk-palette.js';
 import { agoAr } from './updates-view.js';
 import { tagWork } from '../lib/removed-works.js';
 import { cardWork, takesPress } from './card-life.js';
-import { episodeUnit, releaseNote, wideCards } from './plural.js';
+import { countLabel, episodeUnit, releaseNote, wideCards } from './plural.js';
 import { homePlan } from '../lib/home-layout.js';
 import { wideCard } from './home-rows.js';
 import { createAddonRowsHome } from './cinema/addon-rows-view.js';
@@ -61,6 +61,7 @@ export function until(ms, now = Date.now()) {
 }
 export function ago(ms, now = Date.now()) {
   const m = Math.max(1, Math.round((now - ms) / 60_000));
+  if (wideCards()) return agoAr(ms, now);
   if (m < 60) return `قبل ${m} د`;
   const h = Math.round(m / 60);
   return h < 24 ? `قبل ${h} س` : h < 48 ? 'أمس' : `قبل ${Math.round(h / 24)} أيام`;
@@ -496,8 +497,12 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const a = cardWork(el('button', 'uv-po'), lifeOf(kind, x)); a.type = 'button';
     const art = fill(el('span', 'uv-art'), x, kind, x.poster ?? x.cover, x.title);
     const score = x.score ?? x.rating;
-    const meta = [kind === 'manga' ? (x.chapters ? `${x.chapters} فصل` : '') : (x.year ?? ''), score ? Number(score).toFixed(1) : ''].filter(Boolean).join(' · ');
-    a.append(art, txt('b', 'uv-t1 uv-2l', x.title), el('span', 'uv-t2', meta));
+    const rest = kind === 'manga' ? (x.chapters ? (wideCards() ? countLabel(x.chapters, 'chapter') : `${x.chapters} فصل`) : '') : String(x.year ?? '');
+    const meta = [rest, score ? Number(score).toFixed(1) : ''].filter(Boolean).join(' · ');
+    const line = el('span', 'uv-t2');
+    // التقييم بنجمته أولًا كبطاقات الأقسام، على العريض
+    if (score && wideCards()) { const s = el('span', 'cn-poster-rate'); s.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${Number(score).toFixed(1)}</b>`; line.append(s, ...(rest ? [` · ${rest}`] : [])); } else line.textContent = meta;
+    a.append(art, txt('b', 'uv-t1 uv-2l', x.title), line);
     a.onclick = go;
     return a;
   }

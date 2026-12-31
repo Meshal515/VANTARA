@@ -31,6 +31,7 @@ import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
 import { imdbBackdrop, officialArt } from '../lib/official-art.js';
 import { tagWork } from '../lib/removed-works.js';
 import { cardWork } from './card-life.js';
+import { leftLabel, wideCards } from './plural.js';
 import { routeFailureMessage } from '../lib/source-states.js';
 import { mergeWork } from '../lib/cinema-identity.js';
 import { report as reportUpdate } from '../lib/update-engine.js';
@@ -400,7 +401,7 @@ export function createCinema(deps) {
     bar.append(fill);
     art.append(bar);
     const where = w.type === 'series' ? `الموسم ${w.season} · الحلقة ${w.episode}` : 'فيلم';
-    const left = e.done ? 'شوهد' : remainingAr(e.position, e.duration);
+    const left = e.done ? 'شوهد' : wideCards() ? leftLabel(e.position, e.duration) : remainingAr(e.position, e.duration);
     // ⋮ بجانب الاسم: المفضلة وقائمتي والحذف من السجل
     const name = el('span', 'cw-name');
     name.append(text('span', 'cn-wide-title', displayTitle(w)), moreButton(el, () => openContinueMenu(w), `خيارات ${displayTitle(w)}`));

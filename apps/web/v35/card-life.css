@@ -197,7 +197,12 @@
     :is(.v35, #cl #cl) .hs-resume > [data-shelf]:not(:has(> :nth-child(4))) { --side: 1; }
     .v35.v35 .hs-resume:has(> [data-shelf][hidden]) > .hs-lead-box { grid-column: 1 / -1; }
     /* المانجا: الكتاب الكبير وبجانبه أربعة أسطر، أو أقل بأغلفة أكبر، على ارتفاع الكتاب نفسه */
-    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; align-content: stretch; gap: var(--sp-12); }
+    :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; align-content: stretch; gap: 12px; }
+    /* الكتاب: غلافه واسمه من عرض بطاقته، فلا يُقص اسم ولا ينكسر زر على 1280 */
+    :is(.v35, #cl #cl) #mangaHome .card-strip--lead { container-type: inline-size; }
+    :is(.v35, #cl #cl) #mangaHome .card-strip--lead > .work-card { grid-template-columns: clamp(150px, 42cqi, 260px) minmax(0, 1fr); column-gap: clamp(18px, 5cqi, 40px); }
+    :is(.v35, #cl #cl) #mangaHome .card-strip--lead .work-title { font-size: clamp(22px, 5.6cqi, 40px); }
+    :is(.v35, #cl #cl) #mangaHome .card-strip--lead .work-go { white-space: nowrap; padding-inline: 18px; }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume > .work-card { height: 100%; align-content: center; --rc: 62px; grid-template-columns: var(--rc) minmax(0, 1fr) auto; }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(4))) > .work-card { --rc: 92px; }
     :is(.v35, #cl #cl) #mangaHome .section[data-kind='history'] > .card-strip--resume:not(:has(> :nth-child(3))) > .work-card { --rc: 140px; }
@@ -244,11 +249,12 @@
   /* مصادر المانجا: مصدران أو أكثر جنبًا إلى جنب بأربعة أغلفة لكل واحد. كان المصدر يأخذ السطر ونصفه فارغ */
   .v35 .mg-sources__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: var(--sp-32) var(--sp-40); }
   .v35 .mg-src { container-type: inline-size; }
-  .v35 .mg-src__covers { gap: var(--sp-12); }
-  @container (max-width: 599px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(4, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 5), .v35 .mg-src .mg-src__covers > :nth-child(4n + 5):nth-last-child(-n + 3), .v35 .mg-src .mg-src__covers > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 4) { border-top: 0; } }
-  @container (min-width: 600px) and (max-width: 899px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(5, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 6), .v35 .mg-src .mg-src__covers > :nth-child(5n + 6):nth-last-child(-n + 4), .v35 .mg-src .mg-src__covers > :nth-child(5n + 6):nth-last-child(-n + 4) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 5) { border-top: 0; } }
-  @container (min-width: 900px) and (max-width: 1199px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(6, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 7), .v35 .mg-src .mg-src__covers > :nth-child(6n + 7):nth-last-child(-n + 5), .v35 .mg-src .mg-src__covers > :nth-child(6n + 7):nth-last-child(-n + 5) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 6) { border-top: 0; } }
-  @container (min-width: 1200px) { .v35 .mg-src .mg-src__covers { grid-template-columns: repeat(8, minmax(0, 1fr)); } .v35 .mg-src .mg-src__covers > :nth-child(n + 9), .v35 .mg-src .mg-src__covers > :nth-child(8n + 9):nth-last-child(-n + 7), .v35 .mg-src .mg-src__covers > :nth-child(8n + 9):nth-last-child(-n + 7) ~ * { display: none; } .v35 .mg-src .mg-src__covers > :nth-child(-n + 8) { border-top: 0; } }
+  /* ما وصل من أغلفته يملأ السطر، خمسة كانت أو ثمانية */
+  .v35 .mg-src .mg-src__covers { gap: 14px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  @container (max-width: 599px) { .v35 .mg-src .mg-src__covers > :nth-child(n + 5) { display: none; } }
+  @container (min-width: 600px) and (max-width: 899px) { .v35 .mg-src .mg-src__covers > :nth-child(n + 6) { display: none; } }
+  @container (min-width: 900px) and (max-width: 1199px) { .v35 .mg-src .mg-src__covers > :nth-child(n + 7) { display: none; } }
+  @container (min-width: 1200px) { .v35 .mg-src .mg-src__covers > :nth-child(n + 9) { display: none; } }
 
   /* آخر تحديثات المانجا: صفّان مكتملان، والبقية في «الكل» */
   @container (max-width: 959px) { :is(.v35, #cl #cl) #mangaHome .card-strip--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } :is(.v35, #cl #cl) #mangaHome .card-strip--grid > :nth-child(n + 5), :is(.v35, #cl #cl) #mangaHome .card-strip--grid > :nth-child(2n + 3):nth-last-child(-n + 1), :is(.v35, #cl #cl) #mangaHome .card-strip--grid > :nth-child(2n + 3):nth-last-child(-n + 1) ~ * { display: none; } :is(.v35, #cl #cl) #mangaHome .card-strip--grid > :nth-child(-n + 2) { border-top: 0; } }
@@ -271,6 +277,15 @@
 
   /* التصنيفات: ثمانية في سطر حيث تسع أسماءها، وإلا أربعة في سطرين */
   @container (max-width: 999px) { :is(.v35, #cl #cl) :is(#animeHome .an-genres .ag-strip, #cinemaHome .cn-genres) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 176px; overflow: visible; } }
+  @container (max-width: 999px) { :is(.v35, #cl #cl) :is(#animeHome .an-genres .ag-strip, #cinemaHome .cn-genres) > :nth-child(n + 9) { display: none; } }
+
+  /* الشبكات الكاملة (مكتبتي، «الكل»، البحث، التصنيف): أعمدة الصفوف نفسها وفواصلها في الأقسام كلها. كانت 7 و9 و10 لشاشة واحدة */
+  :is(.v35, #cl #cl) :is(.grid, .an-grid, .cn-grid, .ul-grid, .ul-recent-grid, .uv-grid, .dw-grid:not(.dw-group > *)) { --cell: 146px; grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr)); gap: 28px 20px; }
+  @media (min-width: 1360px) { :is(.v35, #cl #cl) :is(.grid, .an-grid, .cn-grid, .ul-grid, .ul-recent-grid, .uv-grid, .dw-grid:not(.dw-group > *)) { --cell: 170px; } }
+  @media (min-width: 1600px) { :is(.v35, #cl #cl) :is(.grid, .an-grid, .cn-grid, .ul-grid, .ul-recent-grid, .uv-grid, .dw-grid:not(.dw-group > *)) { --cell: 184px; } }
+  .v35.v35 .ul { max-width: none; }
+  .v35.v35 .ul-grid .ul-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; height: 40px; line-height: 20px; white-space: normal; }
+  .v35.v35 .an-grid .an-card, .v35.v35 .cn-grid .cn-poster { width: auto; }
   .v35.v35 .cn-chart-copy b, .v35.v35.v35 #mangaHome .card-strip--chart .work-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 
   /* الصفحات التي تملؤها البطاقات تأخذ الشاشة كلها: كانت تقف عند 1880 وحولها سواد نصف الشاشة في 3440 */

@@ -65,7 +65,7 @@ export function renderTune(body, ctx) {
         b.dataset.value = String(o.id);
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(o.id === value));
-        if (def.look === 'color') { b.setAttribute('aria-label', o.name); b.title = o.name; b.style.setProperty('--sw', `#${o.id}`); } else { const n = el('span', null, o.name); face(o, n, b); b.append(n); }
+        if (def.look === 'color') { b.setAttribute('aria-label', o.name); b.title = o.name; b.style.setProperty('--sw', o.hex ?? `#${o.id}`); } else { const n = el('span', null, o.name); face(o, n, b); b.append(n); }
         b.onclick = () => { if (o.id !== value) save(def.id, o.id); };
         bar.append(b);
       }

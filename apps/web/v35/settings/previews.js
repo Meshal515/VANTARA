@@ -6,6 +6,7 @@ import { pref } from '../../lib/prefs.js';
 import { bestRoute } from '../../lib/route-validity.js';
 import { describe, qualityLabel } from '../server-sheet.js';
 import { loadFace } from '../../lib/lettering.js';
+import { READ_BACKGROUNDS, readerSettings } from '../../lib/tune/reading.js';
 import { DUR, SHIFT, run } from '../motion-system.js';
 
 const SAMPLE = { anime: { country: 'JP', tracks: ['ru', 'ja', 'en', 'ar'] }, cinema: { country: 'South Korea', tracks: ['ru', 'ko', 'en', 'ar'] } };
@@ -39,6 +40,24 @@ function scene(el, cls = '') {
 const swap = (n) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
 
 const VIEWS = {
+  /** صفحتان من أعماله كما سيراهما: اتجاههما ومسافتهما وما حولهما وسطوعهما. */
+  reading({ el, art }) {
+    const node = el('section', 'tn-scene tn-read'), pages = el('div', 'tn-pages');
+    node.append(pages);
+    const cards = [1, 2].map((n) => { const p = el('span', 'tn-page'); p.append(el('b', null, String(n))); return p; });
+    pages.append(...cards);
+    let was = '';
+    return { node, update() {
+      const v = readerSettings(), src = art?.('manga', 'cover') ?? null, now = JSON.stringify([v.mode, v.dir, v.double]);
+      node.style.setProperty('--rd-bg', READ_BACKGROUNDS.find((b) => b.id === v.bg)?.hex ?? '#000');
+      node.style.setProperty('--rd-dim', String(1 - v.dim / 100));
+      node.style.setProperty('--page-gap', `${v.gap}px`);
+      node.dataset.mode = v.mode; node.dataset.dir = v.dir; node.dataset.fit = v.fit; node.dataset.width = v.width;
+      if (src) for (const c of cards) if (!c.querySelector('img')) c.prepend(Object.assign(new Image(), { src, alt: '', decoding: 'async' }));
+      if (was && was !== now) swap(pages);
+      was = now;
+    } };
+  },
   /** ملف فيه ما في أكثر الملفات (الروسية أولًا)، وما يعمل منه بترتيبك. */
   voices({ el, art, section, row }) {
     const at = row.section ?? (section === 'cinema' ? 'cinema' : 'anime');
