@@ -29,11 +29,11 @@ export async function raiseLanguage(id) {
   if (!find()) { stage.querySelector('[data-pref="audio.anime"] .tn-add').click(); await wait(); document.querySelector(`#tuneSheet .tn-lang[data-id="${id}"]`).click(); await wait(); stage.querySelector('#tuneSheet .tn-back').click(); await wait(); }
   for (let i = 0; i < 8 && stage.querySelector('[data-pref="audio.anime"] .tn-item').dataset.id !== id; i++) { find().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); await wait(); }
 }
-/** «المشاهدة»: القفزة 30 ثانية، والحلقة التالية بعد 5، بالضغط على أسطرها. يرجع ما تقوله الأسطر بعدها. */
+/** «المشاهدة»: القفزة 30 ثانية بشريطها، والحلقة التالية بعد 5 بالضغط على خيارها. يرجع ما تقوله الأسطر بعدها. */
 export async function setWatching() {
   const stage = document.getElementById('tuneStage'), wait = () => new Promise((r) => setTimeout(r, 200));
   document.getElementById('tuneSheet')?.remove();
-  for (const [row, value] of [['play.skip', '30'], ['play.next', '5']]) { stage.querySelector(`[data-row="${row}"]`).click(); await wait(); stage.querySelector(`#tuneSheet [data-value="${value}"]`).click(); await wait(); }
+  for (const [row, value] of [['play.skip', '30'], ['play.next', '5']]) { document.getElementById('tuneSheet')?.remove(); stage.querySelector(`[data-row="${row}"]`).click(); await wait(); const slider = stage.querySelector('#tuneSheet input[type="range"]'); if (slider) { slider.value = value; for (const type of ['input', 'change']) slider.dispatchEvent(new Event(type, { bubbles: true })); } else stage.querySelector(`#tuneSheet [data-value="${value}"]`).click(); await wait(); }
   return Object.fromEntries(['play.skip', 'play.next'].map((id) => [id, stage.querySelector(`[data-row="${id}"] .value`).textContent]));
 }
 export const closeLanguages = () => document.getElementById('tuneStage')?.remove();
