@@ -882,7 +882,7 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
-  const screen = async () => { await device.shell('uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
+  const screen = async () => { await device.shell('rm -f /sdcard/tune.xml; uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
   const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
   const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
   const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
@@ -891,6 +891,10 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     await page.evaluate(playLanguages, { video, episode });
     const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
     await wait(5_000);
+    // قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة
+    const mid = Math.round(size[0] / 2);
+    await device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`); await wait(500);
+    await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
     await press('الصوت');
     const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
     await device.screenshot({ path: join(OUT, `${shot}.png`) });
@@ -941,7 +945,8 @@ await journey('أزرار الصوت في القراءة (31 ديسمبر): زر
     const turns = await page.evaluate(volumeTurns), after = await level();
     if (turns.join() !== '1,-1,1' || before !== after) throw new Error('التقليب بأزرار الصوت: ' + JSON.stringify({ turns, before, after }));
     await page.evaluate(releaseVolume); await wait(400);
-    await press(25);
+    // بلا صوت يعمل: أندرويد يجعل الضغطة الأولى تُظهر لوحة الصوت وحدها، والتي بعدها تغيّره
+    await press(25); await press(25); await press(25);
     const later = await page.evaluate(volumeTurns), quieter = await level();
     if (later.length !== 3 || (before !== null && quieter === before)) throw new Error('الأزرار لم تعد للصوت بعد الخروج: ' + JSON.stringify({ later, before, quieter }));
     return { turns, before, quieter };
