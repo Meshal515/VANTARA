@@ -140,6 +140,9 @@ if (want.has('touch')) for (const [name, width, height] of [['طولًا', 820, 
   await press(page, CARD, 900); await sleep(500);
   if (!(await page.locator('.cl-air.is-open').count())) fail('touch', `آيباد ${name}: الضغطة المطولة لا تفتح النافذة`);
   if (await page.evaluate(() => !document.querySelector('#home.active'))) fail('touch', `آيباد ${name}: رفع الإصبع فتح العمل`);
+  await page.evaluate(() => window.__shell.handleBack()); await sleep(700);
+  if (await page.locator('.cl-air').count() || await page.evaluate(() => !document.querySelector('#home.active'))) fail('touch', `آيباد ${name}: زر الرجوع لا يغلق النافذة وحدها`);
+  await press(page, CARD, 900); await sleep(500);
   await page.touchscreen.tap(width / 2, 12); await sleep(700);
   if (await page.locator('.cl-air').count()) fail('touch', `آيباد ${name}: اللمس خارجها لا يغلقها`);
   await press(page, CARD, 60); await sleep(900);

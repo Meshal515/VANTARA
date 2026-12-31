@@ -4224,6 +4224,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
   /** زرّ الرجوع (أندرويد وEsc): الورقة ثم الدرج ثم الصفحة السابقة. */
   function handleBack() {
+    if (cardLife.opened) return cardLife.close() ?? true; // نافذة البطاقة فوق كل صفحة: زر الرجوع في التابلت يعيدها إلى غلافها
     if (editor?.open) return editor.handleBack();
     if (unifiedSearch.close()) return true;
     if (unifiedDiscover.back()) return true;
