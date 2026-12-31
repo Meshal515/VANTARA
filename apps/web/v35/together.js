@@ -221,7 +221,7 @@ export function createTogether(deps) {
       paintStrips();
       if (c === 'full') ui().toast('الغرفة ممتلئة');
       else if (c === 'gone') ui().toast('انتهت الغرفة');
-      else if (c === 'uninvited') ui().toast('هالغرفة لأشخاص محددين');
+      else if (c === 'uninvited') ui().toast('هذه الغرفة لأشخاص محددين');
       else if (c === 'replaced') ui().toast('دخلت الغرفة من جهاز ثاني');
       else if (c === 'kicked') ui().toast('المضيف أخرجك من الغرفة');
       // الخادم ألغى الجلسة أو الجهاز (4007): كان يبقى داخل غرفة ميتة بلا كلمة
@@ -630,7 +630,7 @@ export function createTogether(deps) {
           const mode = s.room.info?.mode ?? s.mode;
           actions.append(button('tg-action', `${glyph('refresh', { size: 18 })}<span>${mode === 'sync' ? 'حوّلها منفصلة' : 'حوّلها متزامنة'}</span>`, () => s.room.setMode(mode === 'sync' ? 'free' : 'sync')));
         }
-        actions.append(button('tg-action tg-leave', `${glyph('back', { size: 18 })}<span>اطلع من الغرفة</span>`, () => { ui().closeSheet(); leave(true); ui().toast('طلعت من الغرفة'); }));
+        actions.append(button('tg-action tg-leave', `${glyph('back', { size: 18 })}<span>اطلع من الغرفة</span>`, () => { ui().closeSheet(); leave(true); ui().toast('خرجت من الغرفة'); }));
       };
       paint();
       const offs = [s.room.on('roster', paint), s.room.on('room', paint), s.room.on('connection', paint), s.room.on('state', paint)];

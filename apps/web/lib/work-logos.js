@@ -35,6 +35,7 @@ export function keepLogo(ref, src) {
 
 const pictures = new Map(); // الرابط ← { ok, job }
 const load = (src) => new Promise((ok) => {
+  if (typeof Image !== 'function') return void ok(false); // بلا واجهة
   const img = new Image();
   img.decoding = 'async';
   img.onload = () => (img.decode?.() ?? Promise.resolve()).then(() => ok(true), () => ok(true));

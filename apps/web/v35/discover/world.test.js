@@ -2,7 +2,7 @@ import { parseHTML } from 'linkedom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNewsPage, sharpCover } from './news.js';
 import { createSearchPage } from './search.js';
-import { createDiscoverWorld } from './world.js';
+import { createDiscoverWorld, oncePerShow } from './world.js';
 import { reelFrames, reelPose } from './pick.js';
 
 vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null, askAnimeLogo: async () => null }));
@@ -208,4 +208,11 @@ describe('«اكتشف» الواحد', () => {
     expect(reelFrames(18, 18).at(-1)).toEqual(reelPose(0));
     expect(reelFrames(0, 18)[0]).toEqual(reelPose(0));
   });
+});
+
+// مقطع المالك (31 ديسمبر 2026): Black Clover 2017 و2026 متتاليان في البنر بالصورة نفسها
+it('البنر: عمل واحد لكل سلسلة ولكل صورة، والأعمال المختلفة تبقى', () => {
+  const x = (title, wide, kind = 'anime') => ({ title, wide, kind });
+  const list = [x('Black Clover', 'a'), x('Black Clover Season 2', 'b'), x('Attack on Titan: The Final Season', 'c'), x('Attack on Titan', 'd'), x('Re:ZERO', 'e'), x('Rent-a-Girlfriend', 'f'), x('Other', 'a'), x('Black Clover', null, 'manga'), x('86', 'g'), x('91 Days', 'h')];
+  expect(oncePerShow(list).map((w) => `${w.kind}:${w.title}`)).toEqual(['anime:Black Clover', 'anime:Attack on Titan: The Final Season', 'anime:Re:ZERO', 'anime:Rent-a-Girlfriend', 'manga:Black Clover', 'anime:86', 'anime:91 Days']);
 });

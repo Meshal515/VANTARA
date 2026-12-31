@@ -226,8 +226,11 @@ export function createWorkPage(ctx) {
   }
 
   function renderDetail(w) {
-    const title = titleOf(w);
-    ctx.q('detailTitle').textContent = title;
+    // الاسم الذي فتحت به العمل يبقى: كان اسم المصدر يحل محله بعد ثوانٍ (Teenage Mercenary ← Mercenary Enrollment)
+    const name = ctx.q('detailTitle'), given = [w.title?.english, w.title?.romaji, w.title].some((t) => typeof t === 'string' && t.trim());
+    const title = name.dataset.for === String(w.id) ? name.textContent : titleOf(w);
+    if (given) name.dataset.for = String(w.id);
+    name.textContent = title;
     ctx.q('detailTopTitle').textContent = title;
     const kick = ctx.q('detailKicker');
     if (kick) kick.textContent = kickerOf(w);

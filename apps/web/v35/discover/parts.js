@@ -7,6 +7,7 @@ import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { cardWork } from '../card-life.js';
 import { liveMark } from '../logo-mark.js';
 import { askAnimeLogo } from '../../lib/anime-art.js';
+import { healImage } from '../../lib/image-heal.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
@@ -46,7 +47,7 @@ export function createParts({ el, glyph, genreAr }) {
     if (at) i.style.objectPosition = at;
     const list = [src, fallback].filter(Boolean);
     i.onload = () => i.classList.add('in');
-    i.onerror = () => { list.shift(); if (list[0]) i.src = list[0]; else i.remove(); };
+    i.onerror = () => { list.shift(); if (list[0]) i.src = list[0]; else if (!healImage(i, [src, fallback])) i.remove(); };
     if (list[0]) i.src = list[0];
     if (i.complete && i.naturalWidth) i.classList.add('in');
     return i;

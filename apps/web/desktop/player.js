@@ -176,7 +176,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       case 'fullscreen':panel?.querySelector('[data-action="fullscreen"]')?.click();break;
       case 'room':engine.openPlayerRoom?.({session:id});break;
       case 'room-mode':if(value==='sync'||value==='free')engine.roomHub?.({session:id})?.session?.room?.setMode?.(value);break;
-      case 'room-leave':engine.leavePlayerRoom?.({session:id});tell('طلعت من الغرفة');link?.push(true);break;
+      case 'room-leave':engine.leavePlayerRoom?.({session:id});tell('خرجت من الغرفة');link?.push(true);break;
       case 'settings':showSettings();break;
       // من لوحات المشغل (كالـAPK): ترجمة إضافية برابط HTTPS، وإعادة جلب توقيت المقدمة والنهاية
       case 'subtitle-load':if(typeof value==='string'&&/^https:\/\/\S+$/i.test(value)&&value.length<=2048)void command('subtitle-load',{url:value,lang:'ar',label:'ترجمة إضافية',select:true});break;

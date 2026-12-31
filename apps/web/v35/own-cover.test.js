@@ -14,7 +14,7 @@ class FakeImage {
 const animeImage = () => {
   const text = readFileSync(new URL('./anime.js', import.meta.url), 'utf8');
   const at = text.indexOf('  function image(src');
-  return new Function('Image', 'cachedCover', `${text.slice(at, text.indexOf('\n  }\n', at) + 5)}\nreturn image;`)(FakeImage, cachedCover);
+  return new Function('Image', 'cachedCover', 'healImage', `${text.slice(at, text.indexOf('\n  }\n', at) + 5)}\nreturn image;`)(FakeImage, cachedCover, () => false);
 };
 
 it.each([

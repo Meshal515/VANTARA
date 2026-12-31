@@ -23,6 +23,18 @@ export const DICE = glyph('shuffle', { size: 22 });
 /** عمل أنمي من إضافة: صفحته بمعرّف AniList، وقد يُربط حين يُفتح. */
 const fromAddonAnime = (m) => ({ kind: 'anime', ref: typeof m.id === 'number' ? `anime:${m.id}` : `addon:${m.id}`, n: m.id, addonWork: typeof m.id === 'number' ? null : m, title: m.title, cover: m.poster, small: m.poster, wide: m.banner, logo: m.logo, color: null, genres: (m.genres ?? []).slice(0, 5), score: m.score ?? null, year: m.year ?? null, form: 'أنمي', count: null, status: null, popularity: 0, text: m.description ?? '' });
 
+/** عمل واحد في البنر لكل سلسلة وكل صورة: موسمان متتاليان بالصورة نفسها يبدوان بنرًا لا يتحرك (Black Clover 2017 و2026). */
+export function oncePerShow(list) {
+  const seen = new Set();
+  return list.filter((x) => {
+    const base = String(x.title ?? '').toLowerCase().replace(/:\s.*$|\s-\s.*$|\b(?:the\s+)?(?:final\s+)?(?:season|part|cour)\b.*$|\b\d+(?:st|nd|rd|th)\b.*$|\s*\(?(?:19|20)\d\d\)?$|\s+\d+$/g, '').trim();
+    const keys = [x.wide && `w:${x.wide}`, base && `${x.kind}:${base}`].filter(Boolean);
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
+}
+
 export function createDiscoverWorld(ctx) {
   const { el, glyph, q, genreAr, sync } = ctx;
   const parts = createParts({ el, glyph, genreAr });
@@ -205,7 +217,7 @@ export function createDiscoverWorld(ctx) {
   function paintBody({ turning = false, dir = 1 } = {}) {
     const w = worldOf(feed, world);
     // قسم لم تصل قائمته: بنره من بقية أعماله، ولا يبقى فيه عمل القسم الذي قبله (المالك: فيلم في بنر «مانجا»)
-    const shows = (list) => list.filter((x) => x.kind === 'manga' || x.wide).slice(0, 7);
+    const shows = (list) => oncePerShow(list.filter((x) => x.kind === 'manga' || x.wide)).slice(0, 7);
     const hero = shows(w.hero).length ? shows(w.hero) : shows(w.pool);
     scene.host.hidden = !hero.length;
     if (hero.length) scene.set(hero, dir);

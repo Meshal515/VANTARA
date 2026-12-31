@@ -18,7 +18,7 @@ const STATUS_AR = { FINISHED: 'مكتمل', RELEASING: 'مستمر', NOT_YET_REL
 const ERRORS = {
   rafiq_locked: 'رفيق ما زال تحت التجربة، ومفتوح لحساب واحد فقط',
   rafiq_not_configured: 'لم يُربط رفيق بمفتاحه في الخادم بعد.',
-  budget: 'خلص سقف رفيق لهالشهر 💸 يرجع أول الشهر الجاي.',
+  budget: 'انتهى سقف رفيق لهذا الشهر. يعود أول الشهر القادم.',
   upstream: 'لم يستجب DeepSeek. جرّب من جديد.',
   bad_output: 'وصل الرد تالفًا، جرّب من جديد.',
   offline: 'لا اتصال؟ تأكد منه وجرّب.',
@@ -616,7 +616,7 @@ export function createRafiq(deps) {
         opt('أضف لمكتبتي', 'library', async () => (await deps.addManga?.(card, 'library')) ?? false);
         opt('أقرأ لاحقًا', 'clock', async () => (await deps.addManga?.(card, 'later')) ?? false);
       }
-      body.append(el('h4', 'rf-opt-head', isAnime ? 'شاهدته برا التطبيق' : 'قريته برا التطبيق'));
+      body.append(el('h4', 'rf-opt-head', isAnime ? 'شاهدته خارج التطبيق' : 'قرأته خارج التطبيق'));
       const external = (status, label) =>
         opt(label, status === 'dropped' ? 'close' : 'check', async () => {
           const res = await sync.translation('/v1/rafiq/external', { method: 'POST', body: { workId: card.workId, title: card.title, kind: card.kind, status } });
@@ -625,7 +625,7 @@ export function createRafiq(deps) {
           return 'تمام، حفظته وما راح أرجع أقترحه';
         });
       external('completed', isAnime ? 'خلّصته' : 'خلّصته');
-      external('reading', isAnime ? 'أتابعه برا' : 'أقرأه برا');
+      external('reading', isAnime ? 'أتابعه خارج التطبيق' : 'أقرؤه خارج التطبيق');
       external('dropped', 'تركته');
     });
   }
@@ -752,7 +752,7 @@ export function createRafiq(deps) {
       void sync.translation('/v1/rafiq/usage').then((res) => {
         const m = res.status === 200 ? res.body?.month : null;
         if (!m) return usage.remove();
-        for (const [v, label] of [[`$${m.usd.toFixed(3)}`, `من $${res.body.budgetUsd} هالشهر`], [String(m.calls), 'نداء'], [`${m.cacheHitRatio}%`, 'من الكاش']]) {
+        for (const [v, label] of [[`$${m.usd.toFixed(3)}`, `من $${res.body.budgetUsd} هذا الشهر`], [String(m.calls), 'نداء'], [`${m.cacheHitRatio}%`, 'من الكاش']]) {
           const c = el('div');
           c.append(el('strong', null, v), el('span', null, label));
           usage.append(c);

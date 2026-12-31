@@ -52,6 +52,7 @@ import { cardWork } from './card-life.js';
 import { createAnimeSources } from './anime/sources.js';
 import { createAnimePlayback } from './anime/playback.js';
 import { createAnimeLibrary } from './anime/library.js';
+import { healImage } from '../lib/image-heal.js';
 
 const isMovie = isSingleMovie;
 const unitLabel = (m, n) => isMovie(m) ? 'الفيلم' : `الحلقة ${n}`;
@@ -196,6 +197,7 @@ export function createAnime(deps) {
     img.onload = () => img.classList.add('loaded');
     // بدائل بالترتيب (أصلية 1920 ← 780 ← TVDB ← الغلاف): كل واحد مرة، لا إطار فارغ
     const chain = (Array.isArray(fallback) ? fallback : [fallback]).filter((f) => f && f !== src);
+    const last = chain.at(-1);
     img.onerror = () => {
       const next = chain.shift();
       if (next) {
@@ -207,6 +209,7 @@ export function createAnime(deps) {
       const local = img.dataset.local ? null : cachedCover(src);
       if (local) { img.dataset.local = '1'; img.src = local; return; }
       img.classList.add('failed');
+      healImage(img, [src, last], { before: () => img.classList.remove('failed') });
     };
     if (src) img.src = src;
     if (img.complete && img.naturalWidth) img.classList.add('loaded'); // في الذاكرة: ظاهرة لحظة بنائها (motion-system.js: settled)

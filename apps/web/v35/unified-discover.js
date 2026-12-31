@@ -9,6 +9,7 @@
 
 import { layerIn, layerOut } from './page-motion.js';
 import { stripIn } from './motion.js';
+import { healImage } from '../lib/image-heal.js';
 
 export const DISCOVER_TYPES = Object.freeze([['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 const KIND = { anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' };
@@ -94,7 +95,7 @@ export function createUnifiedDiscover({ el, glyph, genres, genreArt = null, resu
   };
   const txt = (tag, cls, s) => { const n = el(tag, cls, s ?? ''); if (s && /[A-Za-z]/.test(s)) n.dir = 'auto'; return n; };
   // صورة في ذاكرة المتصفح تظهر فورًا (لا تتلاشى من جديد مع كل رسم)، والفاشلة تُزال فلا يبقى إطار مكسور
-  const img = (src, cls) => { const i = el('img', cls); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onload = () => i.classList.add('in'); i.onerror = () => i.remove(); if (src) i.src = src; if (i.complete && i.naturalWidth) i.classList.add('in'); return i; };
+  const img = (src, cls) => { const i = el('img', cls); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onload = () => i.classList.add('in'); i.onerror = () => { if (!healImage(i, [src])) i.remove(); }; if (src) i.src = src; if (i.complete && i.naturalWidth) i.classList.add('in'); return i; };
 
   function poster(item, t) {
     const c = card(item, t);

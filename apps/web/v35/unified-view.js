@@ -26,6 +26,7 @@ import { wideCard } from './home-rows.js';
 import { createAddonRowsHome } from './cinema/addon-rows-view.js';
 import { createHomeCatalogs } from './home-catalogs.js';
 import { mangaWork } from '../lib/discover-feed.js';
+import { healImage } from '../lib/image-heal.js';
 
 export const UNIFIED_FILTERS = Object.freeze([['all', 'الكل'], ['manga', 'المانجا'], ['anime', 'الأنمي'], ['cinema', 'السينما']]);
 const FILTER_KEY = 'vantara.unified.filter.v1';
@@ -114,7 +115,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   const img = (src, cls, alt = '') => {
     if (!src) return el('span', cls);
     const i = el('img', cls); i.alt = alt; i.loading = 'lazy'; i.decoding = 'async'; i.src = src;
-    i.onerror = () => { i.style.visibility = 'hidden'; };
+    i.onerror = () => { i.style.visibility = 'hidden'; healImage(i, [src], { before: () => { i.style.visibility = ''; } }); };
     return i;
   };
   /**

@@ -7,6 +7,7 @@ import { cachedCover } from '../covers.js';
 import { settled } from '../motion-system.js';
 import { liveMark } from '../logo-mark.js';
 import { logoOfImdb } from '../../lib/together/art.js';
+import { healImage } from '../../lib/image-heal.js';
 
 export function createCinemaBits(ctx) {
   const { el, openWork, rememberType, runtimeAr } = ctx;
@@ -37,7 +38,7 @@ export function createCinemaBits(ctx) {
     const sharper = hero ? sharpBackground(src, sharp) : src;
     // الأصل غير متاح: المقاس المعتاد قبل البديل
     if (sharper !== src) fallback = src;
-    const first = sharper;
+    const first = sharper, last = more.at(-1) ?? fallback;
     const img = new Image();
     img.alt = '';
     img.className = cls;
@@ -59,7 +60,9 @@ export function createCinemaBits(ctx) {
       else {
         // غلاف عمل فُتح من صفحة مصدر خلف التحقق: المحرك الأصلي حفظه بجلسة المصدر. الرابط الأصلي هو ما يُحفظ ويُزامن، لا هذا المسار
         const local = img.dataset.local ? null : cachedCover(original);
-        if (local) { img.dataset.local = '1'; img.src = local; } else img.classList.add('failed');
+        if (local) { img.dataset.local = '1'; img.src = local; return; }
+        img.classList.add('failed');
+        healImage(img, [first, last], { before: () => img.classList.remove('failed') });
       }
     };
     if (first) img.src = first;

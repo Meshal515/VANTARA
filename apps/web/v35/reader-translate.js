@@ -32,7 +32,7 @@ const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_n
 /** لماذا صفحة أمامك بلا عربي والترجمة متوقفة، بكلمات قليلة عليها. */
 const STOPPED = {
   no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'لا مفتاح ترجمة',
-  weekly_limit: 'انتهت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت سقفك لهالشهر', models_missing: 'ملفات الترجمة غير محمّلة',
+  weekly_limit: 'انتهت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت إلى سقفك لهذا الشهر', models_missing: 'ملفات الترجمة غير محمّلة',
 };
 /** الأعمال التي فعّلتها بنفسك في وضع «عند الطلب»: للجلسة، وتُنسى بالخروج من العمل. */
 const sessionWorks = new Set();

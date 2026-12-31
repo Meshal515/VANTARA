@@ -38,6 +38,7 @@ export function runSearch(query, engines, onGroup, isCurrent = () => true) {
 }
 
 import { cardWork } from './card-life.js';
+import { healImage } from '../lib/image-heal.js';
 
 /**
  * @param {{ el: Function, glyph: Function, engines: Record<string, Function>, open: (item: object, group: string) => void,
@@ -57,7 +58,7 @@ export function createUnifiedSearch({ el, glyph, engines, open, card, mount, deb
     const art = el('span', 'us-art');
     if (c.cover) {
       const i = el('img', 'us-img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async';
-      i.onload = () => i.classList.add('in'); i.onerror = () => { i.style.visibility = 'hidden'; };
+      i.onload = () => i.classList.add('in'); i.onerror = () => { i.style.visibility = 'hidden'; healImage(i, [c.cover], { before: () => { i.style.visibility = ''; } }); };
       i.src = c.cover; art.append(i);
     }
     b.append(art, txt('b', 'us-t1', c.title || 'عمل'));

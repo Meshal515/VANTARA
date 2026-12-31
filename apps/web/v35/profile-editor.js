@@ -361,7 +361,7 @@ export function openProfileEditor(ctx) {
     const crop = await openCropper(file, kind, { animated: Boolean(animated) });
     cropping = false;
     if (!crop) return;
-    if (crop.error) return void showError('الجهاز ما قدر يفتح هالصورة. جرّب صيغة ثانية مثل JPG أو PNG أو GIF.');
+    if (crop.error) return void showError('تعذّر على الجهاز فتح هذه الصورة. جرّب صيغة أخرى مثل JPG أو PNG أو GIF.');
     let blob;
     preparing = true;
     refresh();
