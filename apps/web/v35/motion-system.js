@@ -174,6 +174,8 @@ function sight(roots) {
 /** كلام العنصر نفسه لا ما بداخله: يُكتب في مكانه (رقم، حالة، قصة وصلت) بلا عقدة تدخل أو تخرج. */
 const wordsOf = (n) => { let s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
 const visible = (r) => r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
+/** شفافية العنصر من أسلوبه: بند قائمة مغلقة أو صورة لم تصل مخفيان، والوصل لا يُظهر ما أخفاه أسلوبه. */
+const ownOpacity = (n) => { const v = parseFloat(globalThis.getComputedStyle?.(n)?.opacity); return Number.isFinite(v) ? v : 1; };
 const artOf = (n) => [...(n.matches('img') ? [n] : n.querySelectorAll('img'))];
 /** بصمة ما يراه المستخدم: كلامه وصوره وأيقوناته. فارغة لحاوية كبيرة: يُبحث عن المشترك داخلها. */
 function signature(n) {
@@ -243,11 +245,11 @@ export function hold(roots, { dir = 0 } = {}) {
         box.append(node);
       }
       host.append(box);
-      const at = ghosts.map((n) => n.getBoundingClientRect());
+      const at = ghosts.map((n) => n.getBoundingClientRect()), own = ghosts.map(ownOpacity);
       ghosts.forEach((n, i) => {
         const { r } = before.get(n);
         n.style.translate = `${r.left - at[i].left}px ${r.top - at[i].top}px`;
-        const a = n.animate([{ opacity: faded.get(n) ?? 1, transform: 'none' }, { opacity: 0, transform: dir ? `translate3d(${SHIFT.swap * dir}px, 0, 0)` : 'none' }], { ...time, fill: 'both' });
+        const a = n.animate([{ opacity: faded.get(n) ?? own[i], transform: 'none' }, { opacity: 0, transform: dir ? `translate3d(${SHIFT.swap * dir}px, 0, 0)` : 'none' }], { ...time, fill: 'both' });
         // العقدة ترجع كما كانت: شاشة قد تحتفظ بها وتعيدها
         whenDone(a, () => { a.cancel(); if (styles[i] === null) n.removeAttribute('style'); else n.setAttribute('style', styles[i]); if (!i) box.remove(); });
       });
@@ -255,7 +257,7 @@ export function hold(roots, { dir = 0 } = {}) {
     // ما دخل: معه بالتقدّم نفسه. والتبويب يُدخل المحتوى كله من جهته
     // صورة حلّت محل صورة: الجديدة كاملة تحت القديمة وهي تذوب، فلا تُرى الخلفية من بينهما
     const covers = (n) => n.matches('img') && ghosts.some((g) => { const a = after.get(n).r, b = before.get(g).r; return g.matches('img') && Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
-    const enter = (n) => (covers(n) ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: 1, transform: 'none' }], time));
+    const enter = (n) => { const to = ownOpacity(n); return covers(n) || !to ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: to, transform: 'none' }], time); };
     const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n)).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
     swapped.forEach(enter);
     const inside = new Set(swapped);

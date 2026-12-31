@@ -4,7 +4,8 @@
  *  - الفن خلف كل شاشة (entry-world.js) ولا ينقطع، واللوحة أسود وأبيض.
  *  - فعل أبيض واحد في كل شاشة، وسطر واحد يقول الخطوة القادمة.
  */
-import { DUR, EASE, reduced, run, whenDone } from '../v35/motion-system.js';
+import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
+import { dockIn, pageIn } from '../v35/page-motion.js';
 import { glyph } from '../v35/icons.js';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 
@@ -196,47 +197,20 @@ export function windowHead(title, subtitle, close, before = null) {
   return head;
 }
 
-const rectOf = (node) => { const r = node?.getBoundingClientRect?.(); return r && r.width ? r : null; };
-
-/** أين يسكن وجهك في الرئيسية: «حسابي» في الشريط السفلي، أو أسفل الشريط الجانبي على الكمبيوتر. */
-function homeOfFace() {
-  for (const node of document.querySelectorAll('.v35 .dock-local-avatar, .v35 #drawerMe > :first-child')) {
-    const r = node.getBoundingClientRect();
-    if (r.width < 18 || r.width > 72 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) continue;
-    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    if (at && (node.contains(at) || at.contains(node))) return r;
-  }
-  return null;
-}
-
 /**
- * لحظة الدخول: وجهك يتقدم إلى وسط الفن، والرئيسية تُبنى تحته، ثم يطير إلى مكانه فيها («حسابي»). لا انتظار مضاف: الستار
- * يُرفع حين تجهز الرئيسية (أو «اختر فانتاراك» في أول مرة)، وبعد مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
- * @param {{ avatarKey?: string|null, name?: string, background?: string }} who `background`: لون حرفه إن اختاره
+ * لحظة الدخول: ستار بلون الخلفية يغطي الشاشة والرئيسية تُبنى تحته، ثم تظهر بانتقال الصفحات الواحد (page-motion.js). لا وجه
+ * يطير ولا فن يذوب (المالك، 31 ديسمبر 2026). لا انتظار مضاف: يُرفع حين تجهز الرئيسية (أو «اختر فانتاراك» في أول مرة)، وبعد
+ * مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
  */
-export function playEntrance(from, { avatarKey = null, name = '', background = '' } = {}, { ready = () => document.querySelector('#home.active, .vchoose.is-live'), limit = 5000 } = {}) {
-  const start = rectOf(from);
-  if (!start || reduced() || typeof from.animate !== 'function') return { cancel() {} };
+export function playEntrance({ ready = () => document.querySelector('#home.active, .vchoose.is-live'), limit = 5000 } = {}) {
+  if (reduced() || typeof document.body.animate !== 'function') return { cancel() {} };
   const veil = el('div', 'eveil');
   veil.setAttribute('aria-hidden', 'true');
-  const back = el('div', 'eveil__back');
-  const glow = createGlow();
-  const face = faceNode({ avatarKey, name }, { className: 'eveil__face' });
-  if (background) face.style.background = background;
-  // الفن يعلو الرئيسية وهي تُبنى، ثم يذوب عنها
+  // عالم الأغلفة يبقى فوق الرئيسية حتى يكتمل الستار فوقه، فلا تُرى وهي تُبنى
   const hold = holdWorld();
   hold.world.node.classList.add('eworld--over');
-  hold.world.to('enter');
-  veil.append(back, glow.node, face);
   document.body.append(veil);
-  glow.set(avatarKey);
-  const size = Math.min(innerWidth * 0.62, 300);
-  Object.assign(face.style, { width: `${size}px`, height: `${size}px`, left: `${(innerWidth - size) / 2}px`, top: `${(innerHeight - size) / 2 - 24}px` });
-  const s = start.width / size;
-  const dx = start.left + start.width / 2 - innerWidth / 2;
-  const dy = start.top + start.height / 2 - (innerHeight / 2 - 24);
-  run(back, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
-  run(face, [{ transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { transform: 'none' }], { duration: DUR.expand, easing: EASE.enter, fill: 'backwards' });
+  run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
   const born = performance.now();
   let ended = false;
   let timer = 0;
@@ -244,21 +218,20 @@ export function playEntrance(from, { avatarKey = null, name = '', background = '
     if (ended) return;
     ended = true;
     clearTimeout(timer);
-    hold.world.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'forwards' });
-    const seat = homeOfFace();
-    for (const layer of [back, glow.node]) layer.animate([{ opacity: getComputedStyle(layer).opacity }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'forwards' });
-    const to = seat
-      ? [{ transform: 'none' }, { transform: `translate(${seat.left + seat.width / 2 - innerWidth / 2}px, ${seat.top + seat.height / 2 - (innerHeight / 2 - 24)}px) scale(${seat.width / size})` }]
-      : [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.32)', opacity: 0 }];
-    const landing = face.animate(to, { duration: seat ? DUR.expand : DUR.big, easing: EASE.move, fill: 'forwards' });
-    const clear = () => { veil.remove(); hold.release(); };
-    whenDone(landing, clear);
-    setTimeout(clear, DUR.expand + 400); // حركة أوقفها النظام لا تترك الستار
+    hold.world.node.style.opacity = '0'; // انتهى تحت الستار: لا يُرى وهو يُزال
+    hold.release();
+    const page = document.querySelector('.vchoose.is-live') ? null : document.querySelector('.v35 .page.active');
+    run(veil, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, fill: 'forwards', onDone: () => veil.remove() });
+    setTimeout(() => veil.remove(), DUR.small + 400); // حركة أوقفها النظام لا تترك الستار
+    if (!page) return;
+    pageIn(page);
+    const dock = document.querySelector('.v35 #bottomNav:not([hidden])');
+    if (dock) dockIn(dock);
   };
   const look = () => {
     if (ended) return;
     const age = performance.now() - born;
-    if ((age > DUR.expand + 80 && ready()) || age > limit) return finish();
+    if ((age > DUR.exit + 40 && ready()) || age > limit) return finish();
     timer = setTimeout(look, 60);
   };
   look();

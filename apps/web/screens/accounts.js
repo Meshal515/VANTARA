@@ -480,10 +480,10 @@ export async function screenAccounts({
     carousel.busy(on);
   };
 
-  async function openSignedIn(account, user, from) {
+  async function openSignedIn(account, user) {
     authenticated = { accountId: account.userId, user };
     rememberGateAccount(account.userId);
-    const moment = carousel.entrance(from);
+    const moment = carousel.entrance();
     try {
       await onSignedIn(user);
     } catch {
@@ -643,7 +643,7 @@ export async function screenAccounts({
       },
       onDone: async () => {
         if (deferred) return failed(account, deferred, lastPin);
-        await openSignedIn(account, signed, pad?.face);
+        await openSignedIn(account, signed);
       },
       onCancel: () => setBusy(false),
     });
@@ -875,8 +875,8 @@ export function screenServersGate({
 export const LOCAL_PIN_LOST = 'هذا الحساب على جهازك وحده، ولا أحد غيرك يعرف رمزه، فلا طريق لاستعادته. عندك نسخة احتياطية؟ استعدها من شاشة البداية في حساب جديد، وترجع مكتبتك وتقدمك.';
 
 /** لحظة الدخول ثم الدخول نفسه؛ إن فشل زال الستار وبقيت الشاشة. */
-async function enterWith(carousel, run, from) {
-  const moment = carousel.entrance(from);
+async function enterWith(carousel, run) {
+  const moment = carousel.entrance();
   try { return await run(); } catch (error) { moment.cancel(); throw error; }
 }
 
@@ -953,7 +953,7 @@ export function screenLocalAccountsGate({
           from: carousel.faceOf(),
           forgotNote: LOCAL_PIN_LOST,
           submit: (pin) => verifyLocalPinWithLockout(acc.userId, pin, acc.pinHash),
-          onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(acc), pad?.face),
+          onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(acc)),
         });
         return;
       }
@@ -1074,7 +1074,7 @@ export function screenSavedAccountsGate({
             from: carousel.faceOf(),
             forgotNote: LOCAL_PIN_LOST,
             submit: (pin) => verifyLocalPinWithLockout(item.userId, pin, item.pinHash),
-            onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(item), pad?.face),
+            onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(item)),
           });
           return;
         }

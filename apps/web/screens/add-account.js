@@ -521,9 +521,7 @@ export function openAddAccount({
   let goIn = null;
   /** الوجه الذي صنعه الآن هو من يدخل: يطير من هذه الصفحة إلى الرئيسية. */
   function goInside() {
-    const look = avatarKind === 'portrait' ? { avatarKey: PORTRAITS[portraitIdx] } : avatarKind === 'photo' && photo ? { avatarKey: URL.createObjectURL(photo) } : { background: face.style.background };
-    const moment = playEntrance(face, { ...look, name: name.value });
-    if (look.avatarKey?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(look.avatarKey), 20_000);
+    const moment = playEntrance();
     dismiss();
     return moment;
   }

@@ -57,10 +57,7 @@
 }
 
 /* لحظة الدخول: ستار فوق كل شيء حتى تجهز الرئيسية. لا يلتقط لمسة */
-.eveil { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none; }
-.eveil__back { position: absolute; inset: 0; background: var(--shade-3); }
-.eveil .eglow { inset: 50% auto auto 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; opacity: 0.32; }
-.eveil__face { position: absolute; }
+.eveil { position: fixed; inset: 0; z-index: 1000; pointer-events: none; background: var(--bg); }
 
 /* ───────────────────────── العالم: الفن خلف كل شاشات الدخول ───────────────────────── */
 

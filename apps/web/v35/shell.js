@@ -953,8 +953,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
     };
     let deferredWork = null;
+    state.sourcesSettled = false; // مصدر زر القراءة يُكتب حين يُحسم (chapter-translation.js: readLine)
     const show = (full, { settled }) => {
       if (!isCurrentWork()) return;
+      state.sourcesSettled = Boolean(settled);
       if (!full._chapters?.length && !settled) return;
       // والقارئ مفتوح: تُحفظ النسخة الأحدث (يقرؤها القارئ بـgetWork) بلا رسم الصفحة التي خلفه
       if (currentPage() === 'reader') { state.current = full; return; }
