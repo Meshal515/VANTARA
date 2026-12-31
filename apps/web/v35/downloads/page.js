@@ -6,7 +6,7 @@ import { STATES, onDeviceWorks } from '../../lib/downloads/model.js';
 import { formatBytes, formatSpeed } from '../../lib/downloads/units.js';
 import { countLabel } from '../plural.js';
 import { glyph } from '../icons.js';
-import { hold } from '../motion-system.js';
+import { DUR, cancel, run, weave } from '../motion-system.js';
 import { isFailed, spaceFacts } from './words.js';
 
 const TABS = [['queue', 'جاري التحميل'], ['device', 'على الجهاز']];
@@ -88,6 +88,7 @@ export function createDownloadsPage($ctx) {
     const tabs = box('segmented library-tabs dl-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'التحميلات');
+    tabs.dataset.tabMotion = 'self';
 
     // المساحة بنظرة. في «على الجهاز» دائمًا، وفي «جاري التحميل» حين تضيق وحدها
     const space = push('dl-space'), spaceText = el('span', 'dl-space-text'), spaceBar = el('span', 'dl-bar'), spaceFill = el('i'), spaceGo = el('span', 'dl-space-go');
@@ -101,8 +102,7 @@ export function createDownloadsPage($ctx) {
 
     const devicePane = box('dl-pane', 'section'), tools = box('dl-tools'), chips = box('dl-filters'), sort = el('select', 'select dl-sort'), grid = box('grid dl-grid'), tail = box('dl-tail');
     sort.setAttribute('aria-label', 'الترتيب');
-    for (const [k, l] of Object.entries(SORT)) { const o = el('option', null, l); o.value = k; sort.append(o); }
-    sort.value = view.sort;
+    for (const [k, l] of Object.entries(SORT)) { const o = el('option', null, l); o.value = k; o.selected = view.sort === k; sort.append(o); }
     sort.onchange = () => { view.sort = sort.value; render(); };
     tail.setAttribute('aria-hidden', 'true');
     tools.append(chips, sort);
@@ -113,6 +113,7 @@ export function createDownloadsPage($ctx) {
     const none = { queue: box('dl-none'), device: box('dl-none') }, note = el('p', 'dl-note', 'هنا تُحمَّل فصول المانجا وحدها. الحلقات والأفلام في تطبيق Android وويندوز.');
     queuePane.append(none.queue);
     devicePane.append(none.device);
+    devicePane.hidden = true;
     host.replaceChildren(tabs, space, queuePane, devicePane, note);
     return { host, tabs, space, spaceText, spaceFill, spaceGo, queuePane, devicePane, sumRow, sum, all, tools, sort, tail, none, note, works: [],
       tab: keyed(tabs, tabOf), queue: keyed(list, jobCard), chip: keyed(chips, chipOf), grid: keyed(grid, workCard) };
@@ -139,7 +140,7 @@ export function createDownloadsPage($ctx) {
     view.scroll[view.tab] = globalThis.scrollY ?? 0;
     view.tab = id;
     view.select = null;
-    render({ dir: id === 'device' ? 1 : -1 });
+    render();
     globalThis.scrollTo?.({ top: view.scroll[id] ?? 0, behavior: 'instant' });
   }
 
@@ -191,7 +192,7 @@ export function createDownloadsPage($ctx) {
       s.free == null ? null : fact('متاح', s.free)));
   }
 
-  function render({ dir = 0 } = {}) {
+  function render() {
     const host = q('downloadsBody');
     if (!host || !$ctx.ctx) return;
     installMenu();
@@ -208,8 +209,7 @@ export function createDownloadsPage($ctx) {
       ui.queue.host.dataset.n = String(Math.min(3, cards.length));
       fill(ui.chip, data.sections, (s) => s);
       grow();
-      ui.queuePane.hidden = !onQueue;
-      ui.devicePane.hidden = onQueue;
+      put(onQueue ? ui.queuePane : ui.devicePane, onQueue ? ui.devicePane : ui.queuePane);
       ui.sort.hidden = ui.works.length < 3;
       ui.tools.hidden = !data.sections.length && ui.sort.hidden;
       ui.note.hidden = Boolean($ctx.ctx.caps.video);
@@ -225,12 +225,28 @@ export function createDownloadsPage($ctx) {
     };
     // أول رسم يدخل مع صفحته. وما بعده موصول إن دخل شيء أو خرج، وبلا قياس إن لم يتبدّل إلا نص
     const says = JSON.stringify([view.tab, onQueue ? cards.map((c) => c.key) : ui.works.slice(0, shown).map((w) => w.ref), data.sections.length, view.select?.scope, view.filter]);
-    const moved = !first && (dir || says !== ui.says);
+    const moved = !first && says !== ui.says && ui.pane === view.tab;
+    ui.pane = view.tab;
     ui.says = says;
-    if (!moved) return change();
-    const release = hold(host, { dir });
-    change();
-    release();
+    if (moved) weave(host, change); else change();
+  }
+
+  /**
+   * تبويب مكان الآخر: القديم يخفت من موضعه والجديد يظهر معه، فلا إطار أسود بينهما. التبويبان مبنيان ويبقيان: التبديل لا يبني بطاقة
+   * ولا يطلب صورة. (الوصل المشترك يفكّ ما خرج ليرسمه وهو يخفت، وهو لما لا يعود.)
+   */
+  function put(pane, other) {
+    if (!pane.hidden && other.hidden) return;
+    const top = other.offsetTop, seen = !other.hidden && other.offsetHeight > 0;
+    pane.hidden = false;
+    pane.classList.remove('is-leaving');
+    cancel(pane);
+    if (!seen) { other.hidden = true; return; }
+    other.style.top = `${top}px`;
+    other.classList.add('is-leaving');
+    const done = () => { if (!other.classList.contains('is-leaving')) return; other.classList.remove('is-leaving'); other.style.top = ''; other.hidden = true; };
+    if (!run(other, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, fill: 'none', onDone: done })) done();
+    run(pane, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, fill: 'none' });
   }
 
   function paintSelect({ cards }) {

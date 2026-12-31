@@ -90,7 +90,7 @@ export function createDownloadsDetails($ctx) {
         bar.hidden = ratio == null;
         fill.style.transform = `scaleX(${ratio ?? 0})`;
         lead.classList.toggle('is-bad', isFailed(item));
-        lead.replaceChildren(isFailed(item) ? el('span', null, failure(item).why) : line(null, ratio == null ? null : ltr(el, `${Math.floor(ratio * 100)}%`, 'dl-pct'), amount(item)));
+        lead.replaceChildren(isFailed(item) ? el('span', null, failure(item).why) : line(null, ratio == null ? null : ltr(el, `${Math.floor(ratio * 100)}%`, 'dl-pct'), amount(item), item.state === STATES.resolving ? item.stage : null));
         lead.hidden = !lead.textContent;
         if (said === item.state) return;
         said = item.state;

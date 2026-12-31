@@ -633,12 +633,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `art.js` ~200L — فن الأعمال المحفوظة: الغلاف والبنر والشعار على الجهاز، مرة لكل عمل لا مع كل حلقة. — exports: durableUrl, withoutLocalUrls, saveWorkArt, artUrl, artDataUrl, dropWorkArt — tests: downloads.test.js
 - `index.js` ~200L — نقطة دخول التنزيلات: مدير واحد للتطبيق، بمحركاته حسب المنصة. — exports: nativeDownloads, capabilities, keepAliveWhileManga, downloads — tests: manga-pipeline.test.js, store-closed.test.js
 - `local-reader.js` ~60L — قارئ المانجا على ما في الجهاز: نفس واجهة محرك المصادر (`pages`, `pageImage`) لكن من مخزن — exports: LOCAL_PREFIX, localRows, createLocalMangaEngine — tests: downloads.test.js, phase2-engines.test.js
-- `manager.js` ~450L — طابور التنزيلات الدائم: عنصر واحد = ملف واحد، والتوازي عدد العناصر لا عدد الاتصالات. — exports: PARALLEL_CHOICES, DEFAULT_PARALLEL, createDownloadManager — tests: downloads.test.js, manga-pipeline.test.js
+- `manager.js` ~450L — طابور التنزيلات الدائم: عنصر واحد = ملف واحد، والتوازي عدد العناصر لا عدد الاتصالات. — exports: PARALLEL_CHOICES, DEFAULT_PARALLEL, createDownloadManager — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `manga-driver.js` ~350L — تنزيل فصل مانجا: كل صفحاته بترتيبها، محفوظة في مخزن التنزيلات الدائم. — exports: sniffImageType, imageIntegrity, classifyEngineError, pageListSignature, createMangaDriver, localChapterPages — tests: downloads.test.js, manga-pipeline.test.js
-- `model.js` ~400L — نموذج التنزيلات: حالات العنصر وأسماؤها، مفتاح منع التكرار، وتجميع «على الجهاز» حسب العمل. — exports: STATES, ACTIVE_STATES, PENDING_STATES, STATE_LABEL, ERROR_LABEL, SECTIONS, DownloadError, mangaUnitNumber +17 — tests: downloads.test.js, manga-pipeline.test.js
+- `model.js` ~400L — نموذج التنزيلات: حالات العنصر وأسماؤها، مفتاح منع التكرار، وتجميع «على الجهاز» حسب العمل. — exports: STATES, ACTIVE_STATES, PENDING_STATES, STATE_LABEL, ERROR_LABEL, SECTIONS, DownloadError, mangaUnitNumber +17 — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `offline-engine.js` ~100L — محرك القارئ «المحمّل أولًا»: نفس واجهة محرك المصادر (`pages`, `pageImage`) لكنه يقرأ أي فصل جاهز على — exports: readyItemFor, withDownloads — tests: manga-pipeline.test.js
 - `smart.js` ~150L — «التحميل الذكي»: أي سيرفر يُنزَّل منه، بترتيب يزن ما يهم الملف المحفوظ لا التشغيل الفوري. — exports: SAVABLE, isDownloadReady, isTorrent, torrentFacts, scoreRoute, rankRoutes, unsupportedReason, rankMangaRows — tests: downloads.test.js
-- `store.js` ~100L — مخزن التنزيلات المحلي (IndexedDB): بيان العناصر، صفحات المانجا، وفن الأعمال. — exports: memoryStore, openStore — tests: downloads.test.js, manga-pipeline.test.js
+- `store.js` ~100L — مخزن التنزيلات المحلي (IndexedDB): بيان العناصر، صفحات المانجا، وفن الأعمال. — exports: memoryStore, openStore — tests: downloads-page.test.js, downloads.test.js, manga-pipeline.test.js
 - `units.js` ~100L — وحدات التنزيل: الحجم والسرعة والوقت المتبقي. — exports: formatBytes, formatSpeed, formatProgressBytes, formatEta, progressRatio, createRateMeter, etaSeconds — tests: downloads.test.js
 - `video-driver.js` ~400L — تنزيل حلقة أو فيلم: الرابط من محرك التشغيل نفسه، والملف من محرك المنصة الأصلي. — exports: DOWNLOAD_SESSION_PREFIX, routeIdentity, batchVideoSource, sameRoute, resolveRoutes, createVideoDriver — tests: downloads.test.js
 
@@ -777,7 +777,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `discover-world.css` ~600L — «اكتشف» الواحد: صفحة العالم، والتصنيف، والاختيار، والبحث (v35/discover/).
 - `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, SCRIM, bezier, easeOut, easeInOut +16 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, section-continuity.test.js
 - `downloads.css` ~250L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
-- `downloads.js` ~650L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads.test.js
+- `downloads.js` ~700L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads-page.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
 - `experience.css` ~700L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
@@ -930,12 +930,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `active.js` ~100L — قسم من downloads.js: بطاقة «جاري التحميل». مكوّن واحد للأنمي والمانجا والسينما ولكل حالاتها: غلاف العمل كام… — exports: createDownloadsActive
 - `delete.js` ~80L — الحذف (بتأكيد) والإلغاء (section of downloads.js createDownloadsUI) — exports: confirmCancel, confirmDelete
 - `details.js` ~150L — قسم من downloads.js: ورقة تنزيل واحد، وورقة عمل ينتظر منه أكثر من واحد. — exports: createDownloadsDetails
-- `host.js` ~40L — ما تعرفه القشرة عن أعمال المستخدم وتحتاجه «التحميلات»: أين وقف في حلقة أو فيلم على الجهاز، وماذا أنهى في ال… — exports: createDownloadsHost
+- `host.js` ~40L — ما تعرفه القشرة عن أعمال المستخدم وتحتاجه «التحميلات»: أين وقف في حلقة أو فيلم على الجهاز، وماذا أنهى في ال… — exports: createDownloadsHost — tests: downloads-page.test.js
 - `manage.js` ~150L — قسم من downloads.js: ⋮ الصفحة، والتحديد المتعدد، والإلغاء الجماعي. — exports: createDownloadsManage
 - `on-device.js` ~150L — قسم من downloads.js: ما على الجهاز عملًا عملًا بغلافه ومساحته، وحفظ فن العمل مع تحميله، والشاشة قبل أول تحميل. — exports: createDownloadsOnDevice
 - `page.js` ~250L — قسم من downloads.js: الصفحة. تبويبان لا يختلط ما فيهما: «جاري التحميل» بطاقات ما لم يكتمل، و«على الجهاز» شب… — exports: createDownloadsPage
 - `tracks.js` ~20L — المسارات بأسمائها: «العربية · OpenSubtitles» لا «ar، ar، ar». المتكرر يُجمع بعدده («العربية · Subsource ×3»). — exports: trackList
-- `words.js` ~150L — كلام «التحميلات» وتجميعها، بلا DOM: كلمة واحدة للشيء الواحد («تحميل» لا «تنزيل» مرة وهذا مرة)، والسبب بما ي… — exports: stateWord, isFailed, isActive, unitText, unitsText, mixedCount, failure, technical +8
+- `words.js` ~150L — كلام «التحميلات» وتجميعها، بلا DOM: كلمة واحدة للشيء الواحد («تحميل» لا «تنزيل» مرة وهذا مرة)، والسبب بما ي… — exports: stateWord, isFailed, isActive, unitText, unitsText, mixedCount, failure, technical +8 — tests: downloads-page.test.js
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton
 - `work-sheet.js` ~70L — قسم من downloads.js: ما على الجهاز من عمل واحد. تشغيله وقراءته من هنا مباشرة، وحذف ما تريد منه. — exports: createDownloadsWorkSheet
 

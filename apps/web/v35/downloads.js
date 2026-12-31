@@ -118,17 +118,29 @@ export function createDownloadsUI(deps) {
   function pressable(node, { scope, ids, open: go, menu }) {
     let timer = 0, held = false, x = 0, y = 0;
     const cancel = () => { clearTimeout(timer); timer = 0; };
+    // رفع الإصبع بعد الضغطة المطوّلة ليس لمسة: كان يقع على ستارة الورقة التي فتحتها فيغلقها. ويُنسى بعده، فلا يبتلع Enter لاحقًا
+    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+    const hold = () => {
+      held = true;
+      node.ownerDocument.addEventListener('click', swallow, true);
+      const lift = () => { node.ownerDocument.removeEventListener('pointerup', lift, true); node.ownerDocument.removeEventListener('pointercancel', lift, true); setTimeout(() => { held = false; node.ownerDocument.removeEventListener('click', swallow, true); }, 350); };
+      node.ownerDocument.addEventListener('pointerup', lift, true);
+      node.ownerDocument.addEventListener('pointercancel', lift, true);
+      try { navigator.vibrate?.(12); } catch { /* اهتزاز اختياري */ }
+      menu();
+    };
     view.picks.set(node, { scope, ids });
     node.addEventListener('pointerdown', (e) => {
-      held = false; x = e.clientX; y = e.clientY; cancel();
+      x = e.clientX; y = e.clientY; cancel();
       if (e.button || view.select || e.pointerType === 'mouse') return;
-      timer = setTimeout(() => { timer = 0; if (takesPress(node)) return; held = true; try { navigator.vibrate?.(12); } catch { /* اهتزاز اختياري */ } menu(); }, 480);
+      timer = setTimeout(() => { timer = 0; if (!takesPress(node)) hold(); }, 480);
     });
     node.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) cancel(); });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(type, cancel);
-    node.addEventListener('contextmenu', (e) => { e.preventDefault(); if (held || view.select || takesPress(node)) return; held = e.pointerType === 'touch'; cancel(); menu(); });
+    // ضغطة اللمس المطوّلة تطلق contextmenu أيضًا: لها مؤقتها أعلاه
+    node.addEventListener('contextmenu', (e) => { e.preventDefault(); if (held || timer || view.select || e.pointerType === 'touch') return; menu(); });
     node.addEventListener('click', (e) => {
-      if (held) { held = false; e.preventDefault(); return; }
+      if (held) return e.preventDefault();
       if (!view.select) return go();
       e.preventDefault();
       if (view.select.scope !== scope) return;
@@ -144,9 +156,8 @@ export function createDownloadsUI(deps) {
   /**
    * العمل المحمّل يُفتح في صفحته الأصلية نفسها (الأنمي/السينما/المانجا) بنمطها وشعارها وغلافها وبنرها،
    * ببياناته المحفوظة عند التنزيل وصوره المحفوظة على الجهاز. الفرق الوحيد: الحلقات/الفصول المعروضة
-   * هي المحمّلة وحدها بأرقامها الأصلية، والتشغيل/القراءة من الملف بلا شبكة.
+   * هي المحمّلة وحدها بأرقامها الأصلية، والتشغيل/القراءة من الملف بلا شبكة. `read`: رقم فصل يُفتح في القارئ فوقها.
    */
-  /** `read`: رقم فصل يُفتح في القارئ حال وصول الصفحة. */
   async function openWork(ref, { read = null } = {}) {
     const c = await ready();
     const data = localWork(c.manager.list(), ref);

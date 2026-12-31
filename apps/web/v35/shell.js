@@ -903,7 +903,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // بطاقةٌ بُنيت قبل وصول وصف العمل من الخادم: يُعاد بناؤها بما عُرف منذ ذلك
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والفصول المحمّلة وحدها تُقرأ من الجهاز
     state.localManga = local;
-    if (local) return openLocalManga(work, local);
+    if (local) {
+      openLocalManga(work, local);
+      const row = readNumber === null ? null : requestedChapterRow(state.current, readNumber); // «اقرأ الفصل 3» من ورقة التحميلات
+      return void (row && openChapter(state.current, row));
+    }
     if (!work._work?.editions?.length && String(work.id).startsWith('ext:')) {
       work = workFromRef(String(work.id), titleOf(work), work.coverImage?.large);
     }

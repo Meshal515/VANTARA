@@ -32,9 +32,13 @@ export function createDownloadsActive($ctx) {
         if (performance.now() - from < 80) img.className = 'is-loaded'; else requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('is-loaded')));
         return void box.append(img);
       }
+      box.append(initial(work.title));
     })();
     return box;
   }
+
+  /** لا غلاف وصل ولا محفوظ: أول حرف من الاسم، كبطاقات «آخر المشاهدات»، لا مستطيل فارغ. */
+  const initial = (title) => el('b', 'dl-initial', [...String(title ?? '').trim()][0]?.toUpperCase() ?? '؟');
 
   /** أجزاء بينها نقطة. النقطة من الجزء الذي بعدها وتُقص إن بدأ سطرًا: لا نقطة يتيمة أول السطر ولا آخره. */
   function line(cls, ...parts) {
@@ -111,5 +115,5 @@ export function createDownloadsActive($ctx) {
     } };
   }
 
-  return { amount, cover, jobCard, line, repair, stateWord, toggle, trail };
+  return { amount, cover, initial, jobCard, line, repair, stateWord, toggle, trail };
 }

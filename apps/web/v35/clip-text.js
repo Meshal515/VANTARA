@@ -8,7 +8,7 @@
  * القياس بمستطيلات الحروف (قراءة بلا كتابة) لما اقترب من الشاشة وحده، والكتابة بعدها مرة للجميع.
  */
 export const CLIPPED = [
-  '.an-card-title', '.cn-poster-title', '.work-title', '.up-title', '.dw-t', '.ul-title', '.uv-t1', '.uv-2l', '.an-hc-title', '.cn-ep-title', '.cn-ep-over',
+  '.an-card-title', '.cn-poster-title', '.work-title', '.dl-title', '.up-title', '.dw-t', '.ul-title', '.uv-t1', '.uv-2l', '.an-hc-title', '.cn-ep-title', '.cn-ep-over',
   '.an-er-title', '.ah-cover-name', '.hs-name', '.hc-name', '.cn-person-name', '.aw-person-name', '.rv-title', '.pf-card-title', '.mt-work-title', '.tg-card-name', '.ss-title',
   '.wl .tx > p', '.wl .tx > b', '.wl .er p', '.wl-now-over', '.wl-now h1', '.wl-now p', '.wl-card .sp > b', '.wl-card .sp p', '.wl-grid4 .ch > b', '.mw-title', '.uv-htitle', '.ah-row-tx > b',
 ].join(', ');

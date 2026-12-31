@@ -21,6 +21,9 @@
 .v35 #downloads > .page-top h1 { flex: 1; min-width: 0; overflow: visible; font-size: var(--fs-display); font-weight: var(--fw-title); text-align: start; }
 .v35 .dl-page .page-body { display: flex; flex-direction: column; min-height: calc(100vh - 76px - var(--safe-top)); padding-top: 0; padding-bottom: calc(32px + var(--safe-bottom)); }
 .v35 .dl-page [hidden] { display: none !important; }
+/* التبويب الخارج يخفت فوق مكانه، بشاشة واحدة على الأكثر */
+.v35 #downloadsBody { position: relative; }
+.v35 .dl-pane.is-leaving { position: absolute; inset-inline: var(--gutter); max-height: 100vh; overflow: hidden; pointer-events: none; }
 .v35 .dl-tabs { flex: none; margin-bottom: var(--sp-12); }
 .v35 .dl-note { margin: var(--sp-24) 0 0; color: var(--text-3); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .v35 :is(span, p):has(> .dl-line) { display: block; overflow: hidden; }
@@ -45,22 +48,24 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
 /* ── جاري التحميل: بطاقة واحدة لكل الأنواع والحالات. الغلاف بطوله، والاسم عند أعلاه، والزر عند أسفله، فتقف البطاقات على خط واحد ── */
 .v35 .dl-sum-row { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: var(--sp-8); }
 .v35 .dl-sum { margin: 0; color: var(--text-3); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
-.v35 .dl-list { --dl-cover: 124px; display: grid; gap: var(--sp-20); }
+.v35 .dl-list { --dl-cover: 128px; display: grid; gap: var(--sp-20); }
 .v35 .dl-row { position: relative; display: grid; grid-template-columns: var(--dl-cover) minmax(0, 1fr); align-items: stretch; column-gap: var(--sp-16); min-height: calc(var(--dl-cover) * 1.5); border-radius: var(--r-md); cursor: pointer; contain: layout style; }
 .v35 .dl-cover { position: relative; display: block; align-self: start; aspect-ratio: 2 / 3; border-radius: var(--r-md); overflow: hidden; background: color-mix(in srgb, var(--work-color, var(--surface-3)) 45%, var(--surface-2)); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 [data-world='cinema'] :is(.dl-cover, .dl-thumb) { border-radius: var(--r-cinema); }
 .v35 .dl-row:active .dl-cover { transform: scale(0.98); }
 .v35 :is(.dl-cover, .dl-thumb) > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 :is(.dl-cover, .dl-thumb) > img.is-loaded { opacity: 1; }
+.v35 .dl-initial { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: var(--fs-title-lg); font-weight: var(--fw-title); }
+/* النسبة وما تحتها مشدودة إلى أسفل البطاقة: اسم من سطرين لا يزحزحها عن خط جاراتها */
 .v35 .dl-body { min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
 /* الاسم اللاتيني يبدأ من خط العربي نفسه، ويترك مكان ⋮ من جهة الصفحة لا من جهته */
 .v35 .dl-name { display: flex; min-width: 0; padding-inline-end: var(--sp-40); }
 .v35 .dl-title { min-width: 0; overflow: hidden; color: var(--text-1); font-size: var(--fs-title-sm); font-weight: var(--fw-title); line-height: var(--lh-title); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-.v35 .dl-unit { overflow: hidden; margin-top: var(--sp-2); color: var(--text-3); font-size: var(--fs-meta); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.v35 .dl-pct { align-self: flex-start; margin-top: auto; color: var(--text-1); font-size: var(--fs-display); font-weight: var(--fw-title); line-height: 36px; font-variant-numeric: tabular-nums; }
+.v35 .dl-unit { overflow: hidden; margin-top: var(--sp-2); color: var(--text-3); font-size: var(--fs-meta); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.v35 .dl-pct { align-self: flex-start; margin-top: auto; color: var(--text-1); font-size: var(--fs-display); font-weight: var(--fw-title); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; }
 .v35 .dl-row .dl-bar { flex: none; height: 6px; margin-block: var(--sp-6) var(--sp-6); }
-.v35 .dl-state { overflow: hidden; color: var(--text-2); font-size: var(--fs-meta); line-height: 20px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.v35 .dl-ctl { align-self: flex-start; flex: none; margin-top: auto; min-height: 40px; padding-inline: var(--sp-16); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-strong); }
+.v35 .dl-state { overflow: hidden; color: var(--text-2); font-size: var(--fs-meta); line-height: var(--lh-body); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.v35 .dl-ctl { align-self: flex-start; flex: none; margin-top: var(--sp-8); min-height: 40px; padding-inline: var(--sp-16); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-strong); }
 .v35 .dl-ctl-icon { display: grid; }
 /* ⋮ في الزاوية نفسها من كل بطاقة، على خط الاسم، بهدف لمس كامل */
 .v35 .dl-row > .cw-more { position: absolute; top: -10px; inset-inline-end: -8px; width: 44px; height: 44px; margin: 0; }
@@ -75,8 +80,8 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
 .v35 .dl-space-go { color: var(--text-1); font-weight: var(--fw-label); }
 .v35 .dl-space .dl-bar { grid-column: 1 / -1; grid-row: 2; }
 .v35 .dl-space.is-low .dl-bar > i { background: var(--warning); }
-.v35 .dl-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-16); }
-.v35 .dl-tools .dl-filters { flex: 1; min-width: 0; }
+.v35 .dl-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-16); }
+.v35 .dl-tools .dl-filters { flex: 1 0 auto; max-width: 100%; }
 .v35 .dl-tools .dl-chip { min-height: 36px; }
 .v35 .dl-sort { flex: none; }
 .v35 .dl-card { cursor: pointer; }
@@ -86,10 +91,15 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
 .v35 .dl-card .cw-name { display: flex; align-items: flex-start; gap: var(--sp-2); }
 .v35 .dl-card .work-title { flex: 1; min-width: 0; }
 .v35 :is(.dl-card, .dl-pick) .work-title { min-height: 0; }
-.v35 .dl-card .cw-more { position: relative; margin: var(--sp-6) calc(-1 * var(--sp-4)) 0; }
+.v35 .dl-card .cw-more { position: relative; width: 24px; margin-block: var(--sp-6) 0; margin-inline: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-8)); }
 .v35 .dl-card .cw-more::after { content: ''; position: absolute; inset: -8px; }
 /* كل ما هنا على الجهاز: رمز «محمّل» عليه لا يقول شيئًا */
 .v35 .dl-card .cl-mark[aria-label='محمّل على جهازك'] { display: none; }
+
+@media (max-width: 379px) {
+  .v35 .dl-tools .dl-filters { gap: var(--sp-6); }
+  .v35 .dl-tools .dl-chip { padding-inline: var(--sp-8); }
+}
 
 /* ── التحديد: الشريط تحت الإبهام، فلا يدفع ما فوقه ── */
 .v35 .dl-selectbar { position: sticky; bottom: calc(12px + var(--safe-bottom)); z-index: 5; margin-top: auto; padding: var(--sp-8) var(--sp-12) var(--sp-12); border-radius: var(--r-xl); background: var(--surface-2); box-shadow: var(--shadow-3); display: grid; gap: var(--sp-8); }
@@ -117,7 +127,8 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
 
 /* ── الشاشة العريضة: أعمدة متساوية تملأ العرض ── */
 @media (min-width: 700px) {
-  .v35 .dl-list { --dl-cover: 140px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: var(--sp-32); }
+  .v35 .dl-ctl { margin-top: var(--sp-12); }
+  .v35 .dl-list { --dl-cover: 140px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-32); }
   .v35 .dl-list:is([data-n='1'], [data-n='2']) { --dl-cover: 190px; }
   .v35 .dl-list:is([data-n='1'], [data-n='2']) .dl-row { column-gap: var(--sp-24); }
 }

@@ -156,29 +156,22 @@ await step('queue', async () => {
   await page.waitForFunction(() => document.querySelectorAll('.dl-row').length >= 1, null, { timeout: 30000 });
   await sleep(4500);
   await shot('queue-progress', 'تقدّم حقيقي في الواجهة: الحجم/الإجمالي، النسبة، السرعة، والوقت المتبقي حين تستقر السرعة');
-  await tap('.dl-row .dl-info');
-  await page.waitForSelector('.dl-info-sheet');
+  await tap('.dl-row .cw-more');
+  await page.waitForSelector('.dl-sheet');
   await shot('queue-info', 'ⓘ تفاصيل التنزيل: المحتوى والمصدر والوسائط والتخزين');
   await closeSheet();
-  await tap('.dl-summary-settings');
-  await page.waitForSelector('.dl-settings');
-  await shot('settings', 'إعدادات التحميل: التوازي 1–4، Wi-Fi فقط، والتخزين');
-  await closeSheet();
   // الإدارة: ⋯ الطابور، ثم التحديد المتعدد بضغطة مطوّلة وشريط أوامره
-  await tap('.dl-summary-more');
-  await page.waitForSelector('.dl-manage');
+  await tap('.dl-page-more');
+  await page.waitForSelector('.dl-sheet');
   await shot('queue-manage', '⋯ إدارة التحميلات: تحديد، أعد الفاشل، إيقاف/استئناف الكل، إلغاء الطابور');
   await closeSheet();
-  const first = page.locator('.dl-row').first();
-  const box = await first.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + 20);
-  await page.mouse.down();
-  await sleep(700);
-  await page.mouse.up();
+  await tap('.dl-page-more');
+  await page.locator('.dl-sheet .sheet-item', { hasText: 'حدّد أكثر من عمل' }).click();
   await page.waitForSelector('.dl-selectbar');
-  await shot('queue-select', 'ضغطة مطوّلة: وضع التحديد وشريط أوامره (إيقاف، استئناف، قدّمه، إلغاء)');
+  await page.locator('.dl-row').first().click();
+  await shot('queue-select', '⋮ ← حدّد: وضع التحديد وشريط أوامره (إيقاف، استئناف، قدّمه، إلغاء)');
   if ((await page.locator('.dl-row').count()) > 1) {
-    await tap('.dl-selectbar .dl-chip');
+    await tap('.dl-selectbar .text-btn');
     await shot('queue-select-all', 'تحديد الكل');
   }
   await tap('.dl-selectbar .icon-btn');
@@ -233,18 +226,16 @@ await step('device', async () => {
   await page.waitForSelector('.dl-card');
   await sleep(1500);
   await shot('device-grid', '«على الجهاز»: بطاقات مكتبتي نفسها، عمل واحد لكل بطاقة بعدد المحفوظ');
-  await tap('.dl-device-more');
-  await page.waitForSelector('.dl-manage');
+  await tap('.dl-page-more');
+  await page.waitForSelector('.dl-sheet');
   await shot('device-manage', '⋯ ما على الجهاز: المساحة لكل قسم والمتاح، التحديد، وحذف المقروء والمشاهَد');
   await closeSheet();
-  await tap('.dl-sort');
+  await page.locator('.dl-sort').selectOption('size').catch(() => {}); // يظهر من ثلاثة أعمال
   await shot('device-sort-size', 'الترتيب: الأكبر حجمًا');
-  const card = await page.locator('.dl-card').first().boundingBox();
-  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 3);
-  await page.mouse.down();
-  await sleep(700);
-  await page.mouse.up();
+  await tap('.dl-page-more');
+  await page.locator('.dl-sheet .sheet-item', { hasText: 'حدّد أكثر من عمل' }).click();
   await page.waitForSelector('.dl-selectbar');
+  await page.locator('.dl-card').first().click();
   await shot('device-select', 'تحديد أعمال على الجهاز وحذفها معًا');
   await tap('.dl-selectbar .icon-btn');
 });
@@ -268,7 +259,7 @@ await step('anime-local', async () => {
   await sleep(400);
   await menuOpen('#anime.active', '.aw-tools');
   await tap('#anime.active .aw-menu.open .aw-menu-item');
-  await page.waitForSelector('.dl-manage');
+  await page.waitForSelector('.dl-sheet');
   await shot('anime-local-manage', '⋮ ← «تحميل» على عمل من الجهاز: ما عليه وحذفه بتأكيد');
   await closeSheet();
   await page.locator('#anime.active .an-er-main').first().click();
@@ -327,28 +318,26 @@ await step('desktop', async () => {
     await sleep(700);
     await shot(`desktop-${w}-queue`, `ويندوز ${w}×${h}: «جاري التحميل»`);
     // القوائم على الكمبيوتر: ⋯ الطابور، ⋯ الجهاز، إدارة المساحة، والتحديد
-    if (await page.locator('.dl-summary-more').count()) {
-      await tap('.dl-summary-more');
-      await page.waitForSelector('.dl-manage');
+    if (await page.locator('.dl-page-more').count()) {
+      await tap('.dl-page-more');
+      await page.waitForSelector('.dl-sheet');
       await shot(`desktop-${w}-queue-manage`, `ويندوز ${w}×${h}: ⋯ إدارة التحميلات`);
       await closeSheet();
     }
     await tab('على الجهاز');
     await sleep(500);
-    await tap('.dl-device-more');
-    await page.waitForSelector('.dl-manage');
+    await tap('.dl-page-more');
+    await page.waitForSelector('.dl-sheet');
     await shot(`desktop-${w}-device-manage`, `ويندوز ${w}×${h}: ⋯ ما على الجهاز`);
     await page.locator('.sheet-item', { hasText: 'إدارة المساحة' }).first().click();
     await page.waitForSelector('.st-sheet');
     await sleep(600);
     await shot(`desktop-${w}-storage`, `ويندوز ${w}×${h}: إدارة المساحة`);
     await closeSheet();
-    const card = await page.locator('.dl-card').first().boundingBox();
-    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 3);
-    await page.mouse.down();
-    await sleep(700);
-    await page.mouse.up();
+    await tap('.dl-page-more');
+    await page.locator('.dl-sheet .sheet-item', { hasText: 'حدّد أكثر من عمل' }).click();
     await page.waitForSelector('.dl-selectbar');
+    await page.locator('.dl-card').first().click();
     await shot(`desktop-${w}-device-select`, `ويندوز ${w}×${h}: تحديد أعمال على الجهاز`);
     await tap('.dl-selectbar .icon-btn');
     await openDeviceCard('Frieren');

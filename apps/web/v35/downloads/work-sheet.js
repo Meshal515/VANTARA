@@ -8,6 +8,7 @@ import { inOrder, isFailed, mixedCount, nextOf, sizeOf, startWord, stateWord, un
 export function createDownloadsWorkSheet($ctx) {
   const { closeSheet, confirmDelete, consumed, deps, el, line, ltr, openSheet, openWork, ready, select, sheetButton, sheetHead, startItem, trail } = $ctx;
   // live: ctx
+  const position = (item) => deps.resumeAt?.(item) ?? 0;
 
   async function manage(ref) {
     await ready();
@@ -15,13 +16,13 @@ export function createDownloadsWorkSheet($ctx) {
     if (!read().ready.length) return deps.toast('لا شيء من هذا العمل على الجهاز');
     openSheet((body) => {
       body.classList.add('dl-sheet');
-      const data = read(), items = inOrder(data.ready), first = items[0], next = nextOf(items, consumed), seen = items.filter(consumed), { work } = data;
+      const data = read(), items = inOrder(data.ready), first = items[0], next = nextOf(items, consumed, position), seen = items.filter(consumed), { work } = data;
       const from = { ...first, work: { ...first.work, ...work } };
       const { head } = sheetHead(from, countText(data.kind, items.length), data.bytes > 0 ? ltr(el, formatBytes(data.bytes)) : null);
       const act = (cls, label, run) => { const b = el('button', `btn ${cls}`, label); b.type = 'button'; b.onclick = () => { closeSheet(); void run(); }; return b; };
       const acts = el('div', 'sheet-actions');
       const inPage = ['anime', 'cinema', 'detail'].includes(deps.currentPage?.());
-      acts.append(act('btn-primary', startWord(next, { begun: seen.length > 0 && !consumed(next) }), () => startItem(next)));
+      acts.append(act('btn-primary', startWord(next.item, next), () => startItem(next.item)));
       if (!inPage) acts.append(act('btn-secondary', 'افتح صفحته', () => openWork(ref)));
       body.append(head, acts);
 
@@ -61,5 +62,8 @@ export function createDownloadsWorkSheet($ctx) {
     }, { tone: read().section });
   }
 
-  return { manage };
+  /** ما يُكمله من عمل على الجهاز. */
+  const nextIn = (ref) => nextOf(localWork($ctx.ctx.manager.list(), ref).ready, consumed, position);
+
+  return { manage, nextIn };
 }

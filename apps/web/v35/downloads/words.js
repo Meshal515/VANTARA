@@ -127,7 +127,8 @@ export function tell(card) {
   if (state === 'failed') return { ...base, bad: true, text: failure(items[0]).why };
   if (state === 'paused') return { ...base, text: stateWord(STATES.paused) };
   if (state === 'wait') return { ...base, text: stateWord(items[0].state) };
-  // يعمل: ما يمنعه يُقال، وإلا متى ينتهي، وإلا كم وصل منه
+  // يعمل: انقطاعه يُقال دائمًا، ثم ما يسبق أول وصول، وإلا متى ينتهي، وإلا كم وصل منه
+  if (active.length && active.every((i) => i.state === STATES.reconnecting)) return { ...base, text: stateWord(STATES.reconnecting) };
   if (!running.length && (one || !done)) return { ...base, sweeping: one && parts[0] == null, text: stateWord(active[0].state) };
   const known = items.filter((i) => i.total > 0), mean = known.length ? known.reduce((n, i) => n + i.total, 0) / known.length : 0;
   const rate = running.reduce((n, i) => n + (Number(i.speed) || 0), 0), left = items.reduce((n, i) => n + Math.max(0, (i.total > 0 ? i.total : mean) - (Number(i.bytes) || 0)), 0);
@@ -136,10 +137,13 @@ export function tell(card) {
   return { ...base, sweeping: parts[0] == null, text: kind === 'manga' && items[0].pagesTotal ? `${items[0].pages ?? 0} من ${countLabel(items[0].pagesTotal, 'page')}` : stateWord(STATES.downloading) };
 }
 
-/** ما تُكمله من عمل على الجهاز: أول ما لم يُشاهد أو يُقرأ بترتيبه، وإلا أوله. */
-export function nextOf(items, consumed = () => false) {
-  const list = inOrder(items);
-  return list.find((i) => !consumed(i)) ?? list[0] ?? null;
+/**
+ * ما تُكمله من عمل على الجهاز: ما وقفت في وسطه، وإلا أول ما لم يُشاهد أو يُقرأ بترتيبه، وإلا أوله. `position`: أين وقف في عنصر.
+ * يرجع { item, begun }، أو null.
+ */
+export function nextOf(items, consumed = () => false, position = () => 0) {
+  const list = inOrder(items), open = list.filter((i) => !consumed(i)), item = open.filter((i) => position(i) > 0).at(-1) ?? open[0] ?? list[0];
+  return item ? { item, begun: open.includes(item) && (position(item) > 0 || (item.kind === 'manga' && open.length < list.length)) } : null;
 }
 export const inOrder = (items) => [...items].sort((a, b) => (a.unit.season ?? 0) - (b.unit.season ?? 0) || (a.unit.number ?? Infinity) - (b.unit.number ?? Infinity) || a.order - b.order);
 /** ‏«تابع الحلقة 3» / «شاهد الفيلم» / «اقرأ الفصل 1». */

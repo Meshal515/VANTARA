@@ -3,12 +3,13 @@ import { countText } from '../../lib/downloads/model.js';
 import { artUrl, saveWorkArt } from '../../lib/downloads/art.js';
 import { formatBytes } from '../../lib/downloads/units.js';
 import { asButton, moreButton } from '../watch-menu.js';
+import { startWord } from './words.js';
 import { tagWork } from '../../lib/removed-works.js';
 import { cardWork } from '../card-life.js';
 
 export function createDownloadsOnDevice($ctx) {
-  const { SECTION_LABEL, deps, el, line, ltr, openWork, pressable } = $ctx;
-  // live: ctx, manage
+  const { SECTION_LABEL, deps, el, initial, line, ltr, openWork, pressable } = $ctx;
+  // live: ctx, manage, nextIn, startItem
 
   /** مسار الجلب الأصلي للصور التي يرفض WebView قراءتها مباشرة. */
   function localArt(work) {
@@ -60,7 +61,9 @@ export function createDownloadsOnDevice($ctx) {
     let now = w;
     const menu = () => $ctx.manage(now.ref);
     const a = asButton(el('article', 'work-card dl-card'), w.work.title);
-    cardWork(tagWork(a, w.ref, w.work?.ref, w.work?.id), { ref: String(w.ref ?? ''), work: { title: w.work.title, poster: w.work.cover, color: w.work.color } });
+    cardWork(tagWork(a, w.ref, w.work?.ref, w.work?.id), { ref: String(w.ref ?? ''), work: { title: w.work.title, poster: w.work.cover, color: w.work.color },
+      // نافذة البطاقة على الكمبيوتر: زرها يشغّل ما على الجهاز، لا سيرفرًا
+      play: () => { const next = $ctx.nextIn(now.ref); return next && { icon: next.item.kind === 'manga' ? 'book' : 'play', label: startWord(next.item, next), run: () => void $ctx.startItem(next.item) }; } });
     a.dataset.world = w.section;
     const frame = el('div', 'work-card-frame'), p = el('div', 'poster'), img = el('img');
     if (w.work.color) p.style.background = `color-mix(in srgb, ${w.work.color} 40%, var(--surface-2))`;
@@ -76,7 +79,9 @@ export function createDownloadsOnDevice($ctx) {
         u = await artUrl($ctx.ctx.store, w.ref, 'cover');
       }
       const src = u ?? (navigator.onLine !== false ? w.work.cover : null);
-      if (src) img.src = src;
+      if (!src) return void p.append(initial(w.work.title));
+      img.onerror = () => { img.remove(); p.append(initial(w.work.title)); };
+      img.src = src;
     });
     const name = el('span', 'cw-name'), t = el('div', 'work-title', w.work.title), m = el('div', 'work-meta');
     t.dir = 'auto';

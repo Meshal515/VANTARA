@@ -152,7 +152,7 @@ export function createCardFacts(ctx) {
     const once = (key, fn) => found.get(key) ?? keep(key, fn().then((m) => m, (error) => { found.delete(key); throw error; }));
     const opts = card.querySelector('.cw-more');
     return {
-      ref: who.ref, kind: who.kind, ...base, ...shelf,
+      ref: who.ref, kind: who.kind, ...base, ...shelf, primary: who.w.play?.() ?? base.primary, // بطاقة تعرف ما تشغّله (المحمّل: من الجهاز)
       fresh: freshLabel(news, who.kind === 'manga' ? 'chapter' : 'episode'),
       done: completed(who.ref) ? (who.kind === 'manga' ? 'أكملت قراءته' : 'أكملت مشاهدته') : null,
       device: ctx.count(who.ref) > 0,
