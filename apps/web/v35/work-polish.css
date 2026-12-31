@@ -73,8 +73,8 @@
 .v35 #detail[data-look='page'] .detail-glow { display: block; height: 430px; }
 .v35 #detail[data-look='page'] .detail-glow img { position: absolute; left: 0; top: 0; width: 10%; height: 10%; object-fit: cover; transform-origin: 0 0; transform: scale(10); filter: blur(4.4px) saturate(1.25); opacity: 0; transition: opacity 400ms ease-out; }
 .v35 #detail[data-look='page'] .detail-glow img.ready { opacity: 0.42; }
-.v35 #detail[data-look='page'] .detail-glow::after { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), var(--bg) 96%); }
-.v35 #detail[data-look='page'] .detail-cover { border-radius: 4px 12px 12px 4px; box-shadow: 0 18px 30px -18px #000, 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.v35 #detail[data-look='page'] .detail-glow::after { background: linear-gradient(to bottom, rgb(var(--ink) / 0.35), var(--bg) 96%); }
+.v35 #detail[data-look='page'] .detail-cover { border-radius: 4px 12px 12px 4px; box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); }
 /* حافة الورق من جهة القلب: كتاب لا بطاقة */
 .v35 #detail[data-look='page'] .detail-meta { border: 0; padding-inline-start: 6px; gap: 7px; }
 .v35 #detail[data-look='page'] .detail-folio { justify-content: flex-start; direction: rtl; }
@@ -129,10 +129,10 @@
 .v35 #detail[data-look='resume'] .mw-quick-btn { border-radius: 23px; font-size: 13.5px; color: var(--text-1); }
 
 /* «ويبتوني»: خط الزمن أبيض وأسود. الجديد نقطة مضيئة، والقديم مفرّغ بخط رفيع */
-.v35 #detail[data-look='webtoon'] .mw-ch .n { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.34); color: var(--text-1); }
+.v35 #detail[data-look='webtoon'] .mw-ch .n { box-shadow: inset 0 0 0 1.5px var(--veil-4); color: var(--text-1); }
 .v35 #detail[data-look='webtoon'] .mw-ch .n { font-size: 15px; letter-spacing: 0; text-align: center; }
-.v35 #detail[data-look='webtoon'] .mw-ch.wt-new .n { background: var(--text-1); color: var(--bg); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.12); }
-.v35 #detail[data-look='webtoon'] .mw-ch.read .n { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16); color: var(--text-3); }
+.v35 #detail[data-look='webtoon'] .mw-ch.wt-new .n { background: var(--text-1); color: var(--bg); box-shadow: 0 0 0 5px var(--line-strong); }
+.v35 #detail[data-look='webtoon'] .mw-ch.read .n { box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--text-3); }
 .v35 #detail[data-look='webtoon'] .mw-ch.here { box-shadow: none; }
 .v35 #detail[data-look='webtoon'] .mw-ch.here .mw-ch-open { padding-inline-start: 0; }
 .v35 #detail[data-look='webtoon'] .mw-find { height: 48px; border-radius: 24px; background: var(--surface-1); margin-bottom: 18px; }
@@ -173,7 +173,7 @@
 .v35 .wl-card .wl-tall .ch > span { margin-top: 2px; font-size: 12px; color: var(--text-2); }
 .v35 .wl .wl-ring .ch > :is(b, span) { text-align: center; }
 /* «المنصة»: شريط التشغيل سطح مصمت، والاسم يُقص من آخره */
-.v35 .wl-dock { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 18px 40px -10px #000, 0 -30px 40px -10px rgba(0, 0, 0, 0.5); }
+.v35 .wl-dock { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-3), var(--shadow-up); }
 .v35 .wl-dock-text b { font-size: 15px; }
 .v35 .wl-dock-text small { display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
 .v35 .wl-dock-text small > bdi:first-child:not(:last-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -190,10 +190,10 @@
 /* سطر الحقائق بجانب الغلاف سطر واحد على الجوال: كانت «مكتمل» تنزل وحدها */
 @media (max-width: 699px) { .v35 .wl-screen .wl-mid .wl-meta { gap: 2px 8px; font-size: 13px; } }
 /* «شاشة السينما»: «من نفس العالم» يُقرأ فوق أي صورة */
-.v35 .wl-screen .wl-world .wn.banner::after { background: linear-gradient(to left, rgba(0, 0, 0, 0.94) 22%, rgba(0, 0, 0, 0.62) 52%, rgba(0, 0, 0, 0.12)); }
+.v35 .wl-screen .wl-world .wn.banner::after { background: linear-gradient(to left, rgb(var(--ink) / 0.94) 22%, rgb(var(--ink) / 0.62) 52%, rgb(var(--ink) / 0.12)); }
 .v35 .wl-screen .wl-world .wn .t b { font-size: 15px; }
 .v35 .wl-screen .wl-world .wn .t span { font-size: 13px; color: var(--text-1); }
-.v35 .wl-screen .wl-world .wn > i { color: rgba(255, 255, 255, 0.72); }
+.v35 .wl-screen .wl-world .wn > i { color: var(--text-2); }
 .v35 .wl-card .wn > :is(b, span) { text-align: center; }
 /* «الحلقة أولًا»: عنوانها سطران؛ وفي الشبكة الاسم سطران والمدة تحته لا بجانبه */
 .v35 .wl-episode .er .tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -216,7 +216,7 @@
 .v35 .cn-cast:not(.cn-cast--names) .cn-cast-strip { gap: 8px; }
 .v35 .cn-cast:not(.cn-cast--names) .cn-person { flex-basis: 86px; }
 /* «شوهدت» على اللقطة: لا تنافس زر التشغيل، وتضيء حين تُعلَّم */
-.v35 .cn-detail:not(.cn-sw) .cn-ep-seen { background: rgba(0, 0, 0, 0.45); box-shadow: none; }
+.v35 .cn-detail:not(.cn-sw) .cn-ep-seen { background: var(--shade-2); box-shadow: none; }
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen[aria-pressed='true'] { background: var(--accent); }
 .v35 .cn-detail .cn-similar :is(.cn-poster-art, .cn-poster > span:first-child) { border-radius: var(--cn-r, 6px); }
 /* «العرض الأول»: الملصق يحمل اسم العمل، فلا شعار ثانٍ تحته */
@@ -227,7 +227,7 @@
 .v35 .cn-detail[data-style='poster'] .cn-detail-art::after { content: none; }
 /* «الشريط العريض»: الصورة تبدأ من أعلى الشاشة خلف الأزرار، وتذوب في الأسود من أسفلها */
 .v35.v35 .cn-detail[data-style='marquee'] .cn-detail-art { margin-top: 0; }
-.v35 .cn-detail[data-style='marquee'] .cn-detail-bar:not(.collapsed) { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent); }
+.v35 .cn-detail[data-style='marquee'] .cn-detail-bar:not(.collapsed) { background: linear-gradient(to bottom, rgb(var(--ink) / 0.7), transparent); }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 54%, transparent); mask-image: linear-gradient(to bottom, #000 0, #000 54%, transparent); background: none; }
 
 /* ═══════════ الآيباد والكمبيوتر ═══════════ */
@@ -307,9 +307,9 @@
 .v35.v35 .aw-episode-controls .an-season:not(.active) { color: var(--text-2); }
 .v35.v35 .aw-episode-controls .an-season :is(small, span) { font-size: 12px; }
 .v35 .aw-still .aw-still-cap { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9); }
-.v35 .aw-still::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.5) 30%, transparent 62%); }
+.v35 .aw-still::after { background: linear-gradient(to top, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.5) 30%, transparent 62%); }
 /* رقم الحلقة في الشريط المصغّر يُقرأ فوق أي لقطة */
-.v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.66); font-size: 11px; font-weight: 800; text-shadow: none; }
-.v35 .cn-look-still .cn-still-art::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 40%, transparent 78%); }
+.v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px 5px; border-radius: 5px; background: var(--shade-3); font-size: 11px; font-weight: 800; text-shadow: none; }
+.v35 .cn-look-still .cn-still-art::after { background: linear-gradient(to top, rgb(var(--ink) / 0.9), rgb(var(--ink) / 0.5) 40%, transparent 78%); }
 /* اسم أطول من أربعة أسطر: علامة القصّ كاملة */
 .v35 #detail[data-look='profile'] .mw-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }

@@ -182,8 +182,8 @@
   border-radius: 999px;
   font-size: var(--fs-caption);
   font-weight: 700;
-  background: rgba(0, 0, 0, 0.62);
-  color: #fff;
+  background: var(--shade-3);
+  color: var(--text-1);
 }
 .v35 .rf-info {
   grid-area: info;
@@ -274,7 +274,7 @@
 }
 .v35 .rf-btn--primary {
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
   box-shadow: none;
 }
 .v35 .rf-btn:disabled {
@@ -361,7 +361,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
 }
 .v35 .rf-send:disabled {
   background: var(--surface-3);
@@ -655,7 +655,7 @@
   width: auto;
   font-size: 34px;
   line-height: 1;
-  color: #fff;
+  color: var(--text-1);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
 .v35 .rf-rank-row {

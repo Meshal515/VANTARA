@@ -146,7 +146,7 @@ export function renderHomeStudio(body, ctx) {
   const noteOf = (r) => (r.renamed ? r.title : r.addon ? `${r.note} · ${KIND[r.kind] ?? ''}` : r.note);
   function editor(r) {
     const box = el('div', 'hs-edit');
-    const name = el('input', 'hs-name');
+    const name = el('input', 'hs-title');
     name.value = r.renamed ? r.name : '';
     name.placeholder = r.title;
     name.maxLength = 40;
@@ -178,7 +178,7 @@ export function renderHomeStudio(body, ctx) {
     }
     const acts = el('div', 'hs-acts');
     if (r.hero && r.shape !== 'tile') {
-      const b = el('button', 'hs-act');
+      const b = el('button', 'hs-do');
       b.type = 'button';
       b.innerHTML = glyph(r.isHero ? 'check' : 'image', { size: 18 });
       b.append(el('span', null, r.isHero ? 'البنر من هذا الصف' : 'خذ البنر من هذا الصف'));
@@ -186,7 +186,7 @@ export function renderHomeStudio(body, ctx) {
       b.onclick = () => patch(() => ({ hero: r.isHero ? null : r.id }), 'hero');
       acts.append(b);
     }
-    const hide = el('button', 'hs-act');
+    const hide = el('button', 'hs-do');
     hide.type = 'button';
     hide.innerHTML = glyph(r.own ? 'trash' : 'eyeOff', { size: 18 });
     hide.append(el('span', null, r.own ? 'احذفه من رئيسيتي' : r.shape === 'tile' ? 'أخفِ البلاطة' : 'أخفِ الصف'));

@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '5148a28434a325047a967cf6846210d06c812f65679cf2369d5aa13a93d70aa6';
+const SHELL_DIGEST = '95e6d74590e26e8fffc83c646ff5ba04790e48ef5548d1a8bb9b0693ecad7877';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -161,6 +161,7 @@ const SHELL = [
   '/lib/local-media.js',
   '/lib/server-snapshot.js',
   '/lib/server-update.js',
+  '/lib/secret-store.js',
   '/v35/quick-switcher.js',
   '/lib/extension-engine.js',
   '/lib/source-entitlement.js',
@@ -397,6 +398,7 @@ const SHELL = [
   '/v35/live-preview/index.js',
   '/v35/live-preview/demo-works.js',
   '/v35/live-preview/realm.js',
+  '/v35/live-preview/art-credit.js',
   '/v35/settings/home-studio.js',
   '/v35/settings/appearance-studio.js',
   '/v35/settings/own-art.js',
@@ -406,9 +408,13 @@ const SHELL = [
   '/v35/settings/sketch.js',
   '/v35/settings/kit.js',
   '/v35/settings/language-picker.js',
-  '/v35/settings/languages-view.js',
   '/v35/settings/sortable.js',
   '/v35/settings/tune.js',
+  '/v35/settings/pages.js',
+  '/v35/settings/previews.js',
+  '/v35/settings/rows.js',
+  '/v35/settings/server-page.js',
+  '/v35/settings/trust-page.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -482,6 +488,8 @@ const SHELL = [
   '/v35/discover/news.js',
   '/v35/discover/browse.js',
   '/v35/shared-element.js',
+  '/v35/profile/seal.js',
+  '/v35/profile/shelves.js',
   '/v35/extras/filler.js',
   '/v35/extras/index.js',
   '/v35/extras/left.js',
@@ -557,6 +565,7 @@ const SHELL = [
   '/lib/tune/languages.js',
   '/lib/tune/player.js',
   '/lib/tune/extras.js',
+  '/lib/tune/watching.js',
   '/pwa/net/endpoint.js',
   '/pwa/net/fetcher.js',
   '/pwa/platform.js',

@@ -10,7 +10,7 @@ export function createProfileColorPicker(host, { label, value, onChange, onValid
     <label class="pc-hue-label"><span>درجة اللون</span><input class="pc-hue" type="range" min="0" max="359" step="1" aria-label="درجة ${label}"></label>
     <div class="pc-chosen"><span class="pc-chip"></span><span class="pc-value" dir="ltr"></span><span>اللون المختار</span></div>
     <div class="pc-swatches" role="group" aria-label="ألوان مقترحة لـ${label}"></div>
-    <details class="pc-code"><summary>كود اللون <span dir="ltr">HEX</span></summary><label><span class="sr-only">كود ${label}</span><input class="pc-hex" type="text" dir="ltr" maxlength="7" autocomplete="off" spellcheck="false" aria-label="كود ${label}"></label><p class="pc-error" role="status" hidden>اكتب 6 خانات، مثل #8F5CFF</p></details>`;
+    <details class="pc-code"><summary>كود اللون <span dir="ltr">HEX</span></summary><label><span class="sr-only">كود ${label}</span><input class="pc-hex" type="text" dir="ltr" maxlength="7" autocomplete="off" spellcheck="false" aria-label="كود ${label}"></label><p class="pc-error" role="status" hidden>اكتب 6 خانات، مثل #C9A227</p></details>`;
   host.append(root);
   const panel = root.querySelector('.pc-sv'), hue = root.querySelector('.pc-hue'), hex = root.querySelector('.pc-hex');
   const error = root.querySelector('.pc-error');
@@ -74,7 +74,7 @@ export function createProfileColorPicker(host, { label, value, onChange, onValid
     else onValidity();
   };
   root.querySelector('.pc-code').ontoggle = (event) => { if (!event.target.open && invalid) { clearError(); onValidity(); } };
-  for (const color of ['#000000','#201234','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
+  for (const color of ['#000000','#3a3a3a','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'pc-swatch'; button.dataset.color = color;
     button.style.setProperty('--swatch', color); button.setAttribute('aria-label', `اختر ${color}`);

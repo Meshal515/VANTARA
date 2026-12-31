@@ -335,7 +335,7 @@ const majlisViewerValues = (kind: 'frame' | 'rec' | 'activity', userId: string) 
  * ما يدعمه هذا الخادم من عمليات أُضيفت بعد عملاء قائمين. العميل لا يرسل عملية جديدة حتى يراها هنا: خادم أقدم
  * كان سيعزلها («not_settled») فتضيع، والعميل يبقى على سلوكه المحلي حتى يُحدَّث الخادم.
  */
-const SYNC_FEATURES = ['position.set', 'report.send', 'private-sections'] as const;
+const SYNC_FEATURES = ['position.set', 'report.send', 'private-sections', 'majlis-image'] as const;
 
 /** جداول سجل الفروقات وأعمدتها. الحضور غائب بقصد: لا يلمس rev. */
 const DELTA_TABLES = [
@@ -2110,6 +2110,30 @@ export function statementsFor(
             )
             .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, mediaKey, userId, userId),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: null, voice: true, now, rev }),
+        ];
+      }
+      // صورة أو GIF: ملف رفعه صاحبه نفسه، ومعها كلام إن كتبه. نسخة قديمة من التطبيق ترى الكلام وحده
+      if (kind === 'image') {
+        const mediaKey = asString(p['mediaKey'], 64);
+        const meta = (p['meta'] ?? {}) as Record<string, unknown>;
+        if (!mediaKey || !isMediaHash(mediaKey)) return null;
+        const side = (v: unknown) => Math.min(20_000, Math.max(1, Math.round(Number(v) || 1)));
+        const shape = { width: side(meta['width']), height: side(meta['height']), ...(meta['gif'] === true ? { gif: true } : {}) };
+        const body = typeof p['body'] === 'string' ? p['body'].trim().slice(0, 4000) : '';
+        return [
+          db
+            .prepare(
+              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, media_key, meta_json, created_at, rev)
+               SELECT ?, ?, 'image', ?, ?, ?, ?, ?, ?
+                WHERE EXISTS (
+                  SELECT 1 FROM media m
+                   WHERE m.hash = ? AND m.mime LIKE 'image/%'
+                     AND (m.owner_id = ? OR EXISTS (SELECT 1 FROM media_owners mo WHERE mo.hash = m.hash AND mo.user_id = ?))
+                )
+               ON CONFLICT (id) DO NOTHING`,
+            )
+            .bind(op.opId, userId, body || null, replyTo, mediaKey, JSON.stringify(shape), now, rev, mediaKey, userId, userId),
+          ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: body || (shape.gif ? 'صورة متحركة' : 'صورة'), voice: false, now, rev }),
         ];
       }
       return null;

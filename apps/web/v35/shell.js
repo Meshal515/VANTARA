@@ -41,6 +41,7 @@ import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
 import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
+import { updatableLink } from '../lib/server-update.js';
 import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
@@ -79,7 +80,7 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { DUR, SHIFT, releaseMotion, run } from './motion-system.js';
+import { DUR, SHIFT, releaseMotion, run, weave } from './motion-system.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -159,27 +160,26 @@ const STATUS_AR = { FINISHED: 'مكتمل', RELEASING: 'مستمر', HIATUS: 'م
 /**
  * التصنيفات وأسماؤها في المصادر. كل مصدر يسمّي تصنيفه بطريقته، فتُرسل
  * الصيغ كلها ويطابقها المحرّك بعد التطبيع (`GenreFilterPolicy`).
- * `hue` لون البلاطة: ثابت لكل تصنيف فتُعرف بلونها قبل اسمها.
  */
 const GENRES = [
-  { ar: 'أكشن', en: 'Action', hue: 8, names: ['أكشن', 'اكشن', 'Action'] },
-  { ar: 'مغامرة', en: 'Adventure', hue: 28, names: ['مغامرة', 'مغامرات', 'Adventure'] },
-  { ar: 'فانتازيا', en: 'Fantasy', hue: 265, names: ['فانتازيا', 'فنتازيا', 'خيال', 'Fantasy'] },
-  { ar: 'رومانسي', en: 'Romance', hue: 335, names: ['رومانسي', 'رومانسية', 'رومانس', 'Romance'] },
-  { ar: 'كوميديا', en: 'Comedy', hue: 45, names: ['كوميديا', 'كوميدي', 'Comedy'] },
-  { ar: 'دراما', en: 'Drama', hue: 215, names: ['دراما', 'Drama'] },
-  { ar: 'غموض', en: 'Mystery', hue: 190, names: ['غموض', 'Mystery'] },
-  { ar: 'رعب', en: 'Horror', hue: 355, names: ['رعب', 'Horror'] },
-  { ar: 'نفسي', en: 'Psychological', hue: 290, names: ['نفسي', 'نفسية', 'Psychological'] },
-  { ar: 'خيال علمي', en: 'Sci-Fi', hue: 175, names: ['خيال علمي', 'Sci-Fi', 'Science Fiction', 'SciFi'] },
-  { ar: 'قوى خارقة', en: 'Supernatural', hue: 245, names: ['قوى خارقة', 'خارق للطبيعة', 'خوارق', 'Supernatural'] },
-  { ar: 'إثارة', en: 'Thriller', hue: 0, names: ['إثارة', 'اثارة', 'تشويق', 'Thriller'] },
-  { ar: 'رياضة', en: 'Sports', hue: 140, names: ['رياضة', 'رياضي', 'Sports', 'Sport'] },
-  { ar: 'حياة يومية', en: 'Slice of Life', hue: 95, names: ['حياة يومية', 'شريحة من الحياة', 'Slice of Life'] },
-  { ar: 'إيسيكاي', en: 'Isekai', hue: 205, names: ['إيسيكاي', 'ايسيكاي', 'عالم آخر', 'Isekai'] },
-  { ar: 'فنون قتالية', en: 'Martial Arts', hue: 18, names: ['فنون قتالية', 'فنون القتال', 'Martial Arts'] },
-  { ar: 'تاريخي', en: 'Historical', hue: 38, names: ['تاريخي', 'تاريخ', 'Historical'] },
-  { ar: 'مدرسي', en: 'School Life', hue: 225, names: ['مدرسي', 'حياة مدرسية', 'مدرسة', 'School Life', 'School'] },
+  { ar: 'أكشن', en: 'Action', names: ['أكشن', 'اكشن', 'Action'] },
+  { ar: 'مغامرة', en: 'Adventure', names: ['مغامرة', 'مغامرات', 'Adventure'] },
+  { ar: 'فانتازيا', en: 'Fantasy', names: ['فانتازيا', 'فنتازيا', 'خيال', 'Fantasy'] },
+  { ar: 'رومانسي', en: 'Romance', names: ['رومانسي', 'رومانسية', 'رومانس', 'Romance'] },
+  { ar: 'كوميديا', en: 'Comedy', names: ['كوميديا', 'كوميدي', 'Comedy'] },
+  { ar: 'دراما', en: 'Drama', names: ['دراما', 'Drama'] },
+  { ar: 'غموض', en: 'Mystery', names: ['غموض', 'Mystery'] },
+  { ar: 'رعب', en: 'Horror', names: ['رعب', 'Horror'] },
+  { ar: 'نفسي', en: 'Psychological', names: ['نفسي', 'نفسية', 'Psychological'] },
+  { ar: 'خيال علمي', en: 'Sci-Fi', names: ['خيال علمي', 'Sci-Fi', 'Science Fiction', 'SciFi'] },
+  { ar: 'قوى خارقة', en: 'Supernatural', names: ['قوى خارقة', 'خارق للطبيعة', 'خوارق', 'Supernatural'] },
+  { ar: 'إثارة', en: 'Thriller', names: ['إثارة', 'اثارة', 'تشويق', 'Thriller'] },
+  { ar: 'رياضة', en: 'Sports', names: ['رياضة', 'رياضي', 'Sports', 'Sport'] },
+  { ar: 'حياة يومية', en: 'Slice of Life', names: ['حياة يومية', 'شريحة من الحياة', 'Slice of Life'] },
+  { ar: 'إيسيكاي', en: 'Isekai', names: ['إيسيكاي', 'ايسيكاي', 'عالم آخر', 'Isekai'] },
+  { ar: 'فنون قتالية', en: 'Martial Arts', names: ['فنون قتالية', 'فنون القتال', 'Martial Arts'] },
+  { ar: 'تاريخي', en: 'Historical', names: ['تاريخي', 'تاريخ', 'Historical'] },
+  { ar: 'مدرسي', en: 'School Life', names: ['مدرسي', 'حياة مدرسية', 'مدرسة', 'School Life', 'School'] },
 ];
 
 /** كم فصلًا يُرسم أول مرة. عمل بألف فصل لا يرسم ألف صف قبل أن يظهر شيء. */
@@ -962,10 +962,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
       state.current = full;
       // غلافٌ عرفته التفاصيل تجرّبه البطاقات التي بقيت بلا غلاف، حالًا لا بعد الرجوع
       if (full._work?.thumbnailUrl) announceCover(String(full.id), full._work.thumbnailUrl);
-      if (first || full._work?.thumbnailUrl !== work._work?.thumbnailUrl) renderDetail(full);
-      else refreshDetailMeta(full);
-      renderSources(full);
-      renderChapters(full);
+      // المؤلف والقصة والفصول تصل معًا فتزيح ما تحتها: موصولة (كان العنوان والأقسام تقفز 21–59px في إطار)
+      weave(page, () => {
+        if (first || full._work?.thumbnailUrl !== work._work?.thumbnailUrl) renderDetail(full);
+        else refreshDetailMeta(full);
+        renderSources(full);
+        renderChapters(full);
+      });
       tryWanted(full, settled);
       // «اقرأ الآن» من الرئيسية: ما يفعله زر القراءة هنا تمامًا (تابع من حيث وقفت، أو ابدأ)، مرة واحدة
       if (autoRead && state.nextRow && currentPage() === 'detail') { autoRead = false; readNow(); }
@@ -1908,7 +1911,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }));
   }
   function genreCover() { return librarySection().genreCover.apply(this, arguments); }
-  function genreHue() { return librarySection().genreHue.apply(this, arguments); }
   function genreLabel() { return librarySection().genreLabel.apply(this, arguments); }
   function mixedTrending() { return librarySection().mixedTrending.apply(this, arguments); }
   function openUnifiedResult() { return librarySection().openUnifiedResult.apply(this, arguments); }
@@ -2002,7 +2004,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     genreArt,
     mount: (node) => root.append(node),
     genres: (type) => (type === 'anime' ? librarySection().ANIME_GENRES : type === 'cinema' ? librarySection().CINEMA_GENRES : GENRES.map((g) => g.en))
-      .map(((used) => (en) => ({ id: en, label: genreLabel(en), hue: genreHue(en), cover: genrePins.get(`${type}:${en}`) ?? pinGenre(`${type}:${en}`, genreCover(type, en, used)) }))(new Set())),
+      .map(((used) => (en) => ({ id: en, label: genreLabel(en), cover: genrePins.get(`${type}:${en}`) ?? pinGenre(`${type}:${en}`, genreCover(type, en, used)) }))(new Set())),
     results: async (type, genre, page = 1) => {
       if (type === 'anime') {
         const { searchAnime } = await import('../lib/anime-meta.js');
@@ -2217,7 +2219,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ...GENRES.map((g) => {
         const b = el('button', 'category');
         b.type = 'button';
-        b.style.setProperty('--hue', String(g.hue));
         b.append(el('strong', null, g.ar));
         const art = el('span', 'category-art');
         for (const w of genreCovers(g, used)) {
@@ -2800,8 +2801,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
         sync.enqueue('notification.read', { id: n.id });
       }
     } else {
-      // صفحة أخرى فُتحت (إشعار، رابط): المحادثة لا تبقى معلّقة فوقها
-      room.hide();
+      // فُتحت من المحادثة وطريق الرجوع يمر بها: تنام مكانها. وإلا تُغلق فلا تبقى معلّقة فوق ما فُتح
+      if (state.stack.includes('majlis')) room.sleep({ until: gate?.promise });
+      else room.hide();
     }
     if (id !== 'profile') profile?.hide();
     paintRail();
@@ -3252,7 +3254,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const id = sync.serverId || 'ngm-main', saved = getSavedServer(id), url = (saved?.url || sync.baseUrl || '').replace(/\/+$/, ''), meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
     return {
       id, url, saved, name: saved?.name || meta?.name || 'خادم VANTARA', avatar: resolveServerMediaUrl(saved?.avatarKey ?? meta?.avatar_key ?? null, url),
-      policy: ['invite_auto', 'closed'].includes(saved?.joinPolicy) ? saved.joinPolicy : 'owner_only', personal: Boolean(saved?.url && /^https:\/\/vantara-sync-[a-z0-9]+\./.test(saved.url)),
+      policy: ['invite_auto', 'closed'].includes(saved?.joinPolicy) ? saved.joinPolicy : 'owner_only', updatable: updatableLink(url),
       save: (change) => saveServer({ id, url, ...change }),
     };
   }
@@ -3375,7 +3377,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       devicePresenceOn, setDevicePresence, tellDiscord: () => globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')), discordAvailable, readDiscord, writeDiscord,
       server: currentServer, serverName: () => currentServer().name, saveServerIdentity, serverHost: () => hostOf(deps.settings.endpoints().sync), memberCount: () => sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE').length,
       openMembers: () => openAdminPanel(), openInvites: () => serverManageSection().openServerInvitesSheet(), openRequests: (onChange) => serverManageSection().openMembershipRequestsSheet({ onChange }), pendingRequests: () => serverManageSection().pendingCount(),
-      openServerUpdate: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: currentServer().saved, onUpdated: () => toast('تحدّث خادمك ✓') })),
+      serverUpdateState: () => import('../screens/server-update.js').then((m) => m.serverUpdateStatus(currentServer())).then((s) => s.state),
+      openServerUpdate: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: ((s) => ({ ...s.saved, id: s.id, url: s.url, name: s.name }))(currentServer()), onUpdated: () => toast('تحدّث خادمك ✓') })),
       confirmMigrate: () => doubleConfirm({
         title: 'ترحيل الخادم إلى خادم جديد؟', text: 'سيُحفظ لك ملف «نسختي» أولًا ثم يُفتح معالج إنشاء خادم جديد ويُبلّغ أعضاؤك بالعنوان الجديد دون حذف الخادم القديم.', step1Label: 'متابعة الترحيل',
         finalTitle: 'بدء الترحيل الآن', finalText: 'تأكّد من جاهزية حساب Cloudflare قبل البدء بنقل الخادم.', finalLabel: 'ابدأ الترحيل', run: () => deps.migrateServer(),
@@ -3857,6 +3860,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get selectSection() { return selectSection; },
       get writeSection() { return writeSection; },
       get renderAllHome() { return renderAllHome; },
+      get nearWaiters() { return cardsSection().nearWaiters; },
     }));
   }
   function beginSection() { return sectionSwitcherSection().beginSection.apply(this, arguments); }
@@ -3867,6 +3871,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function sectionsOpen() { return sectionSwitcherSection().sectionsOpen.apply(this, arguments); }
   function setSectionsOpen() { return sectionSwitcherSection().setSectionsOpen.apply(this, arguments); }
   function showHome() { return sectionSwitcherSection().showHome.apply(this, arguments); }
+  function warmFirstScreen() { return sectionSwitcherSection().warmFirstScreen.apply(this, arguments); }
   // لوحة المفاتيح: إخفاء فوري وسلس للشريط السفلي عبر data-kb-hidden دون ظهوره ولو لإطار واحد فوق اللوحة عند الفتح أو الإغلاق
   const kbDockCtrl = createKeyboardDockController({
     getNav: () => q('bottomNav'),
@@ -3889,7 +3894,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // أثناء الانتقال يتبدّل الاسم مع الحركة (createCrossfade)، لا قبلها
     if (!keepLabel || !layers?.moving) q('brandSectionName').textContent = root.dataset.content === 'unified' ? 'ALL' : s.word;
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
-    const black = applyShellAppearance([root, document.documentElement]);
+    const pageBg = applyShellAppearance([root, document.documentElement]);
     // شكل بنر الرئيسية على الجوال (home-look.css): الصفوف تُركَّب من جديد حين يتغيّر وحده
     const motionWas = document.documentElement.dataset.motion;
     applyMotion();
@@ -3911,8 +3916,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // النص نفسه لا يُعاد كتابته: إعادة كتابة ورقة أسلوب تبطل أسلوب كل عنصر في الصفحة (نظام الحركة M01)
     const tones = toneCss(undefined, { unified: root.dataset.content === 'unified' });
     if (toneTag.textContent !== tones) toneTag.textContent = tones;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ?? s.theme);
-    document.documentElement.style.background = black ?? 'var(--bg)';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pageBg);
+    document.documentElement.style.background = 'var(--bg)';
     paintRail();
   }
   const pickSection = (_e, t) => selectSection(t.dataset.arg);
@@ -3927,12 +3932,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // (أطول على الجوال)، فيبدو أن الاختيار لم يُسجَّل (بلاغ المالك)
     dockCtl?.setSection(id);
     writeSection(id);
+    const dim = dockCtl?.takeScrim() ?? 0; // عتمة المبدّل تغادر مع القسم الخارج
     if (currentPage() !== 'home') {
       const leave = root.querySelector('.page.active');
       const y = window.scrollY;
       setSectionsOpen(false);
       layers?.finish();
-      beginSection(id, motion => motion.go(id, { outgoing: leave, scrollY: y }));
+      beginSection(id, (motion) => motion.go(id, { outgoing: leave, scrollY: y, dim }));
       showHome(id);
       showPage('home', { sectionSwitch: true, sourceScroll: y });
       // Freeze the destination header/hero layout before the first rendered frame.
@@ -3942,7 +3948,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     // الطبقات تبدأ أولًا، والشريط يُغلق معها لا قبلها
-    beginSection(id, (motion) => motion.go(id));
+    beginSection(id, (motion) => motion.go(id, { dim }));
     setSectionsOpen(false);
     haptic();
   }
@@ -4217,7 +4223,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedView.back()) return true;
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
-    if (closeSheet() || closeDrawer() || room.close()) return true;
+    if (closeSheet() || closeDrawer() || room.close() || profile?.closeNote()) return true;
     // صفحة العمل: قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
     if (currentPage() === 'detail' && q('detailMenu')?.classList.contains('open')) return closeDetailMenu() ?? true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
@@ -4393,6 +4399,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     chooseTop: (position) => chooseProfileTop(position),
     topSlots: () => topSlots().map((r) => (r ? workFromRef(r.series_ref, topTitle(r)) : null)),
     toast: (text) => toast(text),
+    settings: mySettings, setSettings: setMySettings, openPrivacy: () => openSettingsPane('privacy'),
+    // أغلفة القسم المجاور تُطلب قبل أن يدخل
+    warm: (view) => idle(() => warmFirstScreen(view)),
     removeFromTop: (ref) => removeFromTop(ref),
     openHistory: () => {
       state.libraryFilter = 'history';
@@ -4676,7 +4685,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     pause() {
       scrollRestore++; scrollRestoreCleanup?.();
       savedScroll = window.scrollY;
-      room.hide();
+      if (currentPage() === 'majlis' || state.stack.includes('majlis')) room.sleep();
+      else room.hide();
       clearInterval(state.heroTimer);
       closeDrawer();
       closeSheet();

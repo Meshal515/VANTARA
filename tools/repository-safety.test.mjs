@@ -1204,3 +1204,30 @@ test('the web fetcher deploy is CI-gated, main-only and never ships the APK secr
 test('no channel prints the arguments of plugin calls (keys, credentials) to the device log', () => {
   assert.match(read('capacitor.config.ts'), /^\s*loggingBehavior: 'none',$/m);
 });
+
+test('لغة تصميم واحدة: لا لون ولا سطح يُكتب بيده خارج tokens.css (أمر المالك، 31 ديسمبر 2026)', async () => {
+  const { check, transformCss } = await import('./agent/design-language.mjs');
+  const { over, counts, budget } = check();
+  assert.deepEqual(over, [], `زاد عن الميزانية: ${over.map((k) => `${k} ${counts[k]} > ${budget[k] ?? 0}`).join('، ')}. شغّل node tools/agent/design-language.mjs --fix`);
+  assert.equal(counts.purple, 0, 'لا بنفسجي في الواجهة');
+  // كل ملف كما تتركه الأداة: ما يُدمج بعدها يُحوَّل قبل أن يُنشر
+  for (const file of ['v35/core.css', 'v35/home-look.css', 'account.css']) { const css = readFileSync(resolve(ROOT, 'apps/web', file), 'utf8'); assert.equal(transformCss(css, file), css, `${file}: فيه قيمة لها رمز`); }
+  // والقواعد: السياق يحدد الرمز، والقناع يُترك، والتشغيل الثاني لا يغيّر شيئًا
+  const t = (css) => { const once = transformCss(css, 'x.css'); assert.equal(transformCss(once, 'x.css'), once); return once; };
+  assert.equal(t('.a { color: #fff; background: #08070c; }'), '.a { color: var(--text-1); background: var(--bg); }');
+  assert.equal(t('.a { background: linear-gradient(to top, #000, rgba(8, 7, 12, 0.5), transparent); }'), '.a { background: linear-gradient(to top, var(--bg), rgb(var(--ink) / 0.5), transparent); }');
+  assert.equal(t('.a { mask-image: linear-gradient(#000, transparent); }'), '.a { mask-image: linear-gradient(#000, transparent); }');
+  assert.equal(t('.a { background: #8f5cff; color: #fff; }'), '.a { background: var(--accent); color: var(--on-accent); }');
+  assert.equal(t('.a { background: #fff; color: #000; }'), '.a { background: var(--paint); color: var(--on-paint); }');
+  assert.equal(t('.a { border: 3px solid #0b0a0f; box-shadow: 0 18px 40px rgba(0,0,0,.6); }'), '.a { border: 3px solid var(--bg); box-shadow: var(--shadow-3); }');
+  assert.equal(t('.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }'), '.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }');
+});
+
+test('لا بنفسجي في شيء يُشحن: الويب وويندوز وأندرويد والخادم وبكسلات الصور (أمر المالك، 31 ديسمبر 2026)', async () => {
+  const { purpleText, purpleImages, isPurpleTone, parseColor } = await import('./agent/design-language.mjs');
+  assert.deepEqual(purpleText(), [], 'لون بنفسجي مكتوب. البديل من لغتنا: أبيض أو رمادي، والذهبي للتقييم، والأحمر للخطر، والكهرماني للانتباه');
+  assert.deepEqual(purpleImages(), [], 'صورة مشحونة بنفسجية أو لم تُقس');
+  // العيار يعرف ما كان، ولا يمس المحايد ولا ألوان المعاني
+  for (const c of ['#8f5cff', '#8B3FEF', '#15121c', '#2a2635', '#bba2ff', 'rgba(143, 92, 255, 0.4)', '#a956be']) assert.ok(isPurpleTone(parseColor(c)), c);
+  for (const c of ['#f2f2f2', '#121212', '#ff6b70', '#f5c451', '#4cd293', '#f2b75b', '#c1121f']) assert.ok(!isPurpleTone(parseColor(c)), c);
+});

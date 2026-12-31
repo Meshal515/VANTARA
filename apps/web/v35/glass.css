@@ -4,7 +4,7 @@
  * والقرارات والأدلة في docs/audits/GLASS_UI_PLACEMENT.md. الجوال فقط: من 1024 فأعلى لا شريط سفلي.
  * قواعد البناء (الخطة 4.4): الزجاج طبقة ورقية (::before)، ولا opacity ولا filter ولا mask على أي أب له. */
 
-@property --tint { syntax: '<color>'; inherits: true; initial-value: #8f5cff; }
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #f2f2f2; }
 @property --gk { syntax: '<number>'; inherits: false; initial-value: 1; }
 
 /* ── الشريط: تصغير بالاتجاه عند التمرير (Glass تصغير فقط، بلا شفافية) ── */
@@ -21,12 +21,12 @@ html[data-material='glass'] .v35 .dock.g-compact {
  * isolation: auto لتنزل ::before تحت الكبسولات وتعلو العدسة وطبقات الأقسام فوقها (v9). overflow: clip بهامش يسمح
  * بانتفاخ الضغط 3px ويبقي طبقات الأقسام مقصوصة بحد كبسولتها. ── */
 html[data-material='glass'] .v35 .dock-cap {
-  --hi: rgba(255, 255, 255, 0.5);
+  --hi: var(--veil-5);
   isolation: auto;
   overflow: clip;
   overflow-clip-margin: 4px;
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+  background: var(--veil-1);
+  box-shadow: var(--shadow-2);
 }
 html[data-material='glass'] .v35 .dock-cap::before {
   content: '';
@@ -48,7 +48,7 @@ html[data-material='glass'] .v35 .g-lens::after {
   border-radius: inherit;
   padding: 1px;
   pointer-events: none;
-  background: conic-gradient(from var(--spec), var(--hi) 0deg, rgba(255, 255, 255, 0.13) 62deg, rgba(255, 255, 255, 0.05) 105deg, rgba(255, 255, 255, calc(0.3 + 0.2 * var(--lift, 0))) 180deg, rgba(255, 255, 255, 0.05) 255deg, rgba(255, 255, 255, 0.13) 298deg, var(--hi) 360deg);
+  background: conic-gradient(from var(--spec), var(--hi) 0deg, rgb(255 255 255 / 0.13) 62deg, rgb(255 255 255 / 0.05) 105deg, rgba(255, 255, 255, calc(0.3 + 0.2 * var(--lift, 0))) 180deg, rgb(255 255 255 / 0.05) 255deg, rgb(255 255 255 / 0.13) 298deg, var(--hi) 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -66,8 +66,8 @@ html[data-material='glass'] .v35 .dock-cap.g-press::after {
   transition-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 html[data-material='glass'] .v35 .dock-cap.g-press {
-  --hi: rgba(255, 255, 255, 0.9);
-  background: radial-gradient(circle at var(--px, 50%) var(--py, 50%), rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07) 40%, transparent 72%), rgba(255, 255, 255, 0.05);
+  --hi: var(--paint);
+  background: radial-gradient(circle at var(--px, 50%) var(--py, 50%), rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.07) 40%, transparent 72%), var(--veil-1);
 }
 
 /* الدائرة الحالية ورسم الأزرار يُخفيان: العدسة والأيقونات فوق الزجاج ترسمان. الأزرار نفسها تبقى للّمس والقارئ */
@@ -133,7 +133,7 @@ html[data-material='glass'] .v35 .g-glyph {
   width: 22px;
   height: 22px;
   margin: -11px 0 0 -11px;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--text-2);
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
   transform: translate(var(--gx, 0px), 0) scale(calc(var(--gs, 1) * var(--gk)));
   transition: color 240ms ease, opacity 240ms cubic-bezier(0.4, 0, 0.2, 1), --gk 240ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -148,7 +148,7 @@ html[data-material='glass'] .v35 .g-glyph.active svg {
 }
 html[data-material='glass'] .v35 .g-glyph.active,
 html[data-material='glass'] .v35 .g-glyph.near {
-  color: color-mix(in srgb, var(--accent) 32%, #fff);
+  color: color-mix(in srgb, var(--accent) 32%, var(--text-1));
 }
 html[data-material='glass'] .v35 .g-glyph.g-sw {
   width: 62px;
@@ -159,7 +159,7 @@ html[data-material='glass'] .v35 .g-glyph.g-sw {
   gap: 6px;
 }
 html[data-material='glass'] .v35 .g-glyph .dock-sq {
-  border-color: rgba(255, 255, 255, 0.62);
+  border-color: var(--veil-5);
   visibility: visible;
 }
 html[data-material='glass'] .v35 .g-glyph.g-sw.g-press {
@@ -189,11 +189,11 @@ html[data-material='glass'] .v35 .dock-opt-label {
   transition: scale 240ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 html[data-material='glass'] .v35 .dock-opt-label b {
-  color: color-mix(in oklab, var(--sec, var(--accent)) 78%, #fff);
+  color: color-mix(in oklab, var(--sec, var(--accent)) 78%, var(--text-1));
 }
 html[data-material='glass'] .v35 .dock-opt.g-near .dock-opt-label small,
 html[data-material='glass'] .v35 .dock-opt.current .dock-opt-label small {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--text-1);
 }
 html[data-material='glass'] .v35 .dock.g-dragging-sec .dock-opt.g-near .dock-opt-label {
   scale: 1.08;
@@ -216,9 +216,9 @@ html[data-motion='off'][data-material='glass'] .v35 .g-glyph {
  * م2 = انكسار الحافة بتشتت عائلتها + ضباب 1.5px + صبغة + لمعة حافة. الأشكال: دائرة c، كبسولة p، شريط عريض b.
  * الأزرار الرئيسية داخلها (شاهد، ابدأ القراءة) تبقى صلبة بلون القسم: الزجاج للحاوية لا للفعل الأهم. */
 html[data-material='glass'] {
-  --g-tint: rgba(255, 255, 255, 0.06);
-  --g-rim: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  --g-lift: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --g-tint: var(--veil-1);
+  --g-rim: inset 0 1px 0 var(--veil-4), inset 0 -1px 0 var(--veil-1), inset 0 0 0 1px var(--veil-2);
+  --g-lift: 0 8px 24px var(--shade-1);
   --g-m3: blur(24px) saturate(1.6);
   --g-m3-bg: color-mix(in srgb, var(--bg) 58%, transparent);
 }
@@ -228,7 +228,7 @@ html[data-material='glass'] .v35 :is(.header, .page-top) .icon-btn,
 html[data-material='glass'] .v35 .cn-eps-head .cn-season-btn {
   border-radius: 999px !important;
   background: var(--g-tint) !important;
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22) !important;
+  box-shadow: var(--g-rim), var(--shadow-2) !important;
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6)) !important;
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6)) !important;
 }
@@ -316,8 +316,8 @@ html[data-material='glass'] .v35 .g-seg {
   border-radius: 999px;
   pointer-events: none;
   transform: translate(calc(var(--sx, 0px) + var(--hx, 0px)), var(--sy, 0px));
-  background: color-mix(in srgb, var(--tint) 18%, rgba(255, 255, 255, 0.05));
-  box-shadow: var(--g-rim), inset 0 0 12px color-mix(in srgb, var(--tint) 22%, transparent), 0 4px 14px rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--tint) 18%, var(--veil-1));
+  box-shadow: var(--g-rim), inset 0 0 12px color-mix(in srgb, var(--tint) 22%, transparent), var(--shadow-2);
   backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   /* نابض CSS بتجاوز خفيف كعدسة v9، على المؤلِّف (transform) */
@@ -363,7 +363,7 @@ html[data-material='glass'] .v35 .sheet-backdrop::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--shade-2);
   opacity: 0;
   transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -374,7 +374,7 @@ html[data-material='glass'] .v35 .sheet {
   position: relative;
   opacity: 0;
   background: color-mix(in srgb, var(--bg-raised) 66%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -1px 0 rgba(255, 255, 255, 0.06), 0 -18px 50px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -1px 0 rgba(255, 255, 255, 0.06), var(--shadow-up);
   backdrop-filter: blur(30px) saturate(1.6);
   -webkit-backdrop-filter: blur(30px) saturate(1.6);
   transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -398,7 +398,7 @@ html[data-material='glass'] .v35 .show > .sheet {
     content: '';
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--shade-2);
     opacity: 0;
     transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -408,7 +408,7 @@ html[data-material='glass'] .v35 .show > .sheet {
   html[data-material='glass'] .v35 .drawer {
     background: color-mix(in srgb, var(--bg-raised) 64%, transparent);
     border-inline-start: 0;
-    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1), -18px 0 50px rgba(0, 0, 0, 0.35);
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1), var(--shadow-3);
     backdrop-filter: blur(30px) saturate(1.6);
     -webkit-backdrop-filter: blur(30px) saturate(1.6);
   }
@@ -416,7 +416,7 @@ html[data-material='glass'] .v35 .show > .sheet {
 /* التنبيه وترويسات الصفحات الفرعية: م3 بلا تشتت (نص يُقرأ) */
 html[data-material='glass'] .v35 .toast {
   background: color-mix(in srgb, var(--surface-3) 60%, transparent);
-  box-shadow: var(--g-rim), 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m3);
   -webkit-backdrop-filter: var(--g-m3);
 }
@@ -437,8 +437,8 @@ html[data-motion='off'][data-material='glass'] .v35 .g-seg {
 /* ═══════════════════ المرحلة 4: قارئ المانجا (تشتت 14، الخطة 8.6) ═══════════════════
  * الترويسة الذائبة في الصفحة لا تُمس (قرار المالك). صفحات المانجا لا زجاج عليها أبدًا. */
 html[data-material='glass'] .v35 .rd-bottom {
-  background: color-mix(in srgb, rgb(18, 16, 25) 42%, transparent);
-  box-shadow: var(--g-rim), 0 12px 32px rgba(0, 0, 0, 0.4);
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2b-reader, blur(18px) saturate(1.5));
   -webkit-backdrop-filter: var(--g-m2b-reader, blur(18px) saturate(1.5));
 }
@@ -449,7 +449,7 @@ html[data-material='glass'] .v35 .rd-tl-btn:not([aria-pressed='true']) {
   -webkit-backdrop-filter: var(--g-m2c-reader, blur(12px) saturate(1.5));
 }
 html[data-material='glass'] .v35 :is(.rd-tray, .rd-tl-gate) {
-  background: color-mix(in srgb, rgb(10, 9, 14) 62%, transparent);
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
   box-shadow: var(--g-rim);
   backdrop-filter: var(--g-m3);
   -webkit-backdrop-filter: var(--g-m3);
@@ -464,7 +464,7 @@ html[data-material='glass'] .v35 .sx-tabs > .sx-tabs-line {
 html[data-material='glass'] .v35 :is(.header, .page-top) :is(.header-start, .header-end, .header-actions, .page-top-left, .page-top-right):has(> .icon-btn + .icon-btn) {
   border-radius: 999px !important;
   background: var(--g-tint) !important;
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22) !important;
+  box-shadow: var(--g-rim), var(--shadow-2) !important;
   backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6)) !important;
   -webkit-backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6)) !important;
 }
@@ -502,7 +502,7 @@ html[data-material='glass'] .v35 :is(.aw, .cn-detail, #detail)[data-unified] :is
 html[data-material='glass'] .v35 .cn-eps-head .icon-btn {
   border-radius: 999px;
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
@@ -513,18 +513,18 @@ html[data-material='glass'] .v35 :is(.search-input, .ad-search, .cn-search),
 html[data-material='glass'] .v35[data-section='manga'] :is(#discover, #search, #collection) .search-input {
   border-radius: 999px;
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2b-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2b-nav, blur(12px) saturate(1.6));
 }
 html[data-material='glass'] .v35 :is(.search-input, .cn-search):is(:focus, :focus-visible, :focus-within),
 html[data-material='glass'] .v35 .ad-search:focus-within {
-  box-shadow: var(--g-rim), inset 0 0 0 1px var(--line-strong), 0 4px 14px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--g-rim), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
 }
 html[data-material='glass'] .v35 .cn-filter-btn {
   border-radius: 999px;
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
@@ -541,7 +541,7 @@ html[data-material='glass'] .v35 :is(.aw-eps-tools, .cn-sf-tools):has(> .icon-bt
   margin-inline-end: 0;
   border-radius: 999px;
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6));
 }
@@ -554,7 +554,7 @@ html[data-material='glass'] .v35 :is(.aw-eps-tools, .cn-sf-tools):has(> .icon-bt
 html[data-material='glass'] .v35 :is(.aw-eps-tools, .cn-sf-tools):not(:has(> .icon-btn:not([hidden]) ~ .icon-btn:not([hidden]))) > .icon-btn {
   border-radius: 999px;
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
@@ -563,7 +563,7 @@ html[data-material='glass'] .v35 :is(.aw-eps-tools, .cn-sf-tools):not(:has(> .ic
  * كقائمة سياق iOS. الستارة الداكنة خلفها تبقى (تفصلها عن البنر). اكتشفها المالك بصورة. ── */
 html[data-material='glass'] .v35 .aw-menu-dot {
   background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 10px 24px -8px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--g-rim), var(--shadow-2);
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
@@ -600,31 +600,31 @@ html[data-material='glass'] .v35 .ss-tab.on::after {
 html[data-material='glass'] .v35 .an-pick .an-srv-group {
   padding: 4px 14px;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--surface-1) 55%, rgba(255, 255, 255, 0.04));
-  box-shadow: var(--g-rim), 0 10px 30px rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--surface-1) 55%, var(--veil-1));
+  box-shadow: var(--g-rim), var(--shadow-2);
 }
 
 html[data-material='glass'] .v35 .aw-menu-item:active .aw-menu-dot {
   scale: 1.1;
-  background: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: var(--g-rim), inset 0 0 14px rgba(255, 255, 255, 0.18), 0 10px 26px rgba(0, 0, 0, 0.3) !important;
+  background: var(--veil-3) !important;
+  box-shadow: var(--g-rim), inset 0 0 14px rgba(255, 255, 255, 0.18), var(--shadow-2) !important;
 }
 html[data-material='glass'] .v35 :is(.header-start, .header-end, .header-actions, .page-top-left, .page-top-right, .aw-eps-tools, .cn-sf-tools) > .icon-btn:active,
 html[data-material='glass'] .v35 .aw-tools .aw-tool:active {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16) !important;
+  background: var(--veil-3) !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act, .an-pick-back, .rd-tl-btn, .aw-menu-dot, .ss-addon-btn):active { scale: 1; }
 }
 
 /* The approved mobile navigation is opaque even when other surfaces use Glass. */
-html[data-material='glass'] .v35 .dock.brand-dock { background: #181818; transform: translateX(-50%); }
+html[data-material='glass'] .v35 .dock.brand-dock { background: var(--surface-2); transform: translateX(-50%); }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap { background: none; box-shadow: none; overflow: hidden; }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::before,
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::after { content: none; }
 html[data-material='glass'] .v35 .dock.brand-dock .nav .nav-pill,
 html[data-material='glass'] .v35 .dock.brand-dock .dock-sq { visibility: visible; }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-opt { background: none; box-shadow: none; }
-html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: #2b2b2b; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: var(--surface-3); }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-opt-label { filter: none; }

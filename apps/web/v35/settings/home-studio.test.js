@@ -23,7 +23,7 @@ async function mount(section = 'cinema') {
   await new Promise((r) => setTimeout(r, 0));
   const names = (sel) => [...body.querySelectorAll(`${sel} strong`)].map((n) => n.textContent);
   const row = (name) => [...body.querySelectorAll('.hs-item[data-id]')].find((n) => n.querySelector('strong').textContent === name);
-  const act = (text) => [...body.querySelectorAll('.hs-act')].find((n) => n.textContent === text);
+  const act = (text) => [...body.querySelectorAll('.hs-do')].find((n) => n.textContent === text);
   return { body, toast, onChange, names, row, act };
 }
 
@@ -40,7 +40,7 @@ it('إضافة كتالوج، وتسمية صف، وشكله، وأخذ البن
   m.body.querySelector('.hs-offer').onclick();
   expect(readAddonRows('me', storage)).toEqual([key(0)]);
   m.row('كتالوج 0').querySelector('.hs-main').onclick();
-  const name = m.body.querySelector('.hs-name'); name.value = ' سهرة الجمعة '; name.onchange();
+  const name = m.body.querySelector('.hs-title'); name.value = ' سهرة الجمعة '; name.onchange();
   expect(m.row('سهرة الجمعة')).toBeTruthy();
   m.body.querySelector('.hs-shape--wide').onclick();
   m.act('خذ البنر من هذا الصف').onclick();

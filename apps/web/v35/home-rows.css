@@ -22,7 +22,7 @@
 .v35 .hc-row::-webkit-scrollbar { display: none; }
 .v35 .cinema-home .hc-row { --hc-r: 8px; }
 .v35 #mangaHome .hc-row { --hc-r: 14px; }
-.v35 .hc-tile { all: unset; box-sizing: border-box; position: relative; flex: 0 0 64%; max-width: 420px; aspect-ratio: 4 / 5; scroll-snap-align: start; display: flex; align-items: flex-end; border-radius: var(--hc-r, 22px); overflow: hidden; isolation: isolate; background: #141414; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.v35 .hc-tile { all: unset; box-sizing: border-box; position: relative; flex: 0 0 64%; max-width: 420px; aspect-ratio: 4 / 5; scroll-snap-align: start; display: flex; align-items: flex-end; border-radius: var(--hc-r, 22px); overflow: hidden; isolation: isolate; background: var(--surface-1); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .hc-tile:active { transform: scale(0.98); }
 .v35 .hc-tile:focus-visible { outline: 3px solid var(--text-1); outline-offset: 3px; }
 .v35 .hc-row--one { overflow: visible; }
@@ -32,8 +32,8 @@
 .v35 .hc-art img:not([src]), .v35 .hc-art.is-moving .hc-still { visibility: hidden; }
 .v35 .hc-art.is-mark { inset: 12% 12% 30%; }
 .v35 .hc-art.is-mark :is(img, canvas) { object-fit: contain; }
-.v35 .hc-shade { position: absolute; inset: 45% 0 0; z-index: -1; background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.45) 46%, transparent); }
-.v35 .hc-name { padding: 0 20px 16px; color: #fff; font-size: 26px; font-weight: 800; line-height: 1.35; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.v35 .hc-shade { position: absolute; inset: 45% 0 0; z-index: -1; background: linear-gradient(to top, rgb(var(--ink) / 0.82), rgb(var(--ink) / 0.45) 46%, transparent); }
+.v35 .hc-name { padding: 0 20px 16px; color: var(--text-1); font-size: 26px; font-weight: 800; line-height: 1.35; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .v35 .hc-row--one .hc-name { font-size: 32px; padding: 0 22px 18px; }
 /* صف أضافه ولم يصل بعد، أو لا أعمال فيه */
 .v35 .hc-wait { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; margin-top: 34px; padding-inline: var(--uv-g, var(--gutter)); }

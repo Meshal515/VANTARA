@@ -5,6 +5,7 @@ import { countLabel } from '../plural.js';
 import { duration as insightDuration } from '../insights.js';
 import { EMPTY_COPY, LIBRARY_TABS } from '../library-model.js';
 import { GENRES_AR as CINEMA_GENRES_AR } from '../../lib/cinema-meta.js';
+import { repaint, weave } from '../motion-system.js';
 
 export function createLibrary(ctx) {
   const { AR_GENRE, GENRES, applySection, el, emptyState, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork, removeView, renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
@@ -96,27 +97,29 @@ export function createLibrary(ctx) {
       }
       list.append(item);
     }
+    // المدة كما وصلت آخر مرة مع الصف من أول إطار، لا بعده فتزيح ما بجانبها
+    if (own) paintTimes(list);
     target.replaceChildren(list);
-    if (own) {
-      const paintTime = (data) => {
-        if (!list.isConnected || !data?.content) return;
-        const byRef = new Map(data.content.map((x) => [x.seriesRef, x.activeMs]));
-        for (const span of list.querySelectorAll('.rv-duration')) {
-          const ms = byRef.get(span.dataset.ref);
-          if (ms > 0) {
-            span.innerHTML = glyph('hourglass', { size: 16 });
-            span.append(document.createTextNode(insightDuration(ms)));
-          }
-        }
-      };
-      if (historyInsights && Date.now() - historyInsightsAt < 60000) paintTime(historyInsights);
-      else void sync.insights(userId).then((data) => {
-        if (ctx.me() !== userId) return;
-        historyInsights = data;
-        historyInsightsAt = Date.now();
-        paintTime(data);
-      });
+    if (own) refreshTimes(target, userId);
+  }
+  function paintTimes(box) {
+    const byRef = new Map((historyInsights?.content ?? []).map((x) => [x.seriesRef, x.activeMs]));
+    for (const span of box.querySelectorAll('.rv-duration')) {
+      const ms = byRef.get(span.dataset.ref), text = ms > 0 ? insightDuration(ms) : '';
+      if (span.textContent === text) continue;
+      span.innerHTML = text && glyph('hourglass', { size: 16 });
+      span.append(document.createTextNode(text));
     }
+  }
+  function refreshTimes(target, userId = ctx.me()) {
+    if (historyInsights && Date.now() - historyInsightsAt < 60000) return;
+    void sync.insights(userId).then((data) => {
+      if (ctx.me() !== userId || !data?.content) return;
+      const same = JSON.stringify(data.content.map((x) => [x.seriesRef, x.activeMs])) === JSON.stringify((historyInsights?.content ?? []).map((x) => [x.seriesRef, x.activeMs]));
+      historyInsights = data;
+      historyInsightsAt = Date.now();
+      if (!same && target.isConnected) weave(target, () => paintTimes(target));
+    });
   }
 
   // ‹2› stateful statements in between stay in shell.js
@@ -178,7 +181,6 @@ export function createLibrary(ctx) {
 
   const genreLabel = (en) => AR_GENRE[en] ?? CINEMA_GENRES_AR[en] ?? GENRES.find((g) => g.en === en)?.ar ?? en;
 
-  const genreHue = (en) => GENRES.find((g) => g.en === en)?.hue ?? (([...en].reduce((n, c) => n + c.charCodeAt(0), 0) * 37) % 360);
 
   /** صورة كل تصنيف من عمل فيه، ولا تتكرر صورة في بلاطتين (عمل مشهور يحمل تصنيفات كثيرة). */
   function genreCover(type, en, used = new Set()) {
@@ -216,48 +218,44 @@ export function createLibrary(ctx) {
   function renderLibrary() {
     // الأسماء والترتيب من library-model.js (واحدة للأقسام الثلاثة)؛ المفاتيح القديمة للمانجا باقية
     const KEY = { all: 'all', following: 'reading', recent: 'history', later: 'later', favorite: 'favorite', completed: 'completed' };
-    const tabs = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]);
-    ctx.q('libraryTabs').replaceChildren(
-      ...tabs.map(([k, l]) => {
-        const b = el('button', `library-tab${k === ctx.state.libraryFilter ? ' active' : ''}`, l);
+    const filter = ctx.state.libraryFilter, history = filter === 'history';
+    const tabs = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).map(([k, l]) => [k, l, k === 'history' ? viewRows().length : libraryWorks(k).length]);
+    const items = history ? viewRows() : libraryWorks(filter), sort = ctx.q('librarySort')?.value || 'added';
+    if (!history) {
+      if (sort === 'title') items.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'ar'));
+      else items.sort((a, b) => (libraryEntry(b.id)?.addedAt || 0) - (libraryEntry(a.id)?.addedAt || 0));
+    }
+    const grid = ctx.q('libraryGrid');
+    // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
+    const says = [ctx.me(), tabs, filter, sort, items.map((x) => (history ? [x.series_ref, x.series_title, x.cover_url, x.chapter_label, x.chapter_number, viewedLabel(x.viewed_at ?? 0)] : [x.id, titleOf(x), x.coverImage?.large, x._viewLabel, x._latestChapter?.chapterNumber, x._updateAt]))];
+    const drawn = repaint(grid.parentElement, says, () => {
+      ctx.q('libraryTabs').replaceChildren(...tabs.map(([k, l, n]) => {
+        const b = el('button', `library-tab${k === filter ? ' active' : ''}`, l);
         b.type = 'button';
         b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', String(k === ctx.state.libraryFilter));
-        const n = k === 'history' ? viewRows().length : libraryWorks(k).length;
+        b.setAttribute('aria-selected', String(k === filter));
         if (n) b.append(el('b', null, String(n)));
         b.onclick = () => {
           ctx.state.libraryFilter = k;
           renderLibrary();
         };
         return b;
-      }),
-    );
-    if (ctx.state.libraryFilter === 'history') {
-      ctx.q('libraryToolbar').hidden = true;
-      ctx.q('libraryGrid').classList.remove('grid');
-      renderHistoryList(ctx.q('libraryGrid'));
-      return;
-    }
-    ctx.q('libraryGrid').classList.add('grid');
-    const items = libraryWorks(ctx.state.libraryFilter);
-    const sort = ctx.q('librarySort')?.value || 'added';
-    if (sort === 'title') items.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'ar'));
-    else items.sort((a, b) => (libraryEntry(b.id)?.addedAt || 0) - (libraryEntry(a.id)?.addedAt || 0));
-    const grid = ctx.q('libraryGrid');
-    ctx.q('libraryToolbar').hidden = items.length < 2;
-    ctx.q('libraryCount').textContent = countLabel(items.length, 'work');
-    if (!items.length) {
-      const copy = EMPTY_COPY[{ reading: 'following' }[ctx.state.libraryFilter] ?? ctx.state.libraryFilter] ?? EMPTY_COPY.all;
+      }));
+      grid.classList.toggle('grid', !history);
+      ctx.q('libraryToolbar').hidden = history || items.length < 2;
+      if (history) return void renderHistoryList(grid);
+      ctx.q('libraryCount').textContent = countLabel(items.length, 'work');
+      if (items.length) return void renderGrid(grid, items);
+      const copy = EMPTY_COPY[{ reading: 'following' }[filter] ?? filter] ?? EMPTY_COPY.all;
       emptyState(grid, {
-        icon: { favorite: 'heart', later: 'clock' }[ctx.state.libraryFilter] ?? 'library',
+        icon: { favorite: 'heart', later: 'clock' }[filter] ?? 'library',
         title: copy[0],
         text: copy[1],
-        action: ctx.state.libraryFilter === 'all' ? { label: 'اكتشف أعمالًا', icon: 'compass', run: () => navTo('discover') } : undefined,
+        action: filter === 'all' ? { label: 'اكتشف أعمالًا', icon: 'compass', run: () => navTo('discover') } : undefined,
       });
-      return;
-    }
-    renderGrid(grid, items);
+    });
+    if (history && !drawn) refreshTimes(grid);
   }
 
-  return { ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreHue, genreLabel, mixedTrending, openUnifiedResult, pinGenre, renderHistoryList, renderLibrary, renderUnifiedLibrary, resumeRejectedUnifiedOrigin, suspendUnifiedOrigin, unifiedCard, unifiedSurfaces };
+  return { ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreLabel, mixedTrending, openUnifiedResult, pinGenre, renderHistoryList, renderLibrary, renderUnifiedLibrary, resumeRejectedUnifiedOrigin, suspendUnifiedOrigin, unifiedCard, unifiedSurfaces };
 }

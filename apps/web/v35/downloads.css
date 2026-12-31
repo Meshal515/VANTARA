@@ -10,7 +10,7 @@
    زر غير مربّع). opacity وtransform فقط على الأيقونة: لا يمسّ تخطيط الترويسة */
 .v35 .dl-entry-ring { display: none; }
 .v35 .dl-entry .icon { transition: color 200ms cubic-bezier(0.16, 1, 0.3, 1); }
-.v35 .dl-entry.is-busy .icon { color: var(--danger, #e5484d); animation: dl-entry-pulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+.v35 .dl-entry.is-busy .icon { color: var(--danger); animation: dl-entry-pulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 @keyframes dl-entry-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.55; transform: scale(0.88); }
@@ -248,7 +248,7 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
   cursor: pointer;
   transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.v35 .dl-seg-btn.is-on { background: var(--surface-3); color: var(--text-1); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px -6px rgba(0, 0, 0, 0.6); }
+.v35 .dl-seg-btn.is-on { background: var(--surface-3); color: var(--text-1); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), var(--shadow-1); }
 .v35 .dl-sources { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 240px; overflow-y: auto; }
 .v35 .dl-source-list { display: contents; } /* سيرفرات تظهر تباعًا: الغلاف لا يغيّر تخطيط القائمة */
 .v35 .dl-source {
@@ -288,7 +288,7 @@ html[dir='ltr'] .v35 .dl-bar.is-indeterminate > i { animation-direction: reverse
 .v35 .dl-switch { flex: none; position: relative; width: 44px; height: 26px; border-radius: 99px; background: var(--surface-3); transition: background 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .dl-switch::after { content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .dl-toggle input:checked + .dl-switch { background: var(--accent); }
-.v35 .dl-toggle input:checked + .dl-switch::after { background: #fff; transform: translateX(-18px); }
+.v35 .dl-toggle input:checked + .dl-switch::after { background: var(--paint); transform: translateX(-18px); }
 html[dir='ltr'] .v35 .dl-toggle input:checked + .dl-switch::after { transform: translateX(18px); }
 .v35 .dl-toggle input:focus-visible + .dl-switch { outline: 2px solid var(--accent); outline-offset: 2px; }
 .v35 .dl-start-storage .dl-toggle { padding-top: 0; border-top: 0; }
@@ -332,7 +332,7 @@ html[dir='ltr'] .v35 .dl-toggle input:checked + .dl-switch::after { transform: t
 .v35 .dl-scope { min-height: 24px; }
 .v35 .dl-grid-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; max-height: 236px; overflow-y: auto; padding: 2px 0 4px; }
 .v35 .dl-num { height: 44px; border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-1); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1); }
-.v35 .dl-num.is-on { background: var(--accent); color: var(--on-accent, #fff); }
+.v35 .dl-num.is-on { background: var(--accent); color: var(--on-accent); }
 .v35 .dl-num.is-saved { background: none; color: var(--text-4); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
 .v35 .dl-sources { display: flex; flex-direction: column; margin-top: 4px; max-height: 320px; overflow-y: auto; }
 .v35 .dl-source-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: end; }
@@ -354,7 +354,7 @@ html[dir='ltr'] .v35 .dl-toggle input:checked + .dl-switch::after { transform: t
 .v35 .st-bar i { display: block; min-width: 3px; }
 .v35 .st-bar-app, .v35 .st-legend-item.st-bar-app i { background: var(--accent); }
 .v35 .st-bar-other, .v35 .st-legend-item.st-bar-other i { background: color-mix(in srgb, var(--text-3) 55%, transparent); }
-.v35 .st-bar-free, .v35 .st-legend-item.st-bar-free i { background: var(--surface-3, var(--line)); }
+.v35 .st-bar-free, .v35 .st-legend-item.st-bar-free i { background: var(--surface-3); }
 .v35 .st-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .v35 .st-legend-item { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text-2); background: none !important; }
 .v35 .st-legend-item i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -368,7 +368,7 @@ html[dir='ltr'] .v35 .dl-toggle input:checked + .dl-switch::after { transform: t
 .v35 .st-size { color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
 .v35 .st-effect { color: var(--text-3); font-size: var(--fs-meta); line-height: 1.5; }
 .v35 .st-go-arrow { color: var(--text-3); align-self: center; transform: scaleX(-1); }
-.v35 .st-footer { position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--sheet-bg, var(--surface)); display: grid; gap: 10px; }
+.v35 .st-footer { position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--sheet-bg, var(--surface-1)); display: grid; gap: 10px; }
 .v35 .st-summary { margin: 0; color: var(--text-2); font-size: var(--fs-meta); line-height: 1.6; }
 .v35 .st-go { min-height: 48px; }
 .v35 .st-note { color: var(--text-3); font-size: var(--fs-meta); }

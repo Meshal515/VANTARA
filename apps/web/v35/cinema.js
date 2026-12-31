@@ -25,6 +25,7 @@ import { isChecking, isUnavailable, isValid, validity } from '../lib/route-valid
 import { isTorrentRoute } from '../lib/route-family.js';
 import { glyph } from './icons.js';
 import { revealIn } from './motion.js';
+import { repaint } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
 import { imdbBackdrop, officialArt } from '../lib/official-art.js';
@@ -1450,34 +1451,36 @@ export function createCinema(deps) {
   function renderLibrary() {
     const host = q('cinemaLibrary');
     if (!host) return;
-    // نفس شرائح «مكتبتي» في المانجا والأنمي: الاسم وعدده (قانون التوحيد)
-    const tabs = el('div', 'segmented library-tabs');
-    tabs.setAttribute('role', 'tablist');
-    const countOf = (k) => (k === 'continue' ? continuing().length : shelf(k).length);
     // الأسماء والترتيب من library-model.js (واحدة للأقسام الثلاثة)
     const KEY = { all: 'all', following: 'later', recent: 'continue', later: 'read_later', favorite: 'fav', completed: 'completed' };
-    const signed = Boolean(me());
-    for (const [k, label] of LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).filter(([k]) => signed || k === 'continue')) {
-      const b = el('button', `library-tab${state.libraryTab === k ? ' active' : ''}`, label);
-      b.type = 'button';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(state.libraryTab === k));
-      const n = countOf(k);
-      if (n) b.append(el('b', null, String(n)));
-      b.onclick = () => {
-        state.libraryTab = k;
-        renderLibrary();
-      };
-      tabs.append(b);
-    }
-    const tab = state.libraryTab;
-    const items = tab === 'continue' ? continuing() : shelf(tab);
-    const grid = el('div', tab === 'continue' ? 'cn-wide-grid' : 'cn-grid');
-    grid.append(...items.map((m) => (tab === 'continue' ? continueCard(m) : posterCard(m))));
-    const id = Object.entries(KEY).find(([, v]) => v === tab)?.[0] ?? 'following';
-    const icon = { all: 'library', following: 'plus', recent: 'play', later: 'clock', favorite: 'heart', completed: 'check' }[id];
-    const empty = [icon, ...EMPTY_COPY[id]];
-    host.replaceChildren(tabs, items.length ? grid : emptyBox(...empty));
+    const signed = Boolean(me()), tab = state.libraryTab, history = tab === 'continue';
+    const itemsOf = (k) => (k === 'continue' ? continuing() : shelf(k));
+    const kinds = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]).filter(([k]) => signed || k === 'continue').map(([k, label]) => [k, label, itemsOf(k).length]);
+    const items = itemsOf(tab);
+    // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
+    const says = [tab, kinds, items.map((m) => [m.id, displayTitle(m), m.poster, m.background, m.imdbRating, m.year, ...(history ? [m.type, m.season, m.episode, m.episodes?.[`${m.season ?? 0}:${m.episode}`], m.at && relativeAr(m.at)] : [])])];
+    repaint(host, says, () => {
+      // نفس شرائح «مكتبتي» في المانجا والأنمي: الاسم وعدده (قانون التوحيد)
+      const tabs = el('div', 'segmented library-tabs');
+      tabs.setAttribute('role', 'tablist');
+      for (const [k, label, n] of kinds) {
+        const b = el('button', `library-tab${tab === k ? ' active' : ''}`, label);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(tab === k));
+        if (n) b.append(el('b', null, String(n)));
+        b.onclick = () => {
+          state.libraryTab = k;
+          renderLibrary();
+        };
+        tabs.append(b);
+      }
+      const grid = el('div', history ? 'cn-wide-grid' : 'cn-grid');
+      grid.append(...items.map((m) => (history ? continueCard(m) : posterCard(m))));
+      const id = Object.entries(KEY).find(([, v]) => v === tab)?.[0] ?? 'following';
+      const icon = { all: 'library', following: 'plus', recent: 'play', later: 'clock', favorite: 'heart', completed: 'check' }[id];
+      host.replaceChildren(tabs, items.length ? grid : emptyBox(icon, ...EMPTY_COPY[id]));
+    });
   }
 
   function destroy() {

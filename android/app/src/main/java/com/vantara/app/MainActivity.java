@@ -40,6 +40,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.vantara.plugins.LatestStorePlugin.class);
         // جسر Cloudflare API الآمن لإنشاء وتحديث الخوادم الشخصية
         registerPlugin(com.vantara.plugins.CloudflareApiPlugin.class);
+        // رمز Cloudflare للمالك: مشفّر بمفتاح الجهاز
+        registerPlugin(com.vantara.plugins.SecretStorePlugin.class);
         super.onCreate(savedInstanceState);
         keepRendererAlive();
     }

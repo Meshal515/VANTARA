@@ -370,10 +370,10 @@
     aspect-ratio: var(--art-ratio, 2 / 3);
     border-radius: 18px;
     overflow: hidden;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 40px 80px -30px #000;
+    box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage .mw-cover::after {
-    background: linear-gradient(180deg, transparent 52%, rgba(8, 7, 12, 0.62) 76%, var(--bg));
+    background: linear-gradient(180deg, transparent 52%, rgb(var(--ink) / 0.62) 76%, var(--bg));
   }
   /* الهوية في المنتصف فوق أسفل الألواح، كما فوق أسفل الفن على الجوال */
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-center {
@@ -465,7 +465,7 @@
     transition: background-color 200ms ease, transform 200ms ease;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-ch:hover {
-    background: var(--surface-2, var(--surface-1));
+    background: var(--surface-2);
     transform: translateY(-1px);
   }
 }
@@ -679,7 +679,7 @@
     margin: 0;
     border-radius: 18px;
     overflow: hidden;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 50px 90px -40px #000, 0 20px 40px -24px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
   }
   .v35 #detail[data-look][data-unified] .mw-stage .mw-cover {
     width: 100%;

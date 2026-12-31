@@ -34,6 +34,7 @@ import {
 import { initialOf } from './screens/entry-ui.js';
 import { screenWelcome } from './screens/welcome.js';
 import { readSection } from './v35/sections.js';
+import { shellOLED } from './v35/appearance.js';
 import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
 import { screenSafeExit } from './screens/safe-exit.js';
@@ -122,6 +123,8 @@ const el = (tag, className, text) => {
 
 const root = $('#root');
 // البيانات المحلية تُرحَّل لنسخة هذا الإصدار قبل أن يقرأها أي شيء (ومنها عنوان خادم الأجهزة القديمة)
+// سطح الشاشات كلها من أول رسم، قبل الدخول وبعده: «أسود صافٍ» سمة واحدة على <html> (tokens.css)
+document.documentElement.dataset.black = shellOLED() ? 'on' : 'off';
 runMigrations();
 const config = endpoints();
 // نسخة الاختبار تنتقل إلى معرّف جهازها الخاص قبل أي طلب (session-store.js: siblingSafeDeviceId)

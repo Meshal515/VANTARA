@@ -14,10 +14,13 @@ import { countLabel } from '../plural.js';
 import { ACTION_ICON, button, li, toPeople } from './bits.js';
 import { sectionOf, summary } from './store.js';
 import { momentOf } from '../../lib/moment.js';
+import { prepareChatImage } from '../media-encode.js';
 import { followMoments, momentCard } from '../moment/card.js';
 import { starRow } from '../moment/stars.js';
 
 const GROUP_GAP_MS = 5 * 60_000;
+/** ما يُرسم من آخر المحادثة لحظة فتحها (شاشتان)، وما يُزاد بعد أن تستقر وكلما صعد. الأقدم يُحسب ولا يُبنى حتى يُطلب. */
+const FIRST = 24, STEP = 40;
 const fine = () => globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
 /** رمز أو ثلاثة وحدها: تظهر كبيرة. */
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
@@ -83,10 +86,15 @@ export function createThread(o) {
   const shown = new Set();
   const speeds = new Map();
 
-  const conv = () => store.conversations().find((c) => c.id === id) ?? null;
+  /** أثناء رسمة واحدة: المحادثة ورسائلها وفهرسها محسوبة مرة. كل رسالة كانت تعيد حسابها كلها فيتجمد الدخول. */
+  let pass = null;
+  /** أقدم رسالة مرسومة. null: آخر FIRST. */
+  let oldest = null;
+  let asleep = false;
+  const conv = () => (pass ? pass.conv : store.conversations().find((c) => c.id === id) ?? null);
   const direct = () => conv()?.kind === 'direct';
-  const messages = () => (id ? store.messages(id) : []);
-  const byId = (key) => messages().find((m) => m.id === key) ?? null;
+  const messages = () => pass?.all ?? (id ? store.messages(id) : []);
+  const byId = (key) => (pass ? pass.map.get(key) : messages().find((m) => m.id === key)) ?? null;
 
   // ───────────────────────── الرأس ─────────────────────────
 
@@ -458,7 +466,7 @@ export function createThread(o) {
     if (!m.deleted) add('reply', 'رد', () => setReply(m.id));
     if (store.can.forward && !m.deleted) add('share', 'تحويل', () => o.onForward(m));
     if (m.type === 'text' && !m.deleted) add('copy', 'نسخ', () => navigator.clipboard?.writeText(m.body).then(() => ctx.toast('نُسخت'), () => ctx.toast('تعذّر النسخ')));
-    add('eyeOff', 'إخفاء عندي', () => store.remove(id, m, 'me'));
+    add('eyeOff', 'حذف عندي', () => store.remove(id, m, 'me'));
     if (store.canDelete(m) && !m.deleted) add('trash', 'حذف للجميع', () => store.remove(id, m, 'everyone'), true);
     menu.append(items);
     const origin = node.getBoundingClientRect();
@@ -498,7 +506,12 @@ export function createThread(o) {
   }
 
   function jumpTo(key) {
-    const target = list?.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    const find = () => list?.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (!find()) {
+      const all = messages(), i = all.findIndex((m) => m.id === key);
+      if (i >= 0) { oldest = all[Math.max(0, i - 10)].id; paint(); }
+    }
+    const target = find();
     if (!target) return ctx.toast('الرسالة الأصلية لم تعد موجودة');
     target.scrollIntoView({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' });
     run(target, [{ opacity: 1 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1 }], { duration: DUR.big * 2, easing: EASE.move, delay: DUR.small, fill: 'none' });
@@ -527,16 +540,27 @@ export function createThread(o) {
   }
 
   function paint() {
-    if (!list) return;
+    if (!list || asleep) return;
     const c = conv();
     if (!c) return;
+    const all = messages();
+    pass = { conv: c, all, map: new Map(all.map((m) => [m.id, m])) };
+    try { paintAll(c, all); } finally { pass = null; }
+  }
+  function paintAll(c, all) {
     paintHead();
     const fromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-    const rows = grouped(messages());
+    const known = oldest ? all.findIndex((m) => m.id === oldest) : -1;
+    const start = known >= 0 ? known : Math.max(0, all.length - FIRST);
+    oldest = all[start]?.id ?? null;
+    earlier = start;
+    const rows = grouped(all).slice(start);
     const nodes = [];
     const startKey = `start:${c.startsAt}:${c.memberIds.length}:${bits.convName(c)}`;
-    if (!dayNodes.has(startKey)) dayNodes.set(startKey, startNode(c));
-    nodes.push(dayNodes.get(startKey));
+    if (!start) {
+      if (!dayNodes.has(startKey)) dayNodes.set(startKey, startNode(c));
+      nodes.push(dayNodes.get(startKey));
+    }
     let day = null;
     for (const row of rows) {
       const d = dayLabel(row.m.at ?? 0);
@@ -547,7 +571,7 @@ export function createThread(o) {
       if (old?.node !== n) cache.set(row.m.id, { sig: s, node: n });
       nodes.push(n);
     }
-    const live = new Set(rows.map((r) => r.m.id));
+    const live = pass.map;
     for (const key of cache.keys()) if (!live.has(key)) cache.delete(key);
     if (layer && layerKey && !live.has(layerKey)) closeLayer();
     const typists = store.typing(id);
@@ -559,7 +583,7 @@ export function createThread(o) {
     if (follow) for (const n of newborn) follow.watch(n.querySelector?.('.mo'));
     paintReads(rows.map((r) => r.m));
 
-    const fresh = rows.map((r) => r.m).filter((m) => !shown.has(m.id));
+    const fresh = all.filter((m) => !shown.has(m.id));
     const firstPaint = shown.size === 0;
     for (const m of fresh) shown.add(m.id);
     ownScrollAt = Date.now();
@@ -573,7 +597,17 @@ export function createThread(o) {
     }
     markRead();
   }
-  const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
+  /** واقف على آخر المحادثة: ما يطول تحته يبقيه عليها. */
+  let pinned = true;
+  const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; pinned = true; };
+  /** كم رسالة قبل أقدم مرسومة. */
+  let earlier = 0;
+  /** اقترب من أعلى المرسوم: أربعون قبله، وما تحت العين يبقى في مكانه. */
+  function older() {
+    if (!earlier) return;
+    oldest = messages()[Math.max(0, earlier - STEP)]?.id ?? null;
+    paint();
+  }
 
   let typing = null;
   function typingNode(users) {
@@ -598,7 +632,7 @@ export function createThread(o) {
       if ((old?.dataset.who ?? '') === users.join()) continue;
       old?.remove();
       if (!users.length || n.classList.contains('mt-system')) continue;
-      const m = all.find((x) => x.id === key);
+      const m = byId(key);
       const box = button('mt-seen', '', `وصلها ${users.map(kit.nameOf).join('، ')}`, () => openReaders(m));
       box.dataset.who = users.join();
       for (const u of users.slice(0, 6)) box.append(bits.face(u, 18));
@@ -685,7 +719,7 @@ export function createThread(o) {
     try {
       recording = await startRecording({
         onLevel: (lv) => { const b = el('i'); b.style.setProperty('--v', String(Math.max(0.12, lv))); levels.append(b); if (levels.children.length > 44) levels.firstChild.remove(); clock.textContent = formatDuration(recording?.elapsed() ?? 0); },
-        onLimit: () => void finishVoice(),
+        onLimit: () => void finishVoice({ review: true }),
       });
     } catch (e) {
       recording = null;
@@ -695,23 +729,62 @@ export function createThread(o) {
     recBar.replaceChildren(
       button('mt-icon', bits.icon('trash', { size: 21 }), 'احذف التسجيل', () => { recording?.cancel(); recording = null; showBar(); }),
       el('i', 'mt-rec-dot'), clock, levels,
-      button('mt-act is-send', bits.icon('send', { size: 22 }), 'أرسل الصوت', () => void finishVoice()),
+      button('mt-icon mt-rec-stop', bits.icon('check', { size: 23 }), 'أوقف واسمعه قبل الإرسال', () => void finishVoice({ review: true })),
+      button('mt-act is-send', bits.icon('send', { size: 22 }), 'أرسل الصوت الآن', () => void finishVoice()),
     );
     bar.hidden = true;
     recBar.hidden = false;
   }
-  function showBar() { recBar.hidden = true; bar.hidden = false; }
-  async function finishVoice() {
+  function showBar() { dropDraft(); recBar.hidden = true; bar.hidden = false; }
+  async function finishVoice({ review = false } = {}) {
     const rec = recording;
     const to = id;
     recording = null;
-    showBar();
-    if (!rec) return;
+    if (!rec) return showBar();
     const out = await rec.stop();
-    if (!out) return ctx.toast('التسجيل قصير، لم يُرسل');
+    if (!out) { showBar(); return ctx.toast('التسجيل قصير، لم يُرسل'); }
+    if (review && id === to && node) return reviewVoice(to, out);
+    showBar();
     const reply = replyTo;
     setReply(null);
     await sendVoice(to, out, reply);
+  }
+  /** تسجيل متوقف لم يُرسل: يسمعه صاحبه، ثم يرسله أو يسجّل غيره أو يحذفه (المالك، 30 ديسمبر). */
+  let draftVoice = null;
+  function dropDraft() {
+    if (!draftVoice) return;
+    draftVoice.sound.pause();
+    URL.revokeObjectURL(draftVoice.sound.src);
+    draftVoice = null;
+  }
+  function reviewVoice(to, out) {
+    dropDraft();
+    const sound = new Audio(URL.createObjectURL(out.blob));
+    draftVoice = { sound };
+    const play = button('mt-voice-play', '', 'اسمع التسجيل', () => { if (sound.paused) void sound.play().catch(() => ctx.toast('تعذّر تشغيل التسجيل')); else sound.pause(); });
+    const bars = el('div', 'mt-voice-bars');
+    for (const v of out.waveform) { const b = el('i'); b.style.setProperty('--v', String(Math.max(0.14, Math.min(1, v)))); bars.append(b); }
+    const time = el('span', 'mt-voice-time', formatDuration(out.durationMs));
+    // مدة التسجيل من المسجّل نفسه: ملف WebM لا يعرف مدته قبل نهايته
+    const length = out.durationMs / 1000;
+    const paintIt = () => {
+      play.innerHTML = bits.icon(sound.paused ? 'play' : 'pause', { size: 19, filled: true });
+      const upto = Math.round(Math.min(1, sound.currentTime / length) * bars.children.length);
+      [...bars.children].forEach((b, i) => b.classList.toggle('on', i < upto));
+      time.textContent = formatDuration(sound.currentTime > 0 && !sound.ended ? sound.currentTime * 1000 : out.durationMs);
+    };
+    for (const e of ['play', 'pause', 'timeupdate']) sound.addEventListener(e, paintIt);
+    sound.addEventListener('ended', () => { sound.currentTime = 0; paintIt(); });
+    bars.onclick = (e) => { const r = bars.getBoundingClientRect(); sound.currentTime = Math.min(1, Math.max(0, (r.right - e.clientX) / r.width)) * length; paintIt(); };
+    paintIt();
+    recBar.replaceChildren(
+      button('mt-icon', bits.icon('trash', { size: 21 }), 'احذف التسجيل', showBar),
+      button('mt-icon', bits.icon('mic', { size: 21 }), 'سجّل من جديد', () => { dropDraft(); void startVoice(); }),
+      play, bars, time,
+      button('mt-act is-send', bits.icon('send', { size: 22 }), 'أرسل الصوت', () => { const reply = replyTo; showBar(); setReply(null); void sendVoice(to, out, reply); }),
+    );
+    bar.hidden = true;
+    recBar.hidden = false;
   }
   /** الرفع ثم الرسالة. فشل الرفع لا يضيّع الصوت: يبقى في مكانه حتى تعيده أو تحذفه. */
   async function sendVoice(to, out, reply) {
@@ -736,13 +809,23 @@ export function createThread(o) {
 
   async function sendPhotos(files) {
     const to = id;
-    for (const f of [...files].slice(0, 6)) {
+    const picked = [...files].slice(0, 6);
+    const note = el('div', 'mt-failed');
+    const said = el('span');
+    note.append(said);
+    note.setAttribute('role', 'status');
+    for (const [i, f] of picked.entries()) {
+      said.textContent = picked.length > 1 ? `نرفع الصورة ${i + 1} من ${picked.length}…` : 'نرفع الصورة…';
+      if (!note.isConnected && id === to) foot?.prepend(note);
       try {
-        const up = await store.uploadMedia(f);
-        const size = await new Promise((done) => { const img = new Image(); img.onload = () => done({ width: img.naturalWidth, height: img.naturalHeight }); img.onerror = () => done({}); img.src = URL.createObjectURL(f); });
-        store.send(to, { type: 'image', media: { key: up.hash, gif: f.type === 'image/gif', ...size } });
-      } catch { ctx.toast('لم تُرسل الصورة. تحقق من الاتصال وأعد المحاولة'); }
+        const { blob, width, height, gif } = await prepareChatImage(f);
+        const up = await store.uploadMedia(blob);
+        store.send(to, { type: 'image', media: { key: up.hash, gif, width, height } });
+      } catch (e) {
+        ctx.toast(e?.code === 'too_large' ? 'الصورة المتحركة كبيرة. الحد 1.3 ميجابايت' : e?.status === 413 ? 'امتلأت مساحة صورك على الخادم. احذف رسائل فيها صور قديمة' : 'لم تُرسل الصورة. تحقق من الاتصال وأعد المحاولة');
+      }
     }
+    note.remove();
   }
   function openPlus() {
     const file = el('input');
@@ -814,11 +897,14 @@ export function createThread(o) {
     jump = button('mt-jump', `<span>رسائل جديدة</span>${bits.icon('chevronDown', { size: 17 })}`, '', () => { scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced() ? 'instant' : 'smooth' }); jump.hidden = true; });
     jump.hidden = true;
     scroller.addEventListener('scroll', () => {
+      if (asleep) return;
+      pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
       if (layer && !layer.classList.contains('mt-viewer') && Date.now() - ownScrollAt > 150) closeLayer();
       if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80) { jump.hidden = true; markRead(); }
+      if (scroller.scrollTop < 700) older();
     }, { passive: true });
     // صورة تكتمل بعد الرسم تزيد الطول: من كان في آخر المحادثة يبقى في آخرها
-    scroller.addEventListener('load', () => { if (Date.now() - ownScrollAt < 2_000) toEnd(); }, true);
+    scroller.addEventListener('load', () => { if (pinned && Date.now() - ownScrollAt < 2_000) toEnd(); }, true);
     node.append(head, scroller, jump, composer());
     node.addEventListener('pointerdown', () => { if (quiet) { quiet = false; markRead(); } }, true);
     host.append(node);
@@ -827,9 +913,11 @@ export function createThread(o) {
   }
 
   function open(convId, focus, { quiet: silent = false } = {}) {
+    if (asleep) wake();
     if (id === convId && node) { quiet = false; markRead(); if (focus) jumpTo(focus); return; }
     quiet = silent;
     if (recording) { recording.cancel(); recording = null; }
+    dropDraft();
     const swap = Boolean(node);
     if (swap) ctx.moments?.rest();
     closeLayer();
@@ -837,6 +925,7 @@ export function createThread(o) {
     dayNodes.clear();
     shown.clear();
     lastRead = 0;
+    oldest = null;
     id = convId;
     if (!node) build();
     list.replaceChildren();
@@ -851,12 +940,16 @@ export function createThread(o) {
     paintFailed();
     if (swap) run(list, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
     if (focus) requestAnimationFrame(() => jumpTo(focus));
+    // بعد أن تنتهي حركة الدخول: ما فوق الشاشتين جاهز قبل أن يصعد إليه
+    const mine = id;
+    setTimeout(() => { if (node && id === mine && !asleep && scroller.scrollTop > 0) older(); }, DUR.page + 400);
   }
 
   function destroy() {
     clearTimeout(typingTimer);
     layer?.remove();
     layer = null;
+    dropDraft();
     recording?.cancel();
     recording = null;
     if (id) store.setTyping(id, false);
@@ -870,13 +963,53 @@ export function createThread(o) {
     const old = node;
     node = list = scroller = head = foot = null;
     id = null;
+    asleep = false;
     return old;
   }
 
+  /**
+   * فُتح فوقها فريم أو عمل أو قارئ: تنام كما هي وترجع في مكانها، لا تُهدم. كان الرجوع من فريم يخرجك من المجموعة كلها.
+   */
+  let nap = 0;
+  function sleep(until = null) {
+    if (!node || asleep) return;
+    asleep = true;
+    const mine = ++nap;
+    place = scroller.scrollTop;
+    closeLayer();
+    ctx.moments?.rest();
+    if (recording) { recording.cancel(); recording = null; showBar(); }
+    field?.blur();
+    node.inert = true;
+    // تبقى مرسومة حتى يجهز ما فُتح منها ثم تذوب فيه: لا تظهر القائمة التي تحتها بينهما
+    const rest = () => { if (asleep && nap === mine && node) node.classList.add('is-asleep'); };
+    if (!until) return rest();
+    void Promise.resolve(until).catch(() => {}).then(() => {
+      if (!asleep || nap !== mine || !node) return;
+      if (o.overlay && !reduced()) run(node, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move });
+      setTimeout(rest, o.overlay && !reduced() ? DUR.small : 0);
+    });
+  }
+  function wake() {
+    if (!node || !asleep) return;
+    asleep = false;
+    nap += 1;
+    const hidden = node.classList.contains('is-asleep');
+    node.classList.remove('is-asleep');
+    node.inert = false;
+    if (hidden && o.overlay && !reduced()) run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.move });
+    onViewport();
+    scroller.scrollTop = place;
+    ownScrollAt = Date.now();
+    paint();
+  }
+  let place = 0;
+
   return {
-    open, paint, paintHead, closeLayer, destroy,
+    open, paint, paintHead, closeLayer, destroy, sleep, wake,
     forgetPeople() { cache.clear(); dayNodes.clear(); if (head) delete head.dataset.sig; },
     get id() { return id; },
+    get asleep() { return asleep; },
     get node() { return node; },
     get face() { return head?.querySelector('.ms-face') ?? null; },
     focus: () => field?.focus({ preventScroll: true }),

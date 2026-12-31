@@ -36,12 +36,12 @@ export function createSettingsPages(ctx) {
         all ? null : row('ما يراه أصدقاؤك', { value: on === SHARES.length ? 'كل شيء' : on ? `${on} من ${SHARES.length}` : 'لا شيء', run: openShares, about: SHARES.map((s) => s[1]).join(' ') }),
       ], { scope: 'account' });
       group(null, [
-        toggle('شارك نشاطي من هذا الجهاز', ctx.devicePresenceOn(), (v) => { if (!ctx.setDevicePresence(v)) toast('الجهاز رفض الحفظ، فما تغيّر شيء.'); ctx.tellDiscord(); again(); }, { about: 'متصل وما تتابعه حين تستعمل هذا الجهاز' }),
+        toggle('شارك نشاطي من هذا الجهاز', ctx.devicePresenceOn(), (v) => { if (!ctx.setDevicePresence(v)) toast('الجهاز رفض الحفظ، فلم يتغيّر شيء.'); ctx.tellDiscord(); again(); }, { about: 'متصل وما تتابعه حين تستعمل هذا الجهاز' }),
       ], { scope: 'device' });
       group(null, [toggle('اعرض لي ما يقرؤه أصدقائي', p.feedReading !== 'hide', (v) => set({ feedReading: v ? 'show' : 'hide' }), { about: 'في آخر ما صار، يخصك وحدك' })], { scope: 'account' });
       if (ctx.discordAvailable()) {
         const d = ctx.readDiscord();
-        const save = (change) => { if (!ctx.writeDiscord(change)) toast('الجهاز رفض الحفظ، فما تغيّر شيء.'); ctx.tellDiscord(); again(); };
+        const save = (change) => { if (!ctx.writeDiscord(change)) toast('الجهاز رفض الحفظ، فلم يتغيّر شيء.'); ctx.tellDiscord(); again(); };
         group('Discord', [
           toggle('اعرض نشاطي هناك', d.on, (v) => save({ on: v }), { about: 'Discord: ما تشاهده أو تقرؤه يظهر في ملفك. يحتاج التطبيق مفتوحًا' }),
           d.on ? toggle('مع اسم العمل وغلافه', d.titles, (v) => save({ titles: v })) : null,

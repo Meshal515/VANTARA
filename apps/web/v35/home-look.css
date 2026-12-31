@@ -14,6 +14,7 @@
 .v35 .flow-lines > * { grid-area: 1 / 1; min-width: 0; }
 .v35 .flow-off { opacity: 0; pointer-events: none; }
 .v35 :is(.cn-bill, .xb, .mg-hero, .uv-hero) { touch-action: pan-y; }
+.v35 .ah-stage { cursor: pointer; }
 .v35 .cn-bill-stage, .v35 .ah-art { isolation: isolate; }
 .v35 .cn-bill-art { position: absolute; inset: 0; display: block; }
 .v35 .cn-bill-art, .v35 .ah-art-layer { will-change: transform, opacity; }
@@ -43,13 +44,13 @@
   padding: 0 24px;
   border-radius: var(--hl-r);
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0;
 }
 .v35 .mg-hero .mg-acts .mg-read svg { position: static; width: 20px; height: 20px; margin: 0; }
-.v35 .mg-hero .mg-acts .mg-read:active { opacity: 1; background: var(--accent-press, var(--accent)); }
+.v35 .mg-hero .mg-acts .mg-read:active { opacity: 1; background: var(--accent-press); }
 .v35 .hl-side,
 .v35 .cn-bill .cn-bill-actions .cn-btn--ghost,
 .v35 .cn-bill .cn-bill-actions .cn-btn--icon {
@@ -62,8 +63,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--hl-r);
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: var(--veil-3);
+  color: var(--text-1);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 120ms ease-out;
@@ -75,12 +76,12 @@
 
 /* سطر المعلومات: واحد، بنقاط فاصلة */
 .v35 .ah-hero .ah-meta,
-.v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
+.v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .v35 .ah-hero .ah-meta > span + span::before,
-.v35 .cn-bill .cn-facts > span + span::before { content: '·'; margin-inline: 8px; color: rgba(255, 255, 255, 0.45); }
+.v35 .cn-bill .cn-facts > span + span::before { content: '·'; margin-inline: 8px; color: var(--text-4); }
 /* النقطة المرسومة في cinema.css لصفحة العمل: هنا «·» وحدها */
 .v35 .cn-bill .cn-facts > span + span::before { display: inline; width: auto; height: auto; background: none; }
-.v35 .ah-hero .ah-st { color: #fff; font-weight: 800; }
+.v35 .ah-hero .ah-st { color: var(--text-1); font-weight: 800; }
 /* التقييم أول السطر: فاصلته على يساره لأن شارته من اليسار لليمين */
 .v35 .cn-bill .cn-facts > .cn-imdb { order: -1; }
 .v35 .cn-bill-genres { display: none; }
@@ -99,7 +100,7 @@
   .v35 .mg-amb-layer.in { opacity: 0.45; }
   .v35 :is(.mg-copy:not(.flow-lines), .mg-lines) { display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .v35 .mg-hero .mg-copy .hero-name { order: -1; margin: 0; font-size: 26px; }
-  .v35 .mg-copy .hero-kicker { font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
+  .v35 .mg-copy .hero-kicker { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
   .v35 .mg-hero .mg-acts { margin-top: 10px; }
 
   /* الشعار */
@@ -118,7 +119,7 @@
   .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); }
   .v35[data-home-style='cinematic'] .ah-art { position: absolute; inset: 0; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; }
   .v35[data-home-style='cinematic'] .ah-art-img { object-position: 50% 30%; }
-  .v35[data-home-style='cinematic'] .ah-art-shade { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0) 150px); }
+  .v35[data-home-style='cinematic'] .ah-art-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0) 150px); }
   .v35[data-home-style='cinematic'] .ah-stage::after,
   .v35[data-home-style='cinematic'] .cn-bill::after {
     content: '';
@@ -143,7 +144,7 @@
   .v35[data-home-style='cinematic'] .cn-bill { height: calc(var(--hl-h) + 24px); }
   .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0 0 24px; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
   .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
-  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before { height: 170px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0)); }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before { height: 170px; background: linear-gradient(to bottom, rgb(var(--ink) / 0.8), rgb(var(--ink) / 0.55) 55%, rgb(var(--ink) / 0)); }
   .v35[data-home-style='cinematic'] .cn-bill::after { bottom: 0; }
   .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; inset: auto 0 30px; }
   .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-info { margin: 0; height: auto; padding-top: 0; gap: 0; justify-items: center; }
@@ -159,12 +160,12 @@
   /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
   .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 6px; margin: 14px auto 0; }
   .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto 0 6px; margin: 0 auto; }
-  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: #fff; }
+  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: var(--paint); }
 
 
   /* «أفلام» و«مسلسلات» تُقرأ فوق أي صورة */
   .v35 .cn-hero-alt > .cn-kinds .cn-kind { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75); }
-  .v35 .cn-hero-alt > .cn-kinds .cn-kind:not(.active) { color: rgba(255, 255, 255, 0.86); }
+  .v35 .cn-hero-alt > .cn-kinds .cn-kind:not(.active) { color: var(--text-1); }
 }
 
 /* ── الآيباد والكمبيوتر ── الشكل نفسه بلغة الشاشة العريضة: المشهد بعرض الصفحة، والكلام فوق طرفه الأيمن. */
@@ -178,7 +179,7 @@
   .v35 .ah-hero .ah-meta, .v35 .cn-bill .cn-facts { height: 24px; font-size: 16px; }
   .v35 :is(.mg-copy:not(.flow-lines), .mg-lines) { display: flex; flex-direction: column; align-items: center; }
   .v35 .mg-hero .mg-copy .hero-name { order: -1; font-size: 34px; }
-  .v35 .mg-copy .hero-kicker { font-size: 15.5px; font-weight: 600; color: rgba(255, 255, 255, 0.8); margin-top: 6px; }
+  .v35 .mg-copy .hero-kicker { font-size: 15.5px; font-weight: 600; color: var(--text-2); margin-top: 6px; }
 
   .v35 .ah-hero, .v35 .cn-bill { position: relative; overflow: hidden; overflow: clip; }
   .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); overflow: hidden; overflow: clip; }
@@ -199,8 +200,8 @@
     pointer-events: none;
     background:
       linear-gradient(to top, var(--hl-bg) 1%, transparent 46%),
-      linear-gradient(to left, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0.42) 32%, transparent 60%),
-      linear-gradient(to bottom, rgba(0, 0, 0, 0.66), transparent 120px);
+      linear-gradient(to left, rgb(var(--ink) / 0.86), rgb(var(--ink) / 0.42) 32%, transparent 60%),
+      linear-gradient(to bottom, rgb(var(--ink) / 0.66), transparent 120px);
   }
   .v35[data-home-style='cinematic'] .ah-lift,
   .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; z-index: 2; inset: auto var(--hl-pad) 52px auto; width: min(560px, calc(100% - 2 * var(--hl-pad))); }
@@ -216,7 +217,7 @@
   .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 7px; margin-top: 22px; }
   .v35[data-home-style='cinematic'] .mg-hero .hl-dots { margin-inline: auto; }
   .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; margin: 0; }
-  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 24px; height: 7px; background: #fff; }
+  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 24px; height: 7px; background: var(--paint); }
   .v35[data-home-style='cinematic'] .ah-lineup { padding-top: 16px; }
   /* عناوين «تصفّح» في الآيباد كانت «ا…»: الصورة فوق الكلام لا بجانبه حين تضيق البطاقة */
   .v35 #mangaHome .shortcut { min-width: 0; }
@@ -239,9 +240,9 @@
 .v35 .xb-start { pointer-events: auto; background: var(--surface-1); }
 .v35 .xb-picture { width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; display: block; opacity: 0; transition: opacity var(--dur-slow) var(--ease, ease); pointer-events: none; }
 .v35 .xb-picture.in { opacity: 1; }
-.v35 .xb-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.28) 38%, transparent 62%); }
-.v35 .xb-dim { position: absolute; inset: 0; background: #000; }
-.v35 .xb-panel:focus-visible .xb-start { outline: 3px solid #fff; outline-offset: -3px; }
+.v35 .xb-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.28) 38%, transparent 62%); }
+.v35 .xb-dim { position: absolute; inset: 0; background: var(--bg); }
+.v35 .xb-panel:focus-visible .xb-start { outline: 3px solid var(--paint); outline-offset: -3px; }
 .v35 .xb-info { position: relative; }
 .v35 .xb-lines .ah-mark, .v35 .xb-lines .cn-bill-mark { justify-content: flex-start; margin: 0; }
 .v35 .xb-lines .cn-bill-top { display: block; }

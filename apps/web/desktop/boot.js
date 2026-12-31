@@ -164,11 +164,11 @@ export function installDesktopBridges(g = globalThis) {
     if (!status?.isConnected) {
       status = element(g.document, 'div', null, 'desktop-playback-status');
       status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-      Object.assign(status.style, { position: 'fixed', bottom: '20px', left: '20px', right: '20px', zIndex: '10000', padding: '14px', borderRadius: '12px', background: '#18161f', color: '#f3f4f8', fontFamily: 'sans-serif', direction: 'rtl', pointerEvents: 'none' });
+      Object.assign(status.style, { position: 'fixed', bottom: '20px', left: '20px', right: '20px', zIndex: '10000', padding: '14px', borderRadius: '12px', background: 'var(--surface-2)', color: 'var(--text-1)', fontFamily: 'sans-serif', direction: 'rtl', pointerEvents: 'none' });
       g.document.body.append(status);
     }
     status.textContent = text; status.hidden = false;
-    status.style.border = error ? '1px solid #ff6b7d' : '1px solid #5fd49a';
+    status.style.border = error ? '1px solid var(--danger)' : '1px solid var(--success)';
   };
   engine.addListener('playerError', error => show(`تعذر التشغيل: ${message(error)}`, true));
   engine.addListener('desktopNotice',event=>show(message(event.message),true));
@@ -195,7 +195,7 @@ export function installDesktopBridges(g = globalThis) {
       if (!g.document?.body) return;
       const addons = getRuntime().addons; await addons.ready;
       const panel = await renderInstallPreview({ document: g.document, registry: addons.registry, url: event.url });
-      Object.assign(panel.style, { position: 'fixed', inset: '10% max(20px, 15%) auto', zIndex: '10001', padding: '24px', borderRadius: '16px', background: '#18161f', color: '#f3f4f8', direction: 'rtl', boxShadow: '0 12px 80px #000', maxHeight: '80vh', overflow: 'auto' });
+      Object.assign(panel.style, { position: 'fixed', inset: '10% max(20px, 15%) auto', zIndex: '10001', padding: '24px', borderRadius: '16px', background: 'var(--surface-2)', color: 'var(--text-1)', direction: 'rtl', boxShadow: '0 12px 80px #000', maxHeight: '80vh', overflow: 'auto' });
       g.document.body.append(panel);
     })().catch(error => show(message(error), true));
   });

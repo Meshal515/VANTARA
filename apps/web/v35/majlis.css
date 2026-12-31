@@ -42,6 +42,14 @@
   padding-top: 32px;
 }
 
+/* الشاشة العريضة: الصفحة كاملة في النافذة. كانت بعرض القارئ فلا يُرى منها إلا نصفها */
+@media (min-width: 700px) {
+  .v35.fv .rd-page:not(.fv-strip, .rd-page--error) { width: auto; max-width: 100%; height: min(calc(100dvh - var(--top-h) - 48px), 1200px); margin-inline: auto; }
+  .v35.fv .rd-page:not(.fv-strip) + .rd-page { margin-top: 24px; }
+  .v35.fv .fv-strip { max-width: 640px; margin-inline: auto; }
+  .v35 .fv-intro { max-width: 640px; }
+}
+
 /* ── ورقة المعاينة ── */
 .v35 .pv {
   display: flex;
@@ -56,7 +64,7 @@
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-2);
 }
 .v35 .pv-cover img {
   width: 100%;

@@ -78,8 +78,9 @@ describe('silk palette', () => {
     expect(light).toBeGreaterThan(0.55);
   });
 
-  it('the default silk is the VANTARA purple', () => {
-    expect(DEFAULT_SILK).toEqual(['#02010A', '#04052E', '#3D2C8D', '#916BBF']);
+  it('الحرير الافتراضي فضي محايد: لا بنفسجي في التطبيق (أمر المالك، 31 ديسمبر 2026)', () => {
+    expect(DEFAULT_SILK).toHaveLength(4);
+    for (const hex of DEFAULT_SILK) expect(new Set(hexToRgb01(hex)).size, hex).toBe(1);
   });
 });
 

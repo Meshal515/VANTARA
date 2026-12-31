@@ -32,7 +32,7 @@ export function artEditor({ el, glyph, toast, openSheet, closeSheet, row, arts, 
     working(true);
     try { save({ ...(row.art?.alt && { alt: row.art.alt }), ...await get(), name: row.title }); } catch (e) { toast(ART_ERRORS[e?.code] ?? ART_ERRORS.open); } finally { working(false); }
   };
-  const act = (icon, label, run) => { const b = el('button', 'hs-act'); b.type = 'button'; b.innerHTML = glyph(icon, { size: 18 }); b.append(el('span', null, label)); b.onclick = run; acts.append(b); return b; };
+  const act = (icon, label, run) => { const b = el('button', 'hs-do'); b.type = 'button'; b.innerHTML = glyph(icon, { size: 18 }); b.append(el('span', null, label)); b.onclick = run; acts.append(b); return b; };
   act('image', 'من أعمالها', () => openSheet((sheet) => {
     const grid = el('div', 'hc-picks');
     sheet.append(el('h2', null, 'اختر صورة'), grid);

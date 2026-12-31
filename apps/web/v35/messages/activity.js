@@ -114,7 +114,7 @@ export function createActivity({ ctx, kit, bits, host, active }) {
       body.classList.add('ms-sheet');
       const add = (icon, label, fn, danger = false) => { const b = button(`ms-choice ms-choice--line${danger ? ' is-danger' : ''}`, bits.icon(icon, { size: 21 }), '', () => { ctx.closeSheet(); fn(); }); b.append(el('span', null, label)); body.append(b); };
       const each = (scope) => { for (const x of e.all) sync.enqueue('majlis.delete', { target: `${x.kind}:${x.id}`, scope }); };
-      add('eyeOff', 'إخفاء عندي', () => { each('me'); render(); ctx.toast('أُخفي عندك وحدك'); });
+      add('eyeOff', 'حذف عندي', () => { each('me'); render(); ctx.toast('حُذف عندك وحدك'); });
       if (e.actor === me() || kit.isOwner(me())) add('trash', 'حذف للجميع', () => { each('everyone'); render(); ctx.toast('حُذف عند الجميع'); }, true);
     });
   }

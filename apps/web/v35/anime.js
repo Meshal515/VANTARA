@@ -27,6 +27,7 @@ import { cachedCover } from './covers.js';
 import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
+import { repaint, swapImage, weave } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
 import { isNative } from '../pwa/platform.js';
 import { createAnimeAccount } from './anime-account.js';
@@ -207,6 +208,7 @@ export function createAnime(deps) {
       img.classList.add('failed');
     };
     if (src) img.src = src;
+    if (img.complete && img.naturalWidth) img.classList.add('loaded'); // في الذاكرة: ظاهرة لحظة بنائها (motion-system.js: settled)
     return img;
   }
   // Moved to anime/bits.js (5 declarations; 4 stateful statements stay here in order). Created lazily.
@@ -1804,9 +1806,10 @@ export function createAnime(deps) {
       if (!shot.still || !c.isConnected) return;
       const pre = new Image();
       pre.onload = () => {
-        still.src = shot.src;
-        still.style.objectPosition = 'center';
+        pre.className = `${still.className} loaded`;
+        pre.style.objectPosition = 'center';
         c.classList.add('has-still');
+        swapImage(still, pre);
       };
       pre.src = shot.src;
     }).catch(() => {
@@ -1815,13 +1818,19 @@ export function createAnime(deps) {
     return c;
   }
 
+  /** وقت المشاهدة من الخادم كما وصل آخر مرة: يُرسم مع البطاقة من أول إطار، لا بعدها فيزيح ما تحتها. */
+  let watched = { owner: null, ms: new Map() };
+  const paintWatched = (box) => {
+    for (const row of box.querySelectorAll('.an-hc[data-ref]')) {
+      const ms = watched.owner === currentUser() ? watched.ms.get(row.dataset.ref) : 0, text = ms >= 60000 ? `شاهدت ${insightDuration(ms)}` : '', node = row.querySelector('.an-hc-watched');
+      if (node.textContent !== text) node.textContent = text;
+    }
+  };
   function renderLibrary() {
     const host = q('animeLibrary');
     if (!host) return;
     // التبويبات بأسمائها وترتيبها من library-model.js (واحدة للأقسام الثلاثة). «المصادر» ليست مجموعة
     // أعمال: صارت في الإعدادات ← الإعدادات المتقدمة ← «صحة مصادر الأنمي»
-    const tabs = el('div', 'segmented library-tabs');
-    tabs.setAttribute('role', 'tablist');
     const KEY = { all: 'all', following: 'list', recent: 'history', later: 'read_later', favorite: 'favorite', completed: 'completed' };
     if (state.libraryTab === 'sources' || !Object.values(KEY).includes(state.libraryTab)) state.libraryTab = 'list';
     const shelfOf = (k) => {
@@ -1832,82 +1841,87 @@ export function createAnime(deps) {
       }
       return account.shelf(k === 'list' ? 'library' : k);
     };
-    const countOf = (k) => (k === 'history' ? watching().length : shelfOf(k).length);
-    for (const t of LIBRARY_TABS) {
-      const k = KEY[t.id];
-      if (!signedIn() && !['all', 'list', 'history'].includes(k)) continue;
-      const b = el('button', `library-tab${state.libraryTab === k ? ' active' : ''}`, t.label);
-      b.type = 'button';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(state.libraryTab === k));
-      const n = countOf(k);
-      if (n) b.append(el('b', null, String(n)));
-      b.onclick = () => {
-        state.libraryTab = k;
-        renderLibrary();
-      };
-      tabs.append(b);
-    }
-    const nodes = [tabs];
-    if (state.libraryTab === 'history') {
-      const items = watching();
-      if (!items.length) nodes.push(emptyBox('clock', 'لا مشاهدات بعد', 'أول حلقة تشاهدها تظهر هنا بتقدّمها.'));
-      else {
-        nodes.push(
-          // لمسة واحدة كانت تمسح السجل كله ومواضعه بلا رجعة (#323 U-04): تأكيد بنفس ورقة الخطر في التطبيق
-          button('an-clear', 'مسح الكل', () => deps.openSheet((body) => {
-            body.append(el('h3', null, 'تمسح سجل المشاهدة؟'), el('p', null, `ينمسح ${items.length === 1 ? 'عمل واحد' : `${items.length} أعمال`} من «آخر المشاهدات» ومواضع توقّفك فيها. لا يمكن استرجاعها.`));
-            const actions = el('div', 'sheet-actions');
-            const cancel = el('button', 'btn btn-secondary', 'لا، خلّه');
-            cancel.type = 'button';
-            cancel.onclick = () => deps.closeSheet();
-            const go = el('button', 'btn btn-danger', 'امسح الكل');
-            go.type = 'button';
-            go.dataset.key = 'confirm-clear';
-            go.onclick = () => {
-              deps.closeSheet();
-              saveWatch({});
-              if (signedIn()) for (const w of items) deps.sync.enqueue('view.remove', { seriesRef: `anime:${w.id}` });
-              renderLibrary();
-              toast('مُسح سجل المشاهدة');
-            };
-            actions.append(cancel, go);
-            body.append(actions);
-          })),
-        );
-        const list = el('div', 'an-hc-list');
-        list.append(...items.map(historyCard));
-        nodes.push(list);
+    const itemsOf = (k) => (k === 'history' ? watching() : shelfOf(k));
+    const kinds = LIBRARY_TABS.map((t) => [KEY[t.id], t]).filter(([k]) => signedIn() || ['all', 'list', 'history'].includes(k));
+    const counts = new Map(kinds.map(([k]) => [k, itemsOf(k).length])), shown = itemsOf(state.libraryTab);
+    // الرجوع إلى مكتبة لم يتغيّر فيها شيء يجدها كما تُركت: لا بطاقة تُبنى ولا غلاف يُطلب
+    const says = [signedIn(), state.libraryTab, [...counts], shown.map((w) => [w.id, w.title, w.poster, w.banner, w.score, ...(state.libraryTab === 'history' ? [w.episode, w.episodes?.[w.episode], relativeAr(w.at)] : [])])];
+    repaint(host, says, () => {
+      const tabs = el('div', 'segmented library-tabs');
+      tabs.setAttribute('role', 'tablist');
+      for (const [k, t] of kinds) {
+        const b = el('button', `library-tab${state.libraryTab === k ? ' active' : ''}`, t.label);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(state.libraryTab === k));
+        const n = counts.get(k);
+        if (n) b.append(el('b', null, String(n)));
+        b.onclick = () => {
+          state.libraryTab = k;
+          renderLibrary();
+        };
+        tabs.append(b);
       }
-    } else {
-      // رفوف الحساب (تظهر في ملفك ولأصدقائك)، أو قائمة الجهاز لمن لم يسجّل
-      const kind = state.libraryTab;
-      const id = Object.entries(KEY).find(([, v]) => v === kind)?.[0] ?? 'following';
-      const [title, hint] = EMPTY_COPY[id];
-      const icon = { all: 'library', following: 'library', later: 'clock', favorite: 'heart', completed: 'check' }[id] ?? 'library';
-      const items = shelfOf(kind);
-      if (!items.length) {
-        const box = emptyBox(icon, title, hint);
-        box.append(button('an-btn an-btn--primary', 'اكتشف أنمي', () => openDiscover({})));
-        nodes.push(box);
+      const nodes = [tabs];
+      if (state.libraryTab === 'history') {
+        const items = shown;
+        if (!items.length) nodes.push(emptyBox('clock', 'لا مشاهدات بعد', 'أول حلقة تشاهدها تظهر هنا بتقدّمها.'));
+        else {
+          nodes.push(
+            // لمسة واحدة كانت تمسح السجل كله ومواضعه بلا رجعة (#323 U-04): تأكيد بنفس ورقة الخطر في التطبيق
+            button('an-clear', 'مسح الكل', () => deps.openSheet((body) => {
+              body.append(el('h3', null, 'تمسح سجل المشاهدة؟'), el('p', null, `ينمسح ${items.length === 1 ? 'عمل واحد' : `${items.length} أعمال`} من «آخر المشاهدات» ومواضع توقّفك فيها. لا يمكن استرجاعها.`));
+              const actions = el('div', 'sheet-actions');
+              const cancel = el('button', 'btn btn-secondary', 'لا، خلّه');
+              cancel.type = 'button';
+              cancel.onclick = () => deps.closeSheet();
+              const go = el('button', 'btn btn-danger', 'امسح الكل');
+              go.type = 'button';
+              go.dataset.key = 'confirm-clear';
+              go.onclick = () => {
+                deps.closeSheet();
+                saveWatch({});
+                if (signedIn()) for (const w of items) deps.sync.enqueue('view.remove', { seriesRef: `anime:${w.id}` });
+                renderLibrary();
+                toast('مُسح سجل المشاهدة');
+              };
+              actions.append(cancel, go);
+              body.append(actions);
+            })),
+          );
+          const list = el('div', 'an-hc-list');
+          list.append(...items.map(historyCard));
+          nodes.push(list);
+        }
       } else {
-        const grid = el('div', 'an-grid');
-        grid.append(...items.map((m) => posterCard(m)));
-        nodes.push(el('p', 'an-count', `${items.length} ${items.length === 1 ? 'عمل' : 'أعمال'}`), grid);
+        // رفوف الحساب (تظهر في ملفك ولأصدقائك)، أو قائمة الجهاز لمن لم يسجّل
+        const kind = state.libraryTab;
+        const id = Object.entries(KEY).find(([, v]) => v === kind)?.[0] ?? 'following';
+        const [title, hint] = EMPTY_COPY[id];
+        const icon = { all: 'library', following: 'library', later: 'clock', favorite: 'heart', completed: 'check' }[id] ?? 'library';
+        const items = shown;
+        if (!items.length) {
+          const box = emptyBox(icon, title, hint);
+          box.append(button('an-btn an-btn--primary', 'اكتشف أنمي', () => openDiscover({})));
+          nodes.push(box);
+        } else {
+          const grid = el('div', 'an-grid');
+          grid.append(...items.map((m) => posterCard(m)));
+          nodes.push(el('p', 'an-count', `${items.length} ${items.length === 1 ? 'عمل' : 'أعمال'}`), grid);
+        }
       }
-    }
-    host.replaceChildren(...nodes);
+      host.replaceChildren(...nodes);
+      paintWatched(host);
+      stripIn([...host.querySelectorAll('.an-hc, .an-card')].slice(0, 10));
+    });
     const historyOwner = currentUser();
     if (state.libraryTab === 'history' && signedIn()) void deps.sync.insights(historyOwner).then((data) => {
       if (!host.isConnected || state.libraryTab !== 'history' || currentUser() !== historyOwner || !data?.content) return;
-      const times = new Map(data.content.map((item) => [item.seriesRef, item.activeMs]));
-      for (const row of host.querySelectorAll('.an-hc[data-ref]')) {
-        const ms = times.get(row.dataset.ref);
-        if (ms < 60000) continue;
-        row.querySelector('.an-hc-watched').textContent = `شاهدت ${insightDuration(ms)}`;
-      }
+      const next = new Map(data.content.map((item) => [item.seriesRef, item.activeMs]));
+      const news = watched.owner !== historyOwner || next.size !== watched.ms.size || [...next].some(([ref, ms]) => watched.ms.get(ref) !== ms);
+      watched = { owner: historyOwner, ms: next };
+      if (news) weave(host, () => paintWatched(host));
     });
-    stripIn([...host.querySelectorAll('.an-hc, .an-card')].slice(0, 10));
   }
   /** «صحة مصادر الأنمي» من الإعدادات: الشاشة نفسها التي كانت تبويبًا في المكتبة، في ورقة. */
   function openSourcesHealth() {

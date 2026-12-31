@@ -143,7 +143,8 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   }
   function tint(item) {
     if (!silk) return;
-    const c = item?.color && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : { manga: '#8a8f98', anime: '#3d6fd0', movie: '#b8484f', series: '#b8484f' }[item?.kind] ?? '#8a8f98';
+    // عمل بلا لون: حرير فضي محايد. اللون في الواجهة من العمل نفسه أو من اختيار المستخدم، لا من نوع القسم
+    const c = item?.color && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#9a9a9a';
     silk.setPalette(paletteFromAccent(c));
   }
   /** كلام البنر بمكوّنات بقية الرئيسيات: الشعار أو الاسم، سطر واحد، ثم الأزرار نفسها (home-look.css). */

@@ -61,7 +61,7 @@ export async function arrangeHome() {
   stage.querySelector('.hs-item--hero .hs-main').click();
   [...stage.querySelectorAll('.hs-source')].find((b) => b.textContent === 'الأعلى تقييمًا').click();
   stage.querySelector('.hs-item[data-id="genres"] .hs-main').click();
-  [...stage.querySelectorAll('.hs-act')].find((b) => b.textContent.includes('أخفِ الصف')).click();
+  [...stage.querySelectorAll('.hs-do')].find((b) => b.textContent.includes('أخفِ الصف')).click();
   releaseLivePreview(); stage.remove();
   return localStorage.getItem('vantara.homeLayout.v1:journey-settings');
 }
