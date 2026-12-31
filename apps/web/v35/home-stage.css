@@ -36,7 +36,7 @@
   z-index: -1;
   background:
     linear-gradient(to bottom, var(--bg) 0, transparent 22%),
-    linear-gradient(to top, var(--bg) 70px, rgba(0, 0, 0, 0.86) 42%, rgba(0, 0, 0, 0.35) 66%, transparent 86%);
+    linear-gradient(to top, var(--bg) 70px, rgb(var(--ink) / 0.86) 42%, rgb(var(--ink) / 0.35) 66%, transparent 86%);
 }
 .v35 .hs-copy { position: absolute; inset: auto var(--hs-g) 6px; display: grid; justify-items: start; gap: 8px; }
 .v35 .hs-kick { font-size: 13.5px; font-weight: 700; color: var(--text-1); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
@@ -52,17 +52,17 @@
 .v35 .hs-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   height: 46px; min-width: 150px; padding: 0 22px; margin-top: 8px;
-  border: 0; border-radius: 23px; background: #fff; color: #000; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+  border: 0; border-radius: 23px; background: var(--paint); color: var(--on-paint); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
 }
 .v35 #cinemaHome .hs-act { border-radius: var(--hs-r); }
-.v35 .hs-scene:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.v35 .hs-scene:focus-visible { outline: 2px solid var(--paint); outline-offset: -2px; }
 
 /* الرقم 1 جزء من المشهد: مفرّغ، يقف خلف الكلام */
 .v35 .hs-rank {
   position: absolute; z-index: -1; left: calc(var(--hs-g) - 8px); bottom: -14px;
   font-family: Inter, 'Vantara Sans', system-ui, sans-serif;
   font-size: 250px; line-height: 0.8; font-weight: 800; letter-spacing: -14px; direction: ltr;
-  color: rgba(0, 0, 0, 0.28); -webkit-text-stroke: 2px rgba(255, 255, 255, 0.55);
+  color: rgb(10 10 10 / 0.28); -webkit-text-stroke: 2px var(--text-4);
 }
 .v35 .hs-scene--rank .hs-copy { inset-inline-end: 130px; }
 .v35 .hs-scene--rank .hs-mark.has-logo { width: 190px; }
@@ -71,7 +71,7 @@
 /* عمل بلا صورة عريضة: ضوء غلافه، والغلاف نفسه كبيرًا في الطرف */
 .v35 .hs-amb { inset: 0; z-index: -2; overflow: hidden; }
 .v35 .hs-amb img { width: 100%; height: 100%; object-fit: cover; filter: blur(38px) saturate(1.35) brightness(0.75); transform: scale(1.35); }
-.v35 .hs-side { z-index: 0; left: var(--hs-g); bottom: 26px; width: 132px; aspect-ratio: 2 / 3; border-radius: var(--hs-r); overflow: hidden; box-shadow: 0 22px 44px -16px #000; }
+.v35 .hs-side { z-index: 0; left: var(--hs-g); bottom: 26px; width: 132px; aspect-ratio: 2 / 3; border-radius: var(--hs-r); overflow: hidden; box-shadow: var(--shadow-3); }
 .v35 .hs-side img { width: 100%; height: 100%; object-fit: cover; }
 .v35 .hs-scene--cover .hs-copy { inset-inline-end: 164px; }
 .v35 .hs-scene--cover .hs-rank { left: 104px; }
@@ -87,10 +87,10 @@
 .v35 .hs-lead .ah-cw-img::after,
 .v35 .hs-lead .cn-wide-art::after {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(to bottom, var(--bg) 1%, transparent 18%), linear-gradient(to top, var(--bg) 3%, rgba(0, 0, 0, 0.78) 30%, transparent 66%);
+  background: linear-gradient(to bottom, var(--bg) 1%, transparent 18%), linear-gradient(to top, var(--bg) 3%, rgb(var(--ink) / 0.78) 30%, transparent 66%);
 }
 .v35 .hs-lead .ah-cw-img > img { object-position: 50% 30%; }
-.v35 .hs-lead .ah-cw-play { top: 38%; width: 62px; height: 62px; margin: -31px 0 0 -31px; background: rgba(255, 255, 255, 0.94); color: #000; z-index: 1; }
+.v35 .hs-lead .ah-cw-play { top: 38%; width: 62px; height: 62px; margin: -31px 0 0 -31px; background: var(--paint); color: var(--on-paint); z-index: 1; }
 .v35 .hs-lead .ah-cw-play .icon { width: 26px; height: 26px; }
 .v35 .hs-lead .ah-cw-row { position: absolute; inset: auto var(--hs-g) 18px; margin: 0; align-items: flex-end; }
 .v35 .hs-lead .ah-cw-poster { display: none; }
@@ -98,7 +98,7 @@
 .v35 .hs-lead .ah-cw-name > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .v35 .hs-lead .ah-cw-name { position: absolute; left: 0; bottom: -6px; }
 .v35 .hs-lead .ah-cw-meta { font-size: 14px; font-weight: 600; color: var(--text-1); }
-.v35 .hs-lead .ah-cw-bar { position: absolute; inset: auto var(--hs-g) 4px; height: 4px; margin: 0; z-index: 1; background: rgba(255, 255, 255, 0.24); }
+.v35 .hs-lead .ah-cw-bar { position: absolute; inset: auto var(--hs-g) 4px; height: 4px; margin: 0; z-index: 1; background: var(--veil-4); }
 .v35 .hs-lead > .hs-mark { position: absolute; right: var(--hs-g); bottom: 50px; max-width: calc(100% - var(--hs-g) * 2 - 40px); pointer-events: none; }
 .v35 .hs-lead > .hs-mark .hs-name { font-size: 24px; -webkit-line-clamp: 1; }
 
@@ -106,13 +106,13 @@
 .v35 .hs-lead .cw-name { position: absolute; left: var(--hs-g); bottom: 12px; z-index: 1; }
 .v35 .hs-lead .cn-wide-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .v35 .hs-lead .cn-wide-sub { position: absolute; right: var(--hs-g); bottom: 18px; font-size: 14px; font-weight: 600; color: var(--text-1); }
-.v35.v35 .hs-lead .cn-wide-art .cn-progress { inset: auto var(--hs-g) 4px; height: 4px; border-radius: 2px; overflow: hidden; z-index: 1; background: rgba(255, 255, 255, 0.24); }
+.v35.v35 .hs-lead .cn-wide-art .cn-progress { inset: auto var(--hs-g) 4px; height: 4px; border-radius: 2px; overflow: hidden; z-index: 1; background: var(--veil-4); }
 .v35 .hs-lead .cn-wide-play {
   display: grid; place-items: center; position: absolute; top: 38%; left: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; z-index: 1;
-  border-radius: var(--hs-r); background: rgba(255, 255, 255, 0.94);
+  border-radius: var(--hs-r); background: var(--paint);
 }
 .v35 .hs-lead .cn-wide-play svg { width: 40px; height: 40px; }
-.v35 .hs-lead .cn-wide-play path { fill: #000; stroke: none; }
+.v35 .hs-lead .cn-wide-play path { fill: var(--on-paint); stroke: none; }
 
 /* المانجا: كتاب مفتوح على فصلك. ضوء الغلاف، والغلاف بحافة صفحاته، ورقم الفصل كبيرًا */
 .v35 #mangaHome.hs-on .card-strip--lead { display: block; overflow: visible; padding: 0; margin-bottom: 18px; }
@@ -126,18 +126,18 @@
   background: linear-gradient(to bottom, var(--bg), transparent 26%, transparent 70%, var(--bg));
 }
 .v35 #mangaHome.hs-on .card-strip--lead .work-card-frame { grid-area: 1 / 1 / -1 / 1; align-self: center; position: relative; }
-.v35 #mangaHome.hs-on .card-strip--lead .poster { border-radius: 4px 12px 12px 4px; aspect-ratio: 2 / 3; box-shadow: 0 26px 50px -18px #000; }
+.v35 #mangaHome.hs-on .card-strip--lead .poster { border-radius: 4px 12px 12px 4px; aspect-ratio: 2 / 3; box-shadow: var(--shadow-3); }
 /* حافة الصفحات: ثلاث ورقات خلف الغلاف من جهة القلب */
 .v35 #mangaHome.hs-on .card-strip--lead .work-card-frame::before {
   content: ''; position: absolute; z-index: -1; inset: 5px auto 5px -7px; width: 12px; border-radius: 2px 0 0 2px;
-  background: repeating-linear-gradient(to right, #d9d5cc 0 1.5px, #8d8a83 1.5px 2.5px);
+  background: repeating-linear-gradient(to right, var(--paint) 0 1.5px, var(--text-4) 1.5px 2.5px);
 }
 .v35 #mangaHome.hs-on .card-strip--lead .work-title { grid-area: 2 / 2; min-height: 0; margin: 0; font-size: 21px; line-height: 1.3; font-weight: 800; }
 .v35 #mangaHome.hs-on .card-strip--lead .work-meta { grid-area: 3 / 2; margin-top: 8px; font-size: 14px; color: var(--text-2); overflow: visible; }
 .v35 #mangaHome.hs-on .card-strip--lead .work-when { grid-area: 4 / 2; margin-top: 6px; font-size: 13px; color: var(--text-2); }
 .v35 #mangaHome.hs-on .card-strip--lead .work-go {
   grid-area: 5 / 2; display: inline-flex; align-items: center; justify-content: center; gap: 9px; justify-self: start;
-  height: 46px; padding: 0 22px; margin-top: 16px; border-radius: 23px; background: #fff; color: #000;
+  height: 46px; padding: 0 22px; margin-top: 16px; border-radius: 23px; background: var(--paint); color: var(--on-paint);
 }
 .v35 #mangaHome.hs-on .card-strip--lead .work-go::after { content: 'أكمل القراءة'; font-size: 15px; font-weight: 800; }
 .v35 #mangaHome.hs-on .card-strip--lead .work-facts { display: none; }
@@ -149,7 +149,7 @@
 .v35.v35 #mangaHome.hs-on .shortcut-cover { position: absolute; inset: 0; width: 100%; height: 100%; left: 0; top: 0; transform: none; border-radius: 0; box-shadow: none; aspect-ratio: auto; }
 .v35.v35 #mangaHome.hs-on .shortcut-cover:not(:first-child) { display: none; }
 .v35.v35 #mangaHome.hs-on .shortcut-cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
-.v35.v35 #mangaHome.hs-on .shortcut::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 4%, rgba(0, 0, 0, 0.5) 48%, rgba(0, 0, 0, 0.08)); }
+.v35.v35 #mangaHome.hs-on .shortcut::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(var(--ink) / 0.94) 4%, rgb(var(--ink) / 0.5) 48%, rgb(var(--ink) / 0.08)); }
 .v35.v35 #mangaHome.hs-on .shortcut-text { max-width: 100%; }
 .v35.v35 #mangaHome.hs-on .shortcut-text b, .v35.v35 #mangaHome.hs-on .shortcut-label { font-size: 18px; font-weight: 800; }
 .v35.v35 #mangaHome.hs-on .shortcut-sub { font-size: 12.5px; color: var(--text-2); }
@@ -191,10 +191,10 @@
 .v35 #animeHome .ah-row-tm { position: relative; padding-inline-start: 14px; text-align: start; }
 .v35 #animeHome .ah-row-tm > b { font-size: 19px; }
 .v35 #animeHome .ah-row-tm::before { content: ''; position: absolute; right: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--text-4); z-index: 1; }
-.v35 #animeHome .ah-row::before { content: ''; position: absolute; right: 3.5px; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.14); }
+.v35 #animeHome .ah-row::before { content: ''; position: absolute; right: 3.5px; top: 0; bottom: 0; width: 1px; background: var(--veil-3); }
 .v35 #animeHome .ah-row:first-child::before { top: 50%; }
 .v35 #animeHome .ah-row:last-child::before { bottom: 50%; }
-.v35 #animeHome .ah-row:not(.ah-row--aired) .ah-row-tm::before { background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.16); }
+.v35 #animeHome .ah-row:not(.ah-row--aired) .ah-row-tm::before { background: var(--paint); box-shadow: 0 0 0 4px var(--line-strong); }
 .v35 #animeHome .ah-row-tx > b { font-size: 15px; }
 .v35 #animeHome .ah-row-tx > em { color: var(--text-2); }
 
@@ -209,7 +209,7 @@
 .v35 #animeHome .an-genres .ag-card,
 .v35 #cinemaHome .cn-genre { height: 100%; align-items: flex-end; padding: 0 14px 14px; border-radius: var(--hs-r); scroll-snap-align: start; }
 .v35 #animeHome .an-genres .ag-face::after,
-.v35 #cinemaHome .cn-genre::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.3) 46%, transparent 70%); }
+.v35 #cinemaHome .cn-genre::after { background: linear-gradient(to top, rgb(var(--ink) / 0.92), rgb(var(--ink) / 0.3) 46%, transparent 70%); }
 .v35 #animeHome .an-genres .ag-face img { object-position: 50% 20%; }
 .v35 #animeHome .an-genres .ag-name,
 .v35 #cinemaHome .cn-genre b { font-size: 19px; }
@@ -255,14 +255,14 @@
     background:
       linear-gradient(to bottom, var(--bg) 0, transparent 20%),
       linear-gradient(to top, var(--bg) 90px, transparent 56%),
-      linear-gradient(to left, rgba(0, 0, 0, 0.86) 0, transparent 58%);
+      linear-gradient(to left, rgb(var(--ink) / 0.86) 0, transparent 58%);
   }
   .v35 .hs-copy, .v35 .hs-scene--rank .hs-copy, .v35 .hs-scene--cover .hs-copy { inset: auto var(--hs-g) 60px auto; width: 460px; }
   .v35 .hs-rank { left: var(--hs-g); bottom: 40px; font-size: 400px; }
   .v35 .hs-side { bottom: 70px; width: 250px; left: calc(var(--hs-g) + 40px); }
   .v35 .hs-scene--cover .hs-rank { left: calc(var(--hs-g) + 260px); }
   .v35 .hs-ranked > .hs-scene { margin-bottom: 28px; }
-  .v35 .hs-act:hover { background: #e9e9e9; }
+  .v35 .hs-act:hover { background: var(--paint-press); }
 
   /* مراتب الموسم: صفوف كاملة، والبقية في «الكل» */
   .v35 .hs-ranked .an-strip > :nth-child(5n + 6):nth-last-child(-n + 4),
@@ -276,7 +276,7 @@
   .v35.v35 #cinemaHome .hs-lead .cn-wide-art { border-radius: var(--hs-r); }
   .v35 .hs-lead { height: 100%; border-radius: 16px; --hs-g: 26px; }
   .v35 #cinemaHome .hs-lead { border-radius: var(--hs-r); }
-  .v35 .hs-lead .ah-cw-img::after, .v35 .hs-lead .cn-wide-art::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 2%, rgba(0, 0, 0, 0.5) 30%, transparent 60%); }
+  .v35 .hs-lead .ah-cw-img::after, .v35 .hs-lead .cn-wide-art::after { background: linear-gradient(to top, rgb(var(--ink) / 0.94) 2%, rgb(var(--ink) / 0.5) 30%, transparent 60%); }
   .v35 .hs-lead .ah-cw-row { bottom: 30px; }
   .v35 .hs-lead .cn-wide-sub { bottom: 30px; }
   .v35 .hs-lead .cw-name { bottom: 24px; }
@@ -293,7 +293,7 @@
   .v35 #mangaHome.hs-on .section[data-kind='history'] > .section-head { grid-column: 1 / -1; }
   .v35.v35 #mangaHome.hs-on .card-strip--lead { margin: 0; padding: 0; min-width: 0; width: 100%; }
   .v35 #mangaHome.hs-on .card-strip--lead .work-card { height: 100%; border-radius: 18px; padding: 34px; grid-template-columns: 240px minmax(0, 1fr); }
-  .v35 #mangaHome.hs-on .card-strip--lead .work-card::after { background: linear-gradient(to left, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.5)); }
+  .v35 #mangaHome.hs-on .card-strip--lead .work-card::after { background: linear-gradient(to left, rgb(var(--ink) / 0.2), rgb(var(--ink) / 0.5)); }
   .v35.v35 #mangaHome.hs-on .section[data-kind='history'] .card-strip--resume { --cols: 1; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: space-between; }
   .v35.v35.v35 #mangaHome.hs-on .section[data-kind='history'] .card-strip--resume > :nth-child(n + 5) { display: none; }
 

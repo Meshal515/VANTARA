@@ -36,7 +36,7 @@ function app(role, { settings: account = {}, waiting = 0 } = {}) {
   const known = {
     el, glyph: () => '<svg class="icon"></svg>', sync, deps, toast: () => {}, me: () => 'me', art: () => () => null, avatarNode: () => el('i', 'avatar'), myViews: () => [], mySettings: () => data, setMySettings: (f) => { calls.push('setMySettings'); Object.assign(data, f); }, renderSettings: () => {},
     owner: () => owner, openSheet: (build) => { const s = el('div'); doc.body.append(s); sheets.push(s); build(s); calls.push('openSheet'); }, closeSheet: () => {}, devicePresenceOn: () => true, discordAvailable: () => false, diagnostics: () => false,
-    server: () => ({ name: 'خادم العائلة', avatar: null, policy: 'owner_only', personal: true, save() {} }), serverName: () => 'خادم العائلة', memberCount: () => 3, pendingRequests: async () => waiting, serverHost: () => 'x.workers.dev', hiddenCount: () => 1,
+    server: () => ({ name: 'خادم العائلة', avatar: null, policy: 'owner_only', updatable: true, save() {} }), serverName: () => 'خادم العائلة', memberCount: () => 3, pendingRequests: async () => waiting, serverHost: () => 'x.workers.dev', hiddenCount: () => 1,
     collector: () => (owner ? { mode: 'hybrid', name: 'هجين', options: [{ id: 'hybrid', name: 'هجين' }], confirm() {}, evidence: () => calls.push('evidence') } : null), quickAccount: () => ({ on: false, set: () => calls.push('quick') }),
     version: () => '1.0', debugBuild: () => false, hasStorage: () => true, hasAdvanced: () => true, updateCheck: () => ({ value: '1.0', run: () => calls.push('checkUpdate') }),
     keyRow: (row) => row('مفتاح الترجمة', { value: 'بلا', run: () => calls.push('translationKey') }), renderReading: (body, { group, row }) => group('ترجمة الفصول', [owner ? null : row('مفتاح الترجمة', { run: () => calls.push('translationKey') })]), renderAdvanced: () => {}, mountStorage: () => {},
@@ -65,7 +65,7 @@ describe('كل فعل في مكان واحد', () => {
   it('إدارة الخادم فيها كل ما للمالك، ومنطقة الخطر آخرها، والعضو لا يراها', () => {
     const a = app('owner'), body = a.open('serverManage');
     expect([...body.querySelectorAll('.st-group h2')].map((n) => n.textContent)).toEqual(['الأعضاء', 'ما يعمل عليه', 'منطقة الخطر']);
-    expect(a.rows(body).map((r) => r.title)).toEqual(['الأعضاء', 'طلبات الانضمام', 'روابط الدعوة', 'من ينضم', 'الاسترداد والثقة', 'مفتاح الترجمة', 'آخر التحديثات', 'أعمال محذوفة', 'حدّث الخادم', 'انقل الخادم', 'عنوان الخادم', 'أعد بناء بيانات هذا الجهاز']);
+    expect(a.rows(body).map((r) => r.title)).toEqual(['الأعضاء', 'طلبات الانضمام', 'روابط الدعوة', 'من ينضم', 'الاسترداد والثقة', 'مفتاح الترجمة', 'آخر التحديثات', 'أعمال محذوفة', 'تحديث الخادم', 'انقل الخادم', 'عنوان الخادم', 'أعد بناء بيانات هذا الجهاز']);
     const m = app('member');
     expect(m.rows(m.open('serverManage'))).toHaveLength(0);
     const seen = m.ids.flatMap((id) => m.rows(m.open(id)).map((r) => r.title));

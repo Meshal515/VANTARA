@@ -145,7 +145,9 @@ jobs:
               VANTARA_DEVICE_PEPPER: $pepper
             } + (if $openai != "" then { OPENAI_API_KEY: $openai } else {} end)
               + (if $deepseek != "" then { DEEPSEEK_API_KEY: $deepseek } else {} end)' > "$secrets_file"
-          npx --yes wrangler@4 deploy --secrets-file "$secrets_file"
+          # نسخة الحزمة في /health: التطبيق يحدّث هذا الخادم أيضًا، فيعرف أن ما نشره GitHub أحدث منه ولا يرجعه للخلف
+          bundle=$(jq -er .version "$GITHUB_WORKSPACE/apps/web/server-bundle/version.json")
+          npx --yes wrangler@4 deploy --secrets-file "$secrets_file" --var "VANTARA_BUNDLE_VERSION:$bundle"
 
       - name: Smoke test /health
         id: smoke

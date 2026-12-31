@@ -31,9 +31,14 @@ concurrency:
   group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}-${{ inputs.only }}-${{ inputs.api }}
   cancel-in-progress: true
 jobs:
+  # ثلاثة محاكيات معًا، كل واحد بجزئه: كل الرحلات في ثلث الوقت. التشخيص (only) والجهاز القديم على محاكٍ واحد
   journeys:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((inputs.probe || inputs.only || (inputs.api && inputs.api < 33)) && '["1/1"]' || '["1/3","2/3","3/3"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -76,6 +81,7 @@ jobs:
           VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
           APK_JOURNEYS_OUT: apk-journeys-evidence
           JOURNEYS: ${{ inputs.only }}
+          JOURNEY_PART: ${{ matrix.part }}
           JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || (inputs.api && inputs.api < 33) && 'old-phone.mjs' || 'run.mjs' }}
         # swangle (ANGLE فوق Vulkan): عارض swiftshader_indirect القديم يُسقط عملية المحاكي نفسها أثناء تبديل الأقسام
         with:
@@ -99,6 +105,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: apk-journeys-evidence
+          name: apk-journeys-evidence-${{ strategy.job-index }}
           retention-days: 7
           path: apk-journeys-evidence/

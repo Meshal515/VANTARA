@@ -52,7 +52,7 @@
     width: min(100%, 560px);
     max-height: min(82vh, 760px);
     border-radius: var(--r-xl);
-    box-shadow: 0 0 0 1px var(--line-strong), 0 40px 120px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
     padding-bottom: 20px;
   }
 
@@ -192,7 +192,7 @@
     overflow: hidden;
     border-inline-start: 0;
     border-left: 0;
-    background: #000;
+    background: var(--bg);
     padding: 18px 12px 16px;
   }
   .v35 .drawer-brand {
@@ -226,7 +226,7 @@
   .v35 .rail-mark {
     width: 40px;
     height: 40px;
-    background-color: var(--brand, #8f5cff);
+    background-color: var(--brand);
     -webkit-mask: url('/icons/logo-mark.png') center / contain no-repeat;
     mask: url('/icons/logo-mark.png') center / contain no-repeat;
     transition: background-color 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -458,7 +458,7 @@
     color: color-mix(in srgb, var(--tone) 60%, var(--text-2));
   }
   .v35.rail-collapsed .drawer-section[aria-checked='true']::before {
-    color: color-mix(in srgb, var(--tone) 70%, #fff);
+    color: color-mix(in srgb, var(--tone) 70%, var(--text-1));
   }
   .v35.rail-collapsed .drawer-me {
     justify-content: center;
@@ -708,8 +708,8 @@
   .v35 .cn-detail-art::after {
     height: 100%;
     background:
-      linear-gradient(to top, var(--bg) 2%, rgba(10, 7, 7, 0) 55%),
-      linear-gradient(to left, color-mix(in srgb, var(--bg) 88%, transparent) 0%, rgba(10, 7, 7, 0) 58%);
+      linear-gradient(to top, var(--bg) 2%, rgb(var(--ink) / 0) 55%),
+      linear-gradient(to left, color-mix(in srgb, var(--bg) 88%, transparent) 0%, rgb(var(--ink) / 0) 58%);
   }
   .v35 .cn-detail-body {
     position: relative;
@@ -783,7 +783,7 @@
 html[data-rail='opening']::view-transition-old(root) { animation: rail-gone 120ms linear both; }
 @keyframes rail-gone { to { opacity: 0; } }
 @keyframes rail-content { from { transform: translate3d(var(--rail-shift, 0px), 0, 0); } }
-::view-transition-group(vantara-rail) { overflow: hidden; overflow: clip; background: #000; }
+::view-transition-group(vantara-rail) { overflow: hidden; overflow: clip; background: var(--bg); }
 ::view-transition-old(vantara-rail),
 ::view-transition-new(vantara-rail) {
   height: 100%;
@@ -809,7 +809,7 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
   /* نافذة قصيرة: البنود المخفية تحت كانت بلا أي أثر يدل عليها. شريط تمرير رفيع يظهر حين يفيض المحتوى وحده */
   .v35 .drawer .drawer-scroll { scrollbar-width: auto; }
   .v35 .drawer .drawer-scroll::-webkit-scrollbar { display: block; width: 4px; }
-  .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
+  .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: var(--veil-4); border-radius: 4px; }
   .v35 .drawer .drawer-footer { order: 2; }
   .v35 .drawer .drawer-head { order: 3; }
   .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: 2px; }
@@ -828,7 +828,7 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
 @media (min-width: 1024px) {
   .v35 .icon-btn[data-act="goBack"] {
     width: auto; min-width: 0; height: 40px; padding: 0 14px 0 16px; gap: 6px; border-radius: 20px;
-    display: inline-flex; align-items: center; background: #141414; color: #f2f2f2; font: 600 14px/1 inherit;
+    display: inline-flex; align-items: center; background: var(--surface-1); color: var(--text-1); font: 600 14px/1 inherit;
     transition: background-color 200ms ease, transform 120ms ease;
   }
   .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: 14px; font-weight: 600; }
@@ -836,5 +836,5 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
   .v35 .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
 }
 @media (min-width: 1024px) and (hover: hover) {
-  .v35 .icon-btn[data-act="goBack"]:hover { background: #1f1f1f; }
+  .v35 .icon-btn[data-act="goBack"]:hover { background: var(--surface-3); }
 }

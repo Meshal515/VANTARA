@@ -7,7 +7,7 @@
  * القواعد: transform وopacity وحدهما. الطبقات للبطاقة الحية وحدها وتُزال حين تستقر. الخمول بلا إطار واحد: الحلقة تعمل
  * ما دام النابض يتحرك فقط. والجوال خارج هذا كله (أضيق من 700px، أو لمس على شاشة قصيرة).
  */
-import { reduced } from './motion-system.js';
+import { DUR, EASE, reduced } from './motion-system.js';
 import { createCardWindow } from './card-window.js';
 
 /** عائلة البطاقات كلها: ‏[البطاقة، إطار صورتها]. */
@@ -106,8 +106,9 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     last = t;
     let busy = false;
     for (const s of live.values()) {
+      if (s.going) continue;
       const still = springStep(s.v, s.vel, s.to, dt);
-      if (still && !s.to[2]) drop(s); else paint(s);
+      paint(s);
       busy ||= !still;
     }
     if (busy || moved) frame = win.requestAnimationFrame(tick);
@@ -126,7 +127,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     const art = artOf(card);
     if (!art) return null;
     const known = live.get(art);
-    if (known) { known.to = [0, 0, 1]; const c = card.getBoundingClientRect(); known.rect = { ...known.rect, x: c.left + known.off.x, y: c.top + known.off.y }; return known; }
+    if (known) { hold(known); known.to = [0, 0, 1]; const c = card.getBoundingClientRect(); known.rect = { ...known.rect, x: c.left + known.off.x, y: c.top + known.off.y }; return known; }
     const rect = rectOf(art), box = card.getBoundingClientRect();
     if (!rect.w) return null;
     const parts = pool.pop() ?? { light: el('i', 'cl-light'), glow: el('i', 'cl-glow') };
@@ -140,7 +141,35 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     live.set(art, s);
     return s;
   }
+  const poseCss = (v, w) => tiltTransform(tiltPose(v, w));
+  /**
+   * الرجوع إلى الراحة حركة واحدة على المركّب: لا كود ولا حساب أسلوب في كل إطار لبطاقات غادرها المؤشر. البطاقة الحية وحدها
+   * تتبعه بالنابض. ومن رجع إليها وهي في الطريق أكمل من وضعها الظاهر.
+   */
+  function settleDown(s) {
+    if (s.going || !s.art.animate) { if (!s.art.animate) drop(s); return; }
+    const o = { duration: DUR.enter, easing: EASE.enter, fill: 'both' };
+    s.from = [...s.v];
+    s.going = [
+      s.art.animate([{ transform: poseCss(s.v, s.rect.w) }, { transform: poseCss([0, 0, 0], s.rect.w) }], o),
+      s.light.animate([{ opacity: s.v[2] }, { opacity: 0 }], o),
+      s.glow.animate([{ opacity: s.v[2] }, { opacity: 0 }], o),
+    ];
+    s.going[0].onfinish = () => drop(s);
+  }
+  function hold(s) {
+    if (!s.going) return;
+    const left = 1 - (s.going[0].effect?.getComputedTiming?.().progress ?? 0);
+    s.v = s.from.map((x) => x * left);
+    s.vel = [0, 0, 0];
+    s.going[0].onfinish = null;
+    const going = s.going;
+    s.going = null;
+    paint(s);
+    for (const a of going) a.cancel();
+  }
   function drop(s) {
+    if (s.going) { s.going[0].onfinish = null; for (const a of s.going) a.cancel(); s.going = null; }
     live.delete(s.art);
     s.art.style.transform = '';
     s.art.classList.remove('cl-art');
@@ -149,9 +178,9 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     if (pool.length < 4) pool.push({ light: s.light, glow: s.glow });
   }
   function enter(card) {
-    if (at) { at.to = [0, 0, 0]; at = null; }
+    if (at) { settleDown(at); at = null; }
     if (card && !isReduced() && !opened?.covers(card)) at = lift(card);
-    wake();
+    if (at) wake();
   }
 
   // ───── النافذة ─────
@@ -199,6 +228,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     // الحالة تُقرأ من جديد: عمل أُضيف أو حلقة شوهدت منذ آخر سؤال
     const info = describe(card) ?? got.info;
     const s = live.get(art);
+    if (s) hold(s);
     const from = { ...(s?.rect ?? rectOf(art)), ...(s ? tiltPose(s.v, s.rect.w) : {}) };
     shut();
     const mine = windows.open(card, art, got.facts ? { ...info, facts: got.facts } : info, got.more ?? {}, from, {
@@ -250,7 +280,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, isReduced =
     settle();
     if (at && e.pointerType !== 'touch') { at.to[2] = 0.1; wake(); }
     if (e.pointerType !== 'touch' || !ours('touch')) return;
-    const card = inWindow(e.target) ? null : cardOf(e.target);
+    const card = inWindow(e.target) || !root.contains(e.target) ? null : cardOf(e.target);
     if (!card || e.target.closest?.('.cw-more')) return;
     down = { x: e.clientX, y: e.clientY };
     prime(card);

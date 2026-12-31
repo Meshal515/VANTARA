@@ -71,7 +71,7 @@ if (want.has('window')) {
   if (asked.length) fail('passing', `${asked.length} طلب: ${asked[0]}`);
   pass('العبور على الصف: لا نافذة ولا طلب');
   for (let i = 0; i < cards; i += 1) {
-    await watch(page); await at(i); await page.waitForSelector('.cl-air.is-open', { timeout: 4000 }).catch(() => fail('grow', `البطاقة ${i} لم تنفتح`)); await sleep(700);
+    await watch(page); await at(i); await page.waitForSelector('.cl-air.is-open', { state: 'attached', timeout: 4000 }).catch(() => fail('grow', `البطاقة ${i} لم تنفتح`)); await sleep(700);
     const rows = (await taken(page)).filter((r) => r.length > 1);
     if (!rows.length) continue;
     const [, x, y, w, hh] = rows[0], start = home[i];
@@ -91,7 +91,7 @@ if (want.has('window')) {
   pass(`${cards} بطاقات: تنمو من غلافها، داخل الشاشة، ولا تدفع جارة، وتعود`);
   // مقاطعات: خروج في منتصف الفتح، وانتقال بين بطاقتين، ورجوع أثناء الخروج
   for (const [name, cut] of [['خروج مبكر', 90], ['خروج في المنتصف', 200]]) {
-    await watch(page); await at(1); await page.waitForSelector('.cl-air', { timeout: 4000 }); await sleep(cut); await page.mouse.move(700, 4); await sleep(900);
+    await watch(page); await at(1); await page.waitForSelector('.cl-air', { state: 'attached', timeout: 4000 }); await sleep(cut); await page.mouse.move(700, 4); await sleep(900);
     const rows = await taken(page), worst = jump(rows.filter((r) => r.length > 1), 560);
     if (worst > 0.4) fail('interrupt', `${name}: قفزة ${(worst * 100).toFixed(0)}%`);
     if (await page.locator('.cl-air').count()) fail('interrupt', `${name}: بقايا`);
@@ -120,7 +120,7 @@ if (want.has('keys')) {
   await page.keyboard.press('ArrowUp'); await sleep(500);
   const d = await where();
   if (d.row !== b.row || d.i !== b.i) fail('keys', `صعود لا يعود إلى مكانه: ${JSON.stringify([b, d])}`);
-  await page.waitForSelector('.cl-air.is-open', { timeout: 5000 }).catch(() => fail('keys', 'الوقوف بالتركيز لا يفتح النافذة'));
+  await page.waitForSelector('.cl-air.is-open', { state: 'attached', timeout: 5000 }).catch(() => fail('keys', 'الوقوف بالتركيز لا يفتح النافذة'));
   await page.keyboard.press('Tab');
   if (!(await page.evaluate(() => Boolean(document.activeElement.closest('.cl-air'))))) fail('keys', 'Tab لا يدخل النافذة');
   await page.keyboard.press('Escape'); await sleep(600);

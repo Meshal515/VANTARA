@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   requestFirstParty: call('request-first-party'),
   setFirstPartyOrigin: call('first-party-origin'),
   requestCloudflareApi: call('request-cloudflare-api'),
+  // أسرار هذا الجهاز (رمز Cloudflare للمالك) مشفّرة بحساب ويندوز: أربع عمليات تُفحص في العملية الرئيسية
+  secretStore: call('secret-store'),
   verifySource: call('verify-source'),
   // محرك إضافات المانجا (Suwayomi محليًا): دالة واحدة بأسماء معروفة فقط تُفحص في العملية الرئيسية
   mangaEngine: call('manga-engine'),

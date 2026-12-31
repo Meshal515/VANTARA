@@ -8,7 +8,7 @@
  * يكتب الأدلة (لقطات، أزمنة، أخطاء) في APK_JOURNEYS_OUT ويخرج برمز غير صفري عند أي فشل.
  */
 import { appPage } from './webview.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
@@ -18,6 +18,7 @@ import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, m
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
+import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -70,7 +71,16 @@ const LAB_CSS = {
 };
 const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
 const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
+/**
+ * `JOURNEY_PART`: «1/3» جزء متصل من الرحلات بترتيبها، كل جزء على محاكي وحده في الوقت نفسه (apk-journeys.yml). الأجزاء معًا كل الرحلات:
+ * العدد يُقرأ من هذا الملف نفسه، فرحلة جديدة تدخل جزءًا بلا إعداد.
+ */
+const [PART, PARTS] = /^\d+\/\d+$/.test(process.env.JOURNEY_PART ?? '') ? process.env.JOURNEY_PART.split('/').map(Number) : [1, 1];
+const ALL = (readFileSync(new URL(import.meta.url), 'utf8').match(/^await journey\('/gm) ?? []).length;
+let asked = 0;
+const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
 async function journey(name, run) {
+  if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
   try {
@@ -99,7 +109,7 @@ if (!device) throw new Error('لا محاكي متصل');
 if (process.env.APK) await device.installApk(process.env.APK);
 await device.shell(`pm clear ${PKG}`);
 // رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
-if (ONLY && !ONLY.test('تثبيت جديد')) {
+if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
 }
@@ -641,6 +651,26 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   return seen;
 });
 
+await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في الأقسام الثلاثة، و«أسود صافٍ» مطفأً أو مشغّلًا سطح واحد', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const was = await page.evaluate(setBlack, true); const out = {};
+  try {
+    for (const on of [true, false]) {
+      await page.evaluate(setBlack, on);
+      for (const section of ['manga', 'anime', 'cinema']) {
+        await boot(page, { section });
+        await new Promise((r) => setTimeout(r, 1500));
+        const seen = out[`${section}-${on ? 'أسود' : 'داكن'}`] = await page.evaluate(readLook);
+        if (section === 'manga') await page.screenshot({ path: join(OUT, `look-${on ? 'black' : 'dark'}.png`) }).catch(() => {});
+        if (seen.seen < 20) throw new Error('الشاشة فارغة: ' + JSON.stringify(seen));
+        if (seen.purple.length) throw new Error(`بنفسجي في ${section}: ${seen.purple.join(' ؛ ')}`);
+        if (seen.black !== (on ? 'on' : 'off') || seen.surfaces.length !== 1 || seen.page !== (on ? 'rgb(0, 0, 0)' : 'rgb(16, 16, 16)')) throw new Error(`أكثر من سطح في ${section}: ${JSON.stringify(seen)}`);
+      }
+    }
+  } finally { await page.evaluate(setBlack, was).catch(() => {}); }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${v.seen} عنصرًا، ${v.surfaces[0]}`]));
+});
+
 await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {
   const page = await appPage(device, PKG, 60_000);
   await boot(page, { section: 'manga' });
@@ -1006,6 +1036,28 @@ await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاه�
   await page.evaluate(() => document.querySelector('#journeyKey')?.remove());
   if (!out.field || !out.said || out.left || out.set || log.includes(key)) throw new Error('المفتاح: ' + JSON.stringify({ ...out, inLog: log.includes(key) }));
   return out;
+});
+
+await journey('رمز خادمك (30 ديسمبر): يُحفظ مشفّرًا بمفتاح الجهاز، والقديم المكشوف ينتقل ويُمحى، ولا يظهر على القرص ولا في السجل', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins, null, { timeout: 45_000 });
+  const token = `cf-journey-${Date.now()}-not-a-real-token`;
+  const out = await page.evaluate(async (token) => {
+    const { adoptPlain, available, dropSecret, getSecret, putSecret } = await import('/lib/secret-store.js');
+    const old = 'vantara.server.update-token:journey';
+    localStorage.setItem(old, token);
+    const ready = await available();
+    await adoptPlain('cloudflare:journey', old);
+    const moved = (await getSecret('cloudflare:journey')) === token && localStorage.getItem(old) === null;
+    const other = await getSecret('cloudflare:someone');
+    await putSecret('cloudflare:journey-2', `${token}-2`);
+    return { ready, moved, other };
+  }, token);
+  const disk = String(await device.shell(`run-as ${PKG} sh -c 'ls no_backup/secrets | wc -l; cat no_backup/secrets/* | grep -c journey; grep -rl ${token} no_backup shared_prefs files databases 2>/dev/null | head -3'`)).trim().split('\n').map((x) => x.trim());
+  const log = String(await device.shell('logcat -d -t 4000'));
+  const gone = await page.evaluate(async () => { const { dropSecret, getSecret } = await import('/lib/secret-store.js'); await dropSecret('cloudflare:journey'); await dropSecret('cloudflare:journey-2'); return (await getSecret('cloudflare:journey')) === null; });
+  if (!out.ready || !out.moved || out.other !== null || disk[0] !== '2' || disk[1] !== '0' || disk.length > 2 || log.includes(token) || !gone) throw new Error('سر الجهاز: ' + JSON.stringify({ ...out, disk, inLog: log.includes(token), gone }));
+  return { ...out, files: disk[0] };
 });
 
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {

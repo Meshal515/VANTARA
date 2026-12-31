@@ -42,8 +42,15 @@ export function renderServer(body, { group, row, choice }, ctx) {
     ctx.keyRow(row),
     ctx.collector() ? row('آخر التحديثات', { value: ctx.collector().name, run: openCollector, about: 'المجمّعات هجين محلي مصادر الخادم 94%' }) : null,
     row('أعمال محذوفة', { value: ctx.hiddenCount() ? String(ctx.hiddenCount()) : 'لا شيء', run: ctx.openHiddenArchive, about: 'أرشيف الأعمال المحذوفة' }),
-    server.personal ? row('حدّث الخادم', { run: ctx.openServerUpdate, about: 'آخر الإصلاحات بلا توقف' }) : null,
+    server.updatable ? row('تحديث الخادم', { value: ' ', run: ctx.openServerUpdate, about: 'حدّث الخادم آخر الإصلاحات تلقائيًا بلا توقف' }) : null,
   ], { scope: 'server' });
+
+  // حالته بكلمة في مكانها: على آخر نسخة، أو يوجد جديد
+  const update = [...body.querySelectorAll('.setting')].find((n) => n.querySelector('strong')?.textContent === 'تحديث الخادم')?.querySelector('.value');
+  if (update) void Promise.resolve(ctx.serverUpdateState?.()).then((state) => {
+    update.textContent = { current: 'على آخر نسخة', outdated: 'يوجد جديد', newer: 'أحدث من تطبيقك' }[state] ?? '';
+    update.classList.toggle('value--warn', state === 'outdated');
+  }).catch(() => {});
 
   const refused = deps.settings?.health?.().quarantined ?? 0;
   group('منطقة الخطر', [

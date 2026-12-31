@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -350,6 +350,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     return true;
   });
   register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[...allowedServerOrigins]));
+  register('secret-store', require('./secret-store.cjs').createSecretStore({ dir: path.join(app.getPath('userData'), 'secrets'), safeStorage }));
   register('request-cloudflare-api', args => cloudflareApiRequest(args,(url,options)=>net.fetch(url,options)));
   register('show-app',()=>{videoHost?.hide();window.show();window.focus();return true;});
   register('show-player',()=>{videoHost?.show();window.show();window.focus();return true;});

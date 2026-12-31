@@ -39,6 +39,7 @@ import kotlin.math.max
  *     التورنت عبر قارئ معاينة لا يحرّك نافذة المشاهدة (TorrentEngine.previewDataSourceFactory).
  *  2. أثناء السحب: نفس المشغّل يقفز لموضع الإصبع، وكل إطار يصل يُحفظ.
  *  3. ما شاهدته: إطار من المشغّل نفسه كل ~12 ث (PixelCopy).
+ *  4. ما حُفظ من قبل للحلقة نفسها (PreviewShelf): يحضر قبل أن يُسأل السيرفر عن شيء، فالحلقة المعادة أو سيرفر آخر لها فوري.
  * المشغّل يرسم في سطح مخفي خلف الفيديو (`probe`)، والمربع يعرض صورًا ثابتة فقط: لا سطح فيديو ثانٍ يظهر ويختفي.
  * لا مربع أسود أبدًا: إن لم يتوفر إطار قريب يُعرض أقرب إطار موجود (أو خلفية العمل) باهتًا مع دوّارة حتى يصل.
  */
@@ -108,8 +109,13 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     private var torrent = false
     private var localFile: String? = null
     private val localDecoder = Executors.newSingleThreadExecutor()
+    private val shelf = PreviewShelf(java.io.File(ctx.cacheDir, "seek-preview"))
+    private val disk = Executors.newSingleThreadExecutor()
+    /** هوية الحلقة بلا مدتها؛ والمفتاح بعد أن تُعرف المدة. */
+    private var identity: ((Long) -> String?)? = null
+    private var shelfKey: String? = null
     private var localBusy = false
-    private var generation = 0L
+    @Volatile private var generation = 0L
     private var released = false
     private var preview: ExoPlayer? = null
     private var seekingTo = -1L
@@ -124,8 +130,10 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     private val recheck = Runnable { pump() }
 
     /** سيرفر جديد: إطارات ولوحة قصة جديدة. `torrent`: القفزات أبطأ (قطع تُنزَّل)، فالمهلة أطول والراحة بينها أطول. */
-    fun bind(source: (() -> MediaSource)?, torrent: Boolean, localFile: String? = null) {
+    fun bind(source: (() -> MediaSource)?, torrent: Boolean, localFile: String? = null, identity: ((Long) -> String?)? = null) {
         generation++
+        this.identity = identity
+        shelfKey = null
         wantedMs = -1L
         restUntil = 0L
         this.localFile = localFile
@@ -154,9 +162,42 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
             durationMs = duration
             watchBucketMs = max(12_000L, duration / 120)
             storyboard = ArrayList(PreviewPlan.slots(duration, torrent))
+            recall(duration)
         }
         if (playing) capture(surface, positionMs)
         if (localFile == null && healthy && !dragging && seekingTo < 0 && SystemClock.uptimeMillis() >= restUntil) nextStory(positionMs)
+    }
+
+    /** ما حُفظ لهذه الحلقة من قبل يدخل الذاكرة من القرص، ولوحة القصة تكمل الناقص وحده. */
+    private fun recall(duration: Long) {
+        val key = identity?.invoke(duration)?.takeIf { it != shelfKey } ?: return
+        shelfKey = key
+        val mine = generation
+        disk.execute {
+            for (at in shelf.times(key)) {
+                if (mine != generation) return@execute
+                val bmp = shelf.read(key, at)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } ?: continue
+                main.post {
+                    if (mine != generation || released || frames.containsKey(at) || frames.size >= 120) { bmp.recycle(); return@post }
+                    frames[at] = bmp
+                    onStored?.invoke()
+                    if (dragging) showStill(shownMs)
+                }
+            }
+            shelf.trim(key)
+        }
+    }
+
+    /** نسخة مضغوطة إلى القرص. الضغط خارج الخيط الرئيسي، ومن نسخة مستقلة: الأصل قد يُعاد تدويره. */
+    private fun remember(at: Long, bmp: Bitmap) {
+        val key = shelfKey ?: return
+        if (released) return
+        val copy = runCatching { bmp.copy(Bitmap.Config.RGB_565, false) }.getOrNull() ?: return
+        disk.execute {
+            val out = java.io.ByteArrayOutputStream(16_384)
+            if (copy.compress(Bitmap.CompressFormat.JPEG, 72, out)) shelf.put(key, at, out.toByteArray())
+            copy.recycle()
+        }
     }
 
     private fun nextStory(positionMs: Long) {
@@ -204,6 +245,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     }
 
     private fun store(at: Long, bmp: Bitmap) {
+        remember(at, bmp)
         onStored?.let { main.post(it) }
         frames.put(at, bmp)?.let { old -> if (old !== bmp) { if (isShowing(old)) still.setImageBitmap(bmp); old.recycle() } }
         if (frames.size > 120) {
@@ -414,6 +456,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         released = true
         generation++
         localDecoder.shutdown()
+        disk.shutdown()
         hide()
         releasePlayer()
         still.setImageDrawable(null)

@@ -165,7 +165,7 @@ export function createPerfMonitor({
         zIndex: '2147483646',
         padding: '6px 10px',
         borderRadius: '10px',
-        background: 'rgba(10, 10, 14, 0.82)',
+        background: 'rgba(0, 0, 0, 0.82)',
         color: '#e8ffe8',
         fontFamily: 'ui-monospace, monospace',
         fontSize: '11px',

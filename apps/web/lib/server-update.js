@@ -7,6 +7,8 @@
  */
 
 const MIGRATIONS_TABLE = 'vantara_migrations';
+/** سجل أداة Cloudflare نفسها (wrangler): خادم يُنشر من GitHub أيضًا هجراته مسجّلة فيه. */
+const WRANGLER_TABLE = 'd1_migrations';
 
 /** خادم أُنشئ أو حُدّث ورفض Cloudflare موعد مهامه: ماذا يعني ذلك لمالكه، وماذا يفعل. */
 export const SCHEDULE_REFUSED = 'رفض Cloudflare موعد المهام المجدولة (الحساب المجاني له خمسة مواعيد لكل خوادمه). خادمك يعمل، لكن إتمام حذف حساب بعد مهلته قد يتأخر. احذف موعدًا من خادم لا تستعمله ثم حدّث الخادم من «إدارة الخادم».';
@@ -150,9 +152,16 @@ export function sqlStatements(sql) {
  * يطبّق ما ينقص قاعدة الخادم من الهجرات ويسجّله. `query(sql)` ينفّذ جملة ويرجع صفوفها. يرجع أسماء ما طُبّق الآن.
  * هجرة تفشل بخطأ غير حميد توقف التحديث قبل رفع الكود الجديد (الخادم يبقى على نسخته العاملة).
  */
-export async function applyMissingMigrations(files, query) {
+export async function applyMissingMigrations(files, query, { before = null } = {}) {
   await query(`CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`);
   let done = new Set((await query(`SELECT name FROM ${MIGRATIONS_TABLE}`)).map((r) => r.name));
+  // خادم يُنشر من مكانين: كلٌ يقرأ سجل الآخر ويكتب فيه، فلا تُعاد هجرة من أيهما
+  const shared = (await query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${WRANGLER_TABLE}'`)).length > 0;
+  if (shared) {
+    const theirs = (await query(`SELECT name FROM ${WRANGLER_TABLE}`)).map((r) => r.name).filter((name) => files.some((f) => f.name === name));
+    await recordMigrations(theirs.filter((name) => !done.has(name)), query);
+    for (const name of theirs) done.add(name);
+  }
   if (!done.size) {
     const prefix = appliedPrefix(files, await readSchema(query));
     done = new Set(files.slice(0, prefix).map((f) => f.name));
@@ -167,6 +176,7 @@ export async function applyMissingMigrations(files, query) {
     for (const name of missed) done.add(name);
   }
   const applied = [];
+  if (before && files.some((f) => !done.has(f.name))) await before();
   for (const file of files) {
     if (done.has(file.name)) continue;
     for (const stmt of sqlStatements(file.sql)) {
@@ -177,6 +187,7 @@ export async function applyMissingMigrations(files, query) {
       }
     }
     await recordMigrations([file.name], query);
+    if (shared) await query(`INSERT OR IGNORE INTO ${WRANGLER_TABLE} (name) VALUES ('${file.name.replace(/'/g, "''")}')`);
     applied.push(file.name);
   }
   return applied;
@@ -203,9 +214,23 @@ export function personalServerTarget(url, subdomain) {
   return { workerSlug, d1Name: `vantara-${shortId}` };
 }
 
-/** رابط خادم شخصي أنشأه التطبيق (vantara-sync-‹id›.‹subdomain›.workers.dev)؛ الأصلي ينشره CI. */
-export function personalServerLink(url) {
-  try { return /^vantara-sync-[a-z0-9]+\.[a-z0-9-]+\.workers\.dev$/.test(new URL(url).hostname); } catch { return false; }
+/**
+ * أي خادم VANTARA على حساب صاحبه: اسمه من رابطه، وقاعدته من ربطه نفسه في Cloudflare لا من تخمين اسمها. به يُحدَّث الخادم
+ * الذي لم يُنشأ من التطبيق (ينشره GitHub) كغيره: لا خادم مميز.
+ */
+export function serverTarget(url, subdomain) {
+  const own = personalServerTarget(url, subdomain);
+  if (own) return own;
+  let host = '';
+  try { host = new URL(url).hostname; } catch { return null; }
+  const suffix = `.${subdomain}.workers.dev`;
+  const workerSlug = subdomain && host.endsWith(suffix) ? host.slice(0, -suffix.length) : '';
+  return /^[a-z0-9][a-z0-9-]{0,62}$/.test(workerSlug) ? { workerSlug, d1Name: null } : null;
+}
+
+/** رابط على workers.dev: صاحبه يحدّثه من التطبيق. خادم على نطاق خاص لا يُعرف حسابه من رابطه. */
+export function updatableLink(url) {
+  try { return /^[a-z0-9][a-z0-9-]*\.[a-z0-9-]+\.workers\.dev$/.test(new URL(url).hostname); } catch { return false; }
 }
 
 /** وصف الحزمة التي يحملها هذا البناء: نسختها، وهجراتها، وإعدادات الخادم الأصلي نفسها. */
@@ -245,15 +270,15 @@ export async function runningServerVersion(url, fetchImpl = globalThis.fetch) {
 }
 
 /**
- * يحدّث خادمًا شخصيًا إلى الحزمة التي مع التطبيق: الهجرات الناقصة أولًا، ثم الكود (الأسرار باقية)، ثم الجدول، ثم يتأكد
+ * يحدّث خادم المالك إلى الحزمة التي مع التطبيق: الهجرات الناقصة أولًا، ثم الكود (الأسرار باقية)، ثم الجدول، ثم يتأكد
  * أن الخادم يعمل بالنسخة الجديدة. المفتاح يجب أن يكون لحساب Cloudflare الذي عليه الخادم.
  */
-export async function updatePersonalServer({ apiToken, server, cfClient, fetchImpl = globalThis.fetch, retryDelay }) {
+export async function updateOwnServer({ apiToken, server, cfClient, fetchImpl = globalThis.fetch, retryDelay }) {
   if (typeof apiToken !== 'string' || apiToken.trim().length < 16) throw Object.assign(new Error('مفتاح Cloudflare غير صالح.'), { code: 'invalid_api_token' });
   const info = await cfClient.resolveAccount(apiToken, { serverUrl: server.url });
-  const target = personalServerTarget(server.url, info.subdomain);
+  const target = serverTarget(server.url, info.subdomain);
   if (!target) throw Object.assign(new Error('هذا المفتاح ليس لحساب Cloudflare الذي عليه هذا الخادم.'), { code: 'not_your_server' });
-  const d1 = await cfClient.findD1(apiToken, info.accountId, target.d1Name);
+  const d1 = target.d1Name ? await cfClient.findD1(apiToken, info.accountId, target.d1Name) : await cfClient.workerDatabase(apiToken, info.accountId, target.workerSlug);
   if (!d1?.id) throw Object.assign(new Error('لم نجد قاعدة بيانات هذا الخادم في حساب Cloudflare.'), { code: 'd1_missing' });
   const [sqlRes, manifest, running] = await Promise.all([fetchImpl('/server-bundle/migrations.sql').catch(() => null), bundleManifest(fetchImpl), runningServerVersion(server.url, fetchImpl)]);
   const version = manifest?.version;
@@ -262,12 +287,23 @@ export async function updatePersonalServer({ apiToken, server, cfClient, fetchIm
   if (running !== undefined && bundleRelation(manifest, running) === 'newer') throw Object.assign(new Error('خادمك على نسخة أحدث من هذا التطبيق. حدّث التطبيق أولًا.'), { code: 'newer_server' });
   const files = splitBundleMigrations(await sqlRes.text());
   const query = (sql) => cfClient.d1Query(apiToken, info.accountId, d1.id, sql);
-  const migrated = await applyMissingMigrations(files, query);
+  // خادم لم ننشئه: يُتأكد أنه VANTARA قبل أن يُكتب فيه حرف
+  if (!target.d1Name) {
+    const known = await query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'sync_state', 'majlis_messages', 'trusted_devices')");
+    if (known.length !== 4) throw Object.assign(new Error('هذا الرابط ليس خادم VANTARA. لم يُغيَّر فيه شيء.'), { code: 'not_vantara' });
+  }
+  // نقطة رجوع من Cloudflare قبل أي هجرة. خادم أساسي بلا نقطة رجوع لا يُلمس
+  let restorePoint = null;
+  const before = async () => {
+    restorePoint = await cfClient.d1Bookmark?.(apiToken, info.accountId, d1.id).catch(() => null) ?? null;
+    if (!restorePoint && !target.d1Name) throw Object.assign(new Error('تعذّر أخذ نقطة رجوع لقاعدة البيانات، فلم يُغيَّر شيء. أعد المحاولة بعد قليل.'), { code: 'no_restore_point' });
+  };
+  const migrated = await applyMissingMigrations(files, query, { before });
   const updated = await cfClient.updateWorker(apiToken, { accountId: info.accountId, workerSlug: target.workerSlug, d1Id: d1.id, version });
   const sleep = retryDelay ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    if ((await runningServerVersion(server.url, fetchImpl)) === version) return { version, migrated, scheduled: updated?.scheduled !== false };
+    if ((await runningServerVersion(server.url, fetchImpl)) === version) return { version, migrated, restorePoint, scheduled: updated?.scheduled !== false };
     await sleep(1500);
   }
-  throw Object.assign(new Error('رُفع التحديث ولم يظهر على الخادم بعد. حاول بعد دقيقة.'), { code: 'not_live_yet', version, migrated });
+  throw Object.assign(new Error('رُفع التحديث ولم يظهر على الخادم بعد. حاول بعد دقيقة.'), { code: 'not_live_yet', version, migrated, restorePoint });
 }
