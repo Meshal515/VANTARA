@@ -62,12 +62,12 @@
   position: relative;
   z-index: 1;
   margin-top: -140px;
-  padding-top: 64px;
+  padding-top: var(--sp-64);
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 0%, transparent) 0, var(--bg) 140px);
 }
 .v35 .aw[data-style][data-unified] .aw-stage {
   justify-items: stretch;
-  gap: 8px;
+  gap: var(--sp-8);
   margin-top: 0;
   text-align: start;
   padding-inline: var(--gutter);
@@ -90,17 +90,17 @@
   object-position: right bottom;
   filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6));
 }
-.v35 .aw[data-style][data-unified] .an-mark-text { font-size: 26px; text-align: start; }
+.v35 .aw[data-style][data-unified] .an-mark-text { font-size: var(--fs-title-lg); text-align: start; }
 .v35 .aw[data-style][data-unified] .aw-meta {
   justify-content: flex-start;
-  column-gap: 14px;
-  row-gap: 4px;
-  font-size: 13px;
+  column-gap: var(--sp-12);
+  row-gap: var(--sp-4);
+  font-size: var(--fs-meta);
   color: var(--text-2);
 }
 .v35 .aw[data-style][data-unified] .aw-genres {
   justify-content: flex-start;
-  gap: 4px 12px;
+  gap: var(--sp-4) var(--sp-12);
 }
 .v35 .aw[data-style][data-unified] .aw-genres > * {
   padding: 0;
@@ -108,21 +108,21 @@
   background: none;
   border: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-meta);
 }
 /* الفعل: زر واحد بعرض الصفحة، وتحته التقدّم خطًّا رفيعًا بلا إطار */
 .v35 .aw[data-style][data-unified] .aw-stage .aw-cta {
   width: 100%;
   max-width: none;
-  margin-top: 10px;
+  margin-top: var(--sp-12);
 }
 .v35 .aw[data-style][data-unified] .aw-stage .aw-play:not(.aw-play--soon) {
   display: flex;
   width: 100%;
   height: 54px;
-  border-radius: 14px;
-  font-size: 16px;
-  font-weight: 750;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-title-sm);
+  font-weight: var(--fw-strong);
 }
 .v35 .aw[data-style][data-unified] .aw-progress { color: var(--text-2); }
 
@@ -156,7 +156,7 @@
   position: relative;
   z-index: 2;
   margin-top: -140px;
-  padding-top: 64px;
+  padding-top: var(--sp-64);
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 0%, transparent) 0, var(--bg) 140px);
   text-align: start;
 }
@@ -179,8 +179,8 @@
 }
 .v35 .cn-detail[data-style][data-unified] .cn-btn--play.cn-btn--block {
   height: 54px;
-  border-radius: 14px;
-  font-size: 16px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-title-sm);
 }
 
 /* ── المانجا: على هيكل «المعرض» (shell.js mountDetail: #detail[data-unified]) ── */
@@ -222,12 +222,12 @@
   position: relative;
   z-index: 2;
   margin-top: -140px;
-  padding-top: 64px;
+  padding-top: var(--sp-64);
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 0%, transparent) 0, var(--bg) 140px);
   text-align: right;
 }
 /* العنوان من حافة الصفحة نفسها ولو كان إنجليزيًا (plaintext كان يرسل «Chainsaw Man» لليسار) */
-.v35 #detail[data-look][data-unified] .mw-title { font-size: 26px; margin-top: 0; text-align: right; }
+.v35 #detail[data-look][data-unified] .mw-title { font-size: var(--fs-title-lg); margin-top: 0; text-align: right; }
 .v35 #detail[data-look][data-unified] :is(.mw-stats, .mw-chips) { justify-content: flex-start; }
 .v35 #detail[data-look][data-unified] .mw-stats { color: var(--text-2); }
 .v35 #detail[data-look][data-unified] .mw-chip {
@@ -235,21 +235,21 @@
   padding: 0;
   background: none;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-meta);
 }
-.v35 #detail[data-look][data-unified] .mw-chips { gap: 4px 12px; }
-.v35 #detail[data-look][data-unified] .mw-acts { margin-top: 18px; }
-.v35 #detail[data-look][data-unified] .mw-row > .mw-cta { flex: 1 1 0; width: auto; min-width: 0; height: 54px; border-radius: 14px; }
+.v35 #detail[data-look][data-unified] .mw-chips { gap: var(--sp-4) var(--sp-12); }
+.v35 #detail[data-look][data-unified] .mw-acts { margin-top: var(--sp-20); }
+.v35 #detail[data-look][data-unified] .mw-row > .mw-cta { flex: 1 1 0; width: auto; min-width: 0; height: 54px; border-radius: var(--r-pill); }
 .v35 #detail[data-look][data-unified] .mw-square { background: none; box-shadow: none; }
 /* الغلاف يملأ إطاره: نسبته معروفة قبل ظهور الصفحة (القرار المحفوظ)، والقص القليل تحت الذوبان */
 /* حتى الغلاف المتأخر (mw-fit) يملأ الإطار المحجوز نفسه: الإطار لا يتغير مقاسه (CLAUDE.md)، والسقف 55% يجعل
  * العرض الكامل هامشين جانبيين؛ القص القليل تحت الذوبان */
 .v35 #detail[data-look][data-unified] #detailCover > img,
 .v35 #detail[data-look][data-unified] #detailCover > img.mw-fit { object-fit: cover; }
-.v35 #detail[data-look][data-unified] .mw-title { margin-bottom: 4px; }
+.v35 #detail[data-look][data-unified] .mw-title { margin-bottom: var(--sp-4); }
 /* المسافات حشوة بخلفية الصفحة لا هامش شفاف: الهامش كان يُظهر الغلاف الثابت شريطًا بين الأقسام أثناء التمرير */
-.v35 #detail[data-look][data-unified] .mw-acts { margin-top: 0; padding-top: 10px; }
-.v35 #detail[data-look][data-unified] > .mw-tabbed { margin-top: 0; padding-top: 28px; }
+.v35 #detail[data-look][data-unified] .mw-acts { margin-top: 0; padding-top: var(--sp-12); }
+.v35 #detail[data-look][data-unified] > .mw-tabbed { margin-top: 0; padding-top: var(--sp-32); }
 .v35 #detail[data-look][data-unified] .aw-tools {
   background: none;
   box-shadow: none;

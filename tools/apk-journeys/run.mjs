@@ -595,7 +595,12 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
     // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readBanner), before = seen.at;
+    // الاستقرار: لا بقايا حركة على أي بطاقة. المحاكي البطيء يتأخر فيه، فيُنتظر ثلاث ثوانٍ ويُسجَّل زمنه؛ ما بقي بعدها بقايا فعلًا
+    const lifted = Date.now();
+    let seen = await page.evaluate(readBanner);
+    while (seen.left && Date.now() - lifted < 3000) { await new Promise((r) => setTimeout(r, 100)); seen = await page.evaluate(readBanner); }
+    seen.settledMs = 1200 + Date.now() - lifted;
+    const before = seen.at;
     swipes.push({ ms, from: before, ...seen });
     if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;

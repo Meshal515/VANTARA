@@ -1220,6 +1220,12 @@ test('لغة تصميم واحدة: لا لون ولا سطح يُكتب بيد�
   assert.equal(t('.a { background: #8f5cff; color: #fff; }'), '.a { background: var(--accent); color: var(--on-accent); }');
   assert.equal(t('.a { background: #fff; color: #000; }'), '.a { background: var(--paint); color: var(--on-paint); }');
   assert.equal(t('.a { border: 3px solid #0b0a0f; box-shadow: 0 18px 40px rgba(0,0,0,.6); }'), '.a { border: 3px solid var(--bg); box-shadow: var(--shadow-3); }');
+  // المقاسات: السلّم من tokens.css، والزر كبسولة خارج السينما، والشريط السفلي المعتمد لا يُمس، والحساب المرتبط لا يُغيَّر طرف منه
+  assert.equal(t('.a { font-size: 13.5px; font-weight: 750; padding: 10px 14px; border-radius: 13px; line-height: 1.5; }'), '.a { font-size: var(--fs-meta); font-weight: var(--fw-strong); padding: var(--sp-12) var(--sp-12); border-radius: var(--r-md); line-height: var(--lh-body); }');
+  assert.equal(t('.v35 .btn { height: 48px; border-radius: 14px; }'), '.v35 .btn { height: 48px; border-radius: var(--r-pill); }');
+  assert.equal(t('.v35 .cn-btn { height: 46px; border-radius: 6px; }'), '.v35 .cn-btn { height: 46px; border-radius: var(--r-cinema); }');
+  assert.equal(t('.v35 .dock-cap { border-radius: 27px / 36px; padding: 7px; }'), '.v35 .dock-cap { border-radius: 27px / 36px; padding: 7px; }');
+  assert.equal(t('.a { width: calc(100% - 13px); font-size: 96px; }'), '.a { width: calc(100% - 13px); font-size: 96px; }');
   assert.equal(t('.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }'), '.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }');
 });
 

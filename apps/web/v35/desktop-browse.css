@@ -71,10 +71,10 @@
     scroll-snap-type: none;
   }
   .v35 .cn-chart-grid {
-    gap: 14px 28px;
+    gap: var(--sp-16) var(--sp-24);
   }
   .v35 .card-strip--chart {
-    gap: 0 28px;
+    gap: 0 var(--sp-24);
   }
   @container (max-width: 999px) { .v35 :is(.cn-chart-grid, .card-strip--chart) { --cols: 2; } .v35 :is(.cn-chart-grid, .card-strip--chart) > :nth-child(n + 7) { display: none; } }
   @container (min-width: 1000px) and (max-width: 1449px) { .v35 :is(.cn-chart-grid, .card-strip--chart) > :nth-child(n + 10) { display: none; } }
@@ -86,7 +86,7 @@
     grid-auto-flow: row;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     grid-auto-columns: auto;
-    gap: 14px 16px;
+    gap: var(--sp-16) var(--sp-16);
     overflow: visible;
   }
   @container (max-width: 999px) { .v35 .card-strip--resume { --cols: 2; } .v35 .card-strip--resume > :nth-child(n + 5) { display: none; } }
@@ -99,8 +99,8 @@
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   /* صف واحد بمقاس ثابت مهما كثرت حلقات اليوم (المالك، 30 ديسمبر: «خل حجم ثابت، عادي لو 50 حلقة»): الشبكة كانت تنزل صفوفًا
    * وتدفع ما تحتها. المختار يأتي إلى الوسط وحده وأنت تقلّب البنر، والعجلة واللوح يمرّرانه. */
-  .v35 .ah-lineup > .ah-cover > b { white-space: nowrap; font-size: 14px; }
-  .v35 .ah-lineup .ah-cover-st { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  .v35 .ah-lineup > .ah-cover > b { white-space: nowrap; font-size: var(--fs-body); }
+  .v35 .ah-lineup .ah-cover-st { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption); }
 }
 
 /* ═══ أبطال الرئيسيات بأسلوب منصات البث (نفس قاعدة صفحات العمل في desktop-work.css) ═══
@@ -155,7 +155,7 @@
   .v35 .addon-v7 .v7-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-    column-gap: 28px;
+    column-gap: var(--sp-24);
     align-items: start;
   }
   .v35 .addon-v7 .v7-list > :not(.v7-row) { grid-column: 1 / -1; }
@@ -165,11 +165,11 @@
  * 6 أعمدة بعرض ~195px والغلاف 52px يصعد −36px فوق الصورة فيغطي الاسم. هنا: بطاقات أعرض (4 أعمدة في 1366، 6 في 1920)،
  * والغلاف الصغير بجانب الاسم في سطر مرتب تحت الصورة بلا تراكب، وشريط التقدم بعرض البطاقة. الجوال كما هو. */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 .ah-cw-bar { margin-inline-start: 0; margin-top: 10px; height: 3px; }
-  .v35 .ah-cw-row { margin-top: 10px; align-items: center; gap: 12px; }
+  .v35 .ah-cw-bar { margin-inline-start: 0; margin-top: var(--sp-8); height: 3px; }
+  .v35 .ah-cw-row { margin-top: var(--sp-12); align-items: center; gap: var(--sp-12); }
   .v35 .ah-cw-poster { flex: 0 0 40px; width: 40px; margin-top: 0; box-shadow: var(--card-ring); }
   .v35 .ah-cw-info { padding-top: 0; }
-  .v35 .ah-cw-name > b { font-size: 15px; text-align: right; }
-  .v35 .ah-cw-meta { font-size: 12.5px; margin-top: 2px; }
-  .v35 .ah-cw-play { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+  .v35 .ah-cw-name > b { font-size: var(--fs-body-lg); text-align: right; }
+  .v35 .ah-cw-meta { font-size: var(--fs-meta); margin-top: var(--sp-2); }
+  .v35 .ah-cw-play { width: 48px; height: 48px; margin: calc(-1 * var(--sp-24)) 0 0 calc(-1 * var(--sp-24)); }
 }

@@ -46,14 +46,14 @@
   .v35 .sheet-backdrop,
   .v35 .modal-backdrop {
     place-items: center;
-    padding: 32px;
+    padding: var(--sp-32);
   }
   .v35 .sheet {
     width: min(100%, 560px);
     max-height: min(82vh, 760px);
     border-radius: var(--r-xl);
     box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3);
-    padding-bottom: 20px;
+    padding-bottom: var(--sp-20);
   }
 
   /* ── الترويسات الثابتة لصفحات الأنمي والسينما: بعرض المحتوى ── */
@@ -67,35 +67,35 @@
     padding-inline: calc(var(--gutter) - 10px);
   }
   .v35 .section-head {
-    margin-bottom: 16px;
+    margin-bottom: var(--sp-16);
   }
 
   /* الأغلفة: شبكة تملأ العرض بأعمدة بعرض غلاف حقيقي، لا ثلاثة أعمدة ممطوطة */
   .v35 .grid {
     grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: 30px 20px;
+    gap: var(--sp-32) var(--sp-20);
   }
   .v35 .card-strip--grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 30px 20px;
+    gap: var(--sp-32) var(--sp-20);
   }
   .v35 .card-strip {
     grid-auto-columns: 168px;
-    gap: 18px;
+    gap: var(--sp-16);
   }
   .v35 #homeSections .card-strip--covers {
     grid-auto-columns: 176px;
-    gap: 20px;
+    gap: var(--sp-20);
   }
   .v35 .card-strip--resume {
     grid-auto-columns: 340px;
   }
   .v35 .card-strip--chart {
     grid-auto-columns: 360px;
-    gap: 0 32px;
+    gap: 0 var(--sp-32);
   }
   .v35 .work-title {
-    font-size: 14.5px;
+    font-size: var(--fs-body-lg);
   }
 
   /* البانر: الغلاف والصفحة المقابلة أوسع، والاسم أكبر */
@@ -104,10 +104,10 @@
   }
   .v35 .hero-slide {
     grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-    gap: 12px;
+    gap: var(--sp-12);
   }
   .v35 .hero-name {
-    font-size: 30px;
+    font-size: var(--fs-display);
   }
   .v35 .hero-folio b {
     font-size: 64px;
@@ -161,7 +161,7 @@
   .v35 .app {
     width: auto;
     margin-inline-start: var(--rail-w);
-    padding-bottom: 48px;
+    padding-bottom: var(--sp-48);
   }
   .v35 .bottom-nav {
     display: none;
@@ -193,14 +193,14 @@
     border-inline-start: 0;
     border-left: 0;
     background: var(--bg);
-    padding: 18px 12px 16px;
+    padding: var(--sp-20) var(--sp-12) var(--sp-16);
   }
   .v35 .drawer-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sp-8);
     min-height: 44px;
-    padding: 0 4px 18px;
+    padding: 0 var(--sp-4) var(--sp-20);
   }
   .v35 .rail-logo {
     position: relative;
@@ -211,7 +211,7 @@
     place-items: center;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--r-md);
     background-color: transparent;
     color: var(--text-1);
     transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -250,7 +250,7 @@
   }
   .v35 .drawer-wordmark {
     display: grid;
-    gap: 3px;
+    gap: var(--sp-4);
     min-width: 0;
     flex: 1;
     direction: ltr;
@@ -259,18 +259,18 @@
     transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-wordmark b {
-    font-size: 15px;
-    font-weight: 850;
+    font-size: var(--fs-body-lg);
+    font-weight: var(--fw-title);
     letter-spacing: 4.5px;
-    margin-right: -4.5px;
+    margin-right: calc(-1 * var(--sp-4));
     color: var(--text-1);
     line-height: 1;
   }
   .v35 .drawer-brand-word {
-    font-size: 9.5px;
-    font-weight: 800;
+    font-size: var(--fs-badge);
+    font-weight: var(--fw-title);
     letter-spacing: 3.6px;
-    margin-right: -3.6px;
+    margin-right: calc(-1 * var(--sp-4));
     color: var(--accent-text);
     line-height: 1;
   }
@@ -288,7 +288,7 @@
     width: 36px;
     height: 36px;
     color: var(--text-3);
-    border-radius: 10px;
+    border-radius: var(--r-md);
   }
   .v35 .rail-toggle .icon {
     width: 20px;
@@ -299,14 +299,14 @@
   }
   .v35 .drawer-head {
     order: 3;
-    padding: 10px 0 0;
+    padding: var(--sp-12) 0 0;
     border-top: 1px solid var(--line);
   }
   .v35 .drawer-me {
     margin: 0;
     background: none !important;
     box-shadow: none;
-    padding: 8px !important;
+    padding: var(--sp-8) !important;
     white-space: nowrap;
   }
   .v35 .drawer-me:hover {
@@ -322,21 +322,21 @@
   }
   .v35 .drawer-scroll {
     order: 2;
-    margin: 0 -4px;
-    padding: 0 4px;
+    margin: 0 calc(-1 * var(--sp-4));
+    padding: 0 var(--sp-4);
     overflow-x: hidden;
   }
   .v35 .drawer-version {
     order: 4;
-    padding: 8px 10px 0;
-    font-size: 10.5px;
+    padding: var(--sp-8) var(--sp-8) 0;
+    font-size: var(--fs-badge);
     white-space: nowrap;
   }
   .v35 .drawer-item {
     min-height: 42px;
     font-size: var(--fs-body);
-    gap: 14px;
-    padding: 0 10px;
+    gap: var(--sp-12);
+    padding: 0 var(--sp-8);
     color: var(--text-2);
     white-space: nowrap;
     transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -368,7 +368,7 @@
     transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-sections {
-    padding: 0 0 12px;
+    padding: 0 0 var(--sp-12);
   }
   .v35 .drawer-section {
     min-height: 46px;
@@ -377,7 +377,7 @@
     background: var(--surface-2);
   }
   .v35 .drawer-group {
-    padding: 6px 0;
+    padding: var(--sp-6) 0;
   }
 
   /* ── مطويّ ── */
@@ -385,7 +385,7 @@
     --rail-w: 76px;
   }
   .v35.rail-collapsed .drawer {
-    padding-inline: 12px;
+    padding-inline: var(--sp-12);
   }
   .v35.rail-collapsed .drawer-brand {
     justify-content: center;
@@ -429,19 +429,19 @@
     left: 8px;
     min-width: 16px;
     height: 16px;
-    padding: 0 4px;
-    font-size: 9.5px;
+    padding: 0 var(--sp-4);
+    font-size: var(--fs-badge);
   }
   .v35.rail-collapsed .drawer-group + .drawer-group {
-    margin-inline: 8px;
+    margin-inline: var(--sp-8);
   }
   .v35.rail-collapsed .drawer-group > .drawer-item {
     margin-inline: 0;
   }
   .v35.rail-collapsed .drawer-sections {
     grid-template-columns: 1fr;
-    gap: 6px;
-    padding-bottom: 10px;
+    gap: var(--sp-6);
+    padding-bottom: var(--sp-12);
   }
   .v35.rail-collapsed .drawer-section {
     min-height: 40px;
@@ -453,8 +453,8 @@
   }
   .v35.rail-collapsed .drawer-section::before {
     content: attr(data-short);
-    font-size: 14px;
-    font-weight: 850;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-title);
     color: color-mix(in srgb, var(--tone) 60%, var(--text-2));
   }
   .v35.rail-collapsed .drawer-section[aria-checked='true']::before {
@@ -462,7 +462,7 @@
   }
   .v35.rail-collapsed .drawer-me {
     justify-content: center;
-    padding: 6px 0 !important;
+    padding: var(--sp-6) 0 !important;
   }
 
   /* ── المحتوى ── */
@@ -476,14 +476,14 @@
   /* الترويسة: الشعار في الشريط الجانبي، فهنا البحث والجرس وحدهما */
   .v35 .header {
     min-height: 76px;
-    padding: 16px var(--gutter) 0;
+    padding: var(--sp-16) var(--gutter) 0;
     justify-content: flex-end;
   }
   .v35 .header .brand-box {
     display: none;
   }
   .v35 .header-end {
-    gap: 8px;
+    gap: var(--sp-8);
   }
   .v35 .header-end [data-act='openSearch'] {
     display: flex;
@@ -491,10 +491,10 @@
     width: auto;
     min-width: 300px;
     height: 44px;
-    padding: 0 16px;
-    gap: 10px;
+    padding: 0 var(--sp-16);
+    gap: var(--sp-8);
     justify-content: flex-start;
-    border-radius: 99px;
+    border-radius: var(--r-pill);
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--line);
     color: var(--text-3);
@@ -510,7 +510,7 @@
   .v35 .header-end .has-dot {
     width: 44px;
     height: 44px;
-    border-radius: 99px;
+    border-radius: var(--r-pill);
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--line);
   }
@@ -520,11 +520,11 @@
     grid-template-columns: auto 1fr auto;
     min-height: 76px;
     padding: 0 var(--gutter);
-    gap: 12px;
+    gap: var(--sp-12);
   }
   .v35 .page-top h1 {
-    font-size: 26px;
-    font-weight: 800;
+    font-size: var(--fs-title-lg);
+    font-weight: var(--fw-title);
     text-align: start;
   }
   .v35 .page-top-right:empty,
@@ -535,28 +535,28 @@
   /* الأغلفة أكبر */
   .v35 .grid {
     grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
-    gap: 36px 24px;
+    gap: var(--sp-40) var(--sp-24);
   }
   .v35 .card-strip--grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 36px 24px;
+    gap: var(--sp-40) var(--sp-24);
   }
   .v35 .card-strip {
     grid-auto-columns: 188px;
-    gap: 22px;
+    gap: var(--sp-20);
   }
   .v35 #homeSections .card-strip--covers {
     grid-auto-columns: 196px;
-    gap: 24px;
+    gap: var(--sp-24);
   }
   .v35 #homeSections .section {
-    padding-top: 48px;
+    padding-top: var(--sp-48);
   }
   .v35 #homeSections .section-head h2 {
-    font-size: 28px;
+    font-size: var(--fs-title-lg);
   }
   .v35 .work-title {
-    font-size: 15px;
+    font-size: var(--fs-body-lg);
   }
   .v35 .work-meta {
     font-size: var(--fs-meta);
@@ -565,18 +565,18 @@
   /* البانر */
   .v35 .hero {
     height: 440px;
-    margin-top: 12px;
+    margin-top: var(--sp-12);
   }
   .v35 .hero-slide {
     grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
-    gap: 24px;
+    gap: var(--sp-24);
   }
   .v35 .hero-copy {
-    padding-inline-start: 28px;
-    gap: 12px;
+    padding-inline-start: var(--sp-24);
+    gap: var(--sp-12);
   }
   .v35 .hero-name {
-    font-size: 40px;
+    font-size: var(--fs-hero);
     max-width: 18ch;
   }
   .v35 .hero-facts {
@@ -683,8 +683,8 @@
     max-width: 420px !important;
   }
   .v35 .an-synopsis {
-    font-size: 15px;
-    line-height: 1.8;
+    font-size: var(--fs-body-lg);
+    line-height: var(--lh-read);
   }
   .v35 .aw-play:hover {
     filter: brightness(1.1);
@@ -743,11 +743,11 @@
     filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.55));
   }
   .v35 .cn-detail-body .cn-synopsis {
-    font-size: 15px;
-    line-height: 1.8;
+    font-size: var(--fs-body-lg);
+    line-height: var(--lh-read);
   }
   .v35 .cn-similar {
-    margin-top: 40px;
+    margin-top: var(--sp-40);
   }
   .v35 .cn-btn:hover {
     filter: brightness(1.1);
@@ -802,17 +802,17 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
 }
 @media (min-width: 1024px) {
   .v35:not(.rail-collapsed) { --rail-w: 292px; }
-  .v35 .drawer .drawer-brand { order: 0; padding: 2px 4px 8px; }
+  .v35 .drawer .drawer-brand { order: 0; padding: var(--sp-2) var(--sp-4) var(--sp-8); }
   .v35 .drawer .drawer-brand .rail-toggle { display: grid; }
   .v35 .drawer .drawer-brand .drawer-mobile-close { display: none; }
   .v35 .drawer .drawer-scroll { order: 1; }
   /* نافذة قصيرة: البنود المخفية تحت كانت بلا أي أثر يدل عليها. شريط تمرير رفيع يظهر حين يفيض المحتوى وحده */
   .v35 .drawer .drawer-scroll { scrollbar-width: auto; }
   .v35 .drawer .drawer-scroll::-webkit-scrollbar { display: block; width: 4px; }
-  .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: var(--veil-4); border-radius: 4px; }
+  .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: var(--veil-4); border-radius: var(--r-xs); }
   .v35 .drawer .drawer-footer { order: 2; }
   .v35 .drawer .drawer-head { order: 3; }
-  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: 2px; }
+  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: var(--sp-2); }
   .v35.rail-collapsed .drawer .drawer-section { width: 48px; min-height: 44px; justify-content: center; }
   .v35.rail-collapsed .drawer .drawer-section::before { content: none; }
   .v35.rail-collapsed .drawer .drawer-section svg { display: block; }
@@ -827,11 +827,11 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
  * في مكانه نفسه (أول الرأس)، بلا تغيير سلوك */
 @media (min-width: 1024px) {
   .v35 .icon-btn[data-act="goBack"] {
-    width: auto; min-width: 0; height: 40px; padding: 0 14px 0 16px; gap: 6px; border-radius: 20px;
-    display: inline-flex; align-items: center; background: var(--surface-1); color: var(--text-1); font: 600 14px/1 inherit;
+    width: auto; min-width: 0; height: 40px; padding: 0 var(--sp-12) 0 var(--sp-16); gap: var(--sp-6); border-radius: var(--r-pill);
+    display: inline-flex; align-items: center; background: var(--surface-1); color: var(--text-1); font-weight: var(--fw-label); font-size: var(--fs-body); line-height: 1;
     transition: background-color 200ms ease, transform 120ms ease;
   }
-  .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: 14px; font-weight: 600; }
+  .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: var(--fs-body); font-weight: var(--fw-label); }
   .v35 .icon-btn[data-act="goBack"] .icon { width: 20px; height: 20px; }
   .v35 .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
 }

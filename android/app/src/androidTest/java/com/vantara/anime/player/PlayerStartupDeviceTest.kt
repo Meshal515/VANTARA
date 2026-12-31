@@ -89,8 +89,8 @@ class PlayerStartupDeviceTest {
         preparationMs = 123)
     private fun start(activity: PlayerActivity, session: PlaybackSession, candidate: Candidate, position: Long = 0) {
         session.append(listOf(candidate)); session.take(candidate.id)
-        PlayerActivity::class.java.getDeclaredMethod("start", Candidate::class.java, java.lang.Long.TYPE, java.lang.Boolean.TYPE)
-            .apply { isAccessible = true }.invoke(activity, candidate, position, false)
+        PlayerActivity::class.java.getDeclaredMethod("start", Candidate::class.java, java.lang.Long.TYPE, java.lang.Boolean.TYPE, MomentPlayer.Handoff::class.java)
+            .apply { isAccessible = true }.invoke(activity, candidate, position, false, null)
     }
 
     @Test fun readyWithoutAVideoSurfaceCannotReportVisualSuccessAndTimesOut() = withPlayer("ready-no-frame") { activity, player, session, events, files ->
