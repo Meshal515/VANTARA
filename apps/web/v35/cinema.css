@@ -1766,8 +1766,9 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 .cn-synopsis.clamped {
   min-height: 5.25em;
 }
+/* 0.01 لا 0: الشفاف تمامًا لا يرسمه المتصفح، فكان رسمه الأول يأكل أول التلاشي وتظهر الخلفية من نصفه في إطار */
 .v35 .cn-detail-art > .cn-img {
-  opacity: 0;
+  opacity: 0.01;
   transition: opacity 420ms ease;
 }
 .v35 .cn-detail-art > .cn-img.loaded,

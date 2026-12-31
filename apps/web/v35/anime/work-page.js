@@ -63,7 +63,8 @@ export function createAnimeWorkPage($ctx) {
     closeMenu();
     state.view?.unbind?.();
     const page = q('anime');
-    page.style.removeProperty('--art');
+    // لون العمل لم يُعرف بعد: سطح محايد، لا لون التمييز الفاتح؛ كان الهيكل يضيء ثم يعتم حين يصل لونه
+    page.style.setProperty('--art', 'var(--surface-2)');
     tint(page, m.color);
     const wrap = el('article', 'aw');
     // نمط الصفحة من إعدادات المظهر: الأساسي (الغلاف في النص) أو أحد الأنماط الأربعة
@@ -137,7 +138,7 @@ export function createAnimeWorkPage($ctx) {
     }
 
     state.view = { id: m.id, token, page, wrap, bar, barTitle, tools, menu, hero, bg, stage, mark, meta, genres, cover, side, still, cta, sources, about, insightHost, eps, more, body, look, lw, unified, heroRank: Infinity, heroShownRank: Infinity, heroTried: new Set(), artSettled: false, artDone: false, heroNear: heroNear || Boolean(heroMemory.get(m.id)), whenStill: deps.whenStill ? (fn) => deps.whenStill(page, fn) : null, unbind: null };
-    paintCover(m);
+    paintCover(m, { pending: true });
     paintMeta(m);
     paintCta(m);
     paintTools(m);
@@ -180,7 +181,8 @@ export function createAnimeWorkPage($ctx) {
       v.firstRows = 3;
       calmly(() => { if (state.view !== v) return; v.firstRows = 0; renderEpisodes(v.eps, state.detail ?? m); });
     }
-    tint(v.page, m.color);
+    // لون جاء والصفحة ظاهرة بلا لون: لا تتبدل أرضياتها أمام العين، والصور تغطيها. وفي الفتحة التالية يدخل معها
+    if (!deps.workShown?.()) { if (m.color) tint(v.page, m.color); else v.page.style.removeProperty('--art'); }
     const h1 = v.mark.querySelector('h1');
     if (h1 && h1.textContent !== m.title) h1.textContent = m.title;
     v.barTitle.querySelector('.aw-bar-text').textContent = m.title;
@@ -520,11 +522,12 @@ export function createAnimeWorkPage($ctx) {
   }
 
   /** الغلاف قطعة مستقلة (لا يُدمج مع البنر). بلا غلاف: يختفي ويعيد التكوين ترتيب نفسه. */
-  function paintCover(m) {
+  /** `pending`: التفاصيل لم تصل، فمكان الغلاف محجوز ولو لم يُعرف رابطه: كان يدخل بعد الوصول فينزل الاسم وكل ما تحته 100px. */
+  function paintCover(m, { pending = false } = {}) {
     const v = state.view;
     const src = m?.poster ?? m?.posterSmall ?? null;
     if (!v || v.id !== m?.id || v.lw) return;
-    v.wrap.classList.toggle('no-cover', !src);
+    v.wrap.classList.toggle('no-cover', !src && !pending);
     if (!src || v.cover.dataset.src === src) return;
     v.cover.dataset.src = src;
     // غلاف القائمة ظاهر ووصل الأكبر من التفاصيل: يُحمَّل ثم يحل محله، لا يختفي ويعود
