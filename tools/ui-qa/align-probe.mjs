@@ -5,6 +5,7 @@
  *   متداخل   نصّان من بطاقتين فوق بعض
  *   مشطور    سطر أخير مقطوع من نصفه
  *   مسنن     أسطر نص واحد محاذاة يمينًا لا تنتهي عند الحافة نفسها
+ *   ملتصق   بطاقتان فوق بعض بلا مسافة بينهما
  *   متفاوت   السطر الثاني في بطاقات صف واحد على ارتفاعات مختلفة
  * تعمل داخل الصفحة. ترجع قائمة فارغة لصفحة سليمة.
  */
@@ -69,6 +70,13 @@ export function alignProbe({ root = '.page.active', max = 60 } = {}) {
     const by = new Map();
     for (const x of list) { const k = `${x.top}|${x.f.el.localName}.${String(x.f.el.className).split(' ')[0]}|${x.f.el.parentElement?.className ?? ''}`; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
     for (const g of by.values()) { const cards = new Set(g.map((x) => x.f.card)); if (cards.size < 2) continue; const ys = g.map((x) => x.y), d = Math.max(...ys) - Math.min(...ys); if (d > 3) say('متفاوت', g[0].f, d, `${cards.size} بطاقات`); }
+  }
+  // بطاقتان فوق بعض بلا مسافة: معلومات الأولى على غلاف الثانية
+  const byParent = new Map();
+  for (const f of leaves) if (f.card?.parentElement) { const r = f.card.getBoundingClientRect(), k = f.card.parentElement; if (!byParent.has(k)) byParent.set(k, new Map()); byParent.get(k).set(f.card, { f, r }); }
+  for (const cards of byParent.values()) {
+    const list = [...cards.values()];
+    for (const { f, r } of list) { const below = list.map((x) => x.r).filter((x) => Math.abs(x.left - r.left) < 3 && x.top > r.top + 20).sort((x, y) => x.top - y.top)[0]; if (below && below.top - r.bottom < 6 && r.height > 90) { say('ملتصق', f, 6 - (below.top - r.bottom)); break; } }
   }
   return out;
 }
