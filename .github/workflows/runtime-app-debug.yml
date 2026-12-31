@@ -96,7 +96,10 @@ jobs:
           # -noaudio yielded ranchu pcmWrite I/O errors while media data was
           # already buffered. Keep audio enabled against the private null sink;
           # the app's real audio/video synchronization remains under test.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
+          # swiftshader_indirect kills the emulator process itself while the app's own
+          # UI is animating (same finding as apk-journeys.yml; it took this job down
+          # twice in a row on 0.0.4002, run 53022007737). ANGLE over Vulkan does not.
+          emulator-options: -no-window -gpu swangle_indirect -no-boot-anim -camera-back none
           # SDK image download consumed ~4.7 GiB AFTER the earlier disk check.
           # Verify/reclaim again after AVD creation, immediately before launch.
           pre-emulator-launch-script: bash tools/repository-compat/prepare_emulator_disk.sh 9
