@@ -50,9 +50,9 @@
 .v35 .hs-rate { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-1); }
 .v35 .hs-rate .icon { width: 12px; height: 12px; color: var(--gold); }
 .v35 .hs-act {
-  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  height: 46px; min-width: 194px; padding: 0 22px; margin-top: 8px;
-  border: 0; border-radius: 23px; background: var(--paint); color: var(--on-paint); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8);
+  height: 46px; min-width: 194px; padding: 0 var(--sp-20); margin-top: var(--sp-8);
+  border: 0; border-radius: var(--r-pill); background: var(--paint); color: var(--on-paint); font: inherit; font-size: var(--fs-body-lg); font-weight: var(--fw-title); cursor: pointer;
 }
 .v35 #cinemaHome .hs-act { border-radius: var(--hs-r); }
 .v35 .hs-scene:focus-visible { outline: 2px solid var(--paint); outline-offset: -2px; }

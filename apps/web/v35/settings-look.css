@@ -441,10 +441,10 @@
 .v35 .st-cam { position: absolute; inset: auto 0 0; display: grid; place-items: center; height: 34px; background: var(--shade-3); color: var(--text-1); }
 
 /* الحسابات المرتبطة (shell/links.js) */
-.v35 .ln-head { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
+.v35 .ln-head { grid-template-columns: minmax(0, 1fr); margin-bottom: var(--sp-24); }
 @media (min-width: 700px) { .v35 .ln-head { grid-template-columns: minmax(0, 1fr) auto; } }
 .v35 .ln-head.is-bad small { color: var(--warning); }
-.v35 .ln-code { display: block; padding: 18px 0; font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; color: var(--text-1); user-select: all; }
+.v35 .ln-code { display: block; padding: var(--sp-20) 0; font-size: var(--fs-hero); font-weight: var(--fw-title); letter-spacing: 6px; text-align: center; color: var(--text-1); user-select: all; }
 
 /* الضبط المفتوح (settings/tune.js) */
 .v35 .tn-editor { gap: var(--sp-16); }

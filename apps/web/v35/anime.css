@@ -2772,9 +2772,9 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
   color: var(--accent-text);
 }
 .v35 .aw-menu-label {
-  padding: 5px 10px;
-  font-size: 13px;
-  font-weight: 700;
+  padding: var(--sp-6) var(--sp-8);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   text-shadow: 0 1px 2px rgb(var(--ink) / 0.6);
   white-space: nowrap;
 }
