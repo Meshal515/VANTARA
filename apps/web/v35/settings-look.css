@@ -587,7 +587,7 @@
 .v35 .tn-read[data-mode='paged'][data-dir='ltr'] .tn-pages { flex-direction: row-reverse; }
 .v35 .tn-page { position: relative; display: grid; place-items: center; width: 132px; aspect-ratio: 2 / 3; background: var(--surface-3); overflow: hidden; }
 .v35 .tn-page img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.v35 .tn-page b { position: relative; min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 17px; background: var(--shade-4); color: var(--text-1); font-size: 16px; font-variant-numeric: tabular-nums; }
+.v35 .tn-page b { position: relative; min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--shade-4); color: var(--text-1); font-size: var(--fs-title-sm); font-variant-numeric: tabular-nums; }
 /* معاينة خط الترجمة: فقاعة على ورق المانجا */
 .v35 .tn-bubble { display: grid; place-items: center; min-height: 0; aspect-ratio: 12 / 5; background: var(--surface-3); }
 .v35 .tn-bubble svg { display: block; width: 100%; height: 100%; }
