@@ -109,7 +109,7 @@ export function renderSourceMode({
     resumeLoad = null,
     activeLoad = null,
     retryTimer = null;
-  const btn = (text, fn, cls = "addon-button") => {
+  const btn = (text, fn, cls = "btn btn-secondary") => {
     const b = node("button", cls, text);
     b.type = "button";
     b.onclick = fn;
@@ -154,8 +154,9 @@ export function renderSourceMode({
   searchButton.type = "submit";
   searchButton.innerHTML = SEARCH_ICON;
   searchButton.setAttribute("aria-label", "بحث");
-  const clear = node("button", "addon-source-clear", "×");
+  const clear = node("button", "addon-source-clear");
   clear.type = "button";
+  clear.innerHTML = glyph('close', { size: 18 });
   clear.setAttribute("aria-label", "امسح البحث");
   clear.hidden = !input.value;
   input.addEventListener("input", () => { clear.hidden = !input.value; });
@@ -639,9 +640,9 @@ export function renderSourceMode({
                 if (out?.reason === "network_blocked") verify.replaceWith(btn("أعد المحاولة", () => {
                   state.page = requestedPage;
                   void load({ append, previousPage });
-                }, "addon-button addon-button-primary"));
+                }, "btn btn-primary"));
               }
-            }, "addon-button addon-button-primary");
+            }, "btn btn-primary");
             box.append(node("p", null, "أكمل التحقق في صفحة الموقع، ثم نعيد الطلب هنا."), verify);
           } else box.append(node("p", null, "التحقق لهذا الموقع متاح داخل التطبيق عند دعمه."));
           if (append) { more.hidden = true; note.textContent = ""; grid.after(box); }
@@ -655,7 +656,7 @@ export function renderSourceMode({
           box.append(
             node("b", null, failures > 1 ? "المصدر لا يستجيب الآن" : "تعذّر الجلب؛ نعيد المحاولة…"),
             node("p", null, text),
-            btn("أعد المحاولة", () => { failures = 0; void load(); }, "addon-button addon-button-primary"),
+            btn("أعد المحاولة", () => { failures = 0; void load(); }, "btn btn-primary"),
           );
           grid.replaceChildren(box);
           note.textContent = "";

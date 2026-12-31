@@ -2,6 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { renderAddonsHub, nativePackage, cloudstreamContent, remoteType, langName } from './addons-hub.js';
 import { glyph } from './icons.js';
+import { createAddonRegistry } from '../addons/registry.js';
+import { addonCopies } from '../addons/video.js';
+import { createStore } from '../pwa/cache/store.js';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -323,5 +326,170 @@ it.each([
   expect(root.querySelector('[data-y="prov"][data-id="mihon"]')).toBeTruthy();
   expect(root.textContent).not.toContain('لا محرك إضافات هنا');
   expect(store.get('vantara.addons.hub.v1:t')).toBe(saved);
+  root.close();
+});
+
+// ── المفتاح والحالات (المالك، 31 ديسمبر 2026: «مفتاح الإغلاق والفتح فيه مشاكل… ليه تيجي كلمة فعّلها/قفلها») ──
+const cloud = (enable = async () => {}) => ({
+  list: async () => ({ repos: [{ url: REPO, name: 'r' }], installed: [{ pkg: 'Akwam', name: 'Akwam', version: '3', enabled: true, repo: REPO }, { pkg: 'Shahid', name: 'Shahid', version: '1', enabled: false, repo: REPO }] }),
+  add: async () => ({}), remove: async () => ({}), extensions: async () => [], install: async () => {}, uninstall: async () => {}, enable: vi.fn(enable),
+});
+const web = (rows, more = {}) => ({ list: () => rows.map((r) => ({ ...r })), enable: vi.fn(async (k, v) => { rows.find((r) => r.key === k).enabled = v; }), pin: async () => {}, order: async () => {}, connection: (k) => ({ manifestUrl: `https://${k}.example/manifest.json` }), ...more });
+const ROWS = () => [{ key: 'tio', name: 'Torrentio', version: '1', capabilities: ['streams'], contentTypes: ['movie'], enabled: true }, { key: 'cat', name: 'Cinemeta', version: '1', capabilities: ['catalog'], contentTypes: ['movie'], enabled: false }];
+
+it('المفتاح مفتاح التطبيق وحده في كل مكان: لا كلمة فوقه ولا بجانبه، وتسميته لا تتغير بحاله', async () => {
+  for (const width of [1366, 412]) {
+    const { window } = setup(); window.innerWidth = width;
+    for (const [v, id, name] of [['stremio'], ['cloudstream'], ['stremio', 'tio', 'Torrentio'], ['cloudstream', 'Akwam', 'Akwam']]) {
+      const root = mount({ registry: web(ROWS()), cloudstreamRepositories: cloud(), initialState: { stack: [{ v: 'hub' }, { v }, ...(id ? [{ v: 'details', p: v, id }] : [])] } });
+      await tick();
+      const all = [...root.querySelectorAll('[role="switch"]')];
+      expect(all.length).toBeGreaterThan(0);
+      for (const s of all) {
+        // تلميح «عطّلها/فعّلها» كان يُرسم في ‎::after، وهي نفسها مقبض المفتاح: يختفي المقبض وتظهر الكلمة مكانه
+        expect(s.hasAttribute('data-tip')).toBe(false);
+        expect(s.classList.contains('switch-input')).toBe(true);
+        expect(s.hasAttribute('checked')).toBe(s.getAttribute('aria-checked') === 'true');
+        expect(s.getAttribute('aria-label')).toMatch(/^تفعيل /);
+      }
+      expect(root.innerHTML).not.toMatch(/عطّلها|فعّلها/);
+      if (id) {
+        const label = root.querySelector('[role="switch"]').getAttribute('aria-label');
+        await root.hub.A.toggle(`${v}|${id}`);
+        expect(root.querySelector('[role="switch"]').getAttribute('aria-label')).toBe(label);
+        expect(label).toContain(name);
+      }
+      root.close();
+    }
+  }
+});
+
+it('ضغطة ثانية والمحرك يحفظ الأولى: تُسمع، وتُرسل بعدها لا معها، والمحفوظ آخر ما اختاره', async () => {
+  const { window } = setup(); window.innerWidth = 1366;
+  const rows = ROWS(); let running = 0, peak = 0; const sent = [];
+  const registry = web(rows, { enable: async (k, v) => { peak = Math.max(peak, ++running); await new Promise((r) => setTimeout(r, 15)); running--; sent.push(v); rows.find((r) => r.key === k).enabled = v; } });
+  const root = mount({ registry, initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  const sw = () => root.querySelector('[role="switch"][data-id="stremio|tio"]');
+  const done = root.hub.A.toggle('stremio|tio');
+  expect(sw().getAttribute('aria-checked')).toBe('false');
+  root.hub.A.toggle('stremio|tio');
+  expect(sw().getAttribute('aria-checked')).toBe('true');
+  expect(sw().hasAttribute('disabled')).toBe(false);
+  await done;
+  expect(sent).toEqual([false, true]);
+  expect(peak).toBe(1);
+  expect(rows[0].enabled).toBe(true);
+  await tick(30);
+  expect(sw().getAttribute('aria-checked')).toBe('true');
+  root.close();
+});
+
+it('الإضافة المعطّلة تبقى معطّلة بعد إغلاق الصفحة وفتحها، ومفتاحها بحالها', async () => {
+  const { window } = setup(); window.innerWidth = 1366;
+  const rows = ROWS(), registry = web(rows);
+  let root = mount({ registry, initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  await root.hub.A.toggle('stremio|tio');
+  root.close();
+  root = mount({ registry, initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  expect(root.querySelector('[role="switch"][data-id="stremio|tio"]').getAttribute('aria-checked')).toBe('false');
+  root.close();
+});
+
+it('لا إضافة بعد: كيف تبدأ وماذا يجلب كل مزوّد، لا ثلاثة أصفار؛ ولا يُقال «لا إضافات» والمحرك ما زال يقرأ', async () => {
+  setup();
+  const api = { ...manga({ installed: [] }), extensions: async () => [] }; let release; const read = new Promise((r) => { release = r; }); const list = api.list; api.list = async () => { await read; return list(); };
+  const root = mount({ registry: web([]), repositories: api });
+  await tick();
+  expect(root.querySelector('.y-start')).toBeNull();
+  expect(root.textContent).toContain('يقرأ');
+  release(); await tick(20);
+  expect(root.querySelector('.y-start').textContent).toContain('أضف أول إضافة');
+  expect(root.querySelector('.y-overview-stats')).toBeNull();
+  expect(root.querySelector('[data-id="mihon"] .y-mt').textContent).toContain('مانجا');
+  root.close();
+});
+
+it('تعذّرت قراءة المحرك: الخطأ وزر يعيد القراءة، لا «أضف مستودعًا»', async () => {
+  setup();
+  const api = manga(); const list = api.list; let broken = true; api.list = vi.fn(async () => { if (broken) throw new Error('المحرك لا يستجيب'); return list(); });
+  const root = mount({ repositories: api, initialState: { stack: [{ v: 'hub' }, { v: 'mihon' }] } });
+  await tick(20);
+  expect(root.querySelector('.empty--error').textContent).toContain('المحرك لا يستجيب');
+  expect(root.querySelector('[data-y="addRepo"]')).toBeNull();
+  broken = false;
+  click(root.querySelector('[data-y="reread"]'));
+  await tick(30);
+  expect(root.textContent).toContain('Team X');
+  root.close();
+});
+
+it('العدد بلفظه: لا «1 إضافات» ولا «2 موقعان»', async () => {
+  setup();
+  const verification = { list: () => ['a.example', 'b.example'].map((host) => ({ host, sourceName: host, state: 'required' })), subscribe: () => () => {}, begin: async () => ({ ok: true }) };
+  const root = mount({ registry: web(ROWS().slice(0, 1)), repositories: manga(), verification });
+  await tick(20);
+  expect(root.querySelector('[data-id="stremio"] .y-mt').textContent).toBe('إضافة واحدة');
+  expect(root.querySelector('.y-guard .y-mt').textContent).toBe('موقعان ينتظران تحققك');
+  expect(root.textContent).not.toMatch(/(?:^|\D)1 (?:إضافات|تحديث)/);
+  root.close();
+});
+
+it('الزر الأيمن على الإضافة يفتح ما في ⋮، واللمس المطوّل في النظام لا يفتحه مرتين', async () => {
+  const { window } = setup(); window.innerWidth = 1366;
+  const root = mount({ registry: web(ROWS()), initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  const press = (pointerType) => { const e = new window.Event('contextmenu', { bubbles: true, cancelable: true }); e.pointerType = pointerType; root.querySelector('[data-k="st-tio"] .y-nm, [data-k="st-tio"] .y-dn').dispatchEvent(e); return e; };
+  expect(press('touch').defaultPrevented).toBe(true);
+  expect(document.querySelector('.y-sheet')).toBeNull();
+  press('mouse');
+  const menu = [...document.querySelectorAll('.y-sheet [data-y]')].map((b) => b.dataset.y);
+  expect(menu).toEqual(expect.arrayContaining(['copy', 'askDel', 'toBottom']));
+  root.close();
+});
+
+it('صفحة الإضافة لا تعرض زرًا لا يعمل', async () => {
+  setup();
+  const root = mount({ registry: web(ROWS()), initialState: { stack: [{ v: 'hub' }, { v: 'details', p: 'stremio', id: 'tio' }] } });
+  await tick();
+  expect([...root.querySelectorAll('.y-acts [disabled]')]).toEqual([]);
+  expect(root.querySelector('.y-acts [data-y="copy"]')).toBeTruthy();
+  root.close();
+});
+
+it('Esc يغلق الورقة أو البحث وحده: لا يصل للقشرة فترجع خطوة ثانية', async () => {
+  const { window } = setup(); window.innerWidth = 1366;
+  const root = mount({ registry: web(ROWS()), initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  const shell = vi.fn(); document.addEventListener('keydown', shell);
+  const escape = (el) => { const e = new window.Event('keydown', { bubbles: true, cancelable: true }); e.key = 'Escape'; el.dispatchEvent(e); };
+  root.hub.A.itemMenu('stremio|tio');
+  escape(document.querySelector('.y-sheet .y-pan'));
+  expect(shell).not.toHaveBeenCalled();
+  expect(root.hub.S.stack.length).toBe(2);
+  escape(root.querySelector('.y-ext-info'));
+  expect(shell).toHaveBeenCalledTimes(1);
+  root.close();
+});
+
+it('المفتاح يوقف الإضافة فعلًا: بالسجل الحقيقي، المتوقفة لا تُسأل عن سيرفرات، والمشغّلة تُسأل، وصفها لا يفقد أزراره', async () => {
+  const { window } = setup(); window.innerWidth = 1366;
+  const registry = createAddonRegistry({ store: createStore({ indexedDB: null }), transport: { json: async () => ({ id: 'org.demo', name: 'Demo', version: '1.0.0', types: ['movie'], resources: ['stream'], catalogs: [], idPrefixes: ['tt'] }) } });
+  await registry.ready;
+  const preview = await registry.inspect('https://addon.test/manifest.json'); await registry.install(preview);
+  const key = preview.manifest.key, film = { kind: 'movie', externalIds: { imdb: 'tt0111161' } };
+  const asked = () => addonCopies(registry, film).map((x) => x.sourceId);
+  expect(asked()).toEqual([`addon|${key}`]);
+  const root = mount({ registry, initialState: { stack: [{ v: 'hub' }, { v: 'stremio' }] } });
+  await tick();
+  const acts = () => [...root.querySelectorAll('.y-dacts button')].map((b) => b.dataset.y);
+  const before = acts();
+  await root.hub.A.toggle(`stremio|${key}`);
+  expect(asked()).toEqual([]);
+  expect(acts()).toEqual(before);
+  await root.hub.A.toggle(`stremio|${key}`);
+  expect(asked()).toEqual([`addon|${key}`]);
   root.close();
 });

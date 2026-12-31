@@ -437,7 +437,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `native-preparation.js` ~100L — exports: nativeAddonPreparation — tests: native-preparation.test.js
 - `native-runtime.js` ~200L — exports: nativeStore, getNativeAddonRuntime — tests: native-runtime.test.js
 - `native-transport.js` ~60L — exports: createNativeTransport — tests: native-transport.test.js
-- `registry.js` ~500L — exports: DOWNGRADE_REFUSED, PROBATION_MS, PROBATION_FAILS, OUT_OF_REPOSITORY, createAddonRegistry — tests: addons-view.test.js, default-addons.test.js, persistent-addons.test.js, registry.test.js
+- `registry.js` ~500L — exports: DOWNGRADE_REFUSED, PROBATION_MS, PROBATION_FAILS, OUT_OF_REPOSITORY, createAddonRegistry — tests: addons-hub.test.js, addons-view.test.js, default-addons.test.js, persistent-addons.test.js +1
 - `release-info.js` ~150L — ما تقوله نسخة الإضافة عن نفسها، مقروءًا للمستخدم. — exports: sizeBytes, formatSize, parseRelease, swarmTier, releaseScore, specLine, swarmText — tests: release-info.test.js
 - `runtime.js` ~600L — exports: createAddonRuntime, getAddonRuntime — tests: contracts.test.js, integration.test.js, persistent-addons.test.js, runtime.test.js +1
 - `scheduler.js` ~70L — نتائج تدريجية وحد فعلي للتوازي لكل origin، لا awaitAll قبل أول نتيجة. — exports: runProgressive — tests: scheduler.test.js
@@ -446,7 +446,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `stremio-model.js` ~90L — exports: safeStremioString, normalizeStremioManifest, matchesStremioResource, catalogExtras, StremioError — tests: stremio-model.test.js, stremio-oct9-conformance.test.js
 - `subtitles.js` ~200L — exports: language, animeImdbAddresses, subtitleRequests, subtitleRequest, discoverSubtitles, toWebVtt — tests: anime-imdb.test.js, subtitles.test.js
 - `transport.js` ~100L — exports: createTransport — tests: host-breaker.test.js, transport.test.js
-- `video.js` ~60L — exports: nextEpisodeCopies, streamType, addonCopies — tests: anime-resolution.test.js, video.test.js
+- `video.js` ~60L — exports: nextEpisodeCopies, streamType, addonCopies — tests: addons-hub.test.js, anime-resolution.test.js, video.test.js
 - `work-view.js` ~150L — exports: sourceWorkModel, restoreSourceWork — tests: anime-work.test.js, cinema-picker-lifecycle.test.js, manga-source-scope.test.js, native-catalog.test.js +2
 
 ## apps/web/addons/adapters/
@@ -690,7 +690,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/pwa/cache/
 - `images.js` ~80L — صور المصادر في الـPWA (أغلفة وصفحات فصول). — exports: publishConfig, controlled, imageSrc, imageCacheInfo, clearImageCache, requestPersistence
-- `store.js` ~10L — المخزن مشترك بين PWA وإضافات APK، ومكانه lib/ حتى لا يستورد الـAPK شيئًا من pwa/ — exports: createStore, SPACES — tests: addons-view.test.js, cache.test.js, detect.test.js, native-runtime.test.js +6
+- `store.js` ~10L — المخزن مشترك بين PWA وإضافات APK، ومكانه lib/ حتى لا يستورد الـAPK شيئًا من pwa/ — exports: createStore, SPACES — tests: addons-hub.test.js, addons-view.test.js, cache.test.js, detect.test.js +7
 
 ## apps/web/pwa/net/
 - `endpoint.js` ~80L — من أين يجلب الويب صفحات المصادر وصورها (للـPWA وحدها؛ الجوال وويندوز يجلبان من الجهاز نفسه). — exports: MIN_BRIDGE_KEY, bridgeConfig, setBridge, clearBridge, contentRoute, fetchBase, testBridge — tests: endpoint.test.js
@@ -746,7 +746,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/v35/
 - `addon-navigation.js` ~60L — exports: createAddonNavigation, promptSourceWorkType
-- `addons-hub.js` ~1.7kL — مدير الإضافات في فانتارا: التصميم المعتمد v1.2.6 (docs/design/addons-v1.2.6/concept.js) منقولًا كما هو، — exports: langName, nativePackage, cloudstreamContent, remoteType, renderAddonsHub — tests: addons-hub.test.js
+- `addons-hub.js` ~1.8kL — مدير الإضافات في فانتارا: التصميم المعتمد v1.2.6 (docs/design/addons-v1.2.6/concept.js) منقولًا كما هو، — exports: langName, nativePackage, cloudstreamContent, remoteType, renderAddonsHub — tests: addons-hub.test.js
 - `addons-repos.js` ~200L — مستودعات مصادر المانجا (صيغة Mihon/Keiyoushi) داخل قسم المانجا في الإضافات. — exports: extensionRows, renderRepositories — tests: addons-repos.test.js
 - `addons-sites.js` ~80L — «أضف موقع مانجا» (الويب والويندوز): رابط الموقع ← اكتشاف قالبه ← فحص كامل ← مصدر. — exports: renderSites
 - `addons-v7.css` ~300L — VANTARA Addons V7 — all selectors scoped; no library/progress changes.
@@ -1023,7 +1023,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `chapter-translation.js` ~600L — ترجمة الفصول مقدمًا (section of shell.js mountV35) — exports: chapterMessage, chapterNumberText, continueRow, jobCard, openSourcesSheet, openTranslateAhead, paintProgress, paintRanges +6 — tests: read-line.test.js
 - `collections.js` ~20L — المجموعات والاستكشاف والبحث (section of shell.js mountV35) — exports: COLLECTIONS
 - `discover.js` ~150L — وصل «اكتشف» الواحد بالقشرة: من أين يفتح العمل، وما تعرفه عن مكتبتك، وآخر التحديثات التي عند هذا الجهاز. — exports: baseRef, kindOfRef, askedMarks, createDiscoverShell — tests: discover-marks.test.js
-- `drawer-nav.js` ~400L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1 — tests: drawer-settled.test.js
+- `drawer-nav.js` ~450L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1 — tests: drawer-settled.test.js
 - `experience.js` ~300L — بنية التجربة (experience.js) (section of shell.js mountV35) — exports: applyExperience, browseSection, downloadsDeps, editProfile, loadUnifiedData, openRecentMenu, openTogetherMedia, openUnified +5
 - `home.js` ~600L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeMine, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero +2 — tests: home-rows.test.js, manga-hero-source.test.js, zero-lag-20261207.test.js
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle

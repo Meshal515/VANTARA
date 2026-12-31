@@ -2522,11 +2522,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeAddonSource();
     if (isEnrichOnlySource({ ...record, id: sourceId ?? record?.id ?? record?.pkg })) {
       showPage('utility');
-      q('utilityTitle').textContent = record?.name ?? 'للإثراء فقط';
+      q('utilityTitle').textContent = record?.name ?? 'مصدر مكمّل';
       const box = el('div', 'addons-load-failed');
       box.append(
-        el('p', 'work-title', 'للإثراء فقط'),
-        el('p', 'work-meta', 'هذا المصدر مصنّف MIXED — يُستخدم تلقائيًا لإثراء وإكمال فصول الأعمال الموجودة من مصادر آمنة فقط، ولا يُتصفّح مباشرة.'),
+        el('p', 'work-title', 'مصدر مكمّل'),
+        el('p', 'work-meta', 'يكمل هذا المصدر فصول أعمالك من المصادر الأخرى تلقائيًا، ولا يُتصفّح مباشرة.'),
       );
       q('utilityBody').replaceChildren(box);
       return;
