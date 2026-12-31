@@ -190,6 +190,38 @@ describe('«اكتشف» الواحد', () => {
     await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
     search.destroy();
   });
+  it('نتائج مصادرك تظهر مع أول مصدر يرد، لا بعد أبطئها، وAniList لم يرد أصلًا', async () => {
+    const { ctx } = setup();
+    ctx.sourceManga = (_q, _alive, onPart) => { onPart([item('manga', 950, { title: 'Hidden Work' })]); return new Promise(() => {}); }; // مصدر ثانٍ معلّق
+    ctx.currentPage = () => 'search';
+    const search = createSearchPage(ctx);
+    search.open({ world: 'manga', focus: false });
+    net.search = () => new Promise(() => {});
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input');
+    input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
+    search.destroy();
+  });
+  // لقطة المالك (31 ديسمبر 2026): Awaking بدل Awakening، والاتصال سليم، وقيل له «تعذّر البحث، تحقّق من الاتصال»
+  it('مصادرك سُئلت ولا شيء بهذا الاسم وAniList رفض: «لم نجد» لا «تعذّر»، ومعها أقرب اسم يعرفه الجهاز، ولمسته تبحث به', async () => {
+    const { ctx } = setup(), asked = [];
+    ctx.sourceManga = async () => [];
+    ctx.knownNames = () => ['Solo Leveling', 'Awakening', 'Infinite Awakening', 'One Piece'];
+    ctx.currentPage = () => 'search';
+    const search = createSearchPage(ctx);
+    search.open({ world: 'manga', focus: false });
+    net.search = async (q, o) => { asked.push(q); o.onWorld('anime', null); o.onWorld('manga', q === 'Awakening' ? [item('manga', 950, { title: 'Awakening' })] : null); o.onWorld('cinema', []); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input'), out = () => root.querySelector('.dw-results');
+    input.value = 'Awaking'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(out().textContent).toContain('هل تقصد'), { timeout: 2000 });
+    expect([out().textContent.includes('تعذّر'), out().textContent.includes('لم نجد «Awaking»')]).toEqual([false, true]);
+    const guess = [...out().querySelectorAll('.dw-ask-b')].filter((b) => /Awakening/.test(b.textContent));
+    expect(guess.map((b) => b.textContent)).toEqual(['Awakening', 'Infinite Awakening']);
+    guess[0].click();
+    await vi.waitFor(() => expect(asked.at(-1)).toBe('Awakening'), { timeout: 2000 });
+    expect(input.value).toBe('Awakening');
+    search.destroy();
+  });
   // رحلة المحاكي (31 ديسمبر 2026): AniList رفض، فبقي هيكل فارغ حتى 20 ثانية، ومصادره لم تُسأل
   it('AniList لا يرد: ما عند مصادرك يظهر فورًا، وبعد 8 ثوانٍ يُقال «تعذّر» بزره، وإن وصل متأخرًا ظهر وحده', async () => {
     vi.useFakeTimers();

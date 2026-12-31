@@ -2,6 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
 import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
+import { isNudeWork } from '../../lib/nudity-gate.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { cachedCover } from '../covers.js';
 import { settled } from '../motion-system.js';
@@ -135,7 +136,7 @@ export function createCinemaBits(ctx) {
   }
 
   // عمل حذفه المالك: بطاقته لا تُرسم في أي قائمة (أكمل المشاهدة، قائمتي، المحفوظ…)
-  const removed = (m) => isRemovedAny([`cinema:${m?.id}`, String(m?.id ?? '')]);
+  const removed = (m) => isRemovedAny([`cinema:${m?.id}`, String(m?.id ?? '')]) || isNudeWork(m);
 
   const opener = (node, m, opts) => {
     if (removed(m)) { node.hidden = true; node.style.display = 'none'; return node; }

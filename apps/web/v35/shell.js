@@ -35,6 +35,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { genreSpelled, chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
+import { peekListing } from './live-listing.js';
 import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, primeWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
@@ -74,7 +75,7 @@ import { hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js'
 import { installRemovedGate, isRemovedAny, removedChanged, restoreRemovedWork, setRemovedSource } from '../lib/removed-works.js';
 import './motion.js';
 import { installClip } from './clip-text.js';
-import { afterMotion, motionActive, paintable, bindTabMotion, finishPageMotion, handoffSurface, layerOut, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
+import { afterMotion, motionActive, paintable, bindTabMotion, dropLead, finishPageMotion, handoffSurface, layerOut, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
 import { haptic } from './dock.js';
 import { syncGlass } from './glass.js';
 import { canManageDangerZone } from '../lib/identity.js';
@@ -104,6 +105,8 @@ import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAc
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { mountHomeDepth, refreshHomeLooks } from './home-look.js';
 import { createMangaScene } from './shell/manga-scene.js';
+import { settleWide } from '../lib/manga-wide.js';
+import { officialArt } from '../lib/official-art.js';
 import { openSure } from './sure.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
@@ -887,7 +890,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!items.length) return renderHeroFallback();
     q('hero').classList.remove('mg-hero--empty');
     if (homeStyleOf(undefined, 'manga') === 'scene') {
-      mangaScene ??= createMangaScene({ el, hero: q('hero'), titleOf, mountImage, openWork, factsOf: (w) => mangaBannerSection().factsOf(w, { count: true }), linesOf: (w) => mangaBannerSection().linesOf(w), onAim: (i) => { state.heroIndex = i; } });
+      mangaScene ??= createMangaScene({ el, hero: q('hero'), titleOf, mountImage, openWork, factsOf: (w) => mangaBannerSection().factsOf(w, { count: true }), linesOf: (w) => mangaBannerSection().linesOf(w), onAim: (i) => { state.heroIndex = i; }, knownWide: (w) => { const d = artStore.get(idOf(w)); return d?.wide ? officialArt(d.banner) : null; }, findWide: (w) => settleWide(artStore, idOf(w), w) });
       mangaScene.show(items, state.heroIndex ?? 0);
       mountHomeDepth('manga', q('hero'), () => currentPage() === 'home' && q('mangaHome')?.hidden === false);
       return;
@@ -2217,7 +2220,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const c = collectionsSection().COLLECTIONS[kind] || collectionsSection().COLLECTIONS.trending;
     const initial = kind === 'sourcesNow'
       ? recentFromLatest(latestPartial?.items ?? [], state.home.recent)
-      : kind === 'trending' ? state.home.trending : [];
+      : kind === 'trending' ? state.home.trending : peekListing(c.kind);
     state.collection = { kind: c.kind, page: 0, hasNext: true, items: [...initial], genre: null };
     q('collectionTitle').textContent = c.title;
     // أول شاشتين الآن، والبقية بعد أن تصل: بناء ثلاثين بطاقة كان نصف وقت الفتح
@@ -2230,6 +2233,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('collectionMore').hidden = true;
     showPage('collection');
     if (c.kind === 'latestListing') void latestFirstPage();
+    updatesSection().fillKept(state.collection);
     await loadMoreCollection();
   }
   // Moved to shell/updates.js (17 declarations; 9 stateful statements stay here in order). Created lazily.
@@ -2947,9 +2951,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
     if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
+    if (!outgoing) dropLead();
     if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
     if (unifiedRestore) veil(q(id));
-    root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
+    root.querySelectorAll('.page').forEach((p) => { p.classList.toggle('active', p.id === id); p.classList.toggle('is-waiting', p.id !== id && state.stack.includes(p.id)); });
     const nav = q('bottomNav');
     if (dockPage(id)) {
       const entering = nav.hidden && from !== id;

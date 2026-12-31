@@ -165,11 +165,14 @@ html,
 /* M04 (نظام الحركة): الرئيسية وجهة الرجوع من كل صفحة. لا تُرمى بـdisplay:none حين تُفتح صفحة أخرى، بل تنام
  * بأسلوبها وتخطيطها (content-visibility:hidden: لا رسم ولا لمس ولا تركيز ولا شجرة وصول)، بحجم الشاشة فلا تمدّ
  * تمرير الصفحة الظاهرة. كان الرجوع من العمل يعيد حساب أسلوب 1684 عنصرًا من الصفر في أول إطار (172ms بمعالج ×4). واكتشف ومكتبتي والبحث مثلها (31 ديسمبر)،
- * إلا وهي تغادر مع تبديل القسم: طبقة تتحرك لا صفحة نائمة. */
+ * إلا وهي تغادر مع تبديل القسم: طبقة تتحرك لا صفحة نائمة.
+ * وكل صفحة في طريق الرجوع (is-waiting، يضعها showPage): «كل الأعمال» بعد نزول طويل كانت تُرمى، فيتجمد فتح عمل منها 540ms على جوال المالك
+ * والرجوع إليها 458ms، وهي قصيرة 33 و26 (تسجيله، 31 ديسمبر 2026). */
 .v35 #home.page:not(.active):not(.page-out),
 .v35 #discover.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer),
 .v35 #library.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer),
-.v35 #search.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer) {
+.v35 #search.page:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer),
+.v35 .page.is-waiting:not(.active):not(.page-out):not(.page-leaving):not(.section-page-layer) {
   display: block;
   position: absolute;
   inset-inline: 0;
@@ -201,6 +204,12 @@ html,
   .v35 #worldDiscover section:not(.dw-scene) {
     content-visibility: auto;
     contain-intrinsic-size: auto 300px;
+  }
+  /* شبكة طويلة («كل الأعمال»، التصنيفات): ما تحت الشاشتين الأوليين ينام حتى يقترب، كما لا يبني LazyVerticalGrid إلا ما يُرى. بلا هذا كل
+   * بطاقة نُزل عليها تبقى تُحسب مع كل فتح ورجوع، فيثقل القسم كلما طال التصفح. */
+  .v35 :is(.grid, .an-grid, .cn-grid) > :is(.work-card, .an-card, .cn-poster):nth-child(n + 22) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
   }
 }
 /* صفحات الأعمال سياق تخطيط مستقل: هامش أول عنصر فيها (بنر «الشريط العريض»، رأس «كلاسيكي») يبقى داخلها ولا

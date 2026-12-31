@@ -3,6 +3,7 @@
  * من جدول ani.zip (الذي يربط صور الأنمي وترجماته عندنا)، لا من تشابه الاسم. ما لا رابط له يُقال ولا يُفتح على عمل آخر.
  */
 import { normalize } from './cinema-meta.js';
+import { isNudeWork } from './nudity-gate.js';
 import { isRemovedAny } from './removed-works.js';
 
 const ID = /^(anilist|kitsu|mal):(\d+)$/;
@@ -14,7 +15,7 @@ const num = (v) => { const n = Number.parseFloat(v); return Number.isFinite(n) &
 export function normalizeAddonMeta(meta) {
   const own = animeIdOf(meta);
   if (!own) { const w = normalize(meta); return w && { ...w, banner: w.background, score: w.rating }; }
-  if (!meta.name || (own.source === 'anilist' && isRemovedAny([`anime:${own.id}`]))) return null;
+  if (!meta.name || (own.source === 'anilist' && isRemovedAny([`anime:${own.id}`])) || isNudeWork(meta, { animated: true })) return null;
   return {
     id: own.source === 'anilist' ? own.id : String(meta.id), type: 'anime', addonId: own, title: meta.name, poster: meta.poster || null, banner: meta.background || null, background: meta.background || null,
     logo: meta.logo || null, year: Number(/\d{4}/.exec(String(meta.releaseInfo ?? meta.year ?? ''))?.[0]) || null, score: num(meta.imdbRating), rating: num(meta.imdbRating), genres: meta.genres ?? meta.genre ?? [], description: meta.description || null,

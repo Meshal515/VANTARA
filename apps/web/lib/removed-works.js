@@ -9,6 +9,8 @@
  * البصمة: تجزئة 64 بت (بذرتان) لمفتاح العمل بعد توحيده. تُحسب في جهاز المالك لأن عمليات الخادم متزامنة.
  */
 
+import { isNudeKey } from './nudity-gate.js';
+
 const PREFIX = 'vantara.removed:';
 
 function cyrb53(str, seed) {
@@ -65,8 +67,9 @@ function writeLocal(map, id) {
   try { globalThis.localStorage?.setItem(localKey(id), JSON.stringify(map)); } catch { /* يبقى الخادم مرجعًا */ }
 }
 
-/** هل هذا المفتاح لعمل محذوف من التطبيق؟ */
+/** هل هذا المفتاح لعمل محذوف من التطبيق؟ حذفه المالك من خادمه، أو هو في سجل العري الذي يأتي مع التطبيق لكل الخوادم. */
 export function isRemovedKey(key) {
+  if (isNudeKey(key)) return true;
   const set = activeTokens();
   if (!set.size || !key) return false;
   return set.has(workToken(key));
@@ -139,10 +142,11 @@ function show(node) {
   node.style.display = '';
   node.getAnimations?.().forEach((a) => a.cancel());
 }
-function judge(node, animate) {
+/** `owner`: بصمات ما حذفه المالك، تُقرأ مرة لكل دفعة لا لكل بطاقة. وسجل العري يُسأل دائمًا، حذف المالك شيئًا أو لم يحذف. */
+function judge(node, animate, owner) {
   if (node.closest?.('[data-archive]')) return;
   const keys = String(node.dataset.work ?? '').split(' ').filter(Boolean);
-  if (isRemovedAny(keys)) hide(node, animate);
+  if (keys.some((k) => isNudeKey(k) || (owner.size > 0 && owner.has(workToken(k))))) hide(node, animate);
   else show(node);
 }
 
@@ -153,15 +157,16 @@ function judge(node, animate) {
 export function installRemovedGate(root) {
   if (!root?.querySelectorAll) return () => {};
   const sweep = ({ animate = false } = {}) => {
-    for (const node of root.querySelectorAll('[data-work]')) judge(node, animate);
+    const owner = activeTokens();
+    for (const node of root.querySelectorAll('[data-work]')) judge(node, animate, owner);
   };
   const Observer = globalThis.MutationObserver;
   const observer = Observer ? new Observer((records) => {
-    if (!activeTokens().size) return;
+    let owner = null;
     for (const r of records) for (const n of r.addedNodes) {
       if (n.nodeType !== 1) continue;
-      if (n.dataset?.work) judge(n, false);
-      for (const c of n.querySelectorAll?.('[data-work]') ?? []) judge(c, false);
+      if (n.dataset?.work) judge(n, false, owner ??= activeTokens());
+      for (const c of n.querySelectorAll?.('[data-work]') ?? []) judge(c, false, owner ??= activeTokens());
     }
   }) : null;
   observer?.observe(root, { childList: true, subtree: true });

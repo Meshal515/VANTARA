@@ -8,10 +8,12 @@ const cm = (id, o = {}) => ({ id: `tt${id}`, type: 'movie', title: `F${id}`, pos
 const reply = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
 
 describe('«اكتشف»: بيانات العالم', () => {
-  it('عمل للكبار أو إيتشي لا يدخل العالم، والبحث المكتوب وحده يجد الإيتشي', () => {
+  // بُدّل مع قرار المالك (31 ديسمبر 2026): الحكم في الأنمي العري لا الإيتشي، «أعمال إيتشي كثيرة ما فيها عري»
+  it('عمل للكبار أو فيه عري لا يدخل العالم ولو بحثت عنه، وإيتشي بلا عري كغيره، والمانجا بقاعدتها', () => {
     expect(fromAnilist(am(1, { isAdult: true }))).toBeNull();
-    expect(fromAnilist(am(1, { genres: ['Ecchi'] }))).toBeNull();
-    expect(fromAnilist(am(1, { genres: ['Ecchi'] }), { search: true })?.title).toBe('A1');
+    expect([fromAnilist(am(11617)), fromAnilist(am(11617), { search: true })]).toEqual([null, null]); // High School DxD
+    expect(fromAnilist(am(1, { genres: ['Ecchi'] }))?.title).toBe('A1');
+    expect(fromAnilist(am(1, { type: 'MANGA', genres: ['Ecchi'] }))).toBeNull();
   });
   it('الصور العريضة رسمية وحدها كبقية التطبيق (official-art.js): رسم الجمهور يُستبدل، وغير اللائق يسقط ويبقى الغلاف', async () => {
     const crowd = (id) => `https://images.metahub.space/background/medium/${id}/img`;

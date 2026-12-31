@@ -13,6 +13,9 @@ const seen = (k) => (k < 0.1 ? 0.7 : k < 0.58 ? 1.25 : k < 0.86 ? 1.25 - ((k - 0
 /** حين لا تُقرأ بكسلات الصورة (مصدر لا يسمح): حيث تقع الرؤوس في أكثر الأغلفة. */
 export const USUAL = Object.freeze({ y: 0.18, dim: 0 });
 
+/** بشرة: وجوه وأيدٍ في كل أسلوب رسم. القنوات 0..1 و`l` سطوعها. والأبيض المائل للصفرة فراء أو ورق لا بشرة. */
+export const skin = (r, g, b, l) => { const top = Math.max(r, g, b), sat = top ? (top - Math.min(r, g, b)) / top : 0; return r > g && g >= b * 0.92 && r > 0.5 && sat > (l > 0.9 ? 0.12 : 0.08) && sat < 0.62 && l > 0.42; };
+
 /**
  * @param {Uint8ClampedArray} px RGBA @param {number} w @param {number} h
  * @param {number} view نسبة عرض البنر إلى ارتفاعه
@@ -25,9 +28,9 @@ export function bandOf(px, w, h, view) {
     let warm = 0, detail = 0, strong = 0;
     const parts = new Set();
     for (let x = 0; x < w; x += 1) {
-      const i = y * w + x, r = px[i * 4] / 255, g = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, l = lum[i], top = Math.max(r, g, b), sat = top ? (top - Math.min(r, g, b)) / top : 0;
+      const i = y * w + x, r = px[i * 4] / 255, g = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, l = lum[i];
       const edge = Math.abs(l - lum[x ? i - 1 : i]) + Math.abs(l - lum[y ? i - w : i]), mid = Math.exp(-(((x - w / 2) / (w * 0.42)) ** 2));
-      if (r > g && g >= b * 0.92 && r > 0.5 && sat > 0.08 && sat < 0.62 && l > 0.42) warm += mid; // بشرة: وجوه وأيدٍ في كل أسلوب رسم
+      if (skin(r, g, b, l)) warm += mid;
       detail += Math.min(edge, 0.35) * mid;
       if (edge > 0.38) { strong += 1; parts.add(Math.floor((x * 8) / w)); }
     }

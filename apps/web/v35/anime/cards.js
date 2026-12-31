@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { isNudeWork } from '../../lib/nudity-gate.js';
 import { isRemovedAny, tagWork } from '../../lib/removed-works.js';
 import { glyph } from '../icons.js';
 import { FORMAT_AR } from '../../lib/anime-meta.js';
@@ -31,7 +32,7 @@ export function createAnimeCards($ctx) {
   }
 
   // عمل حذفه المالك: بطاقته لا تُرسم في أي قائمة (المحفوظ محليًا وسجل المشاهدة لا يمران من AniList)
-  const removedAnime = (m) => isRemovedAny([`anime:${m?.id}`, String(m?.id ?? '')]);
+  const removedAnime = (m) => isRemovedAny([`anime:${m?.id}`, String(m?.id ?? '')]) || isNudeWork(m, { animated: true });
 
   const hideIfRemoved = (c, m) => { if (removedAnime(m)) { c.hidden = true; c.style.display = 'none'; } return c; };
 

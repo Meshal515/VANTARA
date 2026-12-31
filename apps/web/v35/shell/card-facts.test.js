@@ -91,7 +91,7 @@ describe('ما تقوله النافذة', () => {
     expect(net.art).toEqual([2]);
   });
   it('من يمر على ستين عملًا مجهولًا لا يتجاوز حصته من AniList', async () => {
-    for (let i = 100; i < 160; i += 1) await facts.describe(card({ ref: `anime:${i}`, work: { title: 'x' } })).rest();
+    for (let i = 900_100; i < 900_160; i += 1) await facts.describe(card({ ref: `anime:${i}`, work: { title: 'x' } })).rest();
     expect(net.anime.length).toBe(12);
     let t = 0; const ok = budget(2, 1000, () => t);
     expect([ok(), ok(), ok()]).toEqual([true, true, false]);

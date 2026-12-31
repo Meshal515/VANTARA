@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MOTION, WORK_READY_MS, afterMotion, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, paintable, pressPage, readyGate, settleIn, stageIn, swapStage, veil } from './page-motion.js';
+import { MOTION, WORK_READY_MS, afterMotion, bindTabMotion, dockIn, dockOut, dropLead, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, paintable, pressPage, readyGate, settleIn, stageIn, swapStage, veil } from './page-motion.js';
 
 afterEach(() => { finishPageMotion(); vi.unstubAllGlobals(); });
 
@@ -75,19 +75,25 @@ describe('one page transition: the old page never moves, a solid veil covers it,
   // تُرسم فيه. فبُدّل العقد عن قصد: لا شيء يتغير على الشاشة حتى تُبنى الجديدة وتُرسم، ثم حركة واحدة لا يُكتب فيها شيء
   const frame = () => { const q = []; vi.stubGlobal('requestAnimationFrame', (fn) => q.push(fn)); return async (now) => { const all = q.splice(0); for (const fn of all) fn(now); for (let i = 0; i < 6; i++) await Promise.resolve(); }; };
   const paused = () => { const p = page(); p.animate = vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), pause: vi.fn(), play: vi.fn() }; p.anims.push(a); return a; }); return p; };
-  it('while the new page is being built the old one stays exactly as it is, then everything starts in one frame, once the screen is quiet', async () => {
+  // بُدّل عن قصد (31 ديسمبر 2026، مقطع المالك من جواله: «في شيء يضغط على الدخول السلس»): كان كل شيء ينتظر البناء ثم يبدأ معًا، فيقع
+  // البناء كله بين الإصبع وأول إطار (300 إلى 540ms). الستار يبدأ الآن مع اللمسة، والجديدة وحدها تنتظر أن تُبنى وتُرسم.
+  it('while the new page is being built the veil is already covering the old one, which never moves; the new page starts once the screen is quiet, and the veil completes in that same frame', async () => {
     const tick = frame(), a = paused(), b = paused(), gate = readyGate(5000);
     pageOut(a, { gate: gate.promise, doc: doc() }); pageIn(b, { gate: gate.promise, doc: doc() });
-    const veil = () => a.veils[0], started = () => [...veil().anims, ...b.anims].map((x) => x.play.mock.calls.length);
-    expect(track(veil().anims[0], 'opacity')[0]).toEqual([null, 0]); // لا تعتيم قبل الجاهزية
+    const veil = () => a.veils[0], started = () => b.anims.map((x) => x.play.mock.calls.length);
+    expect([track(veil().anims[0], 'opacity'), veil().anims[0].pause.mock.calls.length, a.anims.length]).toEqual([[[null, 0], [null, 1]], 0, 0]);
     await tick(0); await tick(8);
     expect(started().every((n) => n === 0)).toBe(true);
     gate.ready(); await gate.promise; for (let i = 0; i < 6; i++) await Promise.resolve();
     expect([b.anims.length, started().every((n) => n === 0)]).toEqual([2, true]); // الاندفاع جُهّز وهو متوقف
     await tick(100); await tick(340); // إطار تأخر 240ms: الجديدة تُرسم أول مرة
     expect(started().every((n) => n === 0)).toBe(true);
+    expect(veil().anims).toHaveLength(1);
     await tick(348);
-    expect(started()).toEqual([1, 1, 1]);
+    expect([started(), veil().anims.length, track(veil().anims[1], 'opacity').at(-1)]).toEqual([[1, 1], 2, [null, 1]]);
+    // الستار لا يسبق الصفحة: لو زال قبلها، أو بقي بعدها، لاسودّت الشاشة لحظة
+    expect(veil().anims[1].opts.duration).toBe(b.anims[0].opts.duration);
+    expect(track(b.anims[0], 'opacity')).toEqual([[null, UNSEEN], [null, 1]]); // لا انتظار ثانٍ لستار بدأ قبلها
   });
   it('nothing is painted into a page from the first frame of its motion to the last', async () => {
     const tick = frame(), b = paused(), drawn = [];
@@ -141,12 +147,27 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     finishPageMotion();
     expect(shown).toHaveBeenCalledOnce();
   });
-  it('a press leaves nothing on the page: only its card answers, and the build starts after that frame is drawn', async () => {
+  it('the veil starts with the touch itself, the page under it untouched; the leaving page takes that same veil over, it is not restarted', async () => {
     vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
     const a = page();
     await pressPage(a, doc());
-    expect([a.anims, a.veils]).toEqual([[], []]);
+    expect([a.anims, a.veils.length, track(a.veils[0].anims[0], 'opacity')]).toEqual([[], 1, [[null, 0], [null, 1]]]);
+    pageOut(a, { doc: doc() });
+    expect([a.veils.length, a.veils[0].isConnected, a.veils[0].anims.length]).toEqual([1, true, 1]);
+    finishPageMotion();
+    expect(a.veils[0].isConnected).toBe(false);
     expect(pressPage(page(), doc('off'))).toBeNull();
+  });
+  it('a touch that leads nowhere does not leave the screen covered', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      const a = page(), b = page();
+      void pressPage(a, doc()); await vi.advanceTimersByTimeAsync(1500);
+      expect(a.veils[0].isConnected).toBe(false);
+      void pressPage(b, doc()); dropLead(); // القسم بُدّل أو الدرج أُغلق: لا صفحة تغادر
+      expect(b.veils[0].isConnected).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
   it('two moving layers at most: the page and its veil', () => {
     const a = page(); const b = page();

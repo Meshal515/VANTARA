@@ -2,7 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { uncut } from '../clip-text.js';
 import { foldStory } from '../story.js';
-import { detailMarkup, genreNames, isWideMangaArtwork, mangaLook, TABBED_LOOKS } from '../manga-work.js';
+import { detailMarkup, genreNames, mangaLook, TABBED_LOOKS } from '../manga-work.js';
 import { mountDepth } from '../depth.js';
 import { glyph, iconButton } from '../icons.js';
 import { endWorkSession, setTranslation, translationOn } from '../reader-translate.js';
@@ -11,7 +11,7 @@ import { cachedCover, forgetCover, nativeCover, rememberCover } from '../covers.
 import { readTranslateSettings } from '../../lib/translate-settings.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
 import { bandFor } from '../../lib/cover-band.js';
-import { wideOf } from '../../lib/manga-wide.js';
+import { settleWide } from '../../lib/manga-wide.js';
 import { afterMotion, motionActive } from '../page-motion.js';
 import { arriving, whenArrived } from '../arrival.js';
 import { imageLoadingNode } from '../image-loading.js';
@@ -22,6 +22,8 @@ import { paintWorkInsights } from '../work-insights.js';
 import { unifiedLookOn, workStyleOf } from '../appearance.js';
 import { sideDock } from '../side-dock.js';
 
+/** كم ينتظر البنر الرسمي وحده قبل أن يسبقه الغلاف: وصوله في هذا الوقت يقع قبل أن تظهر الصفحة. */
+const WIDE_WAIT_MS = 140;
 export function createWorkPage(ctx) {
   const { CHAPTER_BATCH, STATUS_AR, artFor, bindDetailTabs, clean, closeDetailMenu, decideArt, el, genreAr, mountImage, openProfile, paintDetailMenu, paintDetailTools, paintSimilarTab, ratingFor, refreshLibraryDetail, renderChapters, renderInfo, renderSources, showPage, sync, titleOf, toast, unique, workReady } = ctx;
   // live: art, artStore, currentPage, desktopPointer, q, state, unbindMangaDepth, workShown
@@ -302,28 +304,10 @@ export function createWorkPage(ctx) {
           banner.src = src;
           if (banner.complete && banner.naturalWidth > 0) banner.onload();
         };
-        const paintBanner = (coverSrc) => {
-          const now = ctx.artStore.get(ref) ?? art;
-          if (now.wide && now.banner) {
-            bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art') || bannerBox?.classList.add('mw-ban--art');
-            banner.onload = () => { if (live()) banner.classList.add('ready'); };
-            banner.onerror = () => { if (live()) asCover(coverSrc); };
-            banner.src = cachedCover(now.banner) ?? now.banner;
-            if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
-            return;
-          }
-          asCover(coverSrc);
-          if (lookIs('profile') && ctx.artStore.lacksWide(ref)) askWide();
-        };
-        /** بنره الرسمي يُسأل عنه مرة، ويظهر فوق غلافه حين يُفك. والغلاف لا يتبدل. */
-        const askWide = () => void wideOf(ctx.state.current ?? w).then(async (url) => {
-          if (!url) return void ctx.artStore.widen(ref, null);
-          const wide = new Image();
-          wide.decoding = 'async';
-          wide.src = url;
+        /** صورة عريضة تحل فوق ما هو ظاهر (الغلاف)، بعد أن تُفك وبتلاشٍ واحد. */
+        const lift = async (url) => {
+          const wide = Object.assign(new Image(), { decoding: 'async', src: url });
           await wide.decode();
-          if (!isWideMangaArtwork(wide.naturalWidth, wide.naturalHeight)) return void ctx.artStore.widen(ref, null);
-          ctx.artStore.widen(ref, { url, width: wide.naturalWidth, height: wide.naturalHeight });
           if (!live() || !banner.isConnected) return;
           const old = banner.cloneNode();
           old.removeAttribute('id');
@@ -331,7 +315,29 @@ export function createWorkPage(ctx) {
           banner.classList.remove('ready');
           banner.onload = () => { if (!live()) return; bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art'); banner.classList.add('ready'); setTimeout(() => old.remove(), 420); };
           banner.src = url;
-        }).catch(() => { /* بلا شبكة: الغلاف بنرًا يكفي، ويُسأل في الفتحة القادمة */ });
+        };
+        const paintBanner = (coverSrc) => {
+          const now = ctx.artStore.get(ref) ?? art;
+          if (now.wide && now.banner) {
+            const url = cachedCover(now.banner) ?? now.banner;
+            bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art') || bannerBox?.classList.add('mw-ban--art');
+            banner.onload = () => { if (live()) banner.classList.add('ready'); };
+            banner.onerror = () => { if (live()) asCover(coverSrc); };
+            banner.src = url;
+            if (banner.complete && banner.naturalWidth > 0) return void banner.classList.add('ready');
+            // لم يصل والصفحة تدخل: الغلاف بنرًا إلى أن يصل فوقه. كان مكانه أسود ثانية كاملة (مقطع المالك من جواله، 31 ديسمبر 2026)
+            setTimeout(() => {
+              if (!live() || !banner.isConnected || banner.classList.contains('ready') || bannerBox?.classList.contains('mw-ban--cover')) return;
+              asCover(coverSrc);
+              void lift(url).catch(() => { /* الغلاف يكفي */ });
+            }, WIDE_WAIT_MS);
+            return;
+          }
+          asCover(coverSrc);
+          if (lookIs('profile') && ctx.artStore.lacksWide(ref)) askWide();
+        };
+        /** بنره الرسمي يُسأل عنه مرة، ويظهر فوق غلافه حين يُفك. والغلاف لا يتبدل. */
+        const askWide = () => void settleWide(ctx.artStore, ref, ctx.state.current ?? w).then((url) => url && lift(url)).catch(() => { /* بلا شبكة: الغلاف بنرًا يكفي، ويُسأل في الفتحة القادمة */ });
         const fallbackToMount = () => {
           ctx.artStore.failed(ref);
           // غلاف عمل غادرته لا يفتح بوابة انتقال العمل الجديد

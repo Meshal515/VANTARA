@@ -343,16 +343,14 @@
 .v35 .ms { position: relative; cursor: pointer; }
 .v35 .ms-art { position: absolute; inset: 0 0 auto; height: calc(var(--top-h) + var(--safe-top) + 214px); overflow: hidden; overflow: clip; isolation: isolate; }
 .v35 .ms-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--hl-bg) 2%, rgb(var(--ink) / 0.5) 34%, transparent 66%), linear-gradient(to bottom, rgb(var(--ink) / 0.62), transparent 112px); }
-.v35 .ms-pic, .v35 .ms-amb { position: absolute; inset: 0; background: var(--bg); overflow: hidden; }
+.v35 .ms-pic { position: absolute; inset: 0; background: var(--bg); overflow: hidden; }
 .v35 .ms-pic { will-change: transform, opacity; }
 .v35 .ms-wide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
-.v35 .ms-wall { position: absolute; inset: -22% -8%; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); align-content: start; gap: var(--sp-8); transform: rotate(-7deg); }
-.v35 .ms-wall img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-sm); background: var(--surface-2); }
-.v35 .ms-wall img:nth-child(even) { transform: translateY(-16%); }
 .v35 .ms-shade { position: absolute; inset: 0; background: rgb(var(--ink)); opacity: 0; }
-/* بلا صورة رسمية: غلافه نفسه يمتد خلفه، بضبابية تخفي صغره ولا تمحو شكله. ربع المقاس ثم تكبير: كلفة أقل بستة عشر */
-.v35 .ms-amb img { position: absolute; left: 0; top: 0; width: 25%; height: 25%; object-fit: cover; object-position: 50% 24%; transform-origin: 0 0; transform: scale(4); filter: blur(1.6px) saturate(1.1); opacity: 0.72; }
-.v35 .ms-amb > :not(img) { display: none; }
+/* غلافه نفسه بنرًا: بعرضه كله وبحدّته، ومقطعه من cover-band.js */
+.v35 .ms-band { position: absolute; inset: 0; }
+.v35 .ms-band > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% var(--band-y, 18%); }
+.v35 .ms-band > :not(img) { display: none; }
 .v35 .ms-lift { position: relative; padding: calc(var(--top-h) + var(--safe-top) + 106px) var(--gutter) 0; }
 .v35 .ms-body { display: grid; grid-template: 'cover text' auto 'acts acts' auto / 116px minmax(0, 1fr); column-gap: var(--sp-16); align-items: end; cursor: default; }
 /* بلا all: unset: كان يلغي .flow-off فيظهر غلاف العمل المجاور فوق غلاف هذا */

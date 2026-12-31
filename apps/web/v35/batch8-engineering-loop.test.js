@@ -237,7 +237,8 @@ describe('Batch 8 Engineering Loop — Works, Latest Hub, Updates View, Shell Up
       const actual = await importOriginal();
       return {
         ...actual,
-        browse: vi.fn(() => new Promise((r) => {
+        // القائمة تُطلب حيةً من المصادر (live-listing.js)، لا مجموعةً بعد أبطئها
+        browseLive: vi.fn(() => new Promise((r) => {
           callIdx += 1;
           if (callIdx === 1) resolveFirst = r;
           else resolveSecond = r;

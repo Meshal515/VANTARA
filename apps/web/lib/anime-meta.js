@@ -1,4 +1,4 @@
-import { ecchiAnime } from './adult-filter.js';
+import { isNudeWork } from './nudity-gate.js';
 import { isRemovedAny } from './removed-works.js';
 import { officialArt } from './official-art.js';
 import { anilistFetch } from './anilist.js';
@@ -83,7 +83,7 @@ export function airedEpisodes(m) {
 export function normalize(m) {
   if (!m || m.isAdult) return null;
   // عمل حذفه المالك من التطبيق: لا يظهر في أي قائمة ولا بحث ولا تفاصيل
-  if (isRemovedAny([`anime:${m.id}`, String(m.id)])) return null;
+  if (isRemovedAny([`anime:${m.id}`, String(m.id)]) || isNudeWork(m, { animated: true, anilist: m.id })) return null;
   return {
     id: m.id,
     idMal: m.idMal ?? null,
@@ -159,14 +159,14 @@ export function airingWeek(past, upcoming, { minPopularity = 3000 } = {}) {
 export const meccaDay = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 
 const list = (page) => (page?.media ?? []).map(normalize).filter(Boolean);
-/** ما يُعرض على الشخص من عندنا: بلا إيتشي (adult-filter.js). ما بحث عنه أو أضافه لمكتبته لا يمر من هنا. */
-export const shown = (items) => (items ?? []).filter((m) => !ecchiAnime(m));
+/** المحفوظ على الجهاز قبل أن يدخل عمل سجلَّ العري (nudity-gate.js) لا يمر على normalize من جديد: يُنظَّف هنا. */
+export const shown = (items) => (items ?? []).filter((m) => !isNudeWork(m, { animated: true, anilist: m?.id }));
 /** رئيسية محفوظة قبل القاعدة: تُنظَّف قبل أن تُرسم. */
 export const cleanHome = (home) => (home ? { ...home, ...Object.fromEntries(['hero', 'trending', 'season', 'popular', 'top', 'latest', 'week'].filter((k) => Array.isArray(home[k])).map((k) => [k, shown(home[k])])) } : home);
 
 /** يفكّ ردّ الرئيسية إلى قوائم جاهزة للعرض. */
 export function parseHome(data) {
-  const trending = shown(list(data?.trending));
+  const trending = list(data?.trending);
   return cleanHome({
     // البانر يحتاج صورة عريضة: ما بلا بانر لا يصلح للواجهة الأولى
     hero: trending.filter((m) => m.banner).slice(0, 7),
@@ -187,7 +187,7 @@ export function parseDetail(data) {
     .filter((e) => e.node?.type === 'ANIME' && RELATION_AR[e.relationType])
     .map((e) => ({ ...normalize(e.node), relation: RELATION_AR[e.relationType] }))
     .filter((m) => m.id);
-  const recommendations = shown((media.recommendations?.nodes ?? []).map((n) => normalize(n.mediaRecommendation)).filter(Boolean));
+  const recommendations = (media.recommendations?.nodes ?? []).map((n) => normalize(n.mediaRecommendation)).filter(Boolean);
   // «من نفس العالم» في أنماط الصفحة: الأعمال المرتبطة كلها أنمي ومانجا (لا الأغاني ولا ظهور الشخصيات)،
   // بنوع العلاقة والصيغة؛ relations أعلاه تبقى كما هي للصفحة الأساسية
   const world = (media.relations?.edges ?? [])
@@ -399,7 +399,7 @@ export async function searchAnime({ search, genre, page = 1 } = {}, opts = {}) {
   const reqOpts = { priority: 'user', ...opts, deadline };
   const data = await request(SEARCH_QUERY, { search: search || undefined, genre: genre || undefined, page }, reqOpts);
   const q = String(search ?? '').trim();
-  const items = q ? list(data?.Page) : shown(list(data?.Page));
+  const items = list(data?.Page);
   if (items.length || page !== 1 || !q || opts.signal?.aborted || (deadline != null && Date.now() >= deadline)) {
     return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
   }
@@ -480,7 +480,7 @@ export async function discoverAnime(filters = {}, opts = {}) {
   const reqOpts = { priority: 'user', ...opts, deadline };
   const data = await request(DISCOVER_QUERY, vars, reqOpts);
   const q = String(filters.search ?? '').trim();
-  const items = q ? list(data?.Page) : shown(list(data?.Page));
+  const items = list(data?.Page);
   if (items.length || (vars.page ?? 1) !== 1 || !q || opts.signal?.aborted || (deadline != null && Date.now() >= deadline)) {
     return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
   }

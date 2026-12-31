@@ -3,7 +3,8 @@
  * الصفحات القديمة الثلاث باقية بكودها حتى يعتمد المالك: `vantara.discover.legacy = 1` يعيدها للمقارنة.
  */
 import { getAddonRuntime } from '../../addons/runtime.js';
-import { fromAnilist, imdbScene, mangaWork, seasonNow } from '../../lib/discover-feed.js';
+import { fromAnilist, imdbScene, mangaWork, savedFeed, seasonNow } from '../../lib/discover-feed.js';
+import { aliasMap } from '../../lib/manga-alias-store.js';
 import { recentStore } from '../../lib/recent-searches.js';
 import { anilistIdOf } from '../../lib/addon-anime.js';
 import { libraryShelves } from '../library-model.js';
@@ -103,10 +104,24 @@ export function createDiscoverShell(ctx) {
         genres: m.genres, averageScore: m.score ? m.score * 10 : null, seasonYear: m.year, format: m.format, episodes: m.episodes, status: m.status,
       }, { search: true })).filter(Boolean);
     },
-    sourceManga: (term, alive) => (available() ? browseLive({ query: term }, () => {}, { shouldContinue: alive }).then((r) => (r?.items ?? []).filter((w) => !isAdult(w._work)).map((w) => ({
-      kind: 'manga', ref: String(w.id), title: ctx.titleOf(w), cover: w.coverImage?.extraLarge ?? w.coverImage?.large ?? w._work?.thumbnailUrl, small: w.coverImage?.large ?? w._work?.thumbnailUrl,
-      wide: w.wideBanner ?? null, genres: w.genres ?? [], score: null, year: null, form: 'مانجا', work: w,
-    })).filter((x) => x.cover)) : Promise.resolve([])),
+    /** أسماء يعرفها الجهاز بلا طلب: رئيسيتك وسجلك ومكتبتك وقاموس الأسماء (lib/near-names.js: «هل تقصد»). */
+    knownNames: () => [
+      ...Object.values(ctx.state.home ?? {}).flatMap((l) => (Array.isArray(l) ? l.map((w) => ctx.titleOf(w)) : [])), ...['library', 'work_views'].flatMap((k) => rows(k).map((r) => r.series_title)),
+      ...Object.values(savedFeed() ?? {}).flatMap((l) => (Array.isArray(l) ? l.map((x) => x?.title) : [])), ...[...aliasMap().values()].flat(),
+    ].filter((n) => typeof n === 'string' && n),
+    /**
+     * بحث مصادرك المركّبة، وهو أساس بحث المانجا (المالك، 31 ديسمبر 2026: «ما نعتمد على أنيليست في المانجا، المصادر»). `onPart` مع أول مصدر
+     * يرد وكل ما بعده: كانت نتائجها كلها تنتظر أبطأ مصدر (20 ثانية). null: لم يرد مصدر واحد. قائمة فارغة: سُئلت ولا شيء بهذا الاسم.
+     */
+    sourceManga: async (term, alive, onPart = () => {}) => {
+      if (!available()) return null;
+      const cards = (items) => (items ?? []).filter((w) => !isAdult(w._work)).map((w) => ({
+        kind: 'manga', ref: String(w.id), title: ctx.titleOf(w), cover: w.coverImage?.extraLarge ?? w.coverImage?.large ?? w._work?.thumbnailUrl, small: w.coverImage?.large ?? w._work?.thumbnailUrl,
+        wide: w.wideBanner ?? null, genres: w.genres ?? [], score: null, year: null, form: 'مانجا', work: w,
+      })).filter((x) => x.cover);
+      const r = await browseLive({ query: term }, ({ items }) => { const list = cards(items); if (list.length) onPart(list); }, { shouldContinue: alive });
+      return !r?.items?.length && !r?.okSources ? null : cards(r.items);
+    },
     openSearch: () => search.open({ world: world.state().world }),
   };
   let search = null;

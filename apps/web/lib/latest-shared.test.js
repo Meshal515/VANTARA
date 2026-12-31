@@ -5,6 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { device, json, offline, realServer, settle } from '../test-support/real-sync.js';
 
+/** أرقام أعمال وهمية فوق أرقام AniList الحقيقية: رقم صغير عشوائي قد يكون عملًا في سجل العري (nudity-gate.js) فلا يظهر. */
+const FAKE = 900_000;
+
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const TEAMX = 'eu.kanade.tachiyomi.extension.ar.teamx';
 const SWAT = 'eu.kanade.tachiyomi.extension.ar.mangaswat';
@@ -33,7 +36,7 @@ async function member(server, name) {
 }
 
 function release(section, n, at, { sources, dated = true, title } = {}) {
-  const work = { manga: `ext:work ${n}`, anime: `anime:${n}`, cinema: `cinema:tt${n}` }[section];
+  const work = { manga: `ext:work ${n}`, anime: `anime:${FAKE + n}`, cinema: `cinema:tt${n}` }[section];
   const unit = section === 'manga' ? { kind: 'chapter', season: null, number: 7, id: `${work}|c:7` }
     : section === 'anime' ? { kind: 'episode', season: null, number: 7, id: `${work}|e:7` }
       : { kind: 'episode', season: 2, number: 7, id: `${work}|s2e:7` };
@@ -596,7 +599,7 @@ describe('التطبيق يُقتل بعد كل كتابة بعينها', () => 
     return out;
   }
   const official = (server, n, at) => server.db.prepare(`INSERT INTO update_events (id, work, section, kind, season, number, title, cover, at, published_at, first_seen_at, updated_at, observed_advance, sources, timeline_visible)
-    VALUES (?, ?, 'anime', 'episode', NULL, 1, ?, NULL, ?, ?, ?, 1, 1, '[{"s":"anilist"}]', 1)`).run(`anime:${n}|e:1`, `anime:${n}`, `work ${n}`, at, at, at);
+    VALUES (?, ?, 'anime', 'episode', NULL, 1, ?, NULL, ?, ?, ?, 1, 1, '[{"s":"anilist"}]', 1)`).run(`anime:${FAKE + n}|e:1`, `anime:${FAKE + n}`, `work ${n}`, at, at, at);
 
   /** لكل نقطة موت: جهاز جديد، سحب يُقتل، ثم سحوبات سليمة حتى يستقر. الناتج عدد ما عنده، ويجب أن يساوي الكل. */
   async function everyCut(who, total, run, { before = null } = {}) {
@@ -635,7 +638,7 @@ describe('التطبيق يُقتل بعد كل كتابة بعينها', () => 
     const now = Date.now(), { mirrorServer, migrateLatest } = await import('./latest-migrate.js');
     for (let n = 1; n <= 350; n += 1) official(server, n, now - n * 60_000);
     const who = await member(server, 'reader');
-    const own = { id: 'anime:3|e:1', work: 'anime:3', section: 'anime', kind: 'episode', season: null, number: 1, title: 'work 3', cover: null, at: now - 3 * 60_000, publishedAt: now - 3 * 60_000, firstSeenAt: now, observedAdvance: true, sources: [{ s: 'anilist' }] };
+    const own = { id: `anime:${FAKE + 3}|e:1`, work: `anime:${FAKE + 3}`, section: 'anime', kind: 'episode', season: null, number: 1, title: 'work 3', cover: null, at: now - 3 * 60_000, publishedAt: now - 3 * 60_000, firstSeenAt: now, observedAdvance: true, sources: [{ s: 'anilist' }] };
     const mirrored = await everyCut(who, 350, (app, store) => mirrorServer({ store, send: app.send, section: 'anime' }), { before: (app) => app.store.putEvents([own], { origin: 'local' }) });
     expect(mirrored.lost).toEqual([]);
     expect(mirrored.cuts).toBeGreaterThan(5);
@@ -664,7 +667,7 @@ describe('الأنمي والسينما من القواعد الرسمية (upda
   it('غياب أطول من خمس صفحات: ما بين الجديد والمعروف يُكمل في المرة التالية ولا يبقى فجوة للأبد', async () => {
     const server = await realServer();
     const add = (n, at) => server.db.prepare(`INSERT INTO update_events (id, work, section, kind, season, number, title, cover, at, published_at, first_seen_at, updated_at, observed_advance, sources, timeline_visible)
-      VALUES (?, ?, 'anime', 'episode', NULL, ?, ?, NULL, ?, ?, ?, 1, 1, '[{"s":"anilist"}]', 1)`).run(`anime:${n}|e:1`, `anime:${n}`, 1, `work ${n}`, at, at, at);
+      VALUES (?, ?, 'anime', 'episode', NULL, ?, ?, NULL, ?, ?, ?, 1, 1, '[{"s":"anilist"}]', 1)`).run(`anime:${FAKE + n}|e:1`, `anime:${FAKE + n}`, 1, `work ${n}`, at, at, at);
     const now = Date.now();
     add(1, now - 30 * DAY);
     const who = await member(server, 'reader');

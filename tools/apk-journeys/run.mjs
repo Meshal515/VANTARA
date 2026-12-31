@@ -35,7 +35,8 @@ import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSo
 import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
 import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
 import { clearDownloads, plantDownloads, readDownloads } from './ag2-downloads-stage.mjs';
-import { coverBand } from './band-stage.mjs';
+import { coverBand, sceneBand } from './band-stage.mjs';
+import { longList } from './long-stage.mjs';
 import { closeEntryStage, runFacesFirst, runJoinAndInvite, runNoJump } from './ag2-entry-stage.mjs';
 import { flipThenTouch, reach } from './reach-stage.mjs';
 import { slowSeam } from './line-stage.mjs';
@@ -1551,6 +1552,13 @@ await journey('ما ظهر لا يغيب ثم يعود (31 ديسمبر): فتح
 });
 
 await journey('الغلاف بنرًا (31 ديسمبر): عمل بلا بنر رسمي غلافه حاد بعرض الشاشة ورأسه ظاهر بلا ضباب، ومن له بنر يُرى بنره', () => coverBand({ home: mangaHome }));
+
+await journey('«المشهد» (31 ديسمبر): بنر رئيسية المانجا فيه صورة حادة دائمًا، بنر العمل أو غلافه، لا سواد ولا ضباب', () => sceneBand({ home: mangaHome }));
+
+await journey('قائمة طويلة (31 ديسمبر): «كل الأعمال» من الجهاز فورًا، والستار مع اللمسة، والرجوع إلى 300 بطاقة بلا تجمّد وإلى موضعه، وما في سجل العري لا يُرى', async () => {
+  const page = await mangaHome();
+  return longList({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
+});
 
 await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
   const page = await homePage();

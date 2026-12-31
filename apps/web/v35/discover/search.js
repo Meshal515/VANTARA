@@ -4,6 +4,7 @@
  */
 import { weaveSeen, whenArrived, whenStill } from '../arrival.js';
 import { GENRES, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
+import { nearNames } from '../../lib/near-names.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
 export function createSearchPage(ctx) {
@@ -110,14 +111,16 @@ export function createSearchPage(ctx) {
     paintResults();
     let own = null, listed = quiet ? groups.manga : undefined;
     // مصادرك تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا بترتيبها، والعمل الواحد بطاقة واحدة
-    const manga = () => (own ? rankResults(q0, withSources(listed ?? [], own)) : listed);
+    const manga = () => (own?.length ? rankResults(q0, withSources(listed ?? [], own)) : own && listed === null ? [] : listed);
     const put = (w, list) => {
       if (!live() || (list === null && groups[w]?.length && quiet)) return;
       if (w === 'manga') listed = list;
       groups[w] = w === 'manga' ? manga() : list;
       paintResults();
     };
-    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (!live() || !extra?.length) return; own = extra; groups.manga = manga(); paintResults(); }).catch(() => {});
+    // مصادرك أولًا: ما يرد به أسرعها يظهر فورًا، ولو لم يرد AniList بعد أو رفض. وفارغة: سُئلت ولم تجد، وهذا جواب لا «تعذّر»
+    const fromSources = (list) => { if (!live() || !list) return; own = list; groups.manga = manga(); paintResults(); };
+    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then(fromSources).catch(() => {});
     if (!quiet) saying = setTimeout(() => { if (!live()) return; for (const w of Object.keys(groups)) groups[w] ??= null; paintResults(); }, SAY_MS);
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
     if (live()) clearTimeout(saying);
@@ -148,6 +151,13 @@ export function createSearchPage(ctx) {
     best.side.replaceChildren(cover, copy);
     best.win.set(x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover);
     return best.node;
+  }
+  /** «هل تقصد»: لمسة تبحث بالاسم الصحيح. */
+  function guesses(names) {
+    const s = section('dw-ask', 'هل تقصد'), box = el('div', 'dw-ask-list');
+    for (const n of names) box.append(Object.assign(parts.btn('dw-ask-b', null, () => { ui.input.value = n; setQuery(n, { now: true }); }), { textContent: n }));
+    s.append(box);
+    return s;
   }
   let told = null; // «تعذّر» المعروضة الآن: إعادة صامتة فشلت مثلها لا تعيد رسمها، فزرها لا يُستبدل تحت الإصبع
   function paintResults() {
@@ -185,13 +195,15 @@ export function createSearchPage(ctx) {
     }
     if (!wait && !total) {
       // لا نتائج، ولا اتصال: قول واضح وطريق للخروج، ثم ما يُفتح بلمسة. لا عمود ضيق وفراغ تحته
-      const down = shown.every((w) => groups[w] === null), says = down ? `${world}|${query}` : null;
+      const near = nearNames(query, ctx.knownNames?.() ?? []), down = shown.every((w) => groups[w] === null) && !near.length, says = down ? `${world}|${query}` : null;
       if (says && says === told && ui.results.querySelector('.dw-note')) return;
       told = says;
       out.splice(0, out.length, ...(elsewhere.length ? [out.at(-1)] : []));
       out.unshift(down
         ? parts.note('تعذّر البحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
+        : near.length ? parts.note(`لم نجد «${query}»`, 'أقرب ما نعرفه إلى ما كتبت:')
         : parts.note(`لم نجد «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `لا شيء بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
+      if (near.length && !down) out.splice(1, 0, guesses(near));
       const hot = trending(down ? 'من آخر زيارة' : 'أو ابدأ من الرائج');
       if (hot) out.push(hot);
     }

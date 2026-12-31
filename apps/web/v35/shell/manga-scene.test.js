@@ -2,15 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { aimOf, scenesFor } from './manga-scene.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
-const none = async () => [];
 const URL1 = 'https://s4.anilist.co/file/anilistcdn/media/manga/banner/105398-x.jpg';
 
 describe('مشهد بنر المانجا لعمل لا يحمله مصدره', () => {
   it('يُسأل عنه مرة، ومن لا مشهد له لا يُسأل عنه كل فتح', async () => {
     const storage = memory(), ask = vi.fn(async (names) => new Map(names.map((n) => [n, { art: n === 'Solo Leveling' ? { banner: URL1 } : null }])));
-    const first = await scenesFor(['Solo Leveling', 'عمل مجهول'], { storage, ask, volumes: none, now: 1 });
+    const first = await scenesFor(['Solo Leveling', 'عمل مجهول'], { storage, ask, now: 1 });
     expect([Boolean(first.get('Solo Leveling').src), first.get('عمل مجهول').src]).toEqual([true, null]);
-    await scenesFor(['Solo Leveling', 'عمل مجهول'], { storage, ask, volumes: none, now: 2 });
+    await scenesFor(['Solo Leveling', 'عمل مجهول'], { storage, ask, now: 2 });
     expect(ask).toHaveBeenCalledTimes(1);
     await scenesFor(['Solo Leveling'], { storage, ask, now: 40 * 86_400_000 });
     expect(ask).toHaveBeenCalledTimes(2);
@@ -27,11 +26,14 @@ describe('مشهد بنر المانجا لعمل لا يحمله مصدره', (
     expect([left.x < 0.2, right.x > 0.85, left.dim > 0.3, right.dim]).toEqual([true, true, true, 0]);
     expect(aimOf(paint(() => 40), w, h, 1).x).toBe(0.5);
   });
-  it('عمل بلا بنر ولا لأقاربه: أغلفة مجلداته، وغلاف واحد لا يصنع جدارًا، ومن له بنر لا يُسأل عن مجلداته', async () => {
-    const ask = async (names) => new Map(names.map((n) => [n, { art: { id: 7, banner: n === 'له بنر' ? URL1 : null } }])), volumes = vi.fn(async (t) => (t === 'له مجلدات' ? ['a', 'b', 'c'] : ['a']));
-    const got = await scenesFor(['له بنر', 'له مجلدات', 'غلاف واحد'], { storage: memory(), ask, volumes });
-    expect([got.get('له بنر').wall, got.get('له مجلدات').wall, got.get('غلاف واحد').wall]).toEqual([[], ['a', 'b', 'c'], []]);
-    expect(volumes.mock.calls.map((c) => c[0])).toEqual(['له مجلدات', 'غلاف واحد']);
-    expect(volumes.mock.calls[0][1]).toEqual({ officialId: 7 });
+  it('وجوه على طرف الشريط تغلب وسطًا كثير الخطوط بلا رؤوس (شريط Jujutsu Kaisen الرسمي)، والفراء الأبيض ليس بشرة', () => {
+    const w = 96, h = 20, px = new Uint8ClampedArray(w * h * 4), put = (x, y, c) => px.set([...c, 255], (y * w + x) * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      put(x, y, (x * 7 + y * 3) % 5 ? [30, 12, 14] : [70, 20, 24]);
+      if (x > 38 && x < 56 && y > 9) put(x, y, (x + y) % 3 ? [255, 252, 234] : [10, 10, 10]); // باندا في الوسط
+      if (x > 78 && x < 86 && y > 6 && y < 14) put(x, y, (x + y) % 3 ? [250, 220, 190] : [18, 10, 10]); // وجه على اليمين
+    }
+    const { x } = aimOf(px, w, h, 0.29), at = x * (w - Math.round(w * 0.29));
+    expect([at < 79, at + w * 0.29 > 85]).toEqual([true, true]);
   });
 });

@@ -173,6 +173,7 @@ const save = (page, props) => {
 const UNSEEN = 0.004;
 const SHOW = Object.freeze([{ v: UNSEEN }, { v: UNSEEN, offset: 0.3 }, { v: 1 }]);
 const COVER = Object.freeze([{ v: 0 }, { v: 1, offset: 0.4 }, { v: 1 }]);
+const SOON = Object.freeze({ ...TIMING, duration: MS * 0.7 });
 const PUSH = Object.freeze([{ v: DEPTH }, { v: DEPTH, offset: 0.3 }, { v: 1 }]);
 const back$ = (track) => track.map((_, i, all) => { const { v, offset } = all[all.length - 1 - i]; return offset === undefined ? { v } : { v, offset: 1 - offset }; });
 /** المسار من قيمة ظاهرة الآن (قُوطعت حركة قبله): ما ينتظر في أوله يبدأ فورًا. */
@@ -208,9 +209,9 @@ function planPush(page) {
   const plan = motionUnits(page).map((u) => [u, u.getBoundingClientRect()]).filter(([u, r]) => u.animate && r.width && r.height && (!vh || (r.bottom > 0 && r.top < vh)));
   return { o, plan };
 }
-function push(page, track, { o, plan } = planPush(page)) {
+function push(page, track, { o, plan } = planPush(page), timing = TIMING) {
   pushes.set(page, plan.map(([u]) => u));
-  return plan.map(([u, r]) => u.animate(keys(track, (s) => ({ scale: String(s), translate: `${((1 - s) * (o.x - r.left - r.width / 2)).toFixed(2)}px ${((1 - s) * (o.y - r.top - r.height / 2)).toFixed(2)}px` })), TIMING));
+  return plan.map(([u, r]) => u.animate(keys(track, (s) => ({ scale: String(s), translate: `${((1 - s) * (o.x - r.left - r.width / 2)).toFixed(2)}px ${((1 - s) * (o.y - r.top - r.height / 2)).toFixed(2)}px` })), timing));
 }
 
 /** ستار بلون الخلفية بين الصفحتين، بمكان الصفحة وحدها (الشريط الجانبي على الكمبيوتر خارجه). واحد في كل وقت. */
@@ -229,11 +230,51 @@ function curtain(page, r) {
 }
 
 /**
+ * الستار يبدأ مع اللمسة نفسها، على المؤلِّف، والصفحة الجديدة تُبنى تحته. كان البناء أولًا ثم انتظار الهدوء ثم الحركة، فكل ثقل البناء
+ * يقع بين الإصبع وأول إطار: 300ms من قائمة قصيرة و540 من طويلة على جوال المالك («في شيء يضغط على الدخول السلس»، 31 ديسمبر
+ * 2026). وNuvio، مرجعه في السلاسة، يحرك القديمة لحظة اللمسة ويبني خلف الحركة. منحناه سريع في أوله ثم يطول، فلا يقف نصف معتم مهما
+ * تأخر البناء، ولا يسودّ قبل أن تحضر الجديدة إلا إن تأخرت نصف ثانية.
+ */
+const LEAD = Object.freeze({ duration: 520, easing: 'cubic-bezier(0.16, 0.6, 0.3, 1)', fill: 'both' });
+/** صفحة طُلبت ولم تأتِ (عمل حُذف، طلب سبقه غيره): الستار لا يبقى على الشاشة. */
+const LEAD_LIMIT = 1200;
+let lead = null;
+function startLead(page, r = page.getBoundingClientRect(), now = 0) {
+  const veil = curtain(page, r);
+  if (!veil) return null;
+  const mine = { page, veil, late: 0, motion: veil.node.animate([{ opacity: now }, { opacity: 1 }], LEAD) };
+  mine.late = setTimeout(() => { if (lead === mine) dropLead(true); }, LEAD_LIMIT);
+  return (lead = mine);
+}
+/** يُسلَّم الستار الجاري للصفحة المغادرة كما هو، بلا إعادة بدء. */
+function takeLead(page) {
+  const mine = lead?.page === page && lead.veil.node.isConnected !== false ? lead : null;
+  if (lead) clearTimeout(lead.late);
+  if (lead && !mine) lead.veil.remove();
+  lead = null;
+  return mine;
+}
+/** لا صفحة تغادر بعده: يُزال، و`soft` يخفت أولًا (شيء ما زال تحته يُرى). */
+export function dropLead(soft = false) {
+  const mine = lead;
+  if (!mine) return;
+  clearTimeout(mine.late);
+  lead = null;
+  if (!soft) return mine.veil.remove();
+  const node = mine.veil.node, now = Number(globalThis.getComputedStyle?.(node)?.opacity ?? 1);
+  node.animate([{ opacity: now }, { opacity: 0 }], { duration: 180, easing: EASE, fill: 'both' });
+  setTimeout(mine.veil.remove, 200);
+}
+/** هل سبق الستارُ الصفحةَ الداخلة؟ فلا تنتظره، وتظهر من أول إطار لها. */
+let led = false;
+
+/**
  * جواب الضغطة هو البطاقة نفسها وهي تنضغط (‎:active)، ويُرسم إطارها قبل أن يبدأ البناء. كان نصف تعتيم على الصفحة كلها يبقى معلقًا حتى
  * تجهز الجديدة: 0.8 ثانية على جوال المالك، فبدا الدخول واقفًا (31 ديسمبر 2026). يعيد وعدًا يُوفى بعد ذلك الإطار، أو null بلا حركة.
  */
 export function pressPage(page, doc = globalThis.document) {
   if (!page?.animate || !page.before || motionReduced(doc) || active.has(page) || typeof globalThis.requestAnimationFrame !== 'function' || doc?.hidden) return null;
+  startLead(page);
   return new Promise((done) => { const late = setTimeout(done, 60); globalThis.requestAnimationFrame(() => { clearTimeout(late); setTimeout(done, 0); }); });
 }
 
@@ -297,12 +338,20 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
   // بلا transform ولا contain عليها، فأشرطتها الثابتة تبقى على الشاشة كما هي دون أي تثبيت يدوي.
   Object.assign(page.style, { position:'fixed', top: `${finalTop}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${boxHeight}px`, minHeight: '0', overflow: 'hidden' });
   page.scrollTop = targetScroll;
-  const veil = curtain(page, r);
+  // الفتح: ستاره بدأ مع اللمسة، أو يبدأ الآن والجديدة تُبنى (لا مع انتهاء بنائها). وبلا انتظار (لا إطارات) يبدآن معًا كما كانا
+  const ahead = back || still ? null : takeLead(page) ?? (typeof globalThis.requestAnimationFrame === 'function' && !doc?.hidden ? startLead(page, r, visual?.cover ?? 0) && takeLead(page) : null);
+  if (!back) led = Boolean(ahead);
+  const veil = ahead?.veil ?? curtain(page, r);
   if (back) page.classList.add('page-over');
   // المغطّاة تبدأ من مقدار ما يغطيها الآن، والذاهبة من شفافيتها ومقياسها: لا قفزة عند المقاطعة
   const animations = back
     ? [fade(page, from(back$(SHOW), visual?.opacity)), ...(plan ? push(page, from(back$(PUSH), visual?.scale), plan) : []), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
-    : veil ? [fade(veil.node, from(COVER, visual?.cover))] : [];
+    : veil && !ahead ? [fade(veil.node, from(COVER, visual?.cover))] : [];
+  // بدأت الجديدة: يكتمل الستار أمامها من حيث وصل، وينتهي معها في إطار واحد (لو سبقته لنزلت تحته فاسودّت الشاشة لحظة)
+  const finish = ahead ? () => {
+    const a = fade(veil.node, from(COVER, Number(globalThis.getComputedStyle?.(veil.node)?.opacity ?? 0) || 0.02), SOON), stop = active.get(page);
+    a.onfinish = () => stop?.();
+  } : null;
   track(page, animations, () => {
     veil?.remove();
     page.classList.remove('page-out', 'page-over'); restore(); page.scrollTop = previousScroll;
@@ -310,7 +359,7 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
     // ما أوقفناه وما زال متوقفًا وحده يكمل: حركة ألغاها CSS أثناء المغادرة (هيكل انتهى انتظاره) تصير idle، وتشغيلها من جديد
     // كان يحييها بلا نهاية على عنصر يُحذف، فتبقى صفحة العمل كلها في الذاكرة
     for (const a of frozen) if (a.playState === 'paused' && a.effect?.target?.isConnected) a.play();
-  }, gate, null, null, back ? BACK_MS : SETTLE_MS);
+  }, gate, null, finish, back ? BACK_MS : SETTLE_MS);
 }
 /**
  * الصفحة الداخلة تبقى في تدفق المستند (لا تُثبَّت): تمرير الجذر وخطوطه الزمنية وأشرطتها الثابتة تعمل من أول إطار.
@@ -325,8 +374,11 @@ export function pageIn(page, { back = false, alone = false, still = false, gate 
     return void track(page, [], () => { page.classList.remove('page-under'); }, gate, null, null, BACK_MS);
   }
   page.classList.add('page-in');
-  const start = (track, now) => (alone ? [track[0], track.at(-1)] : from(track, now));
-  track(page, [fade(page, start(SHOW, seen?.opacity))], () => { page.classList.remove('page-in'); }, gate, still ? null : () => push(page, start(PUSH, seen?.scale)));
+  const ready = alone || (led && !still);
+  led = false;
+  // ما كان من المدة انتظارًا للستار قد مضى قبلها: ظهورها هو نفسه، بلا الانتظار
+  const start = (track, now) => (ready ? (now == null ? [track[0], track.at(-1)] : [{ v: now }, track.at(-1)]) : from(track, now)), timing = ready && !alone ? SOON : TIMING;
+  track(page, [fade(page, start(SHOW, seen?.opacity), timing)], () => { page.classList.remove('page-in'); }, gate, still ? null : () => push(page, start(PUSH, seen?.scale), undefined, timing));
 }
 
 /**

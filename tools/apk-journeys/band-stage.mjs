@@ -48,3 +48,26 @@ export async function coverBand({ home }) {
   if (bad.length) throw new Error(bad.join('\n'));
   return out;
 }
+
+/** «المشهد» في رئيسية المانجا: كل عمل فيه صورة حادة تملأ البنر، غلافه أو بنره الرسمي. كان أسود لعمل تعذّر بنره وضبابًا لعمل بلا بنر. */
+export async function pickScene() {
+  const { patchAppearance } = await import('/v35/appearance.js');
+  globalThis.sessionStorage.setItem('journey.band', JSON.stringify({ art: localStorage.getItem('vantara.art.v1'), look: localStorage.getItem('vantara.appearance.v1') }));
+  patchAppearance((a) => ({ ...a, homes: { ...(a.homes ?? {}), manga: 'scene' } }));
+}
+export function readScene() {
+  const box = document.querySelector('#hero .ms-art'), r = box?.getBoundingClientRect();
+  if (!r) return null;
+  const drawn = [...box.querySelectorAll('.ms-pic img')].filter((n) => { const b = n.getBoundingClientRect(); return n.complete && n.naturalWidth > 0 && b.width >= r.width - 2 && b.left <= r.left + 2 && b.right >= r.right - 2 && n.checkVisibility({ opacityProperty: true }); });
+  return { drawn: drawn.length, fog: [...box.querySelectorAll('img')].filter((n) => /blur/.test(getComputedStyle(n).filter)).length, shade: Math.max(0, ...[...box.querySelectorAll('.ms-shade')].map((n) => Number(getComputedStyle(n).opacity))) };
+}
+export async function sceneBand({ home }) {
+  let page = await home();
+  await page.evaluate(pickScene); await page.reload(); page = await home();
+  await page.waitForFunction(() => document.querySelector('#hero .ms-art'), null, { timeout: 20_000 });
+  await wait(3000);
+  const r = await page.evaluate(readScene);
+  await page.evaluate(clearBand); await page.reload();
+  if (!r?.drawn || r.fog || r.shade > 0.5) throw new Error(`«المشهد» بلا صورة حادة: ${JSON.stringify(r)}`);
+  return r;
+}

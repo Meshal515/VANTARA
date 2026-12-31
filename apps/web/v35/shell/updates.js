@@ -2,7 +2,8 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { whenSeen, whenStill } from '../arrival.js';
 import { glyph } from '../icons.js';
-import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks, sourcesVersion } from '../works.js';
+import { available, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks, sourcesVersion } from '../works.js';
+import { listingKey, loadListingPage, peekListing, storedListing } from '../live-listing.js';
 import { countLabel } from '../plural.js';
 import { acceptSearchResults, createFeedSnapshot } from '../feed-snapshot.js';
 import { stripIn } from '../motion.js';
@@ -177,6 +178,15 @@ export function createUpdates(ctx) {
   }
 
   // ‹3› stateful statements in between stay in shell.js
+  /** آخر ما رُئي في هذه القائمة من الجهاز: يملأ الهياكل قبل أن يرد أي مصدر، وإن سبقه مصدر فلا يُكتب. */
+  function fillKept(list) {
+    if (list.items.length || !listingKey(list)) return;
+    void storedListing(listingKey(list)).then((kept) => {
+      if (!kept.length || list.items.length || list !== ctx.state.collection) return;
+      list.items = kept;
+      renderGrid(ctx.q('collectionGrid'), kept);
+    });
+  }
   async function loadMoreCollection() {
     // طلب واحد لكل قائمة: الدخول والخروج السريع كان يطلب الصفحة نفسها مرتين
     if (!ctx.state.collection.hasNext || ctx.state.collection.loading) return;
@@ -187,16 +197,22 @@ export function createUpdates(ctx) {
     btn.textContent = 'جارٍ التحميل…';
     try {
       const page = ctx.state.collection.page + 1;
-      const r = ctx.state.collection.genre
-        ? await browse({ genre: ctx.state.collection.genre.names, page })
-        : ctx.state.collection.kind === 'globalPopular' ? await globalPopular(page)
-        : ctx.state.collection.kind === 'latestListing' && page === 1
-          ? await latestFirstPage()
-          : await browse({ kind: ctx.state.collection.kind, page });
+      // من المصادر مباشرة: تُرسم مع أول مصدر يرد (live-listing.js)، لا مع أبطئها
+      const live = requested.genre || !(requested.kind === 'globalPopular' || (requested.kind === 'latestListing' && page === 1));
+      const r = live
+        ? await loadListingPage(requested, requested.genre ? { genre: requested.genre.names, page } : { kind: requested.kind, page }, {
+          live: browseLive, merge: mergeWorkPages, current: () => requested === ctx.state.collection, key: listingKey(requested),
+          paint: ({ first }) => whenStill(ctx.q('collection'), () => {
+            if (requested !== ctx.state.collection) return;
+            renderGrid(ctx.q('collectionGrid'), requested.items);
+            if (first) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
+          }),
+        })
+        : requested.kind === 'globalPopular' ? await globalPopular(page) : await latestFirstPage();
       if (requested !== ctx.state.collection) return;
       ctx.state.collection.page = r.page;
       ctx.state.collection.hasNext = r.hasNextPage;
-      ctx.state.collection.items = ctx.root.dataset.section === 'manga' && requested.kind !== 'globalPopular'
+      if (!live) ctx.state.collection.items = ctx.root.dataset.section === 'manga' && requested.kind !== 'globalPopular'
         ? mergeWorkPages([...requested.items, ...r.items])
         : uniqueById([...requested.items, ...r.items]);
       // ما وصل والصفحة في طريقها يُضاف حين تصل
@@ -208,7 +224,7 @@ export function createUpdates(ctx) {
             title: 'لا نتائج',
             text: ctx.state.collection.genre ? `لم نجد مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'لم تعد المصادر بأعمال هنا.',
           });
-        } else {
+        } else if (!live) {
           renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
           if (page === 1) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
         }
@@ -246,11 +262,13 @@ export function createUpdates(ctx) {
   // ‹4› stateful statements in between stay in shell.js
   async function openGenre(g) {
     // فلتر التصنيف في كل مصدر، لا البحث بالكلمة: «مغامرة» في العنوان ليست مغامرة
-    ctx.state.collection = { kind: 'genre', page: 0, hasNext: true, items: [], genre: g };
+    const kept = peekListing(listingKey({ genre: g }));
+    ctx.state.collection = { kind: 'genre', page: 0, hasNext: true, items: kept, genre: g };
     ctx.q('collectionTitle').textContent = g.ar;
-    ctx.q('collectionGrid').replaceChildren(...skeletonCards(9));
+    if (kept.length) renderGrid(ctx.q('collectionGrid'), kept); else ctx.q('collectionGrid').replaceChildren(...skeletonCards(9));
     ctx.q('collectionMore').hidden = true;
     showPage('collection');
+    fillKept(ctx.state.collection);
     await loadMoreCollection();
   }
 
@@ -278,12 +296,15 @@ export function createUpdates(ctx) {
       ctx.q('discoverGrid').replaceChildren(...skeletonCards(12));
     }
     try {
-      const r = await browse({ kind: 'catalogue', page: ctx.state.catalogPage + 1 });
+      const version = discoverVersion, list = { items: ctx.state.catalog };
+      const r = await loadListingPage(list, { kind: 'catalogue', page: ctx.state.catalogPage + 1 }, {
+        live: browseLive, merge: mergeWorkPages, current: () => version === sourcesVersion() && ctx.state.catalog === list.items,
+        paint: () => { ctx.state.catalog = list.items; if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), list.items); },
+      });
       stale = discoverVersion !== sourcesVersion();
       if (stale) return;
       ctx.state.catalogPage = r.page;
       ctx.state.catalogHasNext = r.hasNextPage;
-      ctx.state.catalog = mergeWorkPages([...ctx.state.catalog, ...r.items]);
       if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
       btn.hidden = !ctx.state.catalogHasNext || !!ctx.state.discoverQuery;
     } catch {
@@ -519,5 +540,5 @@ export function createUpdates(ctx) {
     );
   }
 
-  return { SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates, rememberSearch, searchFor, showSearchIdle, timelineOptions };
+  return { SEARCHES_KEY, debouncedSearch, discoverSearch, fillKept, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates, rememberSearch, searchFor, showSearchIdle, timelineOptions };
 }

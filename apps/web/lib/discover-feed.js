@@ -5,7 +5,9 @@
  * ساعات. فتح الصفحة يرسم المحفوظ فورًا ولا يطلب شيئًا ما دام طازجًا. «لأنك تتابع» طلب واحد في اليوم لكل بذرة.
  */
 import { anilistFetch } from './anilist.js';
-import { adultGenre, adultTitle, ecchiAnime, ecchiGenre, isBlockedKey } from './adult-filter.js';
+import { adultGenre, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
+import { isNudeWork } from './nudity-gate.js';
+import { searchSecond } from './second-index.js';
 import { imdbBackdrop, officialArt } from './official-art.js';
 import { catalog, detail as cinemaDetail, search as searchCinema } from './cinema-meta.js';
 import { aliasEvidence, normalizeTitle } from './catalog.js';
@@ -96,7 +98,7 @@ export function brief(text, max = 190) {
 export function fromAnilist(m, { search = false } = {}) {
   if (!m || m.isAdult || !m.coverImage) return null;
   const title = m.title?.english || m.title?.romaji || m.title?.native;
-  if (!title || adultGenre(m.genres) || (!search && (m.type === 'MANGA' ? ecchiGenre(m.genres) : ecchiAnime(m)))) return null;
+  if (!title || adultGenre(m.genres) || (m.type === 'MANGA' ? !search && ecchiGenre(m.genres) : isNudeWork(m, { animated: true, anilist: m.id }))) return null;
   const manga = m.type === 'MANGA';
   const meta = manga ? mangaMetadata(m) : null;
   if (manga && (!meta || m.format === 'NOVEL' || isBlockedKey(meta._work.key))) return null;
@@ -381,14 +383,18 @@ export async function browse(spec, page = 1, opts = {}) {
 // ───── البحث ─────
 const SEARCH_QUERY = `query($q:String){a:Page(perPage:18){media(type:ANIME,search:$q,isAdult:false,sort:[SEARCH_MATCH,POPULARITY_DESC]){${MEDIA}}} m:Page(perPage:18){media(type:MANGA,search:$q,format_not:NOVEL,isAdult:false,sort:[SEARCH_MATCH,POPULARITY_DESC]){${MEDIA}}}}`;
 /** العوالم الثلاثة: طلب AniList واحد وبحث Cinemeta، وكل عالم يصل وحده (`onWorld`). */
-export async function searchAll(q, { onWorld = () => {}, signal, loose = null, cinema = searchCinema, ...opts } = {}) {
+export async function searchAll(q, { onWorld = () => {}, signal, loose = null, cinema = searchCinema, second = searchSecond, ...opts } = {}) {
   const ani = gql(SEARCH_QUERY, { q }, { signal, ...opts }).then(async (d) => {
     let anime = media(d.a, { search: true });
     // «ناروتو» أو خطأ إملائي: بحث الأنمي المتسامح الموجود، فقط حين لا يجد الأول شيئًا
     if (!anime.length && loose) anime = await loose(q).catch(() => []);
     onWorld('anime', rankResults(q, anime));
     onWorld('manga', rankResults(q, media(d.m, { search: true })));
-  }).catch(() => { onWorld('anime', null); onWorld('manga', null); });
+  }).catch(async () => {
+    // رفض AniList ليس انقطاعًا: فهرس ثانٍ يرد مكانه، و«تعذّر» حين يفشل الاثنان
+    const d = signal?.aborted ? null : await second(q, { signal }).catch(() => null);
+    for (const [w, page] of [['anime', d?.a], ['manga', d?.m]]) onWorld(w, page ? rankResults(q, media(page, { search: true })) : null);
+  });
   const cine = cinema(q, { strict: true }).then((l) => onWorld('cinema', rankResults(q, unique(l.map(fromCinema).filter(Boolean)).slice(0, 24))), () => onWorld('cinema', null));
   await Promise.all([ani, cine]);
 }

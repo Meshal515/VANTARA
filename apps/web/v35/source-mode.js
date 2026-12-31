@@ -2,6 +2,7 @@ import { glyph, glyphNode } from './icons.js';
 import { publicUrl } from "../addons/manifest.js";
 import { isSourceChallenge, onSourceVerified, verificationCovers } from "../lib/source-verification.js";
 import { pulseView } from "../addons/source-pulse.js";
+import { isNudeWork } from "../lib/nudity-gate.js";
 import { nativeCover } from "./covers.js";
 import { imageLoadingNode, imageFallbackNode } from "./image-loading.js";
 import { identityKind, knownSourceIdentity, resolveSourceIdentity } from "./source-identity.js";
@@ -430,20 +431,22 @@ export function renderSourceMode({
         return;
       }
       if (run !== generation || activeController.signal.aborted) return;
-      const items = out.mangas ?? out.items ?? (Array.isArray(out) ? out : []);
-      if (trackRequests && didFetch && addon.key) pulse?.record?.(addon.key, items.length ? "ok" : "empty", {
-        ms: performance.now() - started, items: items.length, version: addon.version ?? null,
+      const sent = out.mangas ?? out.items ?? (Array.isArray(out) ? out : []);
+      // صفحة المصدر أو الكتالوج نفسه: ما في سجل العري لا يظهر فيها أيضًا
+      const items = kind === "manga" ? sent : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      if (trackRequests && didFetch && addon.key) pulse?.record?.(addon.key, sent.length ? "ok" : "empty", {
+        ms: performance.now() - started, items: sent.length, version: addon.version ?? null,
       });
       if (!append) {
         grid.replaceChildren();
         state.skip = 0;
       }
-      state.skip = (state.skip ?? 0) + items.length;
+      state.skip = (state.skip ?? 0) + sent.length;
       const catalog = catalogs.find((c) => `${c.type}|${c.id}` === state.tab);
       more.hidden = !(
         out.hasNextPage ??
         out.hasNext ??
-        (catalog?.extra?.some((x) => x.name === "skip") && items.length > 0)
+        (catalog?.extra?.some((x) => x.name === "skip") && sent.length > 0)
       );
       if (!append && items.length) {
         const seen = dominantKind(items, kind);
