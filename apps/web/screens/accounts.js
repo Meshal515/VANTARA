@@ -292,6 +292,7 @@ export async function screenAccounts({
   onExitServer = null,
   activeSession = null,
   onResumeActive = null,
+  alive = () => true,
 }) {
   /** يعيد رسم الشاشة نفسها بعد أن دخل الجهاز الخادم. */
   function notInServer(server, reason) {
@@ -325,11 +326,37 @@ export async function screenAccounts({
     return () => teardown();
   }
 
+  /** خادم يرد سريعًا لا يُرى له انتظار؛ والبطيء يُقال إنه بطيء، ومعه باب إلى ما على الجهاز. */
+  function openingScreen() {
+    const saved = listSavedServers().find((s) => s.id === sync.serverId) ?? { name: 'الخادم' };
+    let shown = null, over = false;
+    const timers = [setTimeout(() => {
+      if (over || !alive()) return;
+      shown = mountGateCarousel({ mount, question: saved.name, place: true, items: [], emptyItem: saved, emptyTitle: 'نفتح الخادم…', emptySubtitle: 'لحظة ويظهر من فيه.', onBack, backLabel: 'الخوادم', activeSession, onResumeActive });
+      shown.busy?.(true);
+    }, 300), setTimeout(() => {
+      if (over || !shown || !alive()) return;
+      shown.message.textContent = 'الاتصال بطيء. ما زلنا ننتظر الخادم.';
+      if (!onLocal) return;
+      shown.enter.hidden = false;
+      shown.enter.innerHTML = '<span>افتح ما على جهازي</span>';
+      shown.enter.disabled = false;
+      shown.enter.onclick = () => void onLocal();
+    }, 6000)];
+    return { done() { over = true; timers.forEach(clearTimeout); shown?.teardown?.(); shown = null; return () => {}; } };
+  }
+
   // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
   let accounts = [];
+  // الخادم باسمه ووجهه أمامه ما دام لم يرد، ومعه الرجوع: كانت الشاشة تنتظر الشبكة قبل أن ترسم شيئًا، فعلى 4G بطيء يرى
+  // جدار الأغلفة وحده بلا كلمة ولا زر (المالك، 31 ديسمبر 2026)
+  const waiting = openingScreen();
   try {
     accounts = await sync.accounts();
+    if (!alive()) return waiting.done();
   } catch (error) {
+    if (!alive()) return waiting.done();
+    waiting.done();
     if (onLocal && unreachable(error)) {
       void onLocal();
       return () => {};
@@ -372,6 +399,8 @@ export async function screenAccounts({
   // جهاز قُبل في الخادم ولم يدخل حسابًا بعد (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم.
   // الحساب يُفتح بأقوى رمز عليه، وبلا رمز مباشرة. القائمة من الخادم مع نوع حماية كل حساب، والمؤرشف منها.
   const member = typeof sync.memberAccounts === 'function' ? await sync.memberAccounts().catch(() => null) : null;
+  waiting.done();
+  if (!alive()) return () => {};
   const newcomer = Boolean(member && !member.me?.userId);
   const canCreateOwn = newcomer && member.me.allowance > 0;
   if (newcomer) {

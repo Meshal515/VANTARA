@@ -72,16 +72,17 @@ export function createStorageView(deps) {
   }
 
   async function open() {
-    let data;
-    try {
-      data = await load();
-    } catch (e) {
-      return toast(`تعذّر قراءة المساحة: ${e?.message ?? e}`);
-    }
-    const ids = preselected(data.kinds);
+    // الورقة تفتح مع الضغطة، والأرقام تصلها: قراءة الملفات قد تأخذ ثواني، وكان الزر يسكت طوالها
     openSheet((body) => {
       body.classList.add('st-sheet');
-      body.append(el('h3', null, 'إدارة المساحة'));
+      const wait = el('p', 'st-note', 'نقرأ ما يشغله التطبيق…');
+      wait.setAttribute('role', 'status');
+      body.append(el('h3', null, 'إدارة المساحة'), wait);
+      void load().then((data) => { wait.remove(); fill(body, data); }).catch((e) => { wait.textContent = `تعذّر قراءة المساحة: ${e?.message ?? e}`; });
+    });
+  }
+  function fill(body, data) {
+      const ids = preselected(data.kinds);
       body.append(deviceBar(data));
       const list = el('div', 'st-list');
       const footer = el('div', 'st-footer');
@@ -134,7 +135,6 @@ export function createStorageView(deps) {
       if (data.native) body.append(footer);
       else body.append(el('p', 'st-note', 'تفاصيل المساحة وحذف الكاش في تطبيق Android.'));
       paint();
-    });
   }
 
   function deviceBar(data) {

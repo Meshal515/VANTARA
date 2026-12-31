@@ -98,6 +98,8 @@
 .v35 .tg-card-cover.is-empty img { display: none; }
 .v35 .tg-card-text { display: grid; align-content: center; gap: var(--sp-8); min-width: 0; }
 .v35 .tg-card-title { display: block; font-weight: var(--fw-title); font-size: var(--fs-title-sm); line-height: var(--lh-title); color: var(--text-1); }
+.v35 .tg-card-name { display: block; overflow-wrap: anywhere; }
+.v35 .tg-card-unit { display: block; font-size: var(--fs-meta); font-weight: var(--fw-label); line-height: var(--lh-title); color: var(--text-2); }
 .v35 .tg-card-who { display: flex; align-items: center; gap: var(--sp-8); min-height: 30px; }
 .v35 .tg-card-people { display: flex; align-items: center; flex: none; }
 .v35 .tg-card-face { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-inline-start: calc(-1 * var(--sp-8)); border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--bg); overflow: hidden; }

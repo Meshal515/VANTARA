@@ -75,6 +75,7 @@ import { glyph } from './v35/icons.js';
 import { mountV35 } from './v35/shell.js';
 import { openSmartReader } from './v35/reader.js';
 import { openFrameViewer } from './v35/frame-viewer.js';
+import { createFramePages } from './lib/frame-pages.js';
 import engine from './lib/extension-engine.js';
 // الفصل المحمّل يُقرأ من الجهاز أينما فُتح؛ نفس الكائن الذي تجهّز به صفحة العمل الفصل التالي
 import { readerEngine } from './lib/reader-engine.js';
@@ -596,6 +597,9 @@ function frameCapability() {
   };
 }
 
+/** صفحات الفريمات على هذا الجهاز: تشترك فيها بطاقة المحادثة وعارضها. */
+const framePages = createFramePages({ pages: (sourceId, chapter) => engine.pages(sourceId, chapter), image: (sourceId, page) => engine.pageImage(sourceId, page) });
+
 /** الفريم من المرآة، أو بعد سحبٍ واحد إن لم يصل بعد (إشعارٌ سبق صفَّه). */
 async function screenFrameById(id) {
   const find = () => sync.rows('frames', (row) => row.id === id)[0];
@@ -605,6 +609,7 @@ async function screenFrameById(id) {
     frame = find();
   }
   if (!frame) return screenPlaceholder('فريم', 'لم يصل الفريم بعد. جرّب بعد قليل.');
+  const before = state.screen;
   state.screen = 'FRAME';
   const meId = sync.user?.userId;
   // فتحتَ الفريم: صاحبه يرى «شافه»، وإشعاره يصير مقروءًا على كل أجهزتك
@@ -614,13 +619,22 @@ async function screenFrameById(id) {
     if (note) sync.enqueue('notification.read', { id: note.id });
   }
   const toLabel = frame.broadcast ? 'للجميع' : frame.to_id === meId ? 'لك' : `إلى ${nameOf(frame.to_id)}`;
+  // فوق الواجهة لا مكانها: المحادثة التي فُتح منها تبقى تحته كما هي، فالرجوع إليها لا يمر بصفحة أخرى
+  const under = v35?.root?.isConnected ? v35 : null;
   const viewer = openFrameViewer(
     {
       engine,
-      mount,
-      exit: () => void go({ name: 'v35' }),
+      frames: framePages,
+      over: Boolean(under),
+      mount: under ? (node) => { under.root.inert = true; root.append(node); } : mount,
+      exit: () => {
+        if (!under) return void go({ name: 'v35' });
+        under.root.inert = false;
+        state.route = { name: 'v35' };
+        state.screen = before;
+        holdV35();
+      },
       readChapter: (target) => screenSmartReader(target),
-      immersive: (on) => void globalThis.Capacitor?.Plugins?.SystemUi?.immersive?.({ on }).catch?.(() => {}),
     },
     {
       frame,
@@ -629,7 +643,8 @@ async function screenFrameById(id) {
       toLabel,
     },
   );
-  state.teardown = () => viewer.destroy();
+  // من العارض إلى القارئ: الواجهة تحته تُغادَر معه، كما لو فُتح القارئ منها
+  state.teardown = () => { viewer.destroy(); if (under) { under.root.inert = false; under.pause(); } };
   state.back = () => viewer.handleBack();
 }
 
@@ -775,7 +790,7 @@ function screenV35(page) {
           }
         },
         playerPresence: async () => ({ endpoint: endpoints().sync, ...(await sync.playerPresence()) }),
-        pageImage: async (sourceId, page) => (await engine.pageImage(sourceId, page)).src,
+        frames: framePages,
         openReader: (target) => screenSmartReader(target),
         settings: {
           health: () => sync.health(),
@@ -825,6 +840,10 @@ function screenV35(page) {
     mount(v35.root);
     v35.resume(page);
   }
+  holdV35();
+}
+/** الواجهة هي ما أمامه: مغادرتها ورجوعها لها. */
+function holdV35() {
   state.teardown = () => v35?.pause();
   state.back = () => v35?.handleBack() ?? false;
 }
@@ -1398,6 +1417,7 @@ async function go(route) {
         onResumeActive,
         onBack: () => { stepBackInSwitchPath('gate'); },
         onExitServer: () => void handleExplicitServerExit(),
+        alive: () => state.route === route,
         onSignedIn: async (user) => enterServerAccountAndGoHome(await takePendingOwnerSetup(activeSrv, user), user),
         onLocal: () => go({ name: 'localGate' }),
       });

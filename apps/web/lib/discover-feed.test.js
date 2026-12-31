@@ -41,7 +41,9 @@ describe('«اكتشف»: بيانات العالم', () => {
     expect(cinema).toHaveBeenCalledTimes(6);
     expect(feed.aTrend.map((x) => x.ref)).toEqual(['anime:1', 'anime:2']);
     expect(feed.topMovies[0].score).toBe(9);
-    expect(feed.series).toBeUndefined();
+    // تغيّر مقصود (31 ديسمبر 2026): قائمة رفضها مصدرها تأتي من البذرة المشحونة، لا مكانًا فارغًا
+    expect(feed.series.length).toBeGreaterThan(5);
+    expect(feed.series.every((x) => x.kind === 'cinema' && x.cover)).toBe(true);
     // ناقص: يُعاد في الزيارة التالية ولا يُعدّ طازجًا ست ساعات
     expect(fresh(feed, now + 1)).toBe(false);
     cinema.mockImplementation(async () => [cm(5)]);

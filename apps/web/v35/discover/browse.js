@@ -118,7 +118,7 @@ export function createBrowse(ctx) {
     if (!held) grid.replaceChildren(...parts.skeleton(12));
     tail.replaceChildren();
     const seen = new Set();
-    let page = 0, busy = false, done = false;
+    let page = 0, busy = false, done = false, tries = 0, retry = 0;
     /** مشهد عريض ثم اثنا عشر غلافًا، من أعمال الصفحة نفسها: لا عمل يتكرر، والصف لا يبقى ناقصًا. */
     const lay = (items) => {
       const rest = [...items], out = [];
@@ -155,12 +155,18 @@ export function createBrowse(ctx) {
         const first = page === hops;
         if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
         if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note(spec.list || spec.addon ? 'لا أعمال فيها الآن' : 'لا أعمال بهذه الشروط', spec.list ? 'تظهر هنا أعمالك حين تضيفها.' : spec.addon ? 'لم ترسل الإضافة أعمالًا لهذا الكتالوج.' : 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
-      } catch {
+      } catch (error) {
         if (mine !== token) return;
         page -= 1;
         grid.classList.remove('is-held');
         if (!seen.size) grid.replaceChildren();
-        tail.replaceChildren(parts.note('تعذّر الجلب', 'تحقّق من الاتصال ثم أعد المحاولة.', { label: 'أعد المحاولة', run: () => { tail.replaceChildren(); if (!seen.size) grid.replaceChildren(...parts.skeleton(12)); page = Math.max(0, page); busy = false; void more(); } }));
+        const again = () => { clearTimeout(retry); if (mine !== token) return; tail.replaceChildren(); busy = false; void more(); };
+        // المصدر مزدحم لحظات (حد الطلبات لعنوان الجوال المشترك): نعيد وحدنا، ومن أراد لا ينتظر
+        const wait = Math.min(60_000, Math.max(4000, (error?.retryAt ?? 0) - Date.now()));
+        tail.replaceChildren(tries < 4
+          ? parts.note('المصدر مزدحم الآن', 'نعيد المحاولة وحدنا بعد لحظات.', { label: 'أعد الآن', run: again })
+          : parts.note('تعذّر الجلب', 'تحقّق من الاتصال ثم أعد المحاولة.', { label: 'أعد المحاولة', run: () => { tries = 0; again(); } }));
+        if (tries < 4) { tries += 1; retry = setTimeout(again, wait); globalThis.addEventListener?.('online', again, { once: true }); }
         return;
       } finally { busy = false; }
       if (!done && mine === token && tail.getBoundingClientRect().top < innerHeight + 700) void more();

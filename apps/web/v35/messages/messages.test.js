@@ -107,6 +107,22 @@ describe('الخادم الحالي: المجلس مجموعة الخادم، و
   });
 });
 
+describe('غرف انتهت', () => {
+  const at = (id, type = 'together') => ({ m: { id, type }, first: true, last: true });
+  const over = (m) => m.id !== 'live';
+  it('المتتالية سطر واحد ولو بين أيام، والوحيدة كما هي، والحية لا تُطوى', async () => {
+    const { foldRooms } = await import('./thread.js');
+    const out = foldRooms([at('t1', 'text'), at('a'), at('b'), at('c'), at('t2', 'text'), at('d'), at('live'), at('e'), at('f')], over);
+    expect(out.map((u) => (u.rooms ? u.rooms.map((r) => r.m.id).join('') : u.m.id))).toEqual(['t1', 'abc', 't2', 'd', 'live', 'ef']);
+    // مفتاح السطر ثابت حين تُضاف غرفة إلى آخره: من فتحه يبقى مفتوحًا
+    expect(out[1].key).toBe(foldRooms([at('a'), at('b')], over)[0].key);
+  });
+  it('العدد ومعدوده', async () => {
+    const { countLabel } = await import('../plural.js');
+    expect([2, 3, 12].map((n) => countLabel(n, 'room'))).toEqual(['غرفتان', '3 غرف', '12 غرفة']);
+  });
+});
+
 describe('المحادثة', () => {
   it('كلام المرسل المتتالي مجموعة واحدة، والحدث يقطعها', () => {
     const m = (id, from, at, type = 'text') => ({ id, from, at, type });

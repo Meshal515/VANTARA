@@ -93,7 +93,7 @@ export function createAnimeHome($ctx) {
   }
 
   const catalogs = createHomeCatalogs({
-    section: 'anime', el, account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec) => deps.openCatalog?.(spec),
+    section: 'anime', el, toast: (t) => $ctx.toast(t), account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec) => deps.openCatalog?.(spec),
     adapt: (x) => ({ id: x.n, title: x.title, poster: x.cover, posterSmall: x.small, banner: x.wide, score: x.score, year: x.year, genres: x.genres, color: x.color }),
   });
 

@@ -607,7 +607,6 @@
   border-radius: var(--r-lg);
 }
 .v35 .an-skel {
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 .an-skel-line {
   width: 140px;
@@ -3862,9 +3861,7 @@ html[data-motion='off'] .v35 .ah-row-th { transition: none !important; }
   z-index: 1;
   /* نبض شفافية فقط: بريق منزلق (transform) كان يُحسب إزاحة تخطيط في Chrome */
   background: radial-gradient(80% 70% at 50% 40%, rgb(255 255 255 / 0.06), transparent 70%);
-  animation: ah-glow 1.4s ease-in-out infinite alternate;
 }
-@keyframes ah-glow { from { opacity: 0.25; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .v35 .ah-art--wait::after { animation: none; } }
 html[data-motion='off'] .v35 .ah-art--wait::after { animation: none; }
 .v35 .ah-skel-logo { display: block; width: min(62%, 260px); height: 46px; border-radius: var(--r-md); }
@@ -3898,7 +3895,6 @@ html[data-motion='off'] .v35 .ah-art--wait::after { animation: none; }
   position: absolute;
   inset: 0;
   background: radial-gradient(90% 80% at 50% 35%, rgb(255 255 255 / 0.07), transparent 70%);
-  animation: ah-glow 1.4s ease-in-out infinite alternate;
 }
 @media (prefers-reduced-motion: reduce) { .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; } }
 html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; }
@@ -3914,7 +3910,6 @@ html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; 
   min-height: calc(3 * 1.75em);
   background: repeating-linear-gradient(to bottom, var(--surface-1) 0 1em, transparent 1em 1.75em);
   border-radius: var(--r-xs);
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 @media (min-width: 900px) { .v35 .wl-desc--wait { min-height: calc(4 * 1.85em); } }
 

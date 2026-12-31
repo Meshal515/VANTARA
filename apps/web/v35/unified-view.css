@@ -90,8 +90,7 @@
 .v35 .uv-ar.done .uv-ar-img{opacity:.7}
 
 /* هياكل التحميل */
-@keyframes uv-shim{0%{background-position:100% 0}100%{background-position:-100% 0}}
-.v35 .uv-sk{display:block;flex:none;border-radius:var(--r-xs);background:linear-gradient(90deg,var(--uv-sk) 30%,var(--uv-sk2) 50%,var(--uv-sk) 70%) 0 0/300% 100%;animation:uv-shim 1.5s linear infinite}
+.v35 .uv-sk{display:block;flex:none;border-radius:var(--r-xs);background:var(--uv-sk)}
 .v35 .uv-art-sk{border-radius:var(--uv-r)}
 .v35 .uv-l1{margin-top:var(--sp-12)}.v35 .uv-l2{margin-top:var(--sp-8)}
 .v35 .uv-hi .uv-sk+.uv-hmark{margin-top:var(--sp-12)}

@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 import { imageLoadingNode, imageFallbackNode } from './image-loading.js';
 
 describe('uncached cover inside a static image host', () => {
@@ -24,46 +24,14 @@ describe('failed cover inside a static image host', () => {
   });
 });
 
-describe('PERF1: a loading skeleton pulses only while it is on screen', () => {
-  const fakeDoc = () => ({
-    createElement: () => {
-      const attrs = {};
-      return { nodeType: 1, isConnected: true, style: {}, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null };
-    },
+// كان الهيكل ينبض، ثم صار يقف خارج الشاشة، والحركة الموقوفة تبقى طبقة رسوم: 80 من 118 طبقة في الرئيسية (31 ديسمبر 2026).
+// ما بقي لا نهائيًا مؤشرات عمل جارٍ، صغيرة ونادرة. القائمة تنقص ولا تزيد
+describe('مكان التحميل ساكن', () => {
+  const dir = new URL('./', import.meta.url);
+  const css = readdirSync(dir).filter((f) => f.endsWith('.css')).concat('../styles.css', '../account.css', '../v35.css').map((f) => [f, readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]);
+  const endless = css.flatMap(([f, text]) => [...text.matchAll(/([^{}]+)\{([^{}]*animation[^;}]*infinite[^{}]*)\}/g)].map(([, sel]) => `${f} ${sel.trim().replace(/\s+/g, ' ')}`));
+  it('لا هيكل ولا مكان صورة يتحرك بلا نهاية', () => {
+    expect(endless.filter((s) => /skel|-sk\b|shim|--wait|poster|cover-img|:empty|pending/i.test(s) && !/\.sel\.loading/.test(s))).toEqual([]);
   });
-  // One shared observer serves every skeleton: install the stand-in once, before the first skeleton exists.
-  const seen = { callback: null, observed: [], unobserved: [] };
-  let prev;
-  beforeAll(() => {
-    prev = globalThis.IntersectionObserver;
-    globalThis.IntersectionObserver = class {
-      constructor(cb) { seen.callback = cb; }
-      observe(n) { seen.observed.push(n); }
-      unobserve(n) { seen.unobserved.push(n); }
-    };
-  });
-  afterAll(() => { globalThis.IntersectionObserver = prev; });
-  const withObserver = (run) => run(seen);
-
-  it('is born paused (off screen covers waiting for nearViewport never animate)', () => withObserver((seen) => {
-    const node = imageLoadingNode(fakeDoc(), { fill: true });
-    expect(node.getAttribute('data-pulse')).toBe('off');
-    expect(seen.observed).toContain(node);
-  }));
-
-  it('pulses when it enters the screen, pauses when it leaves, and is dropped once removed', () => withObserver((seen) => {
-    const node = imageLoadingNode(fakeDoc());
-    seen.callback([{ target: node, isIntersecting: true }]);
-    expect(node.getAttribute('data-pulse')).toBe('on');
-    seen.callback([{ target: node, isIntersecting: false }]);
-    expect(node.getAttribute('data-pulse')).toBe('off');
-    node.isConnected = false;
-    seen.callback([{ target: node, isIntersecting: false }]);
-    expect(seen.unobserved).toContain(node);
-  }));
-
-  it('the paused state beats every rule that restarts the pulse', () => {
-    const css = readFileSync(new URL('./core.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.v35 \.skeleton\[data-pulse='off'\]\s*\{\s*animation-play-state: paused !important;\s*\}/);
-  });
+  it('الحركات اللا نهائية كلها معدودة', () => { expect(endless.length).toBeLessThanOrEqual(22); });
 });

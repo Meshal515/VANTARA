@@ -707,9 +707,8 @@ html[data-motion='off'] .v35 .us-art > img.img-fade {
 .v35 .skeleton {
   position: absolute;
   inset: 0;
-  /* هادئ: نبضة خفيفة لا لمعة تعبر الغلاف */
+  /* ساكن: كان ينبض بلا نهاية، حتى خارج الشاشة، وكل نبضة طبقة رسوم تجبر ما فوقها على طبقة مثلها (80 من 118 في الرئيسية) */
   background: var(--surface-2);
-  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 .skeleton-line {
   display: block;
@@ -728,11 +727,6 @@ html[data-motion='off'] .v35 .us-art > img.img-fade {
 .v35 .skeleton-inline {
   position: relative;
   pointer-events: none;
-  animation: v35-pulse 1.6s ease-in-out infinite;
-}
-/* PERF1: هيكل خارج الشاشة لا ينبض (image-loading.js). !important لأن قواعد أخص تكتب animation كاملة (manga.css) */
-.v35 .skeleton[data-pulse='off'] {
-  animation-play-state: paused !important;
 }
 @keyframes v35-pulse {
   50% {
@@ -3594,7 +3588,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .ins-del:active { background: var(--danger-soft); color: var(--danger); }
 .v35 .ins-more { display: block; margin: var(--sp-16) auto 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-label); min-height: 44px; cursor: pointer; }
 .v35 .ins-empty { text-align: center; color: var(--text-3); padding: var(--sp-24) 0; }
-.v35 .ins-sk { display: block; margin: 0 auto; background: linear-gradient(90deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0/300% 100%; animation: uv-shim 1.5s linear infinite; }
+.v35 .ins-sk { display: block; margin: 0 auto; background: var(--surface-2); }
 .v35 .ins-sk-total { width: 180px; height: 44px; border-radius: var(--r-sm); margin-top: var(--sp-32); }
 .v35 .ins-sk-ring { width: 220px; height: 220px; border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); }
 @media (prefers-reduced-motion: reduce) { .v35 .ins-sl { transition: none; } .v35 .ins.ins-swap { filter: none; } }
@@ -4213,7 +4207,7 @@ html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: 
 @media (max-width: 1023px) {
   .v35 .drawer-backdrop { transition: opacity 360ms cubic-bezier(0.4, 0, 0.2, 1); }
   .v35 .drawer-backdrop.open { transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1); }
-  .v35 .drawer-backdrop .drawer { transition: transform 360ms cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+  .v35 .drawer-backdrop .drawer { transition: transform 360ms cubic-bezier(0.4, 0, 0.2, 1); }
   .v35 .drawer-backdrop.open .drawer { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
   .v35 .drawer-backdrop.open .drawer-scroll > *,
   .v35 .drawer-backdrop.open .drawer-footer,

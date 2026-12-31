@@ -160,7 +160,9 @@ export const steadyLayers = (out, into) => [...out.map((node) => ({ node, at: (t
  */
 export function createWorkFlow({ stage, pictures, lines, build, next, dots = null, ready = () => true, onAim = null, onRest = null, onGrab = null, onRelease = null, onLate = null, rtl = () => true }) {
   const works = new Map();
-  const width = () => stage.clientWidth || 1;
+  // عرض البنر يُقرأ مرة لكل عرض شاشة: قراءته مع كل حركة إصبع، بعد كتابة أوضاع الطبقات، تعيد تخطيط الصفحة في كل إطار
+  let wide = 0, at = null;
+  const width = () => { if (!wide || at !== globalThis.innerWidth) { at = globalThis.innerWidth; wide = stage.clientWidth; } return wide || 1; };
   const signOf = (side) => (rtl() ? side : -side);
   const show = (node, on) => node.classList.toggle('flow-off', !on);
   const get = (i) => {

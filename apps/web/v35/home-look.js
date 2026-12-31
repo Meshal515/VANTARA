@@ -91,7 +91,7 @@ export function heroDots(el, total) {
     set(index) {
       const { d, gap, long } = size(), on = spot(index);
       node.style.width = n ? `${n * d + (n - 1) * gap + long - d}px` : '';
-      dots.forEach((dot, k) => { dot.className = k === on ? 'on' : ''; Object.assign(dot.style, css(pose(k, on))); });
+      dots.forEach((dot, k) => { dot.className = k === on ? 'on' : ''; const s = css(pose(k, on)); Object.assign(dot.style, s, { transform: s.transform.replace(/translate3d\(([^,]+), ([^,]+), 0\)/, 'translate($1, $2)') }); });
     },
     layers(from, to) {
       const a = spot(from), b = spot(to);

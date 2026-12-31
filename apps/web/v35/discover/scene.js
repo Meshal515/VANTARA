@@ -100,6 +100,7 @@ export function createScene(ctx) {
   const frames = () => [...film.querySelectorAll('.dw-frame')];
   const ringAt = (i) => { const f = frames()[i]; return f ? `translate3d(${f.offsetLeft}px, ${f.offsetTop - 6}px, 0px) scale(1.06)` : null; };
   function markFrame(i, { walk = true } = {}) {
+    if (!wide()) return; // الشريط للكمبيوتر: قياس إطاره المخفي على الجوال كان يعيد تخطيط الصفحة مع كل قلبة
     frames().forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-current', String(n === i)); });
     const f = frames()[i], was = ring.style.transform;
     if (!f) return;

@@ -151,7 +151,7 @@ export function createParts({ el, glyph, genreAr }) {
     from.referrerPolicy = 'no-referrer';
     from.decoding = 'async';
     from.onload = () => {
-      const g = c.getContext?.('2d');
+      const g = c.getContext?.('2d', { willReadFrequently: true }); // بلا كرت الرسوم: تُرسم داخل طبقة عملها لا طبقة وحدها
       if (!g) return;
       const k = Math.max(60 / from.naturalWidth, 84 / from.naturalHeight), w = from.naturalWidth * k, h = from.naturalHeight * k;
       g.filter = 'blur(5px) saturate(1.25)';
