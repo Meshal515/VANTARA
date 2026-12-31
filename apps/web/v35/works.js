@@ -10,6 +10,7 @@
  */
 
 import engine from '../lib/extension-engine.js';
+import { storageFor } from '../lib/roomy-storage.js';
 import { saveWithRelief } from '../lib/storage-relief.js';
 import { onEntitlementChange } from '../lib/source-entitlement.js';
 import { MIRROR_FAMILIES, canonicalIndex, chapterNumberOf, countMainChapters, gather, mirrorFamily, mergeChapters, normalizeTitle, rankListing, slugName, sourcePackage, titleForms } from '../lib/catalog.js';
@@ -46,7 +47,7 @@ export const STATUS_BY_SMANGA = {
  * ويبقى في الذاكرة، والكتابة تحدّثه، وسقف بالأحدث استعمالًا.
  */
 export const MAX_SAVED_WORKS = 3000;
-export function createSavedWorks({ key, storage = globalThis.localStorage, max = MAX_SAVED_WORKS } = {}) {
+export function createSavedWorks({ key, storage = storageFor(key), max = MAX_SAVED_WORKS } = {}) {
   let all = null;
   const load = () => {
     if (all) return all;

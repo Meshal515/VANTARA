@@ -159,8 +159,8 @@ class TogetherRoomScreensDeviceTest {
         // اختيار سيرفر: التجهيز ثم الجاهزية (البدء أزرق)
         instrumentation.runOnMainSync {
             val c = session.take("t1") ?: prep.candidate("t1")
-            PlayerActivity::class.java.getDeclaredMethod("start", Candidate::class.java, Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
-                .apply { isAccessible = true }.invoke(activity, c, 0L, false)
+            PlayerActivity::class.java.getDeclaredMethod("start", Candidate::class.java, Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, MomentPlayer.Handoff::class.java)
+                .apply { isAccessible = true }.invoke(activity, c, 0L, false, null)
         }
         shot("room-06-preparing", 1200)
         shot("room-07-ready", 5000)

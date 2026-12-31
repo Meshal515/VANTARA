@@ -102,7 +102,7 @@ export function createSectionSwitcher(ctx) {
       },
       // أُغلق بلا اختيار: الأقسام المجهّزة ترجع لنومها بعد هدوء الحركة
       onClose: () => sleepSoon(600),
-      onNavigate: (page) => navTo(page),
+      onNavigate: (page) => navTo(page, { root: true }),
       onDragStart: (to) => {
         if (ctx.currentPage() !== 'home' || !SECTIONS[to]?.ready) return;
         beginSection(to, (motion) => motion.drag(to, 0));

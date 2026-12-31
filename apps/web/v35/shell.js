@@ -903,7 +903,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     state.chapterShown = CHAPTER_BATCH;
     state.chapterRange = null;
     if (work._work?.editions?.length) rememberWork(work);
-    showPage('detail');
+    const shown = { key: String(work.id), again: () => void openWork(shown.full ?? work) };
+    showPage('detail', { work: shown });
     mountDetail();
     renderDetail(work);
     renderChaptersLoading();
@@ -973,6 +974,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (currentPage() !== 'detail') { state.current = full; return; }
       const first = !state.current?._chapters;
       state.current = full;
+      shown.full = full;
       // غلافٌ عرفته التفاصيل تجرّبه البطاقات التي بقيت بلا غلاف، حالًا لا بعد الرجوع
       if (full._work?.thumbnailUrl) announceCover(String(full.id), full._work.thumbnailUrl);
       // المؤلف والقصة والفصول تصل معًا فتزيح ما تحتها: موصولة (كان العنوان والأقسام تقفز 21–59px في إطار)
@@ -2674,7 +2676,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const WORK_PAGES = new Set(['detail', 'anime', 'cinema']);
   /** القسم الذي عُرضت فيه كل صفحة: عمل من قسم آخر (نشاط صديق، بحث) يبدّل القسم، والرجوع منه يعيد الصفحة بقسمها. */
   const sectionOf = new Map();
-  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null } = {}) {
+  /**
+   * صفحة العمل واحدة لكل قسم، والأعمال التي مرّت بها كثيرة (مشابه، موسم، ترشيح): كل خطوة في الطريق تحمل عملها وموضعه، فالرجوع
+   * إلى العمل نفسه لا إلى ما قبله ولا إلى آخر ما رُسم فيها. `openWorks`: المعروض الآن في كل صفحة ‎{ key, again }.
+   */
+  const openWorks = new Map(), trail = [];
+  let reopening = false;
+  function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, root: fromBar = false } = {}) {
+    if (reopening) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
       state.socialTab = 'notifications';
@@ -2698,9 +2707,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if(accountSecuritySection().MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
-    // وجهات الشريط بداية طريق جديد. و«الاجتماع» ليس منها: يُفتح من جرس أو ملف أو قائمة، والرجوع منه إلى من فتحه
-    if (accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis') { state.stack = []; sheetReturn = null; }
-    else if (push && from !== id) state.stack.push(from);
+    // وجهة من الشريط أو القائمة (root) بداية طريق جديد، والرئيسية دائمًا. والوجهة نفسها من رابط داخل صفحة («اكتشف أنمي» في مكتبة
+    // فارغة، «كل المشاهدات» في ملفك، الجرس) خطوة في الطريق: الرجوع منها إلى من فتحها
+    if (id === 'home' || (fromBar && accountSecuritySection().MAIN_PAGES.includes(id) && id !== 'majlis')) { state.stack = []; sheetReturn = null; trail.length = 0; }
+    else if (push && (from !== id || (work && openWorks.get(id) && openWorks.get(id).key !== work.key))) {
+      state.stack.push(from);
+      if (WORK_PAGES.has(from) && openWorks.has(from)) trail.push({ ...openWorks.get(from), depth: state.stack.length, top: sourceScroll, ratio: from === 'detail' ? q('detailCover')?.style.getPropertyValue('--art-ratio') : null });
+    }
+    if (work) openWorks.set(id, work);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
     // تلاشٍ مع حركة: الخارجة للخارج والداخلة للداخل، والرجوع عكسه. تبديل القسم الرئيسي له حركته، فيُنهي الجاري
@@ -2823,7 +2837,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     else { scrollRestore++; scrollRestoreCleanup?.(); window.scrollTo({ top: 0, behavior: 'instant' }); }
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
-    if (!sectionSwitch && !unifiedRestore && (from !== id || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
+    if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
       const enter = () => {
         if (request === pageMotionRequest && currentPage() === id) pageMotionIn(q(id), { depth: WORK_PAGES.has(id), gate: gate?.promise, from: destVisual });
       };
@@ -2879,7 +2893,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       pic.textContent = [...String(displayName)][0] || 'ح';
     }
   }
-  function navTo(id) {
+  function navTo(id, { root: fromBar = false } = {}) {
     if (id === 'search') return openSearch({ focus: false });
     if (id === 'profile') return openProfile(me());
     if (sync.localMode && (id === 'majlis' || id === 'friends' || id === 'notifications')) {
@@ -2887,7 +2901,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     if (id === 'notifications') return openSocial('notifications');
     if (id === 'friends') return openSocial('friends');
-    showPage(id);
+    showPage(id, { root: fromBar });
   }
   function openMajlis(only) {
     if (only === 'recs') return openSocial('recs');
@@ -2966,6 +2980,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (prev) {
       const own = sectionOf.get(prev);
       if (own && own !== root.dataset.section && root.dataset.content !== 'unified') { writeSection(own); applySection(own); showHome(own); }
+      while (trail.at(-1)?.depth > state.stack.length + 1) trail.pop(); // خطوات قُصّت من الطريق (الإعدادات)
+      const work = trail.at(-1)?.depth === state.stack.length + 1 ? trail.pop() : null;
+      if (work && openWorks.get(prev)?.key !== work.key) {
+        reopening = true;
+        try { work.again(); } finally { reopening = false; }
+        // مقاس الغلاف كما كان من أول إطار: بلا هذا تقصر الصفحة فلا يعود الموضع نفسه
+        if (work.ratio) q('detailCover')?.style.setProperty('--art-ratio', work.ratio);
+        restoreScroll(work.top);
+        return true;
+      }
       showPage(prev, { push: false });
       if (sheet && sheet.page === prev && sheet.depth === state.stack.length) { sheetReturn = null; openSheet((body) => { body.replaceChildren(...sheet.nodes); body.scrollTop = sheet.top; }); }
       if (unifiedReturn && prev === unifiedReturn.page && root.dataset.content === 'unified') {
@@ -3159,8 +3183,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     releaseLivePreview();
     if (!wideSettings()) {
       const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
-      // قائمة الفئات: الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. صفحاتها مكوّنات تمسك عقدها، فتُبنى هي
-      return pane ? renderSettingsInto(pane, null) : redraw(q('settingsBody'), () => renderSettingsInto(null, null));
+      // قائمة الفئات و«الإشعارات» (صورتها في رأسها): الرجوع إليها يجدها كما تُركت، وما تغيّر سطره وحده يُرسم. وبقية الصفحات
+      // مكوّنات تمسك عقدها (المساحة، المعاينة الحية)، فتُبنى هي
+      const draw = () => renderSettingsInto(pane, null);
+      return pane && pane !== 'alerts' ? draw() : redraw(q(pane ? 'settingsPaneBody' : 'settingsBody'), draw);
     }
     const host = q('settingsBody');
     if (!host) return;
@@ -4160,7 +4186,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     loadMoreDiscover: () => void loadMoreDiscover(),
     clearDiscoverSearch,
     clearSearch,
-    navTo: (_e, t) => navTo(t.dataset.arg),
+    navTo: (_e, t) => navTo(t.dataset.arg, { root: true }),
     openCategories,
     openCollection: (_e, t) => void openCollection(t.dataset.arg),
     openDrawer,

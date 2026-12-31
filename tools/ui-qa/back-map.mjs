@@ -58,7 +58,7 @@ const EYE = () => {
     for (const n of document.querySelectorAll('.page.active, .page.active *, .rd *, .sheet *')) if ((n.scrollTop > 4 || Math.abs(n.scrollLeft) > 4) && box(n)) inner[n.id || String(n.className).split(' ')[0]] = [Math.round(n.scrollTop), Math.round(n.scrollLeft)];
     const tabs = [...document.querySelectorAll('[role="tab"][aria-selected="true"], .library-tab.active, .social-tab.active')].filter((n) => box(n)).map((n) => n.textContent.trim().slice(0, 20));
     // عنوان الشاشة: محتوى تبدّل تحت العنوان نفسه (ترتيب، فلتر) ليس شاشة فُتحت
-    const title = [...document.querySelectorAll('.page.active h1, .page.active h2, .page.active header strong')].find((n) => { const r = box(n); return r && r.top < 160; })?.textContent.trim().slice(0, 40) ?? '';
+    const title = [...document.querySelectorAll('.page.active .aw-title, .page.active h1, .page.active h2, .page.active header strong')].find((n) => { const r = box(n); return r && r.top < innerHeight * 0.6; })?.textContent.trim().slice(0, 40) ?? '';
     return { title, page: page?.id ?? null, section: root?.dataset.section ?? null, content: root?.dataset.content ?? null, y: Math.round(scrollY), inner, tabs, layers: layers(), items };
   };
   const NO = '#bottomNav, .rail, [role="tab"], .library-tab, .social-tab, [role="switch"], [role="radio"], label, select, input:not([type="search"]), [disabled], [data-act="toggleSections"], [data-act="toggleRail"], [data-act="goBack"], .vantara-toast';
@@ -67,7 +67,7 @@ const EYE = () => {
     for (const n of document.querySelectorAll('button, a[href], [role="button"], [role="link"], .work-card, input[type="search"]')) {
       if (n.closest(NO) || (W() > 1000 && n.closest('.drawer')) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
       const name = (n.getAttribute('aria-label') || n.textContent || n.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-      if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
+      if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|اخرج|الخوادم|بدّل الحساب|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
       const card = n.querySelector('img') || n.matches('.work-card, [data-ref], [data-work-id]'), cls = String(n.className?.baseVal ?? n.className).split(' ')[0];
       const kind = `${cls}|${n.dataset.act ?? ''}|${n.dataset.key ?? ''}|${card ? '' : name}`;
       if (!byKind.has(kind)) byKind.set(kind, { n, name, cls: cls || n.localName });
@@ -112,7 +112,8 @@ function verdict(s0, s2, c, frames, lit) {
   if (s0.tabs.join() !== s2.tabs.join()) bad.push(`التبويب [${s2.tabs}] لا [${s0.tabs}]`);
   if (!near(s0.y, s2.y)) bad.push(`التمرير ${s2.y} لا ${s0.y}`);
   for (const [k, [t, l]] of Object.entries(s0.inner)) { const now = s2.inner[k] ?? [0, 0]; if (!near(t, now[0]) || !near(l, now[1])) bad.push(`تمرير ${k} ${now} لا ${[t, l]}`); }
-  if (!bad.length && c.placed < 0.8) bad.push(`${Math.round(c.placed * 100)}% مما كان يُرى في مكانه، غاب: ${c.gone.slice(0, 4).join(' · ')}`);
+  // أعلى الرئيسية بنر يتبدل وحده بين القياسين: كلامه يتغيّر والبقية في مكانها
+  if (!bad.length && c.placed < (s0.page === 'home' && s0.y === 0 ? 0.65 : 0.8)) bad.push(`${Math.round(c.placed * 100)}% مما كان يُرى في مكانه، غاب: ${c.gone.slice(0, 4).join(' · ')}`);
   // العيب شاشة أُعيدت بصورها (تغيب وتُطلب). نص رُسم كما هو في موضعه لا يُرى، وصف تغيّر ما يقوله (صارت مقروءة): ملاحظة
   if (!bad.length && c.same < 0.5 && c.made.some((k) => k.startsWith('img '))) bad.push(`أُعيد رسمها (${Math.round((1 - c.same) * 100)}% عقد جديدة: ${c.made.slice(0, 5).join(' · ')})`);
   // كملت الصور ثم نقصت ثم كملت: ومضة. ما نقص ولم يرجع صورة استُبدلت بأوضح منها، والمقارنة أعلاه تحكم عليها
@@ -148,7 +149,7 @@ const BASES = {
   cinemaHome: { say: 'رئيسية السينما', to: async () => { await section('cinema'); await nav('home'); }, y: [0, 620] },
   // باب في القائمة الجانبية: الرجوع منه إلى الصفحة التي تحتها والقائمة مغلقة
   drawer: { say: 'القائمة الجانبية', only: 'phone', to: async () => { await section('manga'); await nav('home'); }, over: async () => { await click('[data-act="openDrawer"]'); await sleep(800); }, y: [0, 420], doors: 24 },
-  search: { say: 'البحث بنتائج', to: async () => { await section('manga'); await nav('search'); await p.fill('#searchInput', 'Work'); await sleep(2400); }, y: [0, 420] },
+  search: { say: 'البحث بنتائج', to: async () => { await section('manga'); await nav('search'); await p.locator('.dw-input >> visible=true').fill('Fixture'); await sleep(2600); }, y: [0, 420] },
   searchIdle: { say: 'البحث قبل الكتابة', to: async () => { await section('anime'); await nav('search'); await sleep(800); }, y: [0] },
   mangaDiscover: { say: 'اكتشف المانجا', to: async () => { await section('manga'); await drawer('discover'); await sleep(900); }, y: [420] },
   animeDiscover: { say: 'اكتشف الأنمي', to: async () => { await section('anime'); await drawer('discover'); await sleep(900); }, y: [420] },
@@ -159,6 +160,8 @@ const BASES = {
   mangaWork: { say: 'صفحة عمل مانجا', to: async () => { await section('manga'); await nav('home'); await first('#home .work-card')(); await sleep(600); }, y: [0, 520] },
   animeWork: { say: 'صفحة عمل أنمي', to: async () => { await section('anime'); await nav('home'); await first('#animeHome .an-card')(); }, y: [0, 520] },
   cinemaWork: { say: 'صفحة عمل سينما', to: async () => { await section('cinema'); await nav('home'); await first('#cinemaHome .cn-poster')(); }, y: [0, 520] },
+  // علاقات العمل وعنه: العمل الثاني في الصفحة نفسها، والرجوع إلى الأول بموضعه لا إلى ما قبله
+  workFromWork: { say: 'عمل فُتح من عمل', to: async () => { await section('anime'); await nav('home'); await first('#animeHome .an-card')(); await p.evaluate(() => [...document.querySelectorAll('.page.active button, .page.active .an-card, .page.active [role="button"]')].filter((n) => /Fixture Anime 11/.test(n.textContent + (n.getAttribute('aria-label') ?? ''))).at(-1).scrollIntoView({ block: 'center', behavior: 'instant' })); await sleep(700); }, y: [-1] },
   profile: { say: 'ملفي', to: async () => { await click('[data-act="drawerNavigate"][data-arg="profile"]'); await sleep(1900); }, tabs: '.pf-tab', y: [0, 640] },
   friend: { say: 'ملف صديق', to: async () => { await social('النشاط')(); await click('[aria-label="ملف سارة"]'); await sleep(1700); }, y: [0, 500] },
   chats: { say: 'الأصدقاء', to: social(null), y: [0] },
@@ -193,8 +196,8 @@ const WAYS = phone ? ['hw', 'esc', 'ui'] : ['esc', 'ui'];
 async function stage(id, base, tab, y) {
   const key = `${id}|${tab?.i ?? ''}|${y}`;
   if (done.has(key) || late()) return;
-  const name = `${base.say}${tab ? ` ‹${tab.name}›` : ''}${y ? ` (نازل ${y})` : ''}`;
-  const set = async () => { await reach(base); if (tab) { await p.evaluate(([s, i]) => document.querySelectorAll(s)[i]?.click(), [base.tabs, tab.i]); await sleep(base.pane ? 1400 : 900); } await settle(); await scrollTo(y); await settle(); };
+  const name = `${base.say}${tab ? ` ‹${tab.name}›` : ''}${y > 0 ? ` (نازل ${y})` : ''}`;
+  const set = async () => { await reach(base); if (tab) { await p.evaluate(([s, i]) => document.querySelectorAll(s)[i]?.click(), [base.tabs, tab.i]); await sleep(base.pane ? 1400 : 900); } await settle(); if (y >= 0) await scrollTo(y); await settle(); };
   await set();
   const see = async () => { await base.over?.(); return p.evaluate((n) => window.__eye.doors(n), base.doors ?? DOORS); };
   const list = await see();

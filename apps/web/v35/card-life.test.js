@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardOf, artOf, cardWork, installCardLife, markCard, pointerAt, setCardMarks, springStep, takesPress, tiltPose, tiltTransform, workOf } from './card-life.js';
-import { sceneReady, windowPlace } from './card-window.js';
+import { OVER_SCENE, sceneReady, windowPlace } from './card-window.js';
 import { boxTransform, pose } from './shared-element.js';
 
 const inside = (r, v) => r.x >= v.x && r.y >= v.y && r.x + r.w <= v.x + v.w && r.y + r.h <= v.y + v.h;
@@ -216,5 +216,12 @@ describe('هوية البطاقة', () => {
     expect(c.lastElementChild.className).toBe('cl-mark');
     expect(markCard(make('<article></article>'), 'ext:one piece').dataset.world).toBe('manga');
     setCardMarks(null);
+  });
+});
+
+describe('الشعار فوق المشهد', () => {
+  it('الأحمر الغامق والكحلي لا يُقرآن على مشهد مظلّل، والأحمر الصريح والأبيض والأصفر يبقون بلونهم', () => {
+    for (const ink of [[120, 20, 15], [150, 24, 20], [20, 30, 110], [60, 60, 60]]) expect(OVER_SCENE.bright(...ink), ink.join()).toBe(false);
+    for (const ink of [[225, 30, 40], [255, 255, 255], [240, 190, 40], [40, 140, 220]]) expect(OVER_SCENE.bright(...ink), ink.join()).toBe(true);
   });
 });

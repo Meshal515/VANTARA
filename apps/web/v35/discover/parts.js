@@ -9,17 +9,18 @@ import { cardWork } from '../card-life.js';
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
 
-/** هل حبر الشعار كله أغمق من أن يُقرأ على أسود؟ يكفي عُشره مضيئًا أو ملوّنًا ليبقى بلونه. */
-export function darkInk(img, doc = globalThis.document) {
+const BRIGHT = (r, g, b) => Math.max(r, g, b) > 150;
+/** هل حبر الشعار كله أغمق من أن يُقرأ على أسود؟ يكفي عُشره مضيئًا أو ملوّنًا ليبقى بلونه. فوق مشهد يلزم أكثر: `share` و`bright`. */
+export function darkInk(img, { share = 0.1, bright = BRIGHT } = {}) {
   try {
-    const c = doc.createElement('canvas');
+    const c = document.createElement('canvas');
     c.width = 48; c.height = 24;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(img, 0, 0, 48, 24);
     const d = g.getImageData(0, 0, 48, 24).data;
     let lit = 0, n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 120) { n += 1; if (Math.max(d[i], d[i + 1], d[i + 2]) > 150) lit += 1; }
-    return n > 12 && lit / n < 0.1;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 120) { n += 1; if (bright(d[i], d[i + 1], d[i + 2])) lit += 1; }
+    return n > 12 && lit / n < share;
   } catch { return false; }
 }
 

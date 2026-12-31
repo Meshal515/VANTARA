@@ -766,7 +766,7 @@ export function createCinema(deps) {
     if (state.warm && String(state.warm.key).split(':')[0] !== String(m.id)) dropWarm();
     state.detail = m;
     state.season = m.type === 'series' ? (watchAll()[m.id]?.season ?? null) : null;
-    deps.showPage('cinema');
+    deps.showPage('cinema', { work: { key: `${m.id}${local ? '|local' : ''}`, again: () => void openWork(m, { local }) } });
     window.scrollTo?.(0, 0);
     renderDetail(m, { partial: true });
     let fetched;
