@@ -366,23 +366,21 @@ describe('fast mode and the weekly quota', () => {
   });
 });
 
-describe('translation is open to every active member', () => {
-  it('without a list: everyone stays in after one member translated; a suspended account and a stranger do not', async () => {
+// قرار المالك (30 ديسمبر 2026 ليلًا): كل عضو بمفتاحه. ينسخ «انشرها عامة للكل»، وكان هذا الاختبار يثبت ذاك القرار
+describe('the old server key belongs to the owner and to whoever they name', () => {
+  it('without a list: the owner only, before and after translating; members and strangers are told it is not theirs', async () => {
     const { env } = testEnv();
     for (const id of [A, B]) await env.DB.prepare('INSERT INTO accounts (user_id, username, created_at) VALUES (?, ?, 0) ON CONFLICT (user_id) DO NOTHING').bind(id, `u-${id}`).run();
-    expect(await translationAllowed(env, A)).toBe(true);
-    expect(await translationAllowed(env, B)).toBe(true);
+    await env.DB.prepare("UPDATE accounts SET badge = 'owner' WHERE user_id = ?").bind(A).run();
+    await env.DB.prepare("UPDATE accounts SET badge = NULL WHERE user_id = ?").bind(B).run();
+    expect([await translationAllowed(env, A), await translationAllowed(env, B), await translationAllowed(env, 'someone-else')]).toEqual([true, false, false]);
     const gpt = fakeGpt(() => answer);
     await handleTranslateText(req(), env, A, Date.UTC(2026, 8, 24), { fetch: gpt.fetch });
-    expect(await translationAllowed(env, A)).toBe(true);
-    expect(await translationAllowed(env, B)).toBe(true);
-    const open = (await (await handleTranslateUsage(env, B, Date.UTC(2026, 8, 24))).json()) as { allowed: boolean };
-    expect(open.allowed).toBe(true);
-    await env.DB.prepare('UPDATE accounts SET suspended_at = 1 WHERE user_id = ?').bind(B).run();
-    expect(await translationAllowed(env, B)).toBe(false);
-    expect(await translationAllowed(env, 'someone-else')).toBe(false);
+    expect([await translationAllowed(env, A), await translationAllowed(env, B)]).toEqual([true, false]);
     const locked = (await (await handleTranslateUsage(env, B, Date.UTC(2026, 8, 24))).json()) as { allowed: boolean };
     expect(locked.allowed).toBe(false);
+    await env.DB.prepare('UPDATE accounts SET suspended_at = 1 WHERE user_id = ?').bind(A).run();
+    expect(await translationAllowed(env, A)).toBe(false);
   });
 
   it('TRANSLATE_USERS names who it is open to, by username or id', async () => {
@@ -391,6 +389,9 @@ describe('translation is open to every active member', () => {
     expect(await translationAllowed(env, A)).toBe(true);
     expect(await translationAllowed(env, B)).toBe(true);
     expect(await translationAllowed(env, 'someone-else')).toBe(false);
+    // من في القائمة وأُوقف يقف معه مفتاح الخادم
+    await env.DB.prepare('UPDATE accounts SET suspended_at = 1 WHERE user_id = ?').bind(A).run();
+    expect(await translationAllowed(env, A)).toBe(false);
   });
 });
 
