@@ -772,8 +772,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `home-look.css` ~350L — شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026). «السينمائي» الأساس و«الهادي» خيار في المظهر.
 - `home-look.js` ~100L — شكل بنر الرئيسية، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026)، في كل المقاسات. — exports: PHONE_QUERY, portraitHero, expandingHero, mountHomeDepth, refreshHomeLooks, releaseHomeLooks, heroDots, heroSideButtons — tests: home-look.test.js
 - `home-rows.css` ~50L — الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css).
-- `home-rows.css` ~50L — الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css).
-- `home-rows.css` ~50L — الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css).
 - `home-rows.js` ~20L — exports: wideCard
 - `home-stage.css` ~300L — ═════════════ الرئيسية تحت البنر: مشاهد (home-stage.js) ═════════════
 - `home-stage.js` ~150L — الرئيسية تحت البنر: مشاهد لا صفوف (المالك، 30 ديسمبر: «اشتغلوا على كل جزء في الرئيسية… ابدعوا»). — exports: firstLoaded, pickOfDay, createHomeStage
@@ -791,7 +789,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +2 — tests: media-encode.test.js, phase2-engines.test.js, web-findings-rest.test.js
 - `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
-- `motion-system.js` ~450L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +15 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-guard.test.js, motion-system.test.js +3
+- `motion-system.js` ~450L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +16 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-guard.test.js, motion-system.test.js +3
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
 - `page-motion.js` ~350L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +15 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
 - `plural.js` ~60L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote
@@ -853,7 +851,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `updates-view.js` ~550L — «آخر التحديثات» — الخط الزمني من ذاكرة VANTARA (`Update Engine`). — exports: mergeTimelineEvents, reconcileTimelineRefresh, paintWithScrollAnchor, agoAr, dayOf, canonicalEvent, groupEvents, unitLabel +5 — tests: adult-filter.test.js, batch8-engineering-loop.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +8
 - `usage-ledger.js` ~80L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger, usageLedgerOf — tests: web-findings-rest.test.js
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
-- `watch-menu.js` ~70L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton — tests: watch-menu.test.js
+- `watch-menu.js` ~90L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
 - `wide.css` ~850L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js
 - `work-dom.js` ~100L — Keyed updates retain image elements, focused controls and compositor animation nodes. — exports: patchWorkDom — tests: work-dom.test.js
 - `work-insights.js` ~50L — exports: timeText, paintWorkInsights — tests: work-page-tidy.test.js
@@ -880,7 +878,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `bits.js` ~150L — قطع صغيرة (section of cinema.js createCinema) — exports: emptyBox, facts, image, opener, prefetch, removed, text, titleMark — tests: own-cover.test.js
 - `cards.js` ~150L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail — tests: genre-art.test.js
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js, web-findings-rest.test.js
-- `header-tools.js` ~750L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
+- `header-tools.js` ~700L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
 - `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: home-banners.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js
 - `home.js` ~200L — الرئيسية (section of cinema.js createCinema) — exports: fetchHome, loadUpdates, renderHome, renderSkeleton, stopAddonRows: addonRows.stop — tests: addon-rows-view.test.js, batch-c-stabilization.test.js, web-findings-medium.test.js
 - `playback.js` ~40L — (section of cinema.js createCinema) — exports: clock, completeOnce, flushWatch — tests: watch-usage-pace.test.js
@@ -1009,7 +1007,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `translation-key.js` ~250L — «مفتاح الترجمة» (العقد 4): الشخص يلصق مفتاحه ويختار مكانه: هذا الجهاز فقط، أو خادمه إن كان مالكه، ثم من يست… — exports: createTranslationKey — tests: translation-key.test.js
 - `tune.js` ~30L — ربط الضبط بالقشرة: قيم الحساب من المزامنة، وما يختاره الشخص داخل المشغّل، وصفحات الضبط. — exports: createTune
 - `updates.js` ~500L — آخر التحديثات (Update Engine) (section of shell.js mountV35) — exports: SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates +4 — tests: batch-c-stabilization.test.js, batch8-engineering-loop.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js +1
-- `work-bar.js` ~100L — (section of shell.js mountV35) — exports: openMangaDownload, toggleDetailMenu
+- `work-bar.js` ~90L — (section of shell.js mountV35) — exports: openMangaDownload, toggleDetailMenu
 - `work-gallery.js` ~70L — (section of shell.js mountV35) — exports: paintSimilar, similarWorks
 - `work-page.js` ~450L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2 — tests: owner-5issues-20261207.test.js, web-findings-rest.test.js
 - `work-verify.js` ~80L — صفحة عمل المانجا ومصدر يطلب موقعه تحققًا بيد المستخدم. ضغطة واحدة تفتح صفحة ذلك المصدر وحده؛ الإلغاء لا يفت… — exports: createWorkVerify — tests: source-challenge.test.js
