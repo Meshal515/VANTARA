@@ -552,7 +552,7 @@
   .v35 .dw-rail > .dw-po:nth-child(n + 7) { display: none; }
   .v35 .dw-ten-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-32) var(--sp-16); overflow: visible; }
   .v35 .dw .dw-ten-b, .v35 .dw .dw-ten-b:last-child:not(.dw-sk) { width: auto; padding-inline-start: 34%; }
-  .v35 .dw-ten-b:last-child .dw-ten-n { right: -10px; font-size: 118px; letter-spacing: -14px; bottom: -8px; }
+  .v35 .dw-ten-b:last-child .dw-ten-n { right: -4px; font-size: 96px; letter-spacing: -9px; bottom: -4px; }
   .v35 .dw-chance { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; justify-items: stretch; padding-top: 90px; }
   .v35 .dw-chance-copy { order: -1; justify-items: start; text-align: start; padding-inline: var(--dw-g) 0; }
   .v35 .dw-chance { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
