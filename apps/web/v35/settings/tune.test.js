@@ -4,7 +4,7 @@ import { bindAccount, pref, prefDefs, resetPref, setPref } from '../../lib/prefs
 import { accountPrefs } from '../../lib/account-prefs.js';
 import { heardFromPlayer } from '../../lib/tune/player.js';
 import { TUNE_PAGES, tuneGroups } from '../../lib/tune/index.js';
-import { CATEGORIES } from '../settings-center.js';
+import { categoryOf } from '../settings-center.js';
 import { renderTune, tuneIndex } from './tune.js';
 
 let doc, sheet;
@@ -126,7 +126,7 @@ describe('صفحة المشاهدة: أسطر بقيمها، وكل سطر يف�
 describe('كل ضبط', () => {
   it('له سطر واحد في صفحته، واسم، ونص يصله البحث. وما في المشغّل وحده يُقال', () => {
     for (const page of Object.keys(TUNE_PAGES)) {
-      expect(CATEGORIES.some((c) => c.id === page), page).toBe(true);
+      expect(categoryOf(page), page).toBeTruthy();
       const rows = tuneGroups(page).flatMap((g) => g.rows), found = tuneIndex(page);
       for (const d of prefDefs(page)) {
         if (d.inPlayer) continue;

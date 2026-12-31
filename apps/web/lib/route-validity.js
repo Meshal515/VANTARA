@@ -12,6 +12,7 @@
  * «شغّل الأفضل» يختار من الصالح وحده، والصلاحية شرط دخول لا معيار ترتيب. الترتيب بجدول معايير
  * معلن (RANK_CRITERIA) يطبّق على كل الأنواع (مباشر، تورنت، مستخرجات) بالأوزان نفسها.
  */
+import { torrentBlock } from './tune/torrent.js';
 import { parseRelease } from '../addons/release-info.js';
 import { isTorrentRoute } from './route-family.js';
 import { FAIL_MS, knownStart, startFeatures } from './start-memory.js';
@@ -56,6 +57,8 @@ export function validity(r, { now = Date.now() } = {}) {
     return { state: VALIDITY.UNAVAILABLE, reason: FAILURES.SESSION.text };
   if (r.state === 'RESOLVING') return { state: VALIDITY.CHECKING, reason: null };
   if (isTorrent(r)) {
+    const block = torrentBlock();
+    if (block) return { state: VALIDITY.UNAVAILABLE, reason: block };
     if (r.runtimeReady == null) return { state: VALIDITY.CHECKING, reason: null };
     if (r.runtimeReady === false) return { state: VALIDITY.UNAVAILABLE, reason: 'محرك التورنت غير متاح على هذا الجهاز' };
     const seeds = seedersOf(r);

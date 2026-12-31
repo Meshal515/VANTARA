@@ -82,3 +82,12 @@ export async function listenVolume(on) {
 }
 export const volumeTurns = () => window.__turns.slice();
 export const releaseVolume = () => { window.__volume?.off(); window.__volume = null; };
+
+/** ضبط التورنت يصل المحرك الأصلي ويرجع ما طبّقه بعد القص، ثم يعود كما كان. */
+export async function torrentTune() {
+  const { torrentRules } = await import('/lib/tune/torrent.js');
+  const engine = globalThis.Capacitor.Plugins.AnimeEngine, before = await engine.tuneTorrents(torrentRules());
+  const wild = await engine.tuneTorrents({ on: true, wifiOnly: true, down: 1, up: -9, peers: 90000, warm: 'x', idleBytes: -1 });
+  const after = await engine.tuneTorrents(torrentRules());
+  return { before, wild, same: JSON.stringify(before) === JSON.stringify(after) };
+}
