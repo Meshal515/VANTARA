@@ -2,6 +2,7 @@
  * «آخر التحديثات»: صفحة واحدة للأقسام الثلاثة تُفتح من «اكتشف» ومن كل قسم. الخط الزمني نفسه ومحركه (updates-view.js):
  * السحب للتحديث، والأقدم مع التمرير، والجديد يدخل فوق بلا قفز. هنا رأسها وتبديل القسم وشكلها وحده.
  */
+import { weave } from '../motion-system.js';
 import { mountTimeline } from '../updates-view.js';
 import { WORLDS, createParts } from './parts.js';
 
@@ -25,12 +26,21 @@ export function createNewsPage(ctx) {
     line = mountTimeline(host, { ...opts, mountCover: opts.mountCover && ((art, g) => { art.dataset.kind = section; opts.mountCover(art, { ...g, cover: sharpCover(g.cover) }); }) });
     ctx.wakeLatest(section);
   }
+  /** قسم إلى قسم: القديم يذوب من مكانه والجديد يظهر معه، كتبويبات التطبيق كلها. كان يُزال في إطار، فتبقى الصفحة بلا أغلفة نحو 0.4 ث. */
+  function turn(w) {
+    if (w === world) return;
+    const at = (x) => WORLDS.findIndex(([k]) => k === x), dir = at(w) > at(world) ? 1 : -1;
+    world = w;
+    ui.names.set(w);
+    scrollTo({ top: 0, behavior: 'instant' });
+    weave(ui.host, mount, { dir });
+  }
   function build() {
     const page = q('discoverNews');
     const back = parts.btn('dw-back', 'رجوع', () => ctx.goBack());
     back.innerHTML = glyph('back', { size: 24 });
     const sub = el('p', 'dw-news-sub');
-    const names = parts.names(WORLDS.slice(1), world, (w) => { if (w === world) return; world = w; names.set(w); scrollTo({ top: 0, behavior: 'instant' }); mount(); }, { label: 'القسم' });
+    const names = parts.names(WORLDS.slice(1), world, turn, { label: 'القسم' });
     const head = el('header', 'dw-news-head');
     head.append(back, el('h1', null, 'آخر التحديثات'), sub, names.nav);
     const host = el('div');

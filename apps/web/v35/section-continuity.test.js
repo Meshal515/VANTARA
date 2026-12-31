@@ -39,7 +39,7 @@ const dimOf = (v) => Number(v.querySelector(':scope > .layer-dim')?.style.opacit
 
 describe('ستار المبدّل يغادر مع القسم الخارج', () => {
   for (const [from, to] of [['cinema', 'anime'], ['manga', 'cinema'], ['anime', 'manga'], ['manga', 'anime']]) {
-    it(`${from} ← ${to}: الخارج لا يضيء وهو يغادر، والداخل بلا ستار، والترويسة تعود مضيئة بتقدّم الحركة`, () => {
+    it(`${from} ← ${to}: الخارج لا يضيء وهو يغادر، والداخل يضيء مرة واحدة ولا يخفت، والترويسة تعود مضيئة بتقدّم الحركة`, () => {
       const v = views();
       for (const id of Object.keys(v)) v[id].hidden = id !== from;
       const layers = createLayers({ views: v, host: host(), current: from });
@@ -48,7 +48,8 @@ describe('ستار المبدّل يغادر مع القسم الخارج', () =
       const old = [], fresh = [], top = [];
       for (let t = 0; t < T.enter - 20; t += 16) { tick(16); old.push(dimOf(v[from])); fresh.push(dimOf(v[to])); top.push(Number(header.style.opacity)); }
       expect(Math.min(...old)).toBeGreaterThanOrEqual(SCRIM - 0.001);
-      expect(Math.max(...fresh)).toBeLessThan(0.2);
+      expect(fresh.every((d, i) => i === 0 || d <= fresh[i - 1] + 0.001)).toBe(true); // ينكشف ولا يعتم بعد أن ظهر
+      expect(fresh.at(-1)).toBeLessThan(0.05);
       expect(top[0]).toBeLessThan(0.62);
       expect(top.every((o, i) => i === 0 || o >= top[i - 1])).toBe(true);
       tick(400);

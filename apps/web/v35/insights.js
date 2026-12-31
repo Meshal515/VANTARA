@@ -9,7 +9,7 @@
  */
 import { flushFollowTime } from '../lib/follow-time.js';
 import { glyph } from './icons.js';
-import { DUR, EASE } from './motion-system.js';
+import { DUR, run } from './motion-system.js';
 import { button, countTo, createPersonInsights, el, faceOf, sectionTabs, setTab } from './insights-person.js';
 export { duration } from './insights-model.js';
 import { duration } from './insights-model.js';
@@ -307,7 +307,7 @@ export function createInsights({
     for (const [n, top] of before) {
       if (!n.isConnected || !n.animate) continue;
       const dy = top - n.getBoundingClientRect().top;
-      if (Math.abs(dy) >= 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: DUR.big, easing: EASE.enter, fill: 'backwards' });
+      if (Math.abs(dy) >= 1) run(n, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
     }
   }
   /** السطر يختار صاحبه، والباب في آخره يدخل تفاصيله: زران متجاوران لا زر داخل زر. ومن لم يسمح بتفاصيله: قفل مكان الباب. */

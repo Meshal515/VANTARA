@@ -613,7 +613,6 @@
 .scard__state i { flex: none; position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 .scard.is-live .scard__state i { background: var(--success); }
 .scard.is-wait .scard__state i { background: var(--paint); }
-.scard.is-wait .scard__state i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: en-pulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 /* ما لا يُفتح الآن يُرى منطفئًا قبل أن تُقرأ كلمته */
 .scard:is(.is-ended, .is-away) :is(.scard__art img, .scard__letter) { filter: grayscale(1) brightness(0.6); }
 .scard__body { display: grid; gap: var(--sp-8); min-width: 0; padding: var(--sp-16) var(--sp-20) var(--sp-20); }

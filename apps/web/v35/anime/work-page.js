@@ -267,7 +267,7 @@ export function createAnimeWorkPage($ctx) {
     // الغبش؛ ملصق IMDb الكبير بنسبته نفسها (2:3) أولًا حين يُعرف معرّف IMDb، وغلاف AniList بديله.
     const plan = v.unified ? { episodeStill: false, posterFallback: true, ambient: false, posterOnly: true } : heroPlan(v.look);
     // كم ينتظر البطل حسم أفضل مصدر قبل أن يعرض أفضل ما جهز (المحفوظ لكل عمل يُعرض فورًا)
-    const HERO_SETTLE_MS = 2500;
+    const HERO_SETTLE_MS = 2500, HERO_MORE_MS = 2000;
     const current = () => state.detail?.id === v.id ? state.detail : m;
     const targetOf = (work) => plan.episodeStill ? `episode:${resumePoint(work).episode}` : 'work';
     const target = targetOf(m);
@@ -278,10 +278,14 @@ export function createAnimeWorkPage($ctx) {
       const armDeadline = () => {
         clearTimeout(load.deadline);
         load.expired = false;
-        load.deadline = setTimeout(() => {
+        const due = (more) => {
+          // الأفضل ينزل الآن: لحظة أخرى خير من بديل يبقى طوال الزيارة، ثم يختلف في التي بعدها (المالك، 31 ديسمبر 2026)
+          const coming = more && load.ready && [...load.active.values()].some((t) => t.rank < load.ready.pick.rank);
+          if (coming) { load.deadline = setTimeout(due, HERO_MORE_MS, false); return; }
           load.expired = true;
           if (state.view === v && !load.disposed) paintHero(state.detail?.id === v.id ? state.detail : m);
-        }, HERO_SETTLE_MS);
+        };
+        load.deadline = setTimeout(due, HERO_SETTLE_MS, true);
       };
       load.arm = armDeadline;
       armDeadline();
@@ -382,10 +386,9 @@ export function createAnimeWorkPage($ctx) {
         const ratio = `${img.naturalWidth} / ${img.naturalHeight}`;
         heroRatio.set(m.id, ratio);
         // مقاس البطل يُحسم قبل أن تُرى الصفحة ولا يتغير بعدها: كان ارتفاعه يتبع نسبة الصورة حين تصل، فيتحرك الغلاف
-        // وكل ما تحته ~20px بعد الدخول («الغلاف يهتز»). صورة بنسبة أخرى وصلت والصفحة ظاهرة تُعرض كاملة داخل المقاس
-        // نفسه (بلا قص)، والخلفية المضبّبة خلفها تملأ ما حولها؛ والفتحة التالية تبدأ بنسبتها الحقيقية.
+        // وكل ما تحته ~20px بعد الدخول («الغلاف يهتز»). وصورة وصلت والصفحة ظاهرة تملأ المقاس نفسه كأي زيارة: كانت تُعرض
+        // كاملة داخله، فيصير بنر AniList (‏1900×400) شريطًا رفيعًا بحافتين (صور المالك، 31 ديسمبر 2026: «ليش ما يصير مكبر؟»)
         if (!deps.workShown || deps.workShown() === false) v.hero.style.setProperty('--aw-ratio', ratio);
-        else img.classList.add('aw-bg-img--fit');
       }
       // An earlier transition's delayed cleanup must never remove a newer image.
       requestAnimationFrame(() => {
@@ -970,12 +973,15 @@ export function createAnimeWorkPage($ctx) {
       v.about.hidden = true;
       return;
     }
+    // التفاصيل تصل مرة ثانية بالقصة نفسها: ما يُقرأ لا يُبنى من جديد (كان يغيب إطارًا ثم يظهر من الصفر، ويطوي ما فتحه القارئ)
+    if (v.aboutText === m.description && v.about.querySelector('p')) return;
+    v.aboutText = m.description;
     v.about.hidden = false;
     const p = el('p', 'an-synopsis clamped', m.description);
     p.dir = 'auto';
     const more = button('aw-link', 'المزيد', () => toggleStory(p, more));
     v.about.replaceChildren(p, more);
-    foldStory(p, more);
+    foldStory(p, more, { now: deps.workShown?.() === true && deps.currentPage() === 'anime' }); // صفحة تُبنى مخفية لا تُقاس
   }
 
   /**

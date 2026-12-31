@@ -28,6 +28,7 @@ const INNER = Object.freeze([
   { id: 'linkAnilist', icon: 'refresh', title: 'AniList', parent: 'sync' },
   { id: 'linkMal', icon: 'refresh', title: 'MyAnimeList', parent: 'sync' },
   { id: 'linkTrakt', icon: 'refresh', title: 'Trakt', parent: 'sync' },
+  { id: 'rights', icon: 'info', title: 'الحقوق والتراخيص', parent: 'about' },
   { id: 'advanced', icon: 'sliders', title: 'المتقدم', parent: 'about' },
 ]);
 export const parentOf = (id, { owner = false } = {}) => (id === 'trust' ? (owner ? 'serverManage' : 'accounts') : INNER.find((c) => c.id === id)?.parent ?? null);

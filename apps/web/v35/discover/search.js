@@ -25,8 +25,8 @@ export function createSearchPage(ctx) {
     if (!next) { query = ''; controller?.abort(); groups = {}; idle(); return; }
     timer = setTimeout(() => { query = next; void seek(); }, now ? 0 : 300);
   }
-  /** قبل الكتابة: ما بحثت عنه، والرائج أسماءً كبيرة. */
-  function idle() {
+  /** قبل الكتابة: ما بحثت عنه، والرائج أسماءً كبيرة. `entering`: الصفحة تدخل الآن، فتدخل به كما هو لا بوصل ثانٍ تحت حركتها. */
+  function idle({ entering = false } = {}) {
     const out = [];
     const terms = ctx.recent.list().slice(0, 6);
     if (terms.length) {
@@ -48,7 +48,7 @@ export function createSearchPage(ctx) {
       s.append(row);
       out.unshift(s);
     }
-    if (ui.results.childElementCount) weaveSeen(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
+    if (ui.results.childElementCount && !entering) weaveSeen(ui.results, () => ui.results.replaceChildren(...out)); else ui.results.replaceChildren(...out);
   }
   /** عشرة أعمال بترتيبها: الرقم كبير خلف غلافه، تسحبها بإصبعك. */
   function topTen(items) {
@@ -230,7 +230,7 @@ export function createSearchPage(ctx) {
 
   return {
     /** `focus: false` من الشريط السفلي: لا تفتح لوحة المفاتيح حتى يلمس الحقل (قرار المالك). */
-    /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي، بطاقة من رفيق): يُكتب في الحقل ويُطلب فورًا. */
+    /** `query`: بحث باسم معروف («اقرأ المانجا» من صفحة أنمي): يُكتب في الحقل ويُطلب فورًا. */
     open({ focus = true, world: from = 'all', query: asked = null } = {}) {
       if (!ui) build();
       const page = q('search');
@@ -238,7 +238,7 @@ export function createSearchPage(ctx) {
       if (!asked && !query) {
         world = WORLDS.some(([k]) => k === from) ? from : 'all';
         ui.worlds.set(world);
-        idle();
+        idle({ entering: true });
       }
       ctx.showPage('search');
       if (asked) {

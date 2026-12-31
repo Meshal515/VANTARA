@@ -70,10 +70,10 @@ it('a removal synced from another device (friends) hides what is already on scre
   expect(visible(shown)).toBe(false);
 });
 
-// DL5: الأصدقاء والمجلس ورفيق كانت ترسم بطاقات أعمال بلا مفاتيحها، فلا يراها الحارس ويظهر فيها العمل المحذوف
-it('DL5: conversations, profile, rooms and rafiq tag every work they draw for the one removal gate', async () => {
+// DL5: الأصدقاء والمجلس والغرف كانت ترسم بطاقات أعمال بلا مفاتيحها، فلا يراها الحارس ويظهر فيها العمل المحذوف
+it('DL5: conversations, profile and rooms tag every work they draw for the one removal gate', async () => {
   const { readFileSync } = await import('node:fs');
-  for (const [file, min] of [['../v35/messages/bits.js', 3], ['../v35/profile.js', 2], ['../v35/together.js', 2], ['../v35/rafiq.js', 1]]) {
+  for (const [file, min] of [['../v35/messages/bits.js', 3], ['../v35/profile.js', 2], ['../v35/together.js', 2]]) {
     const src = readFileSync(new URL(file, import.meta.url), 'utf8');
     expect([file, (src.match(/\btagWork\(/g) ?? []).length >= min]).toEqual([file, true]);
   }

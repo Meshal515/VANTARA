@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '30783fcd9647656695e4297bbfdf1b3ea33901ea68631f7cd6d7df1191c63e97';
+const SHELL_DIGEST = 'afd8d7dac9a73069d50fbfffd54b736a82688693217976185cb12e9591e03c29';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -402,7 +402,6 @@ const SHELL = [
   '/v35/live-preview/index.js',
   '/v35/live-preview/demo-works.js',
   '/v35/live-preview/realm.js',
-  '/v35/live-preview/art-credit.js',
   '/v35/settings/home-studio.js',
   '/v35/settings/appearance-studio.js',
   '/v35/settings/own-art.js',
@@ -422,14 +421,14 @@ const SHELL = [
   '/v35/settings/catalog-picker.js',
   '/v35/settings/source-settings.js',
   '/v35/settings/set-editor.js',
+  '/v35/settings/rights-marks.js',
+  '/v35/settings/rights-page.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
   '/v35/logo-layer.js',
   '/v35/anime-discover.js',
   '/v35/anime-account.js',
-  '/v35/rafiq.js',
-  '/v35/rafiq.css',
   '/v35/wide.css',
   '/v35/experience.css',
   '/v35/unified-view.css',
@@ -598,6 +597,7 @@ const SHELL = [
   '/lib/manga-kinds.js',
   '/lib/qr.js',
   '/lib/servers-look.js',
+  '/lib/credits.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

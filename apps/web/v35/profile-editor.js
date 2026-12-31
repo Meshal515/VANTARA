@@ -11,7 +11,7 @@
  * يسأل قبل أن يرميها، وحذف صورة يطلب تأكيدًا.
  */
 
-import { DUR } from './motion-system.js';
+import { layerIn, layerOut } from './page-motion.js';
 import { glyph, iconButton } from './icons.js';
 import { MediaError, TARGETS, drawCrop, encodeAnimated, encodeStatic, sniffAnimated } from './media-encode.js';
 import { createProfileAppearance } from './profile-appearance.js';
@@ -48,6 +48,7 @@ function openCropper(file, kind, { animated = false } = {}) {
       <div class="pe-zoom">${glyph('image', { size: 18 })}<input type="range" min="1" max="4" step="0.01" value="1" aria-label="التكبير">${glyph('image', { size: 26 })}</div>
       <p class="pe-hint">${animated ? 'متحركة وتبقى متحركة. ' : ''}اسحب لتحريك الصورة، وافتح إصبعيك للتكبير</p>`;
     document.body.append(root);
+    layerIn(root);
     const stage = root.querySelector('.pe-stage');
     const img = root.querySelector('.pe-stage img');
     const range = root.querySelector('input[type=range]');
@@ -126,7 +127,8 @@ function openCropper(file, kind, { animated = false } = {}) {
       window.removeEventListener('resize', layout);
       // الرابط يبقى حيًّا مع الصورة: الترميز يرسم منها بعد الإغلاق
       if (!value?.img) URL.revokeObjectURL(url);
-      root.remove();
+      root.inert = true;
+      layerOut(root, () => root.remove());
       resolve(value);
     };
     root.querySelector('[data-act="cancel"]').onclick = () => done(null);
@@ -205,6 +207,7 @@ export function openProfileEditor(ctx) {
   const inertBefore = backgroundNodes.map((node) => node.inert);
   backgroundNodes.forEach((node) => { node.inert = true; });
   document.body.append(root);
+  layerIn(root); // صفحة كاملة فوق التطبيق: تُفتح وتُغلق كغيرها
   const focusable = () => [...root.querySelectorAll('button,input,textarea,summary,[tabindex="0"]')].filter((node) => {
     if (node.disabled || node.closest('[hidden],[inert]') || !node.getClientRects().length) return false;
     for (let parent = node.parentElement; parent && parent !== root; parent = parent.parentElement) {
@@ -477,9 +480,8 @@ export function openProfileEditor(ctx) {
     backgroundNodes.forEach((node, i) => { node.inert = inertBefore[i]; });
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     for (const u of objectUrls) URL.revokeObjectURL(u);
-    root.classList.add('pe--out');
-    // بعد خروجه كاملًا: نفس رمز مدة الخروج في CSS (.pe--out: var(--motion-small))
-    setTimeout(() => root.remove(), DUR.small);
+    root.inert = true;
+    layerOut(root, () => root.remove());
     ctx.onClose(saved);
   }
 

@@ -193,8 +193,6 @@ export function createDrawerNav(ctx) {
       footer.lastElementChild?.remove();
       ctx.q('drawerFooter').replaceChildren(footer);
     }
-    // حركة دخول البنود للفتح وحده: إعادة البناء والقائمة مفتوحة (تبديل القسم) كانت تعيدها من الشفافية فترمش
-    scroll.toggleAttribute('data-settled', Boolean(ctx.q('drawerBackdrop')?.classList.contains('open')));
     // صف الأقسام يبقى في مكانه؛ ما بعده وحده يُستبدل
     if (scroll.firstElementChild !== sections) scroll.replaceChildren(sections, ...renderedGroups);
     else {
@@ -217,16 +215,21 @@ export function createDrawerNav(ctx) {
 
   // ‹3› stateful statements in between stay in shell.js
   function drawerNavigate(key) {
-    closeDrawer();
+    // فتح صفحة: القائمة تغيب معها (showPage). وورقة، أو الصفحة التي أنت فيها: تُغلق كما فُتحت. والتحميلات والإضافات تفتح بعد لحظة
+    const done = drawerGo(key);
+    if (typeof done?.then === 'function') void done.finally(() => closeDrawer()).catch(() => {});
+    else closeDrawer();
+  }
+  function drawerGo(key) {
     if (['home', 'library', 'discover', 'settings', 'majlis'].includes(key)) return navTo(key, { root: true });
     if (key === 'favorites' || key === 'later' || key === 'history') {
       ctx.state.libraryFilter = key === 'favorites' ? 'favorite' : key;
       return navTo('library', { root: true });
     }
-    if (key === 'downloads') return void ctx.downloadsUI.open();
+    if (key === 'downloads') return ctx.downloadsUI.open();
     if (key === 'insights') return showPage('insights');
     if (key === 'digest') return void openDigest();
-    if (key === 'addons') return void openAddons();
+    if (key === 'addons') return openAddons();
     if (key === 'switchAccount') return confirmSwitchAccount();
     if (key === 'notifications') return openSocial('notifications');
     if (key === 'majlisFeed') return openRoom();

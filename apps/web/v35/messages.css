@@ -81,7 +81,9 @@ html .v35 #majlis > .social-tabs > .social-tab.active { color: var(--text-1) !im
 /* ───────── المحادثة ───────── */
 .v35 .mt { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--bg); isolation: isolate; }
 /* تحت محادثة الجوال: لا يُرسم ولا يُرى من خلالها وهي تدخل وتخرج. يغلب حركة دخول الصفحة والشريط */
-.v35 #majlis.is-under-chat > *, .v35.has-chat .bottom-nav { opacity: 0 !important; }
+.v35 #majlis.is-under-chat > * { opacity: 0 !important; }
+/* الشريط تحت المحادثة يغيب ويعود فورًا: بالشفافية كان انتقال لوحة المفاتيح (200ms) يعمل عليه فوق انتقال المحادثة في الرجوع */
+.v35.has-chat .bottom-nav { visibility: hidden; }
 .v35 #majlis.is-under-chat .ms-side { content-visibility: hidden; }
 .v35 .mt.is-asleep { content-visibility: hidden; opacity: 0; pointer-events: none; }
 .v35 .mt--overlay { position: fixed; inset-inline: 0; top: 0; z-index: 110; height: 100dvh; }

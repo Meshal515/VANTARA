@@ -89,14 +89,6 @@ const writeJson = (key, value) => {
   }
 };
 
-/** يضيف أنمي لـ«قائمتي» من خارج صفحته (رفيق): إضافة فقط، لا تبديل. */
-export function addToAnimeList(m) {
-  const all = readJson(LIST_KEY, {});
-  if (!all[m.id]) all[m.id] = { ...m, at: Date.now() };
-  writeJson(LIST_KEY, all);
-  return true;
-}
-
 /** سجل المشاهدة: لكل أنمي آخر حلقة وموضعها، ولكل حلقة تقدّمها. */
 export function readWatch(userId = null) {
   return readJson(watchKey(userId), {});

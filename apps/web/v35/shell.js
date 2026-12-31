@@ -35,7 +35,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { genreSpelled, chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, editionRows, loadWork, primeWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
+import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, primeWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
@@ -64,10 +64,9 @@ import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { createTogether } from './together.js';
 import { SECTIONS, readSection, writeSection as storeSection } from './sections.js';
-import { addToAnimeList, createAnime, readWatch } from './anime.js';
+import { createAnime } from './anime.js';
 import { createCinema } from './cinema.js';
 import { createAnimeAccount, isAnimeRef, isMediaRef } from './anime-account.js';
-import { createRafiq } from './rafiq.js';
 import { moment as engineMoment, momentRange, momentStart } from '../lib/anime-engine.js';
 import { fetchMangaGenre, fetchMangaPopular } from '../lib/manga-meta.js';
 import { createArtStore } from '../lib/art.js';
@@ -75,7 +74,7 @@ import { hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js'
 import { installRemovedGate, isRemovedAny, removedChanged, restoreRemovedWork, setRemovedSource } from '../lib/removed-works.js';
 import './motion.js';
 import { installClip } from './clip-text.js';
-import { afterMotion, motionActive, paintable, bindTabMotion, finishPageMotion, handoffSurface, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
+import { afterMotion, motionActive, paintable, bindTabMotion, finishPageMotion, handoffSurface, layerOut, pageMotionState, pageIn as pageMotionIn, pageOut, pressPage, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
 import { haptic } from './dock.js';
 import { syncGlass } from './glass.js';
 import { canManageDangerZone } from '../lib/identity.js';
@@ -425,7 +424,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * (applySection) ولا يغيّر القسم الذي اختاره صاحبه، وإلا وجد نفسه في السينما حين يطفئ الموحد (#323 U-12).
    */
   const writeSection = (id) => { if (root.dataset.content !== 'unified') storeSection(id); };
-  // الشريط الجانبي للشاشات العريضة يُرسم بعد اكتمال الإقلاع (يقرأ رفيق والحساب)
+  // الشريط الجانبي للشاشات العريضة يُرسم بعد اكتمال الإقلاع (يقرأ الحساب)
   const wideScreen = globalThis.matchMedia?.('(min-width: 1024px)');
   let railReady = false;
 
@@ -2514,8 +2513,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function paintRail() { return drawerNavSection().paintRail.apply(this, arguments); }
   function unreadNotifications() { return drawerNavSection().unreadNotifications.apply(this, arguments); }
   function openDrawer() {
-    // رفيق ما تأكد بعد: نسأل الآن ونعيد بناء القائمة إن ظهر
-
     buildDrawer();
     q('drawerBackdrop').classList.add('open');
   }
@@ -2559,9 +2556,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeDrawer();
     paintRail();
   });
-  function closeDrawer() {
-    if (!q('drawerBackdrop').classList.contains('open')) return false;
-    q('drawerBackdrop').classList.remove('open');
+  /** `withPage`: اختيار منها فتح صفحة. القائمة جزء من الشاشة المغادرة فتغيب معها بانتقالها، لا بانزلاقها فوقه: كانتا حركتين معًا. */
+  function closeDrawer({ withPage = false } = {}) {
+    const box = q('drawerBackdrop');
+    if (!box.classList.contains('open') || box.inert) return false;
+    if (!withPage) { box.classList.remove('open'); return true; }
+    box.inert = true;
+    // طبقة تُغلق كغيرها: ستارها تحتها، فلا تُقرأ الصفحة القديمة من خلالها وهي تتلاشى، ثم تنكشف الجديدة
+    layerOut(box, () => {
+      box.classList.add('is-gone'); // بلا انزلاق إغلاق: غابت
+      box.classList.remove('open');
+      void box.offsetWidth;
+      box.classList.remove('is-gone');
+      box.inert = false;
+    });
     return true;
   }
   // ‹3› shell/drawer-nav.js: declarations that were here moved with the section above
@@ -2809,14 +2817,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
    */
   let underneath = null;
   const UNDER_MS = 4000, UNDER_WAIT_MS = 260, COVERED_MS = 380;
-  function openOver(id, run, { covers = false } = {}) {
+  function openOver(id, start, { covers = false } = {}) {
     const held = underneath;
     if (!held || held.id !== id || !covers) {
       if (held) { underneath = null; held.gate.ready(); }
-      return whenArrived(q(id), run);
+      return whenArrived(q(id), start);
     }
     held.taken = true;
-    run();
+    start();
     const sheet = q('sheet'), full = () => sheet.classList.contains('show') && sheet.classList.contains('sheet-backdrop--full');
     const settle = (covered) => { if (underneath !== held) return; underneath = null; if (covered) finishPageMotion(); held.gate.ready(); };
     if (full()) later(() => settle(full()), COVERED_MS); else settle(false);
@@ -2862,6 +2870,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (root.dataset.content === 'unified') return;
     anime.back?.();
     cinema.back?.();
+  }
+  /** زر الوجهة مضاء في الشريط. */
+  function markNav(id) {
+    const page = id === 'discover' && root.dataset.discover !== 'world' ? 'search' : id;
+    root.querySelectorAll('.nav').forEach((n) => {
+      const on = n.dataset.page === page;
+      n.classList.toggle('active', on);
+      if (on) n.setAttribute('aria-current', 'page');
+      else n.removeAttribute('aria-current');
+    });
   }
   function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, built = false, under = false, root: fromBar = false } = {}) {
     if (reopening) push = false;
@@ -2912,10 +2930,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
     const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
+    // وجهتان على الشريط: تلاشٍ في المكان بلا اندفاع (`still`، الانتقال الثالث من الستة)، ككل تبديل بين الأقسام الرئيسية
     const dockFirst = from !== id && dockPage(from) && dockPage(id) && !q('bottomNav').hidden;
     if (dockFirst) dockCtl?.activate(id);
-    const outgoing = from !== id && !sectionSwitch && !unifiedHandoff ? q(from) : null;
     finishPageMotion();
+    // اختيار من القائمة الجانبية: هي الشاشة المغادرة، وستارها يخفي الصفحة تحتها من أول إطار، فلا تغادر الصفحة أيضًا
+    const underDrawer = from !== id && closeDrawer({ withPage: true });
+    const outgoing = from !== id && !sectionSwitch && !unifiedHandoff && !underDrawer ? q(from) : null;
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
     const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(under ? UNDER_MS : Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
@@ -2926,7 +2947,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
     if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
-    if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise });
+    if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
     const nav = q('bottomNav');
@@ -2935,23 +2956,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       nav.hidden = false;
       if (entering) dockIn(nav);
     } else if (!nav.hidden && !nav.inert) {
-      dockOut(nav, { onComplete: () => { if (!dockPage(currentPage())) nav.hidden = true; } });
+      dockOut(nav, { onComplete: () => { if (dockPage(currentPage())) return; nav.hidden = true; markNav(currentPage()); dockCtl?.activate(currentPage()); } });
     }
+    // الشريط المغادر يغيب كما هو: زره المضاء ولونه وقطعته لا تتبدّل وهو يغيب مع صفحته، بل بعد أن يختفي (onComplete فوق)
+    const leavingBar = !dockPage(id) && !nav.hidden;
     playDockMotion();
     if (!dockPage(id)) dockCtl?.close({ focus: false, instant: true });
     if (id !== 'home') layers?.finish();
     dockCtl?.repaint();
-    root.querySelectorAll('.nav').forEach((n) => {
-      const on = n.dataset.page === (id === 'discover' && root.dataset.discover !== 'world' ? 'search' : id);
-      n.classList.toggle('active', on);
-      if (on) n.setAttribute('aria-current', 'page');
-      else n.removeAttribute('aria-current');
-    });
-    // الدائرة تنتقل للوجهة الجديدة. والشريط المغادر (فتح عمل) لا يُقاس الآن: كان قياسه يحسب الصفحتين كلتيهما، 216ms بإبطاء ×4
-    if (!dockFirst) {
-      if (dockPage(id) || typeof requestAnimationFrame !== 'function') dockCtl?.activate(id);
-      else { expectArrival(q(id)); whenArrived(q(id), () => { if (request === pageMotionRequest) dockCtl?.activate(id); }, { calm: true }); }
-    }
+    if (!leavingBar) markNav(id);
+    // الدائرة تنتقل للوجهة الجديدة
+    if (!dockFirst && !leavingBar) dockCtl?.activate(id);
     q('detailTop').classList.remove('collapsed');
     if (id !== 'detail') {
       closeDetailMenu();
@@ -2991,7 +3006,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       else if (inCinema) { if (push || !q('cinemaDiscover')?.childElementCount) cinema.showDiscover(); }
       else if (!state.catalog.length) void loadMoreDiscover();
     });
-    if (id === 'rafiq' && supports('rafiq')) void rafiq.show();
     // الرئيسية الموحدة لا تُبنى من جديد عند الرجوع إلا إن تغيّرت بياناتها (كانت تُبنى كل مرة: تضيع مواضع
     // الشرائط وتُفكّ الصور من جديد، فيبدو التطبيق كأنه يعيد التحميل)
     if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') refresh(() => renderAllHome({ ifChanged: true }));
@@ -3009,13 +3023,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (from !== id && id === 'anime') afterDock(() => anime.returned?.());
     if (from !== id && id === 'cinema') afterDock(() => cinema.returned?.());
     sectionOf.set(id, root.dataset.section);
-    // رفيق بلا شريط سفلي: لا مساحة محجوزة له تحت خانة الكتابة
-    root.querySelector('.app')?.classList.toggle('app--chat', id === 'rafiq');
     if (id !== 'settings' && id !== 'settingsPane') releaseLivePreview();
     if (id === 'settings' || id === 'settingsPane') {
       if (id !== 'settings' || from === id || wideSettings()) {
         usageAsked = false; // الصرف يُقرأ من جديد كل مرة تفتح الإعدادات
+        wideEntering = from !== id;
         renderSettings();
+        wideEntering = false;
       }
     }
     if (id === 'insights') void insights.show();
@@ -3051,7 +3065,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       expectArrival(q(id), gate?.promise);
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
-        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual });
+        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual, still: dockFirst });
       };
       if (WORK_PAGES.has(id)) queueMicrotask(enter);
       else enter();
@@ -3339,7 +3353,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const settingsOwner = () => !sync.localMode && canManageDangerZone(sync);
   const shownCategories = () => visibleCategories({ localMode: Boolean(sync.localMode), reading: tune.isTune('read') || (Boolean(deps.settings) && supports('translation')) });
   const upOf = (id) => parentOf(id, { owner: settingsOwner() });
-  let wideShown = null, lookTab = 'look';
+  let wideShown = null, wideEntering = false, lookTab = 'look';
   function wideSettingsPick(id) {
     if (!wideScreen?.matches || !categoryOf(id)) return false;
     state.settingsWide = id;
@@ -3429,7 +3443,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const content = el('div', 'settings-wide-content');
     main.replaceChildren(head, content);
     renderSettingsInto(pane, content, { wide: true });
-    if (wideShown !== pane) run(main, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
+    // والصفحة تدخل الآن: لوحتها معها، لا بظهور ثانٍ تحتها
+    if (wideShown !== pane && !wideEntering) run(main, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, fill: 'backwards' });
     wideShown = pane;
   }
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */
@@ -3638,8 +3653,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     };
   }
-  /** بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل. */
-  const appShown = () => { const v = deps.version || RELEASE.version; return apkVersion && apkVersion !== deps.version ? `${v} · أندرويد ${apkVersion}` : v; };
+  /** رقم واحد. ورقم الـAPK بجانبه فقط حين يسبقه تحديث الواجهة: وصف الـAPK يبدأ بالرقم نفسه ثم توقيعه واسم حزمته، فكان الرقم يتكرر (المالك، 31 ديسمبر 2026). */
+  const appShown = () => { const v = deps.version || RELEASE.version, apk = String(apkVersion ?? '').match(/^\D*(\d+(?:\.\d+)+)/)?.[1]; return apk && apk !== v ? `${v} · أندرويد ${apk}` : v; };
   let settingsPages$;
   function settingsPages() {
     return (settingsPages$ ??= createSettingsPages({
@@ -3663,6 +3678,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       openAddons, openDownloads: () => downloadsUI.open(), hasStorage: () => Boolean(storagePlugin()),
       mountStorage: (body) => void downloadsUI.mountStorage(body, { videoDownloads: () => downloadsUI.open(), translationModels: () => openSettingsPane('read'), extensions: () => openAddons() }),
       openReport: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }), openWhatsNew, updateCheck,
+      openLink: (url) => { if (globalThis.VantaraDesktop?.openExternal) void globalThis.VantaraDesktop.openExternal({ url }); else globalThis.open?.(url, '_blank', 'noopener,noreferrer'); },
       hasAdvanced: () => currentPlatform() === 'pwa' || diagnosticsUi.available() || Boolean(anime.sourcesAvailable?.()) || Boolean(deps.settings?.resetWeb && available()),
       linkRows: (row) => linked.rows(row), renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
     }));
@@ -4285,7 +4301,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function openUnified() { return experienceSection().openUnified.apply(this, arguments); }
   function playDockMotion() { return experienceSection().playDockMotion.apply(this, arguments); }
   function refreshMovieUpdates() { return experienceSection().refreshMovieUpdates.apply(this, arguments); }
-  function resolveManga() { return experienceSection().resolveManga.apply(this, arguments); }
   function sweepLatest() { return experienceSection().sweepLatest.apply(this, arguments); }
 
   // الرئيسية المشتركة: كل العناصر تمر من unifiedFeed (منع التكرار عبر الأقسام)، والنوع يحدد صفحة التفاصيل
@@ -4399,9 +4414,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (e.target === q('drawerBackdrop')) closeDrawer();
     },
     drawerNavigate: (_e, t) => drawerNavigate(t.dataset.arg),
-    rafiqMemory: () => void rafiq.memory(),
-    rafiqNew: () => void rafiq.fresh(),
-    rafiqHistory: () => rafiq.history(),
     sheetBackdrop: (e) => {
       if (e.target === q('sheet')) closeSheet();
     },
@@ -4816,82 +4828,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب
   teardown.push(collectWatched(sync, { anime: anime.watchRecovery, cinema: cinema.watchRecovery }));
-  // «رفيق»: مساعد التوصيات. البطاقة تفتح العمل الحقيقي: الأنمي بمعرّفه، والمانجا
-  // بعنوانها في مصادرنا العربية (وإلا صفحة البحث بالعنوان)
-  const rafiq = createRafiq({
-    sync,
-    host: q('rafiqBody'),
-    el,
-    toast,
-    openSheet,
-    closeSheet,
-    genreAr,
-    readWatch: () => readWatch(sync.user?.userId ?? null),
-    section: () => (root.dataset.section === 'anime' ? 'anime' : 'manga'),
-    openAnime: (card) => openAnimeRef(card.workId, { title: card.title, cover: card.cover }),
-    openManga: async (card) => {
-      const found = await resolveManga(card);
-      if (found) {
-        void openWork(found);
-        return String(found.id);
-      }
-      toast('لم نجده باسمه نفسه في مصادرنا. هذه نتائج البحث');
-      findByName(card.title);
-      return null;
-    },
-    // مكتبتك وآخر ما فتحت: وين وصل العربي والإنجليزي، من المحفوظ بلا شبكة
-    gaps: async () => {
-      const seen = new Set();
-      const works = [...libraryWorks('all'), ...historyWorks().slice(0, 40)].filter((w) => String(w.id).startsWith('ext:') && !seen.has(w.id) && seen.add(w.id)).slice(0, 80);
-      const out = [];
-      for (const w of works) {
-        const span = await cachedSpan(w.id);
-        if (span && (span.ar || span.en)) out.push({ ref: String(w.id), title: titleOf(w), ...span });
-      }
-      return out;
-    },
-    // عمل ما جُمعت فصوله: يُبحث عنه ويُجمع من كل المصادر، ثم نرجع وين وصل كل لسان
-    checkChapters: async (card) => {
-      const w = await resolveManga(card);
-      if (!w) return null;
-      const full = await loadWorkOnce(w, {});
-      return { ref: String(full.id), ...chapterSpan(full._editions) };
-    },
-    translationOpen: () => !translationLocked(),
-    // «أضف» من بطاقة رفيق: نفس عمليات المكتبة في صفحة العمل (لا نظام موازٍ)
-    addManga: async (card, where) => {
-      const w = await resolveManga(card);
-      if (!w) return false;
-      const d = descriptorOf(w);
-      if (where === 'later') {
-        sync.enqueue('readLater.set', { ...d, member: true });
-        return 'في «أقرأ لاحقًا»';
-      }
-      if (!libraryEntry(d.seriesRef)?.row) sync.enqueue('library.add', d);
-      afterLibraryChange();
-      return 'أضيف لمكتبتك';
-    },
-    // الأنمي في حسابك (أتابعها / شاهد لاحقًا)، وقائمة الجهاز لمن لم يسجّل
-    addAnime: (card, where = 'library') => {
-      const id = Number(String(card.workId).slice('anime:'.length));
-      if (!Number.isFinite(id)) return false;
-      const m = { id, title: card.title, poster: card.cover, posterSmall: card.cover, banner: card.banner, color: card.color, score: card.score, status: card.status, episodes: card.count };
-      if (!sync.user?.userId) return addToAnimeList(m);
-      if (where === 'later') animeAccount.setCollection('read_later', m, true);
-      else if (!animeAccount.inLibrary(id)) animeAccount.setLibrary(m, true);
-      return true;
-    },
-    translateAhead: async (card, range) => {
-      const w = await resolveManga(card);
-      if (!w) return toast('لم نجد العمل في مصادرنا');
-      const full = await loadWorkOnce(w, {});
-      openTranslateAhead(full, range);
-    },
-  });
   // ‹8› shell/experience.js: declarations that were here moved with the section above
-  // الـPWA بلا رفيق (قرار المالك): لا سؤال للخادم ولا أثر في القائمة
-  if (supports('rafiq')) later(() => void rafiq.check(), 2500);
-
   const startSection = readSection();
   applySection(startSection);
   applyExperience();

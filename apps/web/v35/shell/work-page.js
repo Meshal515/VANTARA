@@ -204,6 +204,7 @@ export function createWorkPage(ctx) {
       d.innerHTML = '<span class="mw-skel-lines" aria-hidden="true"><i></i><i></i><i></i></span>';
       d.classList.add('clamped');
       more.hidden = false;
+      more.textContent = '\u00a0'; // سطره محجوز بلا كلام: حين يصل يظهر كغيره، لا كاملًا في إطار
       more.classList.add('mw-hold');
       return;
     }
@@ -216,7 +217,7 @@ export function createWorkPage(ctx) {
     d.textContent = story;
     d.classList.add('clamped');
     more.textContent = 'المزيد';
-    foldStory(d, more);
+    foldStory(d, more, { now: ctx.workShown() && ctx.currentPage() === 'detail' }); // صفحة تُبنى مخفية لا تُقاس
   }
 
   /** العدد والتصنيف والنبذة تتحدّث مكانها، بلا إعادة الغلاف ولا قفزة. */

@@ -127,4 +127,16 @@ describe('قصص السينما بالعربية', () => {
     const later = await read(await handleCinemaOverviews(ask(changed), e, C, NOW + 2000, fakeLlm(() => ({})).impl));
     expect(later.overviews).toEqual({ tt0903747: 'جديد' });
   });
+
+  // «رفيق» حُذف (المالك، 31 ديسمبر 2026: «لو شغله كل الناس بياخذون محفظتي»)؛ هذا وحده يبقى على المفتاح، ولا يتجاوز سقفه
+  it('stops calling the paid model once the month has reached its limit, whoever asks', async () => {
+    const e = env();
+    const llm = fakeLlm((keys) => Object.fromEntries(keys.map((k) => [k, 'قصة بالعربية'])));
+    await e.DB.prepare('INSERT INTO rafiq_spend (month, usd, calls) VALUES (?, 5, 100)').bind(new Date(NOW).toISOString().slice(0, 7)).run();
+    for (const who of [A, B]) {
+      const out = await read(await handleCinemaOverviews(ask([{ key: 'tt0111161', text: 'Two imprisoned men bond over a number of years, finding solace.' }]), e, who, NOW, llm.impl));
+      expect(out).toMatchObject({ pending: ['tt0111161'], reason: 'budget' });
+    }
+    expect(llm.calls).toHaveLength(0);
+  });
 });

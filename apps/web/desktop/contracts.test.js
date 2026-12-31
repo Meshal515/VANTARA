@@ -18,7 +18,7 @@ describe('عقود منصة ويندوز', () => {
     expect(currentPlatform(g)).toBe('desktop');
     expect(supports('nativePlayer', { platform: 'desktop' })).toBe(true);
     expect(supports('manga', {platform:'desktop'})).toBe(true);
-    for (const capability of ['nativeSources', 'rafiq', 'webSources', 'webInstall'])
+    for (const capability of ['nativeSources', 'webSources', 'webInstall'])
       expect(supports(capability, { platform: 'desktop' })).toBe(false);
   });
   it('يقبل تورنت desktop فقط مع القدرة ويحفظ fileIdx صفر دون تخفيف PWA', () => {

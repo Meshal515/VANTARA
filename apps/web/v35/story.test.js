@@ -41,3 +41,11 @@ it('الترجمة تصل بعد الرسم أطول من الأصل، والع�
   size.full = 60; resized([{ target: p }]);
   expect([p.classList.contains('is-over'), more.hidden, seen.length]).toEqual([false, true, 1]);
 });
+
+// صفحة عمل المانجا، 31 ديسمبر 2026: المراقب كان يُظهر «المزيد» بعد أن تُقاس الأماكن، فيبدأ «الفصول» من خارج الشاشة ويرمش
+it('نص وصل إلى صفحة تُرى: «المزيد» محسوم قبل أن يقيس الوصل أماكن ما تحته', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} });
+  const long = story({ full: 200 });
+  foldStory(long.p, long.more, { now: true });
+  expect([long.more.hidden, long.p.classList.contains('is-over')]).toEqual([false, true]);
+});

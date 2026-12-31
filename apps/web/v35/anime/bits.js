@@ -18,6 +18,8 @@ export function createAnimeBits($ctx) {
     next.dataset.want = src;
     const done = () => {
       if (!cur.isConnected || cur.dataset.want !== src) return;
+      // اللقطة الأوضح فشلت فرجعت إلى الصورة المعروضة نفسها: لا تبديل، وإلا قفزت قصّتها في إطار (31 ديسمبر 2026)
+      if ((next.currentSrc || next.src) === (cur.currentSrc || cur.src)) return;
       next.classList.add('loaded');
       swapImage(cur, next);
       onSwap?.(next);

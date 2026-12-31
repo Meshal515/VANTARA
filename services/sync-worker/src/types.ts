@@ -61,12 +61,10 @@ export interface Env {
   TRANSLATE_MONTHLY_BUDGET_USD?: string;
   /** سقف العضو الواحد في الشهر، من لوحة المالك (`translation-key.ts`) لا من أسرار العامل. */
   TRANSLATE_MEMBER_BUDGET_USD?: string;
-  /** اختياري: «رفيق» على DeepSeek. غياب المفتاح = «رفيق غير مهيّأ». */
+  /** اختياري: تعريب قصص الأفلام على DeepSeek (`story-llm.ts`)، بسقف شهري للخادم كله. غيابه يُبقي القصة بلغتها. */
   DEEPSEEK_API_KEY?: string;
   DEEPSEEK_BASE_URL?: string;
   RAFIQ_MODEL?: string;
-  /** من يُفتح له رفيق (أسماء أو معرّفات بفواصل). غير مضبوط: من فُتحت له الترجمة (صاحب الحساب). */
-  RAFIQ_USERS?: string;
   RAFIQ_MONTHLY_BUDGET_USD?: string;
   /** مالك المجلس (أسماء أو معرّفات بفواصل): شارة المالك وحذف رسائل غيره واسم المجلس. يُقرأ فقط على خادم بلا سجل تأسيس (server_bootstrap)، ولا مالك مكتوب في الكود. */
   VANTARA_OWNERS?: string;

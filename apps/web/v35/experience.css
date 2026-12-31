@@ -22,7 +22,6 @@
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: scale 120ms ease-out;
 }
 .v35 .settings-feature:active {
   scale: 0.985;
@@ -134,7 +133,6 @@
   /* الهيكل نفسه بشكل اللقطة: سطح بلون الواجهة حتى تصل الصورة */
   background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), scale 120ms ease-out;
 }
 .v35 .look-frame picture,
 .v35 .look-frame img {
@@ -263,7 +261,7 @@
 .v35[data-content='unified'] .dock { gap: 0; width: min(calc(100% - 2 * var(--dock-side)), 340px); }
 .v35[data-content='unified'] .dock-cap--switch { flex: 0 0 0; opacity: 0; pointer-events: none; box-shadow: none; }
 /* أثناء الدمج/الفصل: أسطح الكبسولات الحقيقية شفافة، وتتحرك نسخ خلفية (transform/opacity فقط، 120Hz) */
-.v35 .dock.dock-animating .dock-cap { background: transparent !important; box-shadow: none !important; transition: none !important; }
+.v35 .dock.dock-animating .dock-cap { background: transparent !important; box-shadow: none !important; }
 .v35 .dock-ghosts { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
 .v35 .dock-ghost { position: absolute; top: 0; left: 0; border-radius: 28px; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-2); transform-origin: 0 0; will-change: transform, opacity; }
 .v35 .dock.dock-animating { isolation: isolate; }
@@ -460,29 +458,22 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v35 .look-frame {
-    transition: none;
-  }
   .v35 .look-tile:not(:disabled):active .look-frame {
     scale: 1;
   }
 }
 
 /* تبديل التوحيد: الواجهة الجديدة تظهر بتلاشٍ في مكانها، ومع تقليل الحركة تبديل مباشر */
-@keyframes look-fade-in{from{opacity:0}to{opacity:1}}
-.v35 .look-fade{animation:look-fade-in 420ms cubic-bezier(0.4, 0, 0.2, 1) both}
-html[data-motion='off'] .v35 .look-fade{animation:none}
-@media (prefers-reduced-motion:reduce){.v35 .look-fade{animation:none}}
 .v35 .look-unified{display:block;width:min(46%,220px);margin:var(--sp-6) auto 0}
 
 /* منتقي اللون */
 .v35 .look-pal-head{display:flex;align-items:center;gap:var(--sp-12);padding:var(--sp-4) var(--sp-4) var(--sp-20)}
 .v35 .look-pal-head small{display:block;font-size:var(--fs-meta);color:var(--text-3)}
 .v35 .look-pal-head strong{display:block;font-size:var(--fs-title);font-weight:var(--fw-title);line-height:var(--lh-title)}
-.v35 .look-pal-dot{width:44px;height:44px;border-radius:50%;flex:none;background:var(--sw);box-shadow:0 0 0 4px color-mix(in srgb,var(--sw) 22%,transparent);transition:background 240ms,box-shadow 240ms}
+.v35 .look-pal-dot{width:44px;height:44px;border-radius:50%;flex:none;background:var(--sw);box-shadow:0 0 0 4px color-mix(in srgb,var(--sw) 22%,transparent);}
 .v35 .look-pal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-16) var(--sp-8);padding:var(--sp-4) var(--sp-4) var(--sp-8);justify-items:center}
-.v35 .look-pal-sw{width:44px;height:44px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;background:var(--sw);color:var(--text-1);transition:transform 120ms ease,box-shadow 200ms ease}
-.v35 .look-pal-sw .icon{opacity:0;transform:scale(.6);transition:opacity 120ms,transform 200ms;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.v35 .look-pal-sw{width:44px;height:44px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;background:var(--sw);color:var(--text-1);}
+.v35 .look-pal-sw .icon{opacity:0;transform:scale(.6);filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .v35 .look-pal-sw.on{box-shadow:0 0 0 3px var(--bg-raised),0 0 0 5px var(--sw)}
 .v35 .look-pal-sw.on .icon{opacity:1;transform:none}
 .v35 .look-pal-sw:active{transform:scale(.92)}
@@ -561,13 +552,11 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 @media (min-width: 1024px) {
   .v35 #settingsBody.settings-wide { display: grid; grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); gap: var(--sp-40); max-width: 1240px; margin-inline: auto; padding-inline: var(--sp-24) var(--sp-40); align-items: start; }
   .v35 #settingsBody.settings-wide .settings-wide-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; scrollbar-width: none; padding-bottom: var(--sp-24); }
-  .v35 #settingsBody.settings-wide .settings-wide-main { min-width: 0; padding-bottom: var(--sp-48); animation: settings-pane-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .v35 #settingsBody.settings-wide .settings-wide-main { min-width: 0; padding-bottom: var(--sp-48); }
   .v35 #settingsBody.settings-wide .settings-wide-head h2 { margin: var(--sp-6) 0 var(--sp-4); font-size: var(--fs-hero); font-weight: var(--fw-title); color: var(--text-1); }
   .v35 #settingsBody.settings-wide .settings-wide-head p { margin: 0 0 var(--sp-8); color: var(--text-4); font-size: var(--fs-body-lg); }
   .v35 #settingsBody.settings-wide .settings-wide-side .settings-version { text-align: start; padding-inline: var(--sp-8); }
 }
-@keyframes settings-pane-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
-@media (prefers-reduced-motion: reduce) { .v35 #settingsBody.settings-wide .settings-wide-main { animation: none; } }
 
 /* ───── مكتبتي المعتمدة: عنوان كبير، زر التحميلات باسمه، والأقسام الفرعية أسماء بلا خط ولا كبسولة ───── */
 .v35 .lib-top {
@@ -644,20 +633,16 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 .v35 .look-section[aria-selected='true'] .icon, .v35 .look-section[aria-selected='true'] b { scale: 1; }
 .v35 .look-tiles--styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-12) var(--sp-8); }
 .v35 .look-tiles--styles .look-tile[aria-pressed='true'] .look-frame { box-shadow: 0 0 0 2px var(--paint); }
-.v35 .look-tiles--styles .look-tile { animation: look-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes look-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
 @media (min-width: 1024px) { .v35 .look-tiles--styles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-16) var(--sp-12); } }
-@media (prefers-reduced-motion: reduce) { .v35 .look-tiles--styles .look-tile { animation: none; } }
 @media (min-width: 1024px) { .v35 #settingsBody.settings-wide .settings-wide-head { margin-bottom: var(--sp-16); } }
 /* المنتقي المعتمد (review-01): صورة واحدة كبيرة في المنتصف، وتحتها أسماء الأنماط أزرارًا أفقية */
 .v35 .look-picker .look-tiles--styles { display: none; }
 .v35 .look-stage { position: relative; aspect-ratio: 390 / 844; max-height: 62vh; margin: 0 auto var(--sp-16); border-radius: var(--r-xl); overflow: hidden; background: var(--surface-1); }
-.v35 .look-stage-pic { position: absolute; inset: 0; display: block; animation: look-swap 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.v35 .look-stage-pic { position: absolute; inset: 0; display: block; }
 .v35 .look-stage-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
-@keyframes look-swap { from { opacity: 0; transform: scale(1.015); } }
 .v35 .look-chips { display: flex; gap: var(--sp-8); overflow-x: auto; scrollbar-width: none; padding: var(--sp-2) var(--sp-2) var(--sp-4); scroll-snap-type: x proximity; }
 .v35 .look-chips::-webkit-scrollbar { display: none; }
-.v35 .look-chips .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: var(--sp-6); height: 42px; padding: 0 var(--sp-16); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 200ms ease, color 200ms ease, transform 120ms ease; }
+.v35 .look-chips .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: var(--sp-6); height: 42px; padding: 0 var(--sp-16); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-body-lg); font-weight: var(--fw-strong); cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; }
 .v35 .look-chips .look-chip.is-on { background: var(--paint); color: var(--on-paint); }
 .v35 .look-chips .look-chip .icon { width: 15px; height: 15px; }
 .v35 .look-chips .look-chip.is-on .icon { color: var(--on-paint); }
@@ -667,7 +652,6 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 @media (min-width: 1024px) {
   .v35 .look-stage { aspect-ratio: 1440 / 900; max-height: none; }
 }
-@media (prefers-reduced-motion: reduce) { .v35 .look-stage-pic { animation: none; } }
 
 /* ───── التنقل الجديد بدل «اللسان» في كل التطبيق (قرار المالك، 4 ديسمبر 2026) ─────
  * لا خط تحت التبويب المختار: المختار أبيض وأعرض وأكبر قليلًا، والبقية رمادية. الحجم بـscale على الـGPU، بلا تخطيط.

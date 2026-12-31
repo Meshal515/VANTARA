@@ -61,6 +61,15 @@ describe('محتوى يتبدّل في مكانه', () => {
     expect(of(item)).toHaveLength(0);
     expect(of(shown)[0].keys.map((k) => k.opacity)).toEqual([0, 1]);
   });
+  // «مستمر» في صفحة العمل: سطر فارغ بلا مقاس حتى تصل المصادر، فكان يظهر كاملًا في إطار وما حوله يخفت (31 ديسمبر 2026)
+  it('عنصر باقٍ كان بلا مكان وصار يُرى يظهر مثل الجديد، لا دفعة واحدة', () => {
+    host().append(...html('<p class="kick"></p><p class="name" data-h="30">الاسم</p>'));
+    const [kick, name] = host().children;
+    kick.getBoundingClientRect = function rect() { return this.textContent ? { left: 0, right: 300, width: 300, top: 0, bottom: 20, height: 20 } : { left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0 }; };
+    weave(host(), () => { kick.textContent = 'مستمر'; });
+    expect(of(kick)[0].keys.map((k) => k.opacity)).toEqual([0, 1]);
+    expect(of(name)).toEqual([]);
+  });
   it('بعد الحركة لا أثر: القديم يخرج ويرجع أسلوبه كما كان', () => {
     host().append(...html(card('a')));
     const old = host().firstElementChild;

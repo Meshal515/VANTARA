@@ -71,7 +71,7 @@ export function pageMotionState(page) {
  * بمقاطعة finishPageMotion، فتُعاد الصفحة كما كانت. الحارس الزمني يبدأ مع التشغيل لا مع التجهيز.
  */
 /** `begin` يُنادى مرة لحظة البدء نفسها (أو عند الإيقاف قبلها): ما يجب أن يتغير مع أول إطار من الحركة لا قبله. */
-function track(page, animations, restore, gate = null, later = null, begin = null) {
+function track(page, animations, restore, gate = null, later = null, begin = null, limit = SETTLE_MS) {
   let done = false;
   const first = () => { const fn = begin; begin = null; fn?.(); };
   let guard;
@@ -111,7 +111,7 @@ function track(page, animations, restore, gate = null, later = null, begin = nul
     animations[0].onfinish = stop;
     animations[0].oncancel = stop;
   };
-  const quiet = whenQuiet(gate);
+  const quiet = whenQuiet(gate, limit);
   if (!quiet) return go();
   // مجهّزة ومتوقفة على إطارها الأول: المغادرة كما هي والداخلة لا تُرى، إلى أن تُبنى وتُرسم
   for (const a of animations) a.pause?.();
@@ -121,23 +121,25 @@ function track(page, animations, restore, gate = null, later = null, begin = nul
 
 /** بعد البناء: إطاران على الأقل، ثم حتى يخرج إطار في وقته، وبحد أعلى. الإطار التالي لا يأتي قبل أن يُرسم الذي قبله. */
 const SETTLE_MS = 220, ON_TIME = 26;
+/** الرجوع إلى صفحة رُسمت من قبل: ينتظر إطارها لا أكثر، فالضغطة تُجاب قبل أن يُحسّ التأخر. */
+const BACK_MS = 90;
 let settling = null;
 /**
  * لا حركة تبدأ على شاشة مشغولة. الحركة كانت تبدأ فور البناء، والمعالج والرسوم ما زالا يرسمان الصفحة أول مرة: فيضيع أول الحركة ثم تقفز
  * إلى منتصفها (الخروج على جوال المالك: 108ms ظهرت من 300)، أو تقف في وسطها. كل ما يتحرك معًا (القديمة والجديدة والستار والشريط)
  * ينتظر هدوءًا واحدًا فيبدأ في إطار واحد. بلا إطارات (اختبار، صفحة مخفية): null، فيبدأ فورًا.
  */
-function whenQuiet(gate) {
+function whenQuiet(gate, limit = SETTLE_MS) {
   const raf = globalThis.requestAnimationFrame;
   if (typeof raf !== 'function' || globalThis.document?.hidden) return gate;
   if (settling) return settling;
   const quiet = () => new Promise((done) => {
     let last = 0, n = 0;
-    const late = setTimeout(done, SETTLE_MS), t0 = performance.now();
+    const late = setTimeout(done, limit), t0 = performance.now();
     const tick = (now) => {
       const on = last && now - last <= ON_TIME;
       last = now; n += 1;
-      if ((n > 2 && on) || performance.now() - t0 > SETTLE_MS) { clearTimeout(late); return done(); }
+      if ((n > 2 && on) || performance.now() - t0 > limit) { clearTimeout(late); return done(); }
       raf(tick);
     };
     raf(tick);
@@ -260,7 +262,7 @@ export const holdDepth = applyScrollLayers;
  * الصفحة التي نغادرها. `back`: هي الظاهرة فوق، فيذهب محتواها ثم ينكشف الستار. وإلا فهي القديمة: تثبت كما هي والستار يغطيها
  * حين تجهز الجديدة (`gate`). والضغطة تُجاب قبلها بتعتيم خفيف.
  */
-export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate = null, doc = globalThis.document } = {}) {
+export function pageOut(page, { back = false, still = false, visual = null, scrollTop = 0, gate = null, doc = globalThis.document } = {}) {
   active.get(page)?.();
   if (!page?.animate || motionReduced(doc)) return;
   // ── مرحلة القراءة الكاملة (قبل أي كتابة في DOM أو style: صفر Forced Reflow) ──
@@ -269,7 +271,7 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
   const frozen = sub.filter(a => a.playState === 'running' && !isScrollLinked(a));
   const frozenTimes = frozen.map(a => a.currentTime);
   const r = page.getBoundingClientRect();
-  const plan = back ? planPush(page) : null;
+  const plan = back && !still ? planPush(page) : null;
   const viewHeight = globalThis.innerHeight || r.height;
   const top = Math.max(0, Number.isFinite(r.top) ? r.top : -scrollTop);
   const offset = Math.max(0, -r.top);
@@ -299,7 +301,7 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
   if (back) page.classList.add('page-over');
   // المغطّاة تبدأ من مقدار ما يغطيها الآن، والذاهبة من شفافيتها ومقياسها: لا قفزة عند المقاطعة
   const animations = back
-    ? [fade(page, from(back$(SHOW), visual?.opacity)), ...push(page, from(back$(PUSH), visual?.scale), plan), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
+    ? [fade(page, from(back$(SHOW), visual?.opacity)), ...(plan ? push(page, from(back$(PUSH), visual?.scale), plan) : []), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
     : veil ? [fade(veil.node, from(COVER, visual?.cover))] : [];
   track(page, animations, () => {
     veil?.remove();
@@ -308,23 +310,23 @@ export function pageOut(page, { back = false, visual = null, scrollTop = 0, gate
     // ما أوقفناه وما زال متوقفًا وحده يكمل: حركة ألغاها CSS أثناء المغادرة (هيكل انتهى انتظاره) تصير idle، وتشغيلها من جديد
     // كان يحييها بلا نهاية على عنصر يُحذف، فتبقى صفحة العمل كلها في الذاكرة
     for (const a of frozen) if (a.playState === 'paused' && a.effect?.target?.isConnected) a.play();
-  }, gate);
+  }, gate, null, null, back ? BACK_MS : SETTLE_MS);
 }
 /**
  * الصفحة الداخلة تبقى في تدفق المستند (لا تُثبَّت): تمرير الجذر وخطوطه الزمنية وأشرطتها الثابتة تعمل من أول إطار.
  * `back`: هي التي تحت، تظهر كاملة حيث تُركت حين ينكشف الستار، ولا شيء يتحرك فيها. `alone`: عمل من عمل في الصفحة نفسها، فلا
  * قديمة تُغطّى قبلها، وتظهر من أول إطار.
  */
-export function pageIn(page, { back = false, alone = false, gate = null, from: seen = null, doc = globalThis.document } = {}) {
+export function pageIn(page, { back = false, alone = false, still = false, gate = null, from: seen = null, doc = globalThis.document } = {}) {
   active.get(page)?.();
   if (!page?.animate || motionReduced(doc)) return;
   if (back) {
     page.classList.add('page-under');
-    return void track(page, [], () => { page.classList.remove('page-under'); }, gate);
+    return void track(page, [], () => { page.classList.remove('page-under'); }, gate, null, null, BACK_MS);
   }
   page.classList.add('page-in');
   const start = (track, now) => (alone ? [track[0], track.at(-1)] : from(track, now));
-  track(page, [fade(page, start(SHOW, seen?.opacity))], () => { page.classList.remove('page-in'); }, gate, () => push(page, start(PUSH, seen?.scale)));
+  track(page, [fade(page, start(SHOW, seen?.opacity))], () => { page.classList.remove('page-in'); }, gate, still ? null : () => push(page, start(PUSH, seen?.scale)));
 }
 
 /**
@@ -332,7 +334,7 @@ export function pageIn(page, { back = false, alone = false, gate = null, from: s
  * دفعة. لا حركة موضع؛ عنصر واحد لكل دفعة.
  */
 export function settleIn(node, { doc = globalThis.document } = {}) {
-  if (!node?.animate || motionReduced(doc)) return;
+  if (!node?.animate || motionReduced(doc) || node.closest?.('.page-in')) return;
   run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_IN, fill: 'backwards' });
 }
 

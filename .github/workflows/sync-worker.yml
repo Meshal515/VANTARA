@@ -143,7 +143,7 @@ jobs:
           VANTARA_DEVICE_PEPPER: ${{ secrets.VANTARA_DEVICE_PEPPER }}
           # اختياري: مفتاح الترجمة. غيابه لا يُسقط النشر، والقارئ يقول «الترجمة غير مفعّلة»
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          # اختياري: مفتاح «رفيق» (DeepSeek). غيابه يُظهر «رفيق غير مهيّأ» فقط
+          # اختياري: تعريب قصص الأفلام (DeepSeek)، بسقف شهري. غيابه يُبقي القصة بلغتها
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail

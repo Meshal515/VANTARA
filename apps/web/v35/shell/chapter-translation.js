@@ -77,7 +77,7 @@ export function createChapterTranslation(ctx) {
    * «ترجم فصولًا مقدمًا»: المصدر (بأي لغة غير العربية)، من فصل إلى فصل، عدد الصفحات
    * والحصة والوقت المتوقع، والوضع (أعلى جودة / أسرع)، ثم ابدأ.
    */
-  function openTranslateAhead(w, preset = null) {
+  function openTranslateAhead(w) {
     const ref = String(w.id);
     const sources = (w._sources ?? []).filter(isForeignRow).sort((a, b) => isEnglishRow(b) - isEnglishRow(a));
     // لغة واحدة لكل المصادر: لا داعي لتكرارها على كل زر
@@ -240,12 +240,6 @@ export function createChapterTranslation(ctx) {
         const ordered = rowsOf(sourceId).map((row) => row.number).filter((n) => Number.isFinite(n) && n >= lo).sort((a, b) => a - b);
         from.input.value = String(lo);
         to.input.value = String(ordered[Math.min(ordered.length - 1, 9)] ?? r.max);
-        // رفيق حدّد النطاق (بعد آخر فصل عربي إلى آخر إنجليزي): يبدأ منه، وتقدر تعدّله
-        if (preset && preset.to >= r.min && preset.from <= r.max) {
-          from.input.value = String(Math.max(r.min, preset.from));
-          to.input.value = String(Math.min(r.max, preset.to));
-          preset = null;
-        }
         from.input.min = to.input.min = String(r.min);
         from.input.max = to.input.max = String(r.max);
         void recount();

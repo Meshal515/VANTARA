@@ -59,7 +59,7 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         const oldChildren = [...old.children];
         const t0 = performance.now();
         document.querySelector('#secOpt-${to}').click();
-        const animations = document.getAnimations().filter(a => a.effect?.getTiming().duration === 430);
+        const animations = document.getAnimations().filter(a => a.effect?.getTiming().duration === 300) /* DUR.page */;
         for (const a of animations) {a.pause();a.currentTime=0;}
         window.__sectionProofAnimations = animations;
         window.__sectionProofOld = old; window.__sectionProofSentinel = sentinel;
@@ -67,10 +67,10 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         const home = document.querySelector('#home');
         const current = '${page}'==='home'?document.querySelector('#${from}Home'):old;
         const target = '${page}'==='home'?document.querySelector('#${to}Home'):home;
-        const x = n => new DOMMatrixReadOnly(getComputedStyle(n).transform).m41;
-        const frames = [0, 160, 420].map(time => {
+        const x = n => new DOMMatrixReadOnly(getComputedStyle(n).transform).m41, ink = n => +getComputedStyle(n).opacity;
+        const frames = [0, 110, 290].map(time => {
           for (const a of animations) a.currentTime = time;
-          return {time,oldX:x(current),newX:x(target),oldZ:+getComputedStyle(current).zIndex||0,newZ:+getComputedStyle(target).zIndex||0,width:home.getBoundingClientRect().width};
+          return {time,oldX:x(current),newX:x(target),oldInk:ink(current),newInk:ink(target),oldZ:+getComputedStyle(current).zIndex||0,newZ:+getComputedStyle(target).zIndex||0,width:home.getBoundingClientRect().width};
         });
         for (const a of animations) a.currentTime = 0;
         const syncMs = performance.now() - t0;
@@ -89,7 +89,7 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
       if (page !== 'home') {
         if (!measured.frozenAtSwitch) throw new Error('Outgoing section styles changed after identity update: '+JSON.stringify(record));
         // A couple of frames later, while the page is still leaving. On a slow device WebView those two frames took
-        // 607 ms, past dock.js's safety timer (430 + 150 ms): the switch had ended and the page had rightly taken its
+        // 607 ms, past dock.js's safety timer (duration + 150 ms): the switch had ended and the page had rightly taken its
         // own identity back, which read as a change. A finished, hidden page is not held to the frozen identity.
         const later = await evaluate(`(async()=>{
           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -98,15 +98,18 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         })()`);
         if (later.leaving && !later.same) throw new Error('Outgoing section styles changed after identity update: '+JSON.stringify(record));
       }
-      if (from === 'manga' && to === 'cinema' && page === 'discover') for (const time of [0, 160, 420]) {
+      if (from === 'manga' && to === 'cinema' && page === 'discover') for (const time of [0, 110, 290]) {
         // Evidence only (screenshots need their own calls); the verdict above used the in-task measurements.
         await evaluate(`(() => {for(const a of window.__sectionProofAnimations) a.currentTime=${time};})()`);
         await capture(`section-${page}-${from}-${to}-${time}`);
       }
       // Compare each subpage against Home, using actual compositor matrices at identical times.
+      if (frames.some(f => Math.abs(f.oldX)>1 || Math.abs(f.newX)>1)) throw new Error('A section slid instead of fading in place: '+JSON.stringify({record,frames}));
+      if (Math.abs(frames[0].newInk-frames[2].newInk)+Math.abs(frames[0].oldInk-frames[2].oldInk) < 0.5) throw new Error('Nothing faded: '+JSON.stringify({record,frames}));
       if (page === 'home') proof.reference = frames;
       else for (let i=0;i<frames.length;i++) {
-        for (const key of ['oldX','newX']) if (Math.abs(frames[i][key]-proof.reference[i][key])>1) {
+        // Owner, 31 Dec 2026: a section switch is a fade in place, so nothing travels and both fade on the same clock.
+        for (const key of ['oldX','newX','oldInk','newInk']) if (Math.abs(frames[i][key]-proof.reference[i][key])>(key.endsWith('X')?1:0.03)) {
           throw new Error('Subpage differs from Home '+key+': '+JSON.stringify({record,frames,reference:proof.reference}));
         }
         if ((frames[i].newZ>frames[i].oldZ)!==(order.indexOf(to)>order.indexOf(from))) {
