@@ -173,7 +173,7 @@ describe('الصفحة', () => {
     tap($('.dl-card .cw-more')); await flush();
     tap(sheet.body.querySelector('.dl-unit-row .icon-btn')); await flush();
     expect(manager.list().some((i) => i.work.title === 'Kept')).toBe(true);
-    expect(sheet.body.textContent).toMatch(/يُحذف حلقة واحدة من هذا الجهاز/);
+    expect(sheet.body.textContent).toMatch(/حلقة واحدة تُحذف من هذا الجهاز، ويتحرّر/);
     tap(sheet.body.querySelector('.btn-danger')); await flush(); await flush();
     expect(manager.list().some((i) => i.work.title === 'Kept')).toBe(false);
     tap($$('.library-tab')[0]); await flush();

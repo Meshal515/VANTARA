@@ -158,5 +158,5 @@ export function spaceFacts(items, free) {
   const used = items.reduce((n, i) => n + sizeOf(i), 0);
   const need = items.reduce((n, i) => n + (i.state !== STATES.ready && i.total > 0 ? Math.max(0, i.total - (i.bytes ?? 0)) : 0), 0);
   const known = Number.isFinite(free) && free >= 0;
-  return { used, need, free: known ? free : null, ratio: known && used + free > 0 ? used / (used + free) : null, low: known && (free < LOW || need > free) };
+  return { used, need, free: known ? free : null, ratio: known && used > 0 ? used / (used + free) : null, low: known && (free < LOW || need > free) };
 }

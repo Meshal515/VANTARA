@@ -18,9 +18,8 @@ export function createDownloadsDelete($ctx) {
       const h = el('h3', null, title);
       h.dir = 'auto';
       const p = el('p', 'dl-confirm-text');
-      p.append(el('span', null, `يُحذف ${mixedCount(items)} من هذا الجهاز`));
-      const size = formatBytes(bytes);
-      if (bytes > 0) p.append(el('span', null, ' ويتحرّر '), ltr(el, size));
+      p.append(el('span', null, `${mixedCount(items)} ${items.length === 1 && items[0].kind !== 'episode' ? 'يُحذف' : 'تُحذف'} من هذا الجهاز`));
+      if (bytes > 0) p.append(el('span', null, '، ويتحرّر '), ltr(el, formatBytes(bytes)));
       p.append(el('span', null, '. حسابك ومكتبتك وتقدّمك كما هي.'));
       const row = el('div', 'sheet-actions');
       const cancel = el('button', 'btn btn-secondary', 'أبقِه');
