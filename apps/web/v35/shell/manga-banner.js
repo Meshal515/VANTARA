@@ -84,7 +84,7 @@ export function createMangaBanner(ctx) {
     read.type = 'button';
     // قاعدة المالك (30 ديسمبر 2026): أيقونة المانجا قراءة، والتشغيل للأنمي والسينما وحدهما
     read.innerHTML = `${glyph('manga', { size: 18, solid: true })}<span>اقرأ الآن</span>`;
-    read.onclick = () => void openWork(w, { autoRead: true });
+    read.onclick = () => void openWork(w); // بطاقة العمل أولًا كزر «شاهد» في الأنمي والسينما، لا الفصل مباشرة (المالك، 31 ديسمبر 2026)
     acts.append(read, ...heroSideButtons({ el, glyph, name: 'مكتبتي', isOn: () => libraryEntry(String(w.id))?.row, toggle: () => toggleLibrary(w), details: () => void openWork(w) }));
     return { kicker, acts };
   }

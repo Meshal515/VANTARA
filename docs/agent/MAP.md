@@ -914,7 +914,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cards.js` ~150L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail, removeWatch — tests: genre-art.test.js
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js, web-findings-rest.test.js
 - `header-tools.js` ~700L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
-- `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: home-banners.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js
+- `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: hero-opens-work.test.js, home-banners.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js
 - `home.js` ~200L — الرئيسية (section of cinema.js createCinema) — exports: fetchHome, loadUpdates, refreshHome, renderHome, renderSkeleton, stopAddonRows: addonRows.stop — tests: addon-rows-view.test.js, batch-c-stabilization.test.js, web-findings-medium.test.js
 - `playback.js` ~40L — (section of cinema.js createCinema) — exports: clock, completeOnce, flushWatch — tests: watch-usage-pace.test.js
 - `prewarm.js` ~200L — (section of cinema.js createCinema) — exports: dropWarm, warmUp
@@ -1032,7 +1032,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle
 - `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreLabel, mixedTrending, openUnifiedResult +8
 - `links.js` ~200L — «حسابات أخرى»: سطر لكل خدمة في «المزامنة والنسخ»، وصفحة لكل واحدة. قبل الربط زر واحد، وبعده ما سيحدث قبل أن… — exports: LINK_PAGES, createLinkSection — tests: links.test.js
-- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, factsOf, linesOf, restartHero — tests: manga-banner-offscreen.test.js, web-findings-rest.test.js
+- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, factsOf, linesOf, restartHero — tests: hero-opens-work.test.js, manga-banner-offscreen.test.js, web-findings-rest.test.js
 - `manga-scene.js` ~150L — «المشهد»: بنر رئيسية المانجا الثاني (المالك، 31 ديسمبر 2026: «بنر ثانٍ وباحترافية للمانجا»). بنر العمل الرس… — exports: aimOf, scenesFor, createMangaScene — tests: manga-scene.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent — tests: honest-states.test.js, work-page-tidy.test.js
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
