@@ -40,6 +40,9 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
       await evaluate(`document.querySelector('[data-act="navTo"][data-arg="home"]').click()`);
       await pick(from); await wait();
       if (page !== 'home') await evaluate(navigateExpr(page));
+      // Since 31 Dec 2026 every page pushes in (page-motion.js), these included. The reading position is measured on a page
+      // that has arrived; before that its first frames are the push itself.
+      if (page !== 'home') await evaluate(`new Promise((done) => { const end = performance.now() + 2000; (function look() { if (!document.querySelector('.page-in, .page-under') || performance.now() > end) done(true); else setTimeout(look, 30); })(); })`);
       // Click, pause and every measurement happen in ONE JavaScript task: dock.js finishes a transition with a safety
       // timer (duration + 150 ms) that pausing the animations does not stop. Reading frames over separate CDP calls let
       // a slow emulator WebView finish the switch first, so the device measured settled layers, not the motion.
