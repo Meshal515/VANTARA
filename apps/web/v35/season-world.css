@@ -250,8 +250,6 @@
 .v35 .join-tabs { position: relative; touch-action: pan-y; overflow-x: clip; }
 .v35 .join-tabs:has(> .join-panel) { perspective: 1200px; }
 .v35 .join-panel { position: absolute; inset-inline: 0; }
-/* ───── الوصل (join.js): لقطة الحلقة تطير إلى ورقة التشغيل ───── */
-.join-still { position: fixed; z-index: 400; object-fit: cover; pointer-events: none; will-change: transform; }
 /* العنوان على حافة المحتوى نفسها (كان مزاحًا عن شبكته على الكمبيوتر) */
 @media (min-width: 1024px) { .v35 .cn-detail .cn-similar .cn-rail-head { padding-inline: 0; margin-inline: 0; } }
 .v35 .cn-empty > .cn-retry { width: auto; min-width: 180px; height: 46px; margin: var(--sp-12) auto 0; padding: 0 var(--sp-24); border-radius: var(--cn-r, var(--r-cinema)); font-size: var(--fs-body-lg); }

@@ -38,6 +38,9 @@ describe('no file writes its own page transition', () => {
   it('only the shell and the layers above it (unified, a conversation, the frame viewer) start a page transition, and nothing flies between two pages', () => {
     const users = files.filter((f) => f.endsWith('.js') && /\bpage-motion\.js['"]/.test(source(f)) && /\b(?:pageIn|pageOut|layerIn|layerOut|handoffSurface)\b/.test(source(f)));
     expect(users.filter((f) => f !== 'page-motion.js').sort()).toEqual(['frame-viewer.js', 'messages/hub.js', 'messages/thread.js', 'shell.js', 'unified-discover.js', 'unified-search.js', 'unified-view.js']);
+    // لقطة الحلقة كانت تطير وتكبر إلى ورقة التشغيل وترجع. الورقة تُفتح بحركة الأوراق وحدها («بدل ما يكبر الغلاف»)
+    const through = files.filter((f) => f.endsWith('.js') && f !== 'join.js' && /\bjoin(?:Through|Still)\b/.test(source(f)));
+    expect(through, 'the season number is the one studied exception').toEqual(['cinema/season-first.js']);
     const joints = files.filter((f) => f.endsWith('.js') && f !== 'shared-element.js' && /\bcreateJoint\b|\bcreateFlight\b/.test(source(f)));
     expect(joints, 'the card window on desktop and tablet is the only one, inside its own page').toEqual(['card-window.js']);
   });
