@@ -20,6 +20,8 @@ import { tagWork } from '../lib/removed-works.js';
 import { homePlan } from '../lib/home-layout.js';
 import { wideCard } from './home-rows.js';
 import { createAddonRowsHome } from './cinema/addon-rows-view.js';
+import { createHomeCatalogs } from './home-catalogs.js';
+import { mangaWork } from '../lib/discover-feed.js';
 
 export const UNIFIED_FILTERS = Object.freeze([['all', 'الكل'], ['manga', 'المانجا'], ['anime', 'الأنمي'], ['cinema', 'السينما']]);
 const FILTER_KEY = 'vantara.unified.filter.v1';
@@ -85,6 +87,11 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     rail: (title, items, card, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); const r = rail(); r.append(...items.map(card)); s.append(h, r); return s; },
     shaped: (shape, title, items, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); s.append(h, shapedRail(shape, items, null, openWork)); return s; },
   }) : null;
+  const catalogs = createHomeCatalogs({
+    section: 'unified', el, account: () => data.addons?.account() ?? null, getRuntime: data.addons?.getRuntime, works: (spec) => data.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => open.catalog?.(spec, from),
+    shaped: (shape, title, items, { more } = {}) => { const s = el('section', 'uv-sec'); s.append(head(title, more ?? null), shapedRail(shape, items, null, (x) => (x.type === 'manga' ? open.manga(x.work) : openWork(x)))); return s; },
+    adapt: (x) => ({ id: x.n, ref: x.ref, type: x.kind === 'cinema' ? x.type ?? 'movie' : x.kind, title: x.title, poster: x.cover, cover: x.cover, posterSmall: x.small, banner: x.wide, background: x.wide, score: x.score, year: x.year, genres: x.genres ?? [], work: x.kind === 'manga' ? x.work ?? mangaWork(x) : null }),
+  });
   const bodyKey = () => `${st.filter}:${st.filter === 'all' ? st.upd : ''}`;
   const trendIdentities = new WeakMap();
   let nextTrendIdentity = 0;
@@ -633,10 +640,10 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       rows.push([kind, s]);
     }
     // كتالوجات إضافات المستخدم: بعد كل الصفوف، أو حيث رتّبها
-    const extra = addonRows?.mount((type) => passes(type ?? 'anime', st.filter), { layout: plan, split: plan.ordered });
-    if (plan.ordered) rows.push(...(extra ?? []));
-    body.append(...plan.arrange(rows));
-    if (extra && !plan.ordered) body.append(extra);
+    const extra = addonRows?.mount((type) => passes(type ?? 'anime', st.filter), { layout: plan, split: plan.split });
+    if (plan.split) rows.push(...(extra ?? []));
+    body.append(...catalogs.arrange(plan, rows));
+    if (extra && !plan.split) body.append(extra);
     if (extra) body.dataset.addons = '';
     return body;
   }

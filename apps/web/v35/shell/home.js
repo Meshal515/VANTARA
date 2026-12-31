@@ -15,6 +15,8 @@ import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
 import { noteSourceTiers } from '../../lib/source-policy.js';
 import { homePlan } from '../../lib/home-layout.js';
+import { mangaWork } from '../../lib/discover-feed.js';
+import { createHomeCatalogs } from '../home-catalogs.js';
 import { wideCard } from '../home-rows.js';
 import { normalizeTitle } from '../../lib/catalog.js';
 import { createHomeStage } from '../home-stage.js';
@@ -50,6 +52,14 @@ export function createHome(ctx) {
 
   /** «رئيسيتي»: ترتيب المستخدم وأسماؤه وأشكاله لهذا الحساب. */
   const planOf = () => homePlan('manga', sync.user?.userId ?? null);
+  const catalogs = createHomeCatalogs({
+    section: 'manga', el, account: () => sync.user?.userId ?? null, works: (spec) => ctx.catalogWorks(spec), openCatalog: (spec, from) => ctx.openCatalog(spec, from), adapt: (x) => x.work ?? mangaWork(x),
+    shaped: (shape, title, items, { more } = {}) => {
+      const s = sectionBlock(title, null, items, 'own', shape);
+      if (more) { const b = el('button', 'link'); b.type = 'button'; b.innerHTML = `<span>الكل</span>${glyph('chevron')}`; b.setAttribute('aria-label', `عرض الكل: ${title}`); b.onclick = more; s.querySelector('.section-head').append(b); }
+      return s;
+    },
+  });
   const SHAPE_LAYOUT = { covers: 'covers', ranked: 'chart', wide: 'wide' };
 
   function sectionBlock(title, kind, items, layoutKind = kind, shape = null) {
@@ -374,7 +384,7 @@ export function createHome(ctx) {
     const sourcesSec = plan.shows('mangaSources') ? ensureMangaSourcesSection() : null;
     if (!specs.length && !sourcesSec) return;
     const host = ctx.q('homeSections');
-    const sig = `${computeHomeSig(specs, sourcesSec)}|${JSON.stringify([plan.hero, HOME_ORDER.map((id) => [plan.shows(id), plan.title(id, ''), plan.shape(id)]), plan.arrange(HOME_ORDER.map((id) => [id, { dataset: {}, id }])).map((n) => n.id)])}`;
+    const sig = `${computeHomeSig(specs, sourcesSec)}|${JSON.stringify([plan.hero, plan.stamp, HOME_ORDER.map((id) => [plan.shows(id), plan.title(id, ''), plan.shape(id)]), plan.arrange(HOME_ORDER.map((id) => [id, { dataset: {}, id }])).map((n) => n.id)])}`;
     if (ifChanged && sig === lastHomeRenderSig && host?.childElementCount > 0) return;
     lastHomeRenderSig = sig;
     paintIndex();
@@ -408,7 +418,7 @@ export function createHome(ctx) {
     // «تصفّح» فوق الأقسام كما صُمّم؛ من رتّبه في «رئيسيتي» يأخذ مكانه بينها
     const browse = ctx.root.querySelector('#mangaHome .mg-browse');
     if (browse) browse.hidden = !plan.shows('browse');
-    const blocks = plan.arrange(browse && plan.ordered ? [['browse', browse], ...built] : built);
+    const blocks = catalogs.arrange(plan, browse && plan.ordered ? [['browse', browse], ...built] : built);
     if (browse && !plan.ordered && browse.parentElement === host) host.before(browse);
     if (browse) browse.dataset.row = 'browse';
     // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات ثم أقسام المصادر)، لا بترتيب وصول بياناتها

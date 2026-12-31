@@ -2,10 +2,13 @@
  * «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شكله، ويصير مصدر
  * البنر. المعاينة الحية بجانب القائمة ترسم الرئيسية نفسها بهذا الترتيب، وتنزل إلى الصف الذي تلمسه.
  */
-import { HERO_BASE, SHAPE_NAMES, homeRows, layoutChanged, patchHomeLayout, readHomeLayout, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
+import { HERO_BASE, SHAPE_NAMES, addOwnCatalog, homeRows, layoutChanged, patchHomeLayout, readHomeLayout, removeOwnCatalog, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
+import { MAX_OWN, worldsOf } from '../../lib/home-catalogs.js';
+import { artUrls } from '../../lib/catalog-art.js';
 import { MAX_ADDON_ROWS, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
 import { readStructure } from '../experience.js';
+import { artEditor, openCatalogPicker, wideArts } from './catalog-picker.js';
 import { SECTIONS, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 
 const KIND = { movie: 'أفلام', series: 'مسلسلات', anime: 'أنمي' };
@@ -21,7 +24,7 @@ export function renderHomeStudio(body, ctx) {
   let choices = [];
   let expanded = null;
   // المعاينة هنا للترتيب: عمق التمرير يعتّم البنر وهو يغادر، فيُطفأ فيها وحدها ويبقى النزول إلى الصف ناعمًا
-  const state = () => ({ ...previewState({ section: section === 'unified' ? 'manga' : section, view: 'home', account, choices, storage }), unified: section === 'unified', motion: false, glide: !reduced(), works: ctx.works?.() ?? {} });
+  const state = () => ({ ...previewState({ section: section === 'unified' ? 'manga' : section, view: 'home', account, choices, storage }), unified: section === 'unified', motion: false, glide: !reduced(), works: ctx.works?.() ?? {}, artUrls: artUrls() });
   /** رئيسية قسم لم يُفتح في هذه الجلسة تُحمَّل كما لو فُتحت، فالمعاينة بأعماله لا بمواضع فارغة. */
   const fill = (id) => { const lacks = id === 'unified' ? SECTIONS.map(([s]) => s).filter((s) => !ctx.works?.()[s]?.length) : ctx.works?.()[id]?.length ? [] : [id]; if (lacks.length) void Promise.all(lacks.map((s) => ctx.loadWorks?.(s))).catch(() => {}).then(() => { if (root.isConnected && section === id) view.live?.update(state()); }); };
   const root = el('div', `ls ls--home${wide ? ' ls--wide' : ''}`);
@@ -39,7 +42,29 @@ export function renderHomeStudio(body, ctx) {
   const all = () => homeRows(section, account, { choices, storage });
   const patch = (change, focus) => commit(patchHomeLayout(section, account, change, storage), focus);
 
+  const ownOf = () => readHomeLayout(section, account, storage).own;
+  const sources = (row) => wideArts(row, { section, own: ownOf(), choices, getRuntime: ctx.getRuntime, works: (spec) => ctx.catalogWorks?.(spec) ?? [] });
+  const setArt = (row, art) => patch((l) => ({ arts: { ...l.arts, [row.id]: art } }), row.id);
+  /** شكل الصف. البلاطة تبدأ بصورة من أعمال قائمتها نفسها، ثم يغيّرها. */
+  function setShape(row, id) {
+    if (row.shape === id) return;
+    patch((l) => { const shapes = { ...l.shapes }; if (id === row.base) delete shapes[row.id]; else shapes[row.id] = id; return { shapes, ...(id === 'tile' && !l.arts[row.id] && { arts: { ...l.arts, [row.id]: { name: row.title } } }) }; }, row.id);
+    if (id !== 'tile' || row.art?.src || row.art?.alt) return;
+    const at = section;
+    void sources(row).then(([first]) => { if (first && at === section && !all().find((r) => r.id === row.id)?.art?.src) setArt(row, { src: first.src, kind: 'image', from: 'work', name: row.title }); }, () => {});
+  }
+  function addCatalog() {
+    if (ownOf().length >= MAX_OWN) return ctx.toast(`الحد ${MAX_OWN} كتالوجًا في كل قسم.`);
+    const worlds = worldsOf(section);
+    openCatalogPicker({
+      el, glyph, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, section, genreAr: ctx.genreAr, taken: ownOf(), shelves: ctx.shelfSizes?.(worlds) ?? {},
+      library: (ctx.catalogWorks?.({ shelf: 'all' }) ?? []).filter((x) => worlds.includes(x.kind)),
+      add: (c) => { const id = addOwnCatalog(section, account, c, storage); expanded = id; commit(Boolean(id), id); if (id) list.querySelector(`.hs-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' }); },
+    });
+  }
+
   function show(row, visible) {
+    if (row.own) { expanded = null; return commit(removeOwnCatalog(section, account, row.id, storage)); }
     if (row.addon && visible && readAddonRows(account, storage, section).length >= MAX_ADDON_ROWS) return ctx.toast(`الحد ${MAX_ADDON_ROWS} صفًا من الإضافات. أخفِ واحدًا لتضيف غيره.`);
     if (!visible) expanded = null;
     commit(setRowVisible(section, account, row.id, visible, storage), visible ? row.id : null);
@@ -137,20 +162,22 @@ export function renderHomeStudio(body, ctx) {
       shapes.setAttribute('role', 'radiogroup');
       shapes.setAttribute('aria-label', 'شكل الصف');
       for (const [id, label] of Object.entries(SHAPE_NAMES)) {
+        if (id === 'tile' && !r.tiles) continue;
         const b = el('button', `hs-shape hs-shape--${id}${r.shape === id ? ' is-on' : ''}`);
         b.type = 'button';
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(r.shape === id));
         const art = el('span', 'hs-shape-art');
-        art.append(...Array.from({ length: id === 'wide' ? 2 : 3 }, () => el('i')));
+        art.append(...Array.from({ length: id === 'tile' ? 1 : id === 'wide' ? 2 : 3 }, () => el('i')));
         b.append(art, el('span', null, label));
-        b.onclick = () => { if (r.shape !== id) patch((l) => { const s = { ...l.shapes }; if (id === r.base) delete s[r.id]; else s[r.id] = id; return { shapes: s }; }, r.id); };
+        b.onclick = () => setShape(r, id);
         shapes.append(b);
       }
       box.append(shapes);
+      if (r.shape === 'tile') box.append(artEditor({ el, glyph, toast: ctx.toast, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, row: r, arts: () => sources(r), save: (art) => setArt(r, art) }));
     }
     const acts = el('div', 'hs-acts');
-    if (r.hero) {
+    if (r.hero && r.shape !== 'tile') {
       const b = el('button', 'hs-act');
       b.type = 'button';
       b.innerHTML = glyph(r.isHero ? 'check' : 'image', { size: 18 });
@@ -161,8 +188,8 @@ export function renderHomeStudio(body, ctx) {
     }
     const hide = el('button', 'hs-act');
     hide.type = 'button';
-    hide.innerHTML = glyph('eyeOff', { size: 18 });
-    hide.append(el('span', null, 'أخفِ الصف'));
+    hide.innerHTML = glyph(r.own ? 'trash' : 'eyeOff', { size: 18 });
+    hide.append(el('span', null, r.own ? 'احذفه من رئيسيتي' : r.shape === 'tile' ? 'أخفِ البلاطة' : 'أخفِ الصف'));
     hide.onclick = () => show(r, false);
     acts.append(hide);
     box.append(acts);
@@ -291,6 +318,7 @@ export function renderHomeStudio(body, ctx) {
       head.append(b);
     }
     const nodes = [head, heroItem(rows), ...on.filter((r) => !r.quiet).map(item)];
+    if (ctx.openSheet) { const b = el('button', 'tn-add hs-add'); b.type = 'button'; b.innerHTML = glyph('plus', { size: 20 }); b.append(el('span', null, 'أضف كتالوجًا')); b.onclick = addCatalog; nodes.push(b); }
     if (off.length) nodes.push(Object.assign(el('div', 'hs-head'), {}), ...off.map(offer));
     if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
     const need = { cinema: 'أفلام أو مسلسلات', anime: 'أنمي', unified: 'أفلام أو مسلسلات أو أنمي' }[section];

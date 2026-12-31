@@ -759,6 +759,29 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     /** صحة كل مصدر وسيرفر: النجاح، آخر نجاح/فشل، الزمن، الدومين الحالي. */
+    /** إعدادات الإضافة نفسها (ConfigurableAnimeSource): قائمة فارغة حين لا شاشة لها. */
+    @PluginMethod
+    fun sourcePreferences(call: PluginCall) = preferences(call) { id, source -> com.vantara.plugins.SourcePreferences.read(themed(), id, source::setupPreferenceScreen) }
+
+    @PluginMethod
+    fun setSourcePreference(call: PluginCall) = preferences(call) { id, source ->
+        val ok = com.vantara.plugins.SourcePreferences.write(themed(), id, call.getString("key").orEmpty(), call.data.opt("value"), source::setupPreferenceScreen)
+        require(ok) { "SOURCE_PREFERENCE_REFUSED" }
+        engine.reload(call.getString("sourceId").orEmpty())
+        com.vantara.plugins.SourcePreferences.read(themed(), id, source::setupPreferenceScreen)
+    }
+
+    private fun themed() = android.view.ContextThemeWrapper(activity ?: context, com.vantara.app.R.style.AppTheme)
+    private fun preferences(call: PluginCall, run: (String, eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource) -> org.json.JSONArray) {
+        val id = call.getString("sourceId") ?: return call.reject("sourceId مطلوب")
+        scope.launch {
+            try {
+                val list = engine.configurable(id)?.let { (key, source) -> kotlinx.coroutines.withContext(Dispatchers.Main) { run(key, source) } } ?: org.json.JSONArray()
+                call.resolve(JSObject().put("items", list))
+            } catch (t: Throwable) { failure(call, t) }
+        }
+    }
+
     @PluginMethod
     fun health(call: PluginCall) {
         call.resolve(JSObject().put("records", engine.health.all(), ListSerializer(com.vantara.anime.health.Record.serializer())))

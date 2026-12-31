@@ -15,6 +15,7 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
  * `cinema:<IMDb>`)، والوقت يُحتسب لقسم السينما في الإحصاءات.
  */
 
+import { watchedHere } from '../lib/tune/downloads.js';
 import { quietHost } from './moment/quiet.js';
 import { nativeFollowTime, flushFollowTime } from '../lib/follow-time.js';
 import { cinemaPositionKey, createPositionSync } from '../lib/watch-position.js';
@@ -1218,6 +1219,7 @@ export function createCinema(deps) {
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
       positions.record(`cinema:${cur.m.id}`, cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n)); cinemaStorageSection().positionClock.clear(); }
+      if (ratio >= 0.8) watchedHere(cur.m.type === 'series' ? { ref: `cinema:${cur.m.id}`, season: cur.season, number: n } : { ref: `cinema:${cur.m.id}` });
       if (ratio >= 0.8) completeOnce(cur.m, cur.m.type === 'series' ? cur.season : null, n);
     }
     cur.n = n;

@@ -5,6 +5,7 @@ import { catalog, displayTitle } from '../../lib/cinema-meta.js';
 import { agoAr, latestGroups, unitLabel } from '../updates-view.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { createAddonRowsHome } from './addon-rows-view.js';
+import { createHomeCatalogs } from '../home-catalogs.js';
 import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
@@ -17,6 +18,11 @@ export function createCinemaHome(ctx) {
     account: () => deps.sync?.user?.userId ?? null, el, getRuntime: deps.addonRuntime ?? getAddonRuntime, posterCard, rail,
     shaped: (...args) => shaped(...args),
     get button() { return ctx.button; },
+  });
+
+  const catalogs = createHomeCatalogs({
+    section: 'cinema', el, account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => deps.openCatalog?.(spec, from),
+    adapt: (x) => ({ id: x.n, title: x.title, type: x.type ?? 'movie', poster: x.cover, background: x.wide, logo: x.logo, rating: x.score, year: x.year, genres: x.genres ?? [] }),
   });
 
   // ───────────── الرئيسية ─────────────
@@ -110,10 +116,10 @@ export function createCinemaHome(ctx) {
       rows.push(['genres', genreGrid((g) => openDiscover({ genre: g, type }), genreLists, type, plan.title('genres', 'التصنيفات'), { limit: 8, more: () => openDiscover({ type }) })]);
     }
     // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، أو حيث رتّبها في «رئيسيتي». وبلا اختيار لا شيء
-    const extra = addonRows.mount(wants, { layout: plan, split: plan.ordered });
-    if (plan.ordered) rows.push(...(extra ?? []));
-    page.append(...plan.arrange(rows));
-    if (extra && !plan.ordered) page.append(extra);
+    const extra = addonRows.mount(wants, { layout: plan, split: plan.split });
+    if (plan.split) rows.push(...(extra ?? []));
+    page.append(...catalogs.arrange(plan, rows));
+    if (extra && !plan.split) page.append(extra);
     page.append(el('p', 'cn-credit', 'بيانات الأعمال من Cinemeta · القصص معرّبة · التشغيل من المصادر العربية'));
     q('cinemaHome').replaceChildren(page);
     return page;
