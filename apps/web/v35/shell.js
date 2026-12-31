@@ -27,6 +27,7 @@ import { openReport } from './problem-report.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
+import { createDownloadsHost } from './downloads/host.js';
 import { capabilities as downloadCapabilities } from '../lib/downloads/index.js';
 import { getAddonRuntime } from '../addons/runtime.js';
 import { supportedCapabilities } from '../addons/assessment.js';
@@ -4579,17 +4580,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const downloadsUI = createDownloadsUI({
     openDownloadSettings: () => openSetting('content'),
     root, q, el, toast, openSheet, closeSheet, currentPage,
-    // «حذف المقروء/المشاهَد»: من علامات حسابك نفسها (مفتاح فصل المانجا هو مفتاح التنزيل)
-    consumed: (item) => {
-      if (item.kind === 'manga') return isChapterRead(sync, item.work.ref, item.unit.key);
-      if (item.section === 'anime' && String(item.work.ref).startsWith('anime:')) return Boolean(animeAccount.isSeen(String(item.work.ref).slice(6), item.unit.number ?? 1));
-      return false;
-    },
+    ...createDownloadsHost({
+      anime: () => anime, cinema: () => cinema, chapterRead: (ref, key) => isChapterRead(sync, ref, key), episodeSeen: (id, n) => Boolean(animeAccount.isSeen(id, n)), openWork: (item) => openUnified(item),
+      shelves: () => libraryShelves(sync, me(), { qualifiesView: (v) => isMediaRef(v.series_ref) || qualifiesOwnView(v) }),
+    }),
+    coverInto: (node, w) => void mountImage(node, workFromRef(String(w.ref), w.title, w.cover)),
+    openLibrary: () => navTo('library'), openDiscover: () => navTo('discover'), openAddons: () => void openAddons(),
     showPage: (id) => showPage(id),
     goBack: () => goBack(),
     openReader: (target) => deps.openReader(target),
     // «على الجهاز»: صفحة العمل الأصلية نفسها في قسمها، بالمحمّل وحده
-    openLocalWork: ({ ref, section, snapshot, local }) => {
+    openLocalWork: ({ section, snapshot, local, read = null }) => {
       if (root.dataset.section !== section && root.dataset.content !== 'unified') {
         writeSection(section);
         applySection(section);
@@ -4597,17 +4598,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
       if (section === 'anime') return void anime.openAnime(snapshot, { local });
       if (section === 'cinema') return void cinema.openWork(snapshot, { local });
-      return void openWork(snapshot, { local });
-    },
-    openOnline: ({ ref, title, cover }) => {
-      if (ref.startsWith('anime:')) return openAnimeRef(ref, { title, cover });
-      if (ref.startsWith('cinema:')) return openCinemaRef(ref, { title, cover });
-      if (root.dataset.section !== 'manga') {
-        writeSection('manga');
-        applySection('manga');
-        showHome('manga');
-      }
-      void openWork(workFromRef(ref, title, cover));
+      return void openWork(snapshot, { local, readNumber: read });
     },
   });
   // ‹7› shell/experience.js: declarations that were here moved with the section above

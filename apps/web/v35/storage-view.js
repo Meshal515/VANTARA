@@ -74,7 +74,7 @@ export function createStorageView(deps) {
   async function open() {
     // الورقة تفتح مع الضغطة، والأرقام تصلها: قراءة الملفات قد تأخذ ثواني، وكان الزر يسكت طوالها
     openSheet((body) => {
-      body.classList.add('st-sheet');
+      body.classList.add('space-sheet');
       const wait = el('p', 'st-note', 'نقرأ ما يشغله التطبيق…');
       wait.setAttribute('role', 'status');
       body.append(el('h3', null, 'إدارة المساحة'), wait);
@@ -96,7 +96,7 @@ export function createStorageView(deps) {
         summary.replaceChildren();
         if (names.length) {
           summary.append(el('span', null, 'سيُحذف: '), el('b', null, names.join('، ')));
-          if (bytes > 0) summary.append(el('span', null, ' — يتحرر '), ltr(formatBytes(bytes)));
+          if (bytes > 0) summary.append(el('span', null, '، فيتحرر '), ltr(formatBytes(bytes)));
         } else summary.append(el('span', null, 'اختر ما تريد حذفه. لا يُحذف شيء دون اختيارك.'));
         armed = false;
         go.disabled = !names.length;
@@ -107,7 +107,7 @@ export function createStorageView(deps) {
       // ما يُدار من مكانه: يُعرض حجمه ليعرف المستخدم أين ذهبت المساحة
       const managed = el('div', 'st-managed');
       managed.append(el('h4', null, 'يُدار من مكانه'));
-      if (data.manga > 0) managed.append(infoRow('فصول المانجا المحمّلة', data.manga, 'من «التحميلات» ← «على الجهاز»', deps.openDownloads));
+      if (data.manga > 0) managed.append(infoRow('فصول المانجا المحمّلة', data.manga, 'تُدار من «التحميلات»', deps.openDownloads));
       for (const k of data.kinds.filter((x) => !x.deletable && x.bytes > 0)) managed.append(infoRow(k.label, k.bytes, k.effect, k.id === 'videoDownloads' ? deps.openDownloads : null));
       if (data.other > 0) managed.append(infoRow('بيانات التطبيق', data.other, 'حسابك ومكتبتك وإعداداتك وواجهة التطبيق. لا تُحذف من هنا.'));
       go.onclick = async () => {

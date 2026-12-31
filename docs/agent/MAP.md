@@ -776,8 +776,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `desktop-work.css` ~1.0kL — قانون الكمبيوتر لصفحات العمل: لا لف أفقي لتصفح المجموعات.
 - `discover-world.css` ~600L — «اكتشف» الواحد: صفحة العالم، والتصنيف، والاختيار، والبحث (v35/discover/).
 - `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, SCRIM, bezier, easeOut, easeInOut +16 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, section-continuity.test.js
-- `downloads.css` ~400L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
-- `downloads.js` ~1.0kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads.test.js
+- `downloads.css` ~250L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
+- `downloads.js` ~650L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
 - `experience.css` ~700L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
@@ -927,13 +927,17 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `world.js` ~350L — «اكتشف» الواحد: عالم للأنمي والمانجا والسينما في صفحة واحدة. مشهد افتتاحي، ثم الجديد الآن، والتصنيفات بمشاهد — exports: DICE, oncePerShow, createDiscoverWorld — tests: world.test.js
 
 ## apps/web/v35/downloads/
-- `active.js` ~200L — (section of downloads.js createDownloadsUI) — exports: metaLine, row, summaryBar, trackList
+- `active.js` ~100L — قسم من downloads.js: بطاقة «جاري التحميل». مكوّن واحد للأنمي والمانجا والسينما ولكل حالاتها: غلاف العمل كام… — exports: createDownloadsActive
 - `delete.js` ~80L — الحذف (بتأكيد) والإلغاء (section of downloads.js createDownloadsUI) — exports: confirmCancel, confirmDelete
-- `details.js` ~10L — (section of downloads.js createDownloadsUI) — exports: dateText
-- `manage.js` ~90L — (section of downloads.js createDownloadsUI) — exports: confirmCancelMany, openDeviceManage, selectedItems, sortWorks, storageView
-- `on-device.js` ~100L — (section of downloads.js createDownloadsUI) — exports: empty, saveDownloadArt, workCard
-- `page.js` ~100L — (section of downloads.js createDownloadsUI) — exports: render, subscribe
+- `details.js` ~150L — قسم من downloads.js: ورقة تنزيل واحد، وورقة عمل ينتظر منه أكثر من واحد. — exports: createDownloadsDetails
+- `host.js` ~40L — ما تعرفه القشرة عن أعمال المستخدم وتحتاجه «التحميلات»: أين وقف في حلقة أو فيلم على الجهاز، وماذا أنهى في ال… — exports: createDownloadsHost
+- `manage.js` ~150L — قسم من downloads.js: ⋮ الصفحة، والتحديد المتعدد، والإلغاء الجماعي. — exports: createDownloadsManage
+- `on-device.js` ~150L — قسم من downloads.js: ما على الجهاز عملًا عملًا بغلافه ومساحته، وحفظ فن العمل مع تحميله، والشاشة قبل أول تحميل. — exports: createDownloadsOnDevice
+- `page.js` ~250L — قسم من downloads.js: الصفحة. تبويبان لا يختلط ما فيهما: «جاري التحميل» بطاقات ما لم يكتمل، و«على الجهاز» شب… — exports: createDownloadsPage
+- `tracks.js` ~20L — المسارات بأسمائها: «العربية · OpenSubtitles» لا «ar، ar، ar». المتكرر يُجمع بعدده («العربية · Subsource ×3»). — exports: trackList
+- `words.js` ~150L — كلام «التحميلات» وتجميعها، بلا DOM: كلمة واحدة للشيء الواحد («تحميل» لا «تنزيل» مرة وهذا مرة)، والسبب بما ي… — exports: stateWord, isFailed, isActive, unitText, unitsText, mixedCount, failure, technical +8
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton
+- `work-sheet.js` ~70L — قسم من downloads.js: ما على الجهاز من عمل واحد. تشغيله وقراءته من هنا مباشرة، وحذف ما تريد منه. — exports: createDownloadsWorkSheet
 
 ## apps/web/v35/extras/
 - `filler.js` ~40L — «علامة الحشو»: حلقة ليست من القصة الأصلية (filler) أو ملخص لما مضى تُعلَّم في القائمة، فتتخطاها إن شئت. الع… — exports: filler
