@@ -1016,7 +1016,9 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
 .v35 #detail .mw-skel-lines i { display: block; height: 13px; border-radius: var(--r-sm); background: var(--surface-2); }
 .v35 #detail .mw-skel-lines i:last-child { width: 62%; }
 .v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: var(--r-pill); background: var(--surface-1); }
-.v35 #detail .mw-ch--skel .mw-ch-open { cursor: default; }
+.v35 #detail .mw-ch--skel .mw-ch-open { min-height: 66px; box-sizing: border-box; cursor: default; }
+/* صف بشكل الفصل الحقيقي وارتفاعه: كان المكتوب منه مربع الرقم وحده، والسطر يخفيه ‎.t > span:empty */
+.v35 #detail .mw-ch--skel .t > span.skeleton-line { display: block; width: 132px; height: 13px; margin: 0; }
 .v35 #detail .mw-cell.skeleton { pointer-events: none; }
 .v35 #detail .mw-cover > img.img-fade { animation: v35-fade 360ms ease-out both; }
 /* ═══ ستارة قائمة «المزيد»: العناوين تُقرأ فوق ظلّ هادئ لا فوق الغلاف مباشرة ═══ */

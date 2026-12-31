@@ -55,3 +55,32 @@ export async function foldStories() {
   stage.remove();
   return out;
 }
+
+/**
+ * صورة قُطعت شبكتها ثم عادت: تظهر وحدها (كانت مربعًا أسود حتى يُقفل التطبيق)، وصف الفصل وهو يُنتظر بشكل الصف الحقيقي.
+ * الفشل من المحوّل نفسه: أول طلبين لا يصلان، ثم حدث عودة الشبكة كما يطلقه النظام.
+ */
+export async function healPictures() {
+  const { createParts } = await import('/v35/discover/parts.js');
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.getElementById('designStage')?.remove();
+  const stage = el('div', 'v35'); stage.id = 'designStage'; stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000';
+  stage.innerHTML = '<div class="dw"><span id="healBox" style="position:absolute;left:20px;top:60px;width:120px;height:180px"></span></div><div id="detail" style="display:block;position:absolute;top:280px;left:0;right:0"><div class="mw-chs"><div class="mw-ch mw-ch--skel"><span class="mw-ch-open"><span class="n"></span><span class="t"><span class="skeleton-line"></span></span></span></div></div></div>';
+  document.body.append(stage);
+  const real = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'), svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#2a8"/></svg>');
+  let up = false, asked = 0;
+  // رابط الاختبار وحده: قبل عودة الشبكة إلى منفذ مغلق، وبعدها صورة
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...real, set(v) { if (String(v).includes('heal.journey.invalid')) { asked += 1; real.set.call(this, up ? svg : 'https://127.0.0.1:9/none.jpg'); } else real.set.call(this, v); } });
+  try {
+    const parts = createParts({ el, glyph: () => '', genreAr: (g) => g }), img = parts.pic('https://heal.journey.invalid/a.jpg', '', { eager: true });
+    document.getElementById('healBox').append(img);
+    await wait(1500);
+    const during = { there: img.isConnected, seen: Number(getComputedStyle(img).opacity) > 0.5 };
+    up = true;
+    dispatchEvent(new Event('online'));
+    await wait(1200);
+    const line = stage.querySelector('.mw-ch--skel .skeleton-line').getBoundingClientRect(), row = stage.querySelector('.mw-ch--skel').getBoundingClientRect();
+    return { during, asked, seen: Number(getComputedStyle(img).opacity) > 0.9 && img.naturalWidth > 0, line: Math.round(line.width), row: Math.round(row.height) };
+  } finally { Object.defineProperty(HTMLImageElement.prototype, 'src', real); stage.remove(); }
+}

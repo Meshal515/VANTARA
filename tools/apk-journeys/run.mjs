@@ -20,7 +20,7 @@ import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
-import { foldStories, readLook, setBlack } from './look-stage.mjs';
+import { foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -705,6 +705,12 @@ await journey('آخر القصة (31 ديسمبر): أسطر كاملة بلا �
   return { stories };
 });
 
+await journey('صورة قُطعت شبكتها (31 ديسمبر): تظهر وحدها حين تعود، وصف الفصل المنتظر بشكله', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const seen = await page.evaluate(healPictures);
+  if (!seen.during.there || seen.during.seen || !seen.seen || seen.asked !== 2 || seen.line < 100 || seen.row < 60) throw new Error('الصورة لم تتعافَ: ' + JSON.stringify(seen));
+  return seen;
+});
 await journey('البحث (31 ديسمبر): يفتح على القسم الذي أنت فيه، وفيه عشرة أعمال وأبواب قبل أن تكتب، ولو كان التخزين ممتلئًا والمصدر لا يرد', async () => {
   const page = await appPage(device, PKG, 60_000);
   const out = {};

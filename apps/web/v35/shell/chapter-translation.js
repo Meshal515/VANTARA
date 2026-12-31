@@ -329,7 +329,7 @@ export function createChapterTranslation(ctx) {
       if (grid) list.append(el('span', 'mw-cell skeleton'));
       else {
         const row = el('div', 'mw-ch mw-ch--skel');
-        row.innerHTML = '<span class="mw-ch-open"><span class="n"></span><span class="t"><span class="skeleton-line" style="width:40%;margin:0"></span><span class="skeleton-line" style="width:24%"></span></span></span>';
+        row.innerHTML = '<span class="mw-ch-open"><span class="n"></span><span class="t"><span class="skeleton-line"></span></span></span>';
         list.append(row);
       }
     }
