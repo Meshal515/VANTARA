@@ -142,10 +142,19 @@ export function motionUnits(page) {
   const skip = new Set(fixed);
   return [...containers].flatMap((c) => [...(c.children ?? [])].filter((child) => !containers.has(child) && !skip.has(child)));
 }
-/** اندفاع حول وسط الشاشة. القياس كله أولًا ثم بدء الحركات. scale/translate المنفردتان: لا تمسحان transform الوحدة. */
+/**
+ * نقطة الاندفاع على الشاشة: مركز غلاف العمل إن كان ظاهرًا، فيبقى الغلاف في مكانه ويندفع ما حوله، وإلا ثلث الشاشة العلوي. وتُحصر
+ * داخل الشاشة: غلاف مُرِّر بعيدًا كان يزيح الصفحة كلها بدل أن تندفع في مكانها.
+ */
+const COVER_ART = '#detailCover,.aw-cover,.wl-stage3d > .wl-card,.wl-cover,.wl-series > img,.cn-poster,.cn-detail-art';
+function originOf(page, box) {
+  const vw = globalThis.innerWidth || 0, vh = globalThis.innerHeight || 0, c = page.querySelector?.(COVER_ART)?.getBoundingClientRect();
+  if (c?.height > 0) return { x: c.left + c.width / 2, y: vh ? Math.min(vh, Math.max(0, c.top + c.height / 2)) : c.top + c.height / 2 };
+  return { x: box.left + box.width / 2 || vw / 2, y: Math.min(box.height / 2, (vh || box.height) * 0.3) };
+}
+/** القياس كله أولًا ثم بدء الحركات. scale/translate المنفردتان: لا تمسحان transform الوحدة. */
 function planPush(page) {
-  const vw = globalThis.innerWidth || 0, vh = globalThis.innerHeight || 0, box = page.getBoundingClientRect();
-  const o = { x: box.left + box.width / 2 || vw / 2, y: vh / 2 };
+  const vh = globalThis.innerHeight || 0, o = originOf(page, page.getBoundingClientRect());
   const plan = motionUnits(page).map((u) => [u, u.getBoundingClientRect()]).filter(([u, r]) => u.animate && r.width && r.height && (!vh || (r.bottom > 0 && r.top < vh)));
   return { o, plan };
 }
@@ -281,12 +290,12 @@ export function handoffSurface(node, { enter = false, gate = null, doc = globalT
   const cover = COVER.map(({ v, ...at }) => ({ v: 1 - v, ...at }));
   track(node, [fade(node, enter ? back$(cover) : cover)], onComplete, gate);
 }
-/** فتح طبقة فرعية: ستار يغطي ما تحتها، ثم تظهر وهي تندفع للداخل. */
-export function layerIn(node, { doc = globalThis.document } = {}) {
+/** فتح طبقة فرعية: ستار يغطي ما تحتها، ثم تظهر وهي تندفع للداخل. `onComplete`: وصلت، فيُنوَّم ما تحتها إن شاء صاحبها. */
+export function layerIn(node, { onComplete = () => {}, doc = globalThis.document } = {}) {
   active.get(node)?.();
-  if (!node?.animate || motionReduced(doc)) return;
+  if (!node?.animate || motionReduced(doc)) return onComplete();
   const veil = layerVeil(node);
-  track(node, [fade(node, SHOW), ...push(node, PUSH), ...(veil ? [fade(veil.node, COVER)] : [])], () => veil?.remove());
+  track(node, [fade(node, SHOW), ...push(node, PUSH), ...(veil ? [fade(veil.node, COVER)] : [])], () => { veil?.remove(); onComplete(); });
 }
 /** إغلاقها: تتلاشى وهي تندفع للخارج، ثم ينكشف ما تحتها، ثم `done` (إزالتها). بلا حركة: فورًا. */
 export function layerOut(node, done = () => {}, { doc = globalThis.document } = {}) {

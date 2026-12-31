@@ -13,8 +13,8 @@ const count = (list, re) => Object.fromEntries(list.map((f) => [f, (source(f).ma
 /** `.animate(` خارج المحركات. addons-hub بتصميم المالك (أمره، 5 ديسمبر)، وdock وinsights وlogo-layer وcard-life حركة داخل عنصرها. */
 const ANIMATE = { 'addons-hub.js': 14, 'card-life.js': 3, 'dock.js': 4, 'hero-expand.js': 1, 'insights.js': 2, 'logo-layer.js': 1, 'server-sheet.js': 1, 'shell/experience.js': 1 };
 const KEYFRAMES = {
-  'addons.css': 3, 'anime.css': 3, 'cinema.css': 2, 'core.css': 10, 'downloads.css': 2, 'experience.css': 4, 'home-stage.css': 1, 'messages.css': 1,
-  'profile.css': 1, 'rafiq.css': 1, 'server-sheet.css': 7, 'together.css': 1, 'unified-view.css': 1, 'wide.css': 3,
+  'addons.css': 2, 'anime.css': 2, 'core.css': 10, 'downloads.css': 2, 'experience.css': 4, 'home-stage.css': 1, 'messages.css': 1,
+  'profile.css': 1, 'rafiq.css': 1, 'server-sheet.css': 6, 'together.css': 1, 'wide.css': 3,
 };
 
 describe('no file writes its own page transition', () => {
@@ -35,9 +35,9 @@ describe('no file writes its own page transition', () => {
     }
     expect(bad).toEqual([]);
   });
-  it('only the shell and the unified layers start a page transition, and nothing flies between two pages', () => {
+  it('only the shell and the layers above it (unified, a conversation, the frame viewer) start a page transition, and nothing flies between two pages', () => {
     const users = files.filter((f) => f.endsWith('.js') && /\bpage-motion\.js['"]/.test(source(f)) && /\b(?:pageIn|pageOut|layerIn|layerOut|handoffSurface)\b/.test(source(f)));
-    expect(users.filter((f) => f !== 'page-motion.js').sort()).toEqual(['shell.js', 'unified-discover.js', 'unified-search.js', 'unified-view.js']);
+    expect(users.filter((f) => f !== 'page-motion.js').sort()).toEqual(['frame-viewer.js', 'messages/hub.js', 'messages/thread.js', 'shell.js', 'unified-discover.js', 'unified-search.js', 'unified-view.js']);
     const joints = files.filter((f) => f.endsWith('.js') && f !== 'shared-element.js' && /\bcreateJoint\b|\bcreateFlight\b/.test(source(f)));
     expect(joints, 'the card window on desktop and tablet is the only one, inside its own page').toEqual(['card-window.js']);
   });

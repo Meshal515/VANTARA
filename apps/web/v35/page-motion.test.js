@@ -200,11 +200,14 @@ describe('work detail depth transition: the content pushes, the page and its fix
 describe('الموحد يتبع العقد نفسه: الطبقة الفرعية تخرج وتدخل كأي صفحة', () => {
   it('فتح طبقة وإغلاقها: ستار ثم ظهور مع اندفاع للداخل، والعكس في الإغلاق', () => {
     const layer = page({ top: 0, left: 0, width: 390, height: 844 }), done = vi.fn();
-    layerIn(layer, { doc: doc() });
+    const arrived = vi.fn();
+    layerIn(layer, { doc: doc(), onComplete: arrived });
+    expect(arrived).not.toHaveBeenCalled();
     expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, 0], [0.3, 0], [null, 1]]);
     expect(of(layer, 'scale').frames.at(-1).scale).toBe('1');
     expect(track(layer.veils[0].anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
     layerOut(layer, done, { doc: doc() });
+    expect(arrived).toHaveBeenCalledOnce();
     const out = layer.anims.filter((x) => 'opacity' in x.frames[0]).at(-1);
     expect(track(out, 'opacity')).toEqual([[null, 1], [0.7, 0], [null, 0]]);
     expect(out.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.exit });
