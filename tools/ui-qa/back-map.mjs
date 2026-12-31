@@ -65,7 +65,7 @@ const EYE = () => {
   const doors = (max) => {
     const byKind = new Map();
     for (const n of document.querySelectorAll('button, a[href], [role="button"], [role="link"], .work-card, input[type="search"]')) {
-      if (n.closest(NO) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
+      if (n.closest(NO) || (W() > 1000 && n.closest('.drawer')) || !onTop(n) || (n.parentElement?.closest('button, [role="button"], [role="link"]') && n.matches('span, div'))) continue;
       const name = (n.getAttribute('aria-label') || n.textContent || n.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (/^(رجوع|إغلاق|أغلق)/.test(name) || /حذف|مسح|خروج|إعادة ضبط|إعادة تشغيل|أزل|امسح|إزالة|أوقف|حدّث الخادم/.test(name)) continue;
       const card = n.querySelector('img') || n.matches('.work-card, [data-ref], [data-work-id]'), cls = String(n.className?.baseVal ?? n.className).split(' ')[0];
@@ -133,9 +133,9 @@ const click = (sel) => p.evaluate((s) => { const n = [...document.querySelectorA
 const byText = (sel, text) => p.evaluate(([s, t]) => { const n = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width && x.textContent.replace(/\s+/g, ' ').trim().startsWith(t)); if (!n) throw new Error(`لا يوجد «${t}»`); n.click(); }, [sel, text]);
 const hw = async (ms = 1100) => { await p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })); await sleep(ms); };
 const scrollTo = async (y) => { await p.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), y); await sleep(450); };
-const nav = async (arg) => { if (phone) await click(`#bottomNav [data-arg="${arg}"]`); else await click(`.drawer-item[data-key="${arg}"], [data-arg="${arg}"]`); await sleep(1300); };
+const nav = async (arg) => { if (phone) await click(`#bottomNav [data-arg="${arg}"]`); else await click(arg === 'search' ? '[data-act="openSearch"]' : `.drawer [data-key="${arg}"]`); await sleep(1300); };
 const drawer = async (key) => { if (phone) { await click('[data-act="openDrawer"]'); await sleep(700); } await click(`.drawer [data-key="${key}"]`); await sleep(1500); };
-const section = async (id) => { if (await p.evaluate((s) => document.querySelector('.v35').dataset.section === s, id)) return; if (phone) { await nav('home'); await click('#sectionSwitch'); await sleep(650); await click(`#secOpt-${id}`); } else await click(`.drawer [data-section="${id}"], .drawer [data-key="${id}"]`); await sleep(2200); };
+const section = async (id) => { if (await p.evaluate((s) => document.querySelector('.v35').dataset.section === s, id)) return; if (phone) { await nav('home'); await click('#sectionSwitch'); await sleep(650); await click(`#secOpt-${id}`); } else await click(`.drawer-section[data-arg="${id}"]`); await sleep(2200); };
 const settings = (name) => async () => { await (phone ? nav('settings') : drawer('settings')); if (name) { await byText('.page.active .setting, .page.active button', name); await sleep(1100); } };
 const first = (sel) => async () => { await p.locator(`${sel} >> visible=true`).first().click(); await sleep(2400); };
 const social = (tab) => async () => { await drawer('friends'); if (tab) { await byText('.social-tab, [role="tab"]', tab); await sleep(900); } };
@@ -188,6 +188,8 @@ async function reach(base) {
 }
 const back = { hw: () => p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })), esc: () => p.keyboard.press('Escape'), ui: async (over) => { const b = await p.evaluate((o) => window.__eye.button(o), over); if (!b) return false; await tap(b); return true; } };
 
+// على الكمبيوتر Esc هو زر الرجوع
+const WAYS = phone ? ['hw', 'esc', 'ui'] : ['esc', 'ui'];
 async function stage(id, base, tab, y) {
   const key = `${id}|${tab?.i ?? ''}|${y}`;
   if (done.has(key) || late()) return;
@@ -203,7 +205,7 @@ async function stage(id, base, tab, y) {
     if (done.has(mine)) continue;
     if (late()) return;
     done.add(mine); // يُحفظ مع صفوفه بعد طرقه كلها، فما انقطع في منتصفه يُعاد
-    for (const way of ['hw', 'esc', 'ui']) {
+    for (const way of WAYS) {
       let label = null, s0 = null;
       if (base.over) { label = await p.evaluate(() => window.__eye.next()); s0 = await snap(label); await see(); }
       let spot = await p.evaluate((n) => window.__eye.at(n), i);
@@ -213,10 +215,10 @@ async function stage(id, base, tab, y) {
       const srcs = [...new Set(s0.items.filter((x) => x.img).map((x) => x.k.slice(4)))];
       await tap(spot); await sleep(500); await settle();
       const s1 = await snap();
-      if (!opened(s0, s1)) { if (way === 'hw') rows.push({ base: id, from: name, door: door.name || door.cls, skip: true }); if (compare(s0, s1, null).placed < 0.95) await set(); break; }
+      if (!opened(s0, s1)) { if (way === WAYS[0]) rows.push({ base: id, from: name, door: door.name || door.cls, skip: true }); if (compare(s0, s1, null).placed < 0.95) await set(); break; }
       const where = `${s1.page}${s1.layers.filter((l) => !s0.layers.includes(l)).map((l) => `+${l}`).join('')}`, to = `${id}>${where}`;
       // الطرق الثلاث لكل وجهة مرة من كل أساس، وزر الجهاز لكل باب
-      if (way !== 'hw' && tried.has(`${to}|${way}`)) { await back.hw(); await sleep(900); await settle(1500); continue; }
+      if (way !== WAYS[0] && tried.has(`${to}|${way}`)) { await back.hw(); await sleep(900); await settle(1500); continue; }
       tried.add(`${to}|${way}`);
       const over = s1.layers.filter((l) => !s0.layers.includes(l));
       // فتح مستويين (صفحة العمل وورقة فوقها): الرجوع الأول يغلق الورقة وحدها، والثاني يعيد إلى الأساس
