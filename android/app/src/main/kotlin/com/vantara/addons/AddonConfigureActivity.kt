@@ -83,6 +83,14 @@ class AddonConfigureActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = route(request.url.toString())
                 @Deprecated("API < 24")
                 override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = route(url)
+                /** محرك الصفحات واحد للتطبيق كله: إن مات وهذه مفتوحة، فالرد الافتراضي يقتل التطبيق. تُغلق هي وحدها. */
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    runCatching { view.destroy() }
+                    setResult(RESULT_CANCELED)
+                    finish()
+                    return true
+                }
             }
         }
         root.addView(FrameLayout(this).apply { addView(web) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

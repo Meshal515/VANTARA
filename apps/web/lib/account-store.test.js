@@ -271,3 +271,38 @@ it('reads a deferred Android record before it crosses the bridge', async () => {
     vi.useRealTimers();
   }
 });
+
+// قراءة الكود (31 ديسمبر 2026): قاعدة فشلت لحظة عند الفتح كانت تعني مكتبة فارغة تُكتب فوق الكاملة
+const flaky = (factory, state) => ({ open: (...a) => { if (state.down === 'throw') throw new DOMException('x', 'UnknownError'); if (state.down === 'hang') return {}; return factory.open(...a); } });
+it('a library that could not be read is never overwritten: the write is refused until its content is known', async () => {
+  const state = { down: null };
+  vi.stubGlobal('indexedDB', flaky(new IDBFactory(), state));
+  expect(await createAccountStore().write('snapshot', 'u1', { cursor: 7, mirror: { library: { all: { title: 'keep' } } } })).toBe(true);
+  state.down = 'throw';
+  const store = createAccountStore();
+  expect(await store.read('snapshot', 'u1')).toBeNull();
+  state.down = null;
+  expect(await store.write('snapshot', 'u1', { cursor: 0, mirror: {} })).toBe(false);
+  expect(await createAccountStore().read('snapshot', 'u1')).toMatchObject({ cursor: 7, mirror: { library: { all: { title: 'keep' } } } });
+});
+it('a failed read of a library that does not exist does not block saving once the database is back', async () => {
+  const state = { down: 'throw' };
+  vi.stubGlobal('indexedDB', flaky(new IDBFactory(), state));
+  const store = createAccountStore();
+  expect(await store.read('snapshot', 'new')).toBeNull();
+  expect(await store.write('snapshot', 'new', { cursor: 1, mirror: {} })).toBe(false);
+  state.down = null;
+  expect(await store.write('snapshot', 'new', { cursor: 1, mirror: {} })).toBe(true);
+});
+it('a database that never answers does not hold up the app, and Android keeps saving to its own file', async () => {
+  vi.stubGlobal('indexedDB', { open: () => ({}) });
+  const store = createAccountStore({ waitMs: 20 });
+  expect(await store.read('snapshot', 'u1')).toBeNull();
+  expect(await store.write('snapshot', 'u1', { cursor: 1, mirror: {} })).toBe(false);
+  const files = new Map();
+  vi.stubGlobal('Capacitor', { Plugins: { AccountBackup: { async write({ userId, value }) { files.set(userId, value); }, async read({ userId }) { return { value: files.get(userId) ?? null }; } } } });
+  const phone = createAccountStore({ waitMs: 20 });
+  expect(await phone.read('snapshot', 'u1')).toBeNull();
+  expect(await phone.write('snapshot', 'u1', { cursor: 2, mirror: {} })).toBe(true);
+  expect(await createAccountStore({ waitMs: 20 }).read('snapshot', 'u1')).toMatchObject({ cursor: 2 });
+});

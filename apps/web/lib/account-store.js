@@ -16,33 +16,51 @@ const NATIVE_OVERDUE_CALM_MS = 300;
 const NATIVE_ATTEMPTS = 3;
 const INTERACTIONS = ['scroll', 'touchstart', 'touchmove', 'wheel', 'pointerdown'];
 
-export function createAccountStore({ page = globalThis.document } = {}) {
-  let opening;
-  const database = () => opening ??= new Promise((resolve) => {
-    if (!globalThis.indexedDB) return resolve(null);
-    try {
-      const request = indexedDB.open('vantara-account-recovery', 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore('snapshot');
-        request.result.createObjectStore('queue');
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = request.onblocked = () => resolve(null);
-    } catch { resolve(null); }
-  });
-  async function idb(kind, userId, value) {
-    const db = await database();
-    if (!db) return null;
-    return new Promise((resolve) => {
+/** قاعدة المتصفح قد تعلق بلا رد ولا خطأ (ويندوز): بعد هذا تُعد فاشلة ويكمل التطبيق، وتُفتح من جديد في المحاولة التالية. */
+const DB_WAIT_MS = 4_000;
+const FAILED = Symbol('read-failed');
+
+export function createAccountStore({ page = globalThis.document, waitMs = DB_WAIT_MS } = {}) {
+  let opening = null;
+  const within = (work, late) => { let timer; return Promise.race([work, new Promise((resolve) => { timer = setTimeout(() => resolve(late()), waitMs); })]).finally(() => clearTimeout(timer)); };
+  /** القاعدة، أو `null` إن لم يكن في الجهاز IndexedDB أصلًا، أو `FAILED` إن لم تُفتح الآن. */
+  const database = () => {
+    if (!globalThis.indexedDB) return Promise.resolve(null);
+    if (opening) return opening;
+    const job = within(new Promise((resolve) => {
       try {
-        const transaction = db.transaction(kind, value === undefined ? 'readonly' : 'readwrite');
+        const request = indexedDB.open('vantara-account-recovery', 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('snapshot');
+          request.result.createObjectStore('queue');
+        };
+        request.onsuccess = () => { const db = request.result; db.onclose = () => { if (opening === job) opening = null; }; resolve(db); };
+        request.onerror = request.onblocked = () => resolve(FAILED);
+      } catch { resolve(FAILED); }
+    }), () => FAILED).then((db) => { if (db === FAILED && opening === job) opening = null; return db; });
+    opening = job;
+    return job;
+  };
+  /** قراءة: الصف، أو `null` إن لم يوجد، أو `FAILED`. كتابة: `true` أو `null`. */
+  async function idb(kind, userId, value) {
+    const reading = value === undefined, db = await database();
+    if (!db || db === FAILED) return db === FAILED && reading ? FAILED : null;
+    const lost = reading ? FAILED : null;
+    return within(new Promise((resolve) => {
+      try {
+        const transaction = db.transaction(kind, reading ? 'readonly' : 'readwrite');
         const store = transaction.objectStore(kind);
-        const request = value === undefined ? store.get(userId) : store.put(value, userId);
-        transaction.oncomplete = () => resolve(value === undefined ? request.result ?? null : true);
-        transaction.onerror = transaction.onabort = () => resolve(null);
-      } catch { resolve(null); }
-    });
+        const request = reading ? store.get(userId) : store.put(value, userId);
+        transaction.oncomplete = () => resolve(reading ? request.result ?? null : true);
+        transaction.onerror = transaction.onabort = () => resolve(lost);
+      } catch { resolve(lost); }
+    }), () => { opening = null; return lost; });
   }
+  /**
+   * نسخ لم تُقرأ (القاعدة فشلت ولا نسخة أندرويد): ما في الذاكرة ليس مكتبة الشخص، وقد يكون فارغًا. كانت أول إضافة بعدها تكتبه
+   * فوق المكتبة الكاملة (القراءة سطرًا سطرًا، 31 ديسمبر 2026). لا يُكتب فوقها حتى يُعرف ما فيها.
+   */
+  const unread = new Set();
   const plugin = () => globalThis.Capacitor?.Plugins?.AccountBackup;
   async function native(kind, userId, value) {
     const backup = plugin();
@@ -55,7 +73,7 @@ export function createAccountStore({ page = globalThis.document } = {}) {
       }
       await backup.write({ userId, kind, value: JSON.stringify(value) });
       return true;
-    } catch { return null; }
+    } catch { return value === undefined ? FAILED : null; }
   }
   let lastInteraction = 0;
   let touching = false;
@@ -131,6 +149,8 @@ export function createAccountStore({ page = globalThis.document } = {}) {
     // A record still owed to the Android file is already in memory: use it, do not send it now.
     const owed = deferred.get(`${kind}\n${userId}`)?.record ?? null;
     const [primary, backup] = await Promise.all([idb(kind, userId), native(kind, userId)]);
+    // نسخة أندرويد تُكتب مع كل نسخة في القاعدة: إن أجابت «لا شيء» فلا مكتبة يُخشى عليها، وتبقى هي المخزن حين تتعطل القاعدة
+    if (primary === FAILED && !owed && (!plugin() || backup === FAILED)) unread.add(`${kind}\n${userId}`); else unread.delete(`${kind}\n${userId}`);
     // The most recently committed copy wins; failed writes leave older copies.
     return [primary, backup, owed].filter((row) => row?.userId === userId)
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0] ?? null;
@@ -139,6 +159,12 @@ export function createAccountStore({ page = globalThis.document } = {}) {
     if (!userId) return false;
     const record = { ...value, userId, savedAt: Date.now() };
     const key = `${kind}\n${userId}`;
+    if (unread.has(key)) {
+      // القاعدة عادت: إن لم يكن فيها شيء فالكتابة آمنة. وإن كان، يبقى كما هو وتبقى الإضافات في الطابور حتى تُقرأ عند الفتح القادم
+      const there = await idb(kind, userId);
+      if (there !== null) return false;
+      unread.delete(key);
+    }
     const seq = ++sequence;
     if (!plugin()) return Boolean(await idb(kind, userId, record));
     if (await idb(kind, userId, record)) {

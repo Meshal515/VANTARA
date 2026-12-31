@@ -548,6 +548,7 @@ export function openAddAccount({
         validate();
         error.textContent = res.error === 'local_account_limit_reached'
           ? 'على هذا الجهاز 10 حسابات، وهو الحد.'
+          : res.error === 'storage_full' ? 'ذاكرة التطبيق ممتلئة، فلم يُحفظ الحساب. أخلِ مساحة من «التخزين» ثم أعد المحاولة.'
           : 'تحقق من الاسم وحاول مجددًا.';
         return;
       }

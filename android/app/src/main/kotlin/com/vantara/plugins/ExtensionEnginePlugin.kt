@@ -1745,7 +1745,8 @@ class ExtensionEnginePlugin : Plugin() {
         val now = System.currentTimeMillis()
         if (refreshTried[pkg]?.let { now - it < 6 * 3_600_000L } == true) return
         refreshTried[pkg] = now
-        scope.launch(Dispatchers.IO) { updateBuiltin(base) }
+        // تحسين في الخلفية: تخزين ممتلئ في منتصفه كان يُسقط التطبيق كله
+        scope.launch(Dispatchers.IO) { runCatching { updateBuiltin(base) } }
     }
 
     /**

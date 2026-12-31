@@ -8,7 +8,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `MainActivity.java` ~150L — exports: MainActivity
 
 ## android/app/src/main/kotlin/com/vantara/addons/
-- `AddonConfigureActivity.kt` ~100L — exports: AddonConfigureActivity
+- `AddonConfigureActivity.kt` ~150L — exports: AddonConfigureActivity
 - `AddonConfigureLinks.kt` ~50L — exports: AddonConfigureLinks
 - `AddonEnginePlugin.kt` ~60L — exports: AddonEnginePlugin
 - `NativeAddonCandidates.kt` ~80L — exports: NativeAddonCandidates
@@ -482,7 +482,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/lib/
 - `account-prefs.js` ~20L — ضبط الحساب في إعداداته المتزامنة (`settings.patch`): حقل لكل ضبط، فجهازان يغيّران ضبطين لا يمسح أحدهما الآخر. — exports: accountPrefs — tests: tune.test.js
-- `account-store.js` ~150L — Account recovery copies never share localStorage's small string quota. — exports: createAccountStore — tests: account-store.test.js, sync-durability.test.js, sync-session-owner-race.test.js, sync-session-ownership.test.js +1
+- `account-store.js` ~200L — Account recovery copies never share localStorage's small string quota. — exports: createAccountStore — tests: account-store.test.js, sync-durability.test.js, sync-session-owner-race.test.js, sync-session-ownership.test.js +1
 - `addon-anime.js` ~40L — أعمال كتالوجات الأنمي في الإضافات: معرّفاتها من Kitsu أو MAL أو AniList أو IMDb، وصفحة الأنمي عندنا بمعرّف … — exports: animeIdOf, normalizeAddonMeta, anilistIdOf — tests: addon-anime.test.js
 - `addon-rows.js` ~150L — exports: ADDON_SECTIONS, MAX_ADDON_ROWS, addonRowsKey, catalogKey, catalogChoices, readAddonRows, writeAddonRows, loadAddonRows +1 — tests: addon-anime.test.js, addon-rows-view.test.js, addon-rows.test.js, home-layout.test.js +3
 - `adult-filter.js` ~150L — exports: adultGenre, adultTitle, adultSource, ecchiGenre, dirtyEcchiGenre, adultManga, ecchiManga, isBlockedKey +6 — tests: adult-filter.test.js, great-stabilization.integration.test.js, updates-feed.test.js
@@ -578,7 +578,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `removed-works.js` ~150L — «حذف العمل» من التطبيق كله (قرار المالك، 16 نوفمبر 2026). — exports: normalizeWorkKey, workToken, setRemovedSource, isRemovedKey, isRemovedAny, removeWorkEverywhere, restoreRemovedWork, tagWork +2 — tests: removed-gate.test.js, removed-works.test.js
 - `request-number.js` ~10L — رقم طلب الانضمام: رقمان يظهران على الجهاز الجديد وعند المالك، فيعرف أن الطلب الذي يقبله هو الجهاز الذي أمامه. — exports: requestNumber — tests: entry.test.js, request-number.test.js
 - `request-pace.js` ~40L — إيقاع الطلبات الدورية: كم مرة نسأل الخادم ومتى. الحساب هنا وحده (بلا DOM) حتى يُختبر. — exports: HOT_PULSE_MS, PULSE_MS, IDLE_PULSE_MS, HOT_IDLE_PULSE_MS, IDLE_AFTER_MS, HOT_IDLE_AFTER_MS, pulseInterval, BEAT_MS +3 — tests: request-pace.test.js
-- `residency.js` ~500L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: accounts-login.test.js, entry.test.js, join-server.test.js, journeys.test.js +8
+- `residency.js` ~450L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: accounts-login.test.js, entry.test.js, join-server.test.js, journeys.test.js +9
 - `roomy-storage.js` ~100L — الذاكرات الكبيرة في IndexedDB، بواجهة localStorage المتزامنة نفسها. — exports: ROOMY_KEYS, joined, openRoomy, storageFor, roomyMoved — tests: roomy-storage.test.js
 - `route-family.js` ~40L — The canonical classification for route validity and the episode server sheet. — exports: isCloudStreamRoute, isTorrentRoute, ROUTE_ENGINES, routeEngine — tests: route-family.test.js, server-sheet.test.js
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js, torrent.test.js, watching.test.js
@@ -629,7 +629,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/lib/downloads/
 - `art.js` ~200L — فن الأعمال المحفوظة: الغلاف والبنر والشعار على الجهاز، مرة لكل عمل لا مع كل حلقة. — exports: durableUrl, withoutLocalUrls, saveWorkArt, artUrl, artDataUrl, dropWorkArt — tests: downloads.test.js
-- `index.js` ~200L — نقطة دخول التنزيلات: مدير واحد للتطبيق، بمحركاته حسب المنصة. — exports: nativeDownloads, capabilities, keepAliveWhileManga, downloads — tests: manga-pipeline.test.js
+- `index.js` ~200L — نقطة دخول التنزيلات: مدير واحد للتطبيق، بمحركاته حسب المنصة. — exports: nativeDownloads, capabilities, keepAliveWhileManga, downloads — tests: manga-pipeline.test.js, store-closed.test.js
 - `local-reader.js` ~60L — قارئ المانجا على ما في الجهاز: نفس واجهة محرك المصادر (`pages`, `pageImage`) لكن من مخزن — exports: LOCAL_PREFIX, localRows, createLocalMangaEngine — tests: downloads.test.js, phase2-engines.test.js
 - `manager.js` ~450L — طابور التنزيلات الدائم: عنصر واحد = ملف واحد، والتوازي عدد العناصر لا عدد الاتصالات. — exports: PARALLEL_CHOICES, DEFAULT_PARALLEL, createDownloadManager — tests: downloads.test.js, manga-pipeline.test.js
 - `manga-driver.js` ~350L — تنزيل فصل مانجا: كل صفحاته بترتيبها، محفوظة في مخزن التنزيلات الدائم. — exports: sniffImageType, imageIntegrity, classifyEngineError, pageListSignature, createMangaDriver, localChapterPages — tests: downloads.test.js, manga-pipeline.test.js
@@ -1191,7 +1191,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `SourceCertificationTest.kt` ~500L — exports: SourceCertificationTest
 
 ## extensions/runtime-android/integration/src/main/kotlin/com/vantara/runtime/
-- `HiddenPageBrowser.kt` ~150L — exports: HiddenPageBrowser
+- `HiddenPageBrowser.kt` ~200L — exports: HiddenPageBrowser
 - `RuntimeBrowser.kt` ~150L — exports: RuntimeBrowser
 - `RuntimeCanaryContract.kt` ~50L — exports: RuntimeCanaryContract
 - `RuntimeCandidates.kt` ~60L — exports: RuntimeCandidates

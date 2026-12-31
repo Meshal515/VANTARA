@@ -215,10 +215,13 @@ class MomentPlayer(private val activity: Activity, private val client: () -> OkH
             radius = lerp(r / sx, 0f, t); box.invalidateOutline()
             veil.alpha = (t * 1.6f).coerceAtMost(1f)
             if (t >= 1f) {
+                // أُوقفت أو بُدّلت أثناء تكبيرها: لا مشغّل يُسلَّم. كان التطبيق يسقط
+                val chosen = candidate; val loaded = load
+                if (chosen == null || loaded == null) return@animate
                 val shot = runCatching { texture.getBitmap(COVER_W, COVER_H) }.getOrNull()
                 // الطبقة تبقى تحت المشغّل حتى يظهر، ثم تنتظر رجوعه
                 frame.setImageBitmap(shot); frame.visibility = View.VISIBLE
-                handoff = id to Handoff(p, candidate!!.id, mediaId, shot, load!!)
+                handoff = id to Handoff(p, chosen.id, mediaId, shot, loaded)
                 away = true; returning = false
                 // المشغّل لم يفتح: لا يبقى فيديو بلا صاحب
                 main.postDelayed({ if (handoff?.first == id) { handoff?.second?.player?.release(); handoff = null } }, 10_000)

@@ -58,6 +58,7 @@ export async function openStore({ indexedDB: idb = globalThis.indexedDB, name = 
   let db;
   try {
     db = await new Promise((resolve, reject) => {
+      const late = setTimeout(() => reject(new Error('timeout')), 5_000); // قاعدة لا ترد
       const open = idb.open(name, VERSION);
       open.onupgradeneeded = () => {
         const d = open.result;
@@ -65,9 +66,9 @@ export async function openStore({ indexedDB: idb = globalThis.indexedDB, name = 
         if (!d.objectStoreNames.contains(PAGES)) d.createObjectStore(PAGES);
         if (!d.objectStoreNames.contains(ART)) d.createObjectStore(ART);
       };
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-      open.onblocked = () => reject(new Error('blocked'));
+      open.onsuccess = () => { clearTimeout(late); resolve(open.result); };
+      open.onerror = () => { clearTimeout(late); reject(open.error); };
+      open.onblocked = () => { clearTimeout(late); reject(new Error('blocked')); };
     });
   } catch {
     return null;

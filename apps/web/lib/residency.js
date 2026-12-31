@@ -10,6 +10,7 @@
  * - لا يُخرج المستخدم من خادمه النشط بسبب إغلاق التطبيق أو تحديثه أو انقطاع الشبكة أو انتهاء التوكن.
  */
 
+import { saveWithRelief } from './storage-relief.js';
 import { getCachedLocalMediaUrl, isLocalMediaRef, preloadLocalMedia } from './local-media.js';
 import { LEGACY_SERVER_ID, LEGACY_SERVER_URL } from './server-storage.js';
 import { forgetServerCredentials, originOf } from './session-store.js';
@@ -57,13 +58,9 @@ function readJson(key, fallback) {
   }
 }
 
+/** سجل الحسابات والخوادم: بلا مكان له لا يوجد حساب عند الفتح التالي. ما يُستعاد من الشبكة يُخلي له مكانًا، والنتيجة تُفحص. */
 function writeJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
+  return saveWithRelief(globalThis.localStorage, key, JSON.stringify(value));
 }
 
 function normalizeUrl(url) {
@@ -188,7 +185,7 @@ export function saveServer(entry) {
   const next = existingIdx >= 0
     ? servers.map((s, idx) => (idx === existingIdx ? merged : s))
     : [...servers, merged];
-  writeJson(SERVERS_KEY, next);
+  if (!writeJson(SERVERS_KEY, next)) return { ok: false, error: 'storage_full' };
   bindServerOrigin(merged.id, url);
   return { ok: true, server: merged };
 }
@@ -332,7 +329,8 @@ export function createLocalAccount({ displayName, avatarKey = null, color = null
     pinHash: typeof pinHash === 'string' ? pinHash : null,
     createdAt: Date.now(),
   };
-  writeJson(LOCAL_ACCOUNTS_KEY, [...list, account]);
+  // كان يُقال «تم» والحساب لا يوجد عند الفتح التالي، ومكتبته تبقى بلا مدخل إليها
+  if (!writeJson(LOCAL_ACCOUNTS_KEY, [...list, account])) return { ok: false, error: 'storage_full' };
   return { ok: true, account };
 }
 

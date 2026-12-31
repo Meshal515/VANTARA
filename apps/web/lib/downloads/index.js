@@ -142,8 +142,12 @@ let shared = null;
 /** المدير المشترك (يُنشأ مرة). يرجع وعدًا بالمدير والمخزن والقدرات. */
 export function downloads() {
   shared ??= (async () => {
-    const store = (await openStore()) ?? memoryStore();
-    const caps = capabilities();
+    const opened = (await openStore()) ?? (await new Promise((r) => { setTimeout(r, 700); }), await openStore());
+    // المخزن لم يُفتح: يُقال «غير متاح الآن» ويُجرَّب من جديد في الفتحة القادمة. كانت الفصول تُحفظ في الذاكرة «بنجاح» ثم تختفي كلها
+    // عند إغلاق التطبيق
+    const store = opened ?? memoryStore();
+    const caps = opened ? capabilities() : { ...capabilities(), manga: false, video: false, torrent: false, closed: true };
+    if (!opened) shared = null;
     const manager = createDownloadManager({
       store,
       settings: readSettings(),

@@ -30,6 +30,8 @@ function openDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve) => {
+    // قاعدة لا ترد: الإقلاع كله ينتظر هذه الصور، فكانت الشاشة تبقى سوداء بلا مخرج
+    const late = setTimeout(() => { dbPromise = null; resolve(null); }, 3_000);
     try {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -38,8 +40,9 @@ function openDb() {
           db.createObjectStore(STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => { clearTimeout(late); resolve(req.result); };
       req.onerror = () => {
+        clearTimeout(late);
         dbPromise = null;
         resolve(null);
       };

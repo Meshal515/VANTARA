@@ -669,6 +669,7 @@ export function createDownloadsUI(deps) {
   async function openDownloadSheet(spec) {
     const c = await ready();
     const video = spec.kind !== 'manga';
+    if (c.caps.closed) return toast('تعذّر فتح مخزن التنزيلات الآن. أعد فتح التطبيق ثم حاول');
     if (video && !c.caps.video) return toast('تنزيل الحلقات والأفلام متاح في تطبيق Android وويندوز');
     if (!video && !c.caps.manga) return toast('التنزيل غير متاح في هذا المتصفح');
     // الموسم المفتوح وحده: لا «كل المواسم» (للموسم التالي افتح موسمه ونزّله)

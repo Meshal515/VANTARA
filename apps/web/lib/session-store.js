@@ -233,11 +233,13 @@ export function createSessionStore(serverId = null) {
   let writes = Promise.resolve();
   const database = () => opening ??= new Promise(resolve => {
     if (!globalThis.indexedDB) return resolve(null);
+    // قاعدة لا ترد (ويندوز): الإقلاع ينتظر الجلسة، ونسختها في localStorage تكفيه. تُفتح من جديد في الطلب التالي
+    const late = setTimeout(() => { opening = null; resolve(null); }, 4_000);
     try {
       const request = indexedDB.open('vantara-session', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('session');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = request.onblocked = () => { opening = null; resolve(null); };
+      request.onsuccess = () => { clearTimeout(late); resolve(request.result); };
+      request.onerror = request.onblocked = () => { clearTimeout(late); opening = null; resolve(null); };
     } catch { opening = null; resolve(null); }
   });
   // التبنّي مرة واحدة فقط (أول قراءة بعد التحديث): بعدها خروج لم يُكتب في IndexedDB لا يُحيي الجلسة القديمة منها

@@ -226,7 +226,8 @@ class AppUpdatePlugin : Plugin() {
         if (!pm.canRequestPackageInstalls()) {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            // جهاز بلا هذه الشاشة (نظام معدّل أو جوال عمل): كان الضغط على «تثبيت» يُسقط التطبيق
+            if (runCatching { context.startActivity(intent) }.isFailure) return call.reject("افتح إعدادات الجوال، ثم «تثبيت التطبيقات غير المعروفة»، واسمح لفانتارا", "no_permission_screen")
             return call.resolve(JSObject().put("needsPermission", true))
         }
         val lockKey = "apk"

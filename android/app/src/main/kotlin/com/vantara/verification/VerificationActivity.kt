@@ -151,7 +151,8 @@ class VerificationActivity : Activity() {
         // Recreating the Activity cannot restart a cancelled/rotated challenge.
         if (savedInstanceState != null) { complete("cancelled", "interrupted"); return }
         deadline = SystemClock.elapsedRealtime() + SESSION_MS
-        main.postDelayed(timeout, SESSION_MS)
+        // «الموقع يطلب خطوة»: يكتب بريده وينتظر رمزًا، وهو من يقول «تم». كانت تُغلق في وجهه بعد ثلاث دقائق
+        if (!siteSession) main.postDelayed(timeout, SESSION_MS)
         showHeader(current)
         worker.execute {
             val safe = VerificationPolicy.publicDns(current.host)

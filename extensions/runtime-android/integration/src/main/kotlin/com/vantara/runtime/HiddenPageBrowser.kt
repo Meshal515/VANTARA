@@ -114,6 +114,13 @@ internal class HiddenPageBrowser(private val context: Context) : RuntimeBrowser.
                 job.script?.let { code -> v.evaluateJavascript(code) { visit.script(it) } }
                 v.evaluateJavascript(PLAY_JS, null)
             }
+            /** One renderer serves the whole app: when it dies while a hidden page is open, the default answer kills the app itself. */
+            override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                visit.active.set(false)
+                visit.done.countDown()
+                (v.parent as? ViewGroup)?.removeView(v)
+                return true
+            }
         }
         // Every second: what the page knows it requested (hls.js, <video>, jwplayer), then a nudge to play
         val poll = object : Runnable {

@@ -1390,11 +1390,16 @@ async function go(route) {
           let collectError = null;
           const passport = sync.user?.userId ? await collectPassport({ sync }).catch((error) => { collectError = error; return null; }) : null;
           const localCreated = createLocalAccount({
-            displayName: sync.user?.displayName || 'حسابي المحلي',
+            // الخادم يقبل اسمًا أطول من الحساب المحلي (32)
+            displayName: [...(sync.user?.displayName || 'حسابي المحلي')].slice(0, 32).join('').trim() || 'حسابي المحلي',
             avatarKey: sync.rows('profiles', (p) => p.user_id === sync.user?.userId)[0]?.avatar_key ?? null,
           });
-          const targetLocal = localCreated.ok ? localCreated.account : listLocalAccounts()[0];
-          if (!targetLocal) return void go({ name: 'localGate' });
+          // لا بديل صامتًا: كان يدخل أول حساب محلي على الجهاز، وقد يكون لغيره وبرمز، ويخلط فيه مكتبتك ثم يقول «مع كامل بياناتك»
+          if (!localCreated.ok) {
+            showToast({ title: 'لم تنتقل بعد، وبياناتك في مكانها', body: localCreated.error === 'local_account_limit_reached' ? `على هذا الجهاز ${localCreated.limit} حسابات محلية، وهو الحد. احذف واحدًا ثم أعد المحاولة` : localCreated.error === 'storage_full' ? 'ذاكرة التطبيق ممتلئة. افتح «التخزين» وأخلِ مساحة ثم أعد المحاولة' : 'تعذّر إنشاء حسابك على الجهاز. أعد المحاولة' });
+            return;
+          }
+          const targetLocal = localCreated.account;
           await enterLocalAccountAndGoHome(targetLocal);
           const moved = passport ? await restorePassport(passport, sync, { spaceKey: targetLocal.userId }).catch((error) => ({ ok: false, error })) : null;
           showToast(moved?.ok
@@ -2225,7 +2230,9 @@ async function boot() {
       void startUpdates();
       return;
     }
-    await enterLocalAccountAndGoHome(acc);
+    // رمزه وُعد أنه «يُطلب عند فتح التطبيق»: يُسأل قبل الدخول، كحساب الخادم
+    if (acc.pinHash) await go({ name: 'localGate' });
+    else await enterLocalAccountAndGoHome(acc);
     void startUpdates();
     return;
   }
