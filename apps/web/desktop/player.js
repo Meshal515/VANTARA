@@ -85,7 +85,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   // keepRoom: الغرفة انتقلت لموسم آخر (تُعرض غرفته فورًا)، فالمشغّل يُغلق دون الخروج منها
   const close=async(keepRoom)=>{const id=session;if(!id)return;if(keepRoom!==true)engine.leavePlayerRoom?.({session:id});viewport(true);dismiss();try{await Promise.all([engine.closeSession?.({session:id}),bridge.stopPlayback({session:id}),bridge.playerFullscreen?.({enabled:false})]);}catch{}fullscreen=false;};
   const button=(label,action,fn)=>{const b=node('button',label,{'type':'button','data-action':action,'aria-label':label,title:label});b.onclick=fn;return b;};
-  const iconButton=(label,action,icon,fn)=>{const b=button(label,action,fn);b.innerHTML=action==='fullscreen'?'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>':glyph(icon,{size:24});return b;};
+  const iconButton=(label,action,icon,fn)=>{const b=button(label,action,fn);b.innerHTML=glyph(action==='fullscreen'?'full':icon,{size:24});return b;};
   // The native mpv child window hides DOM mounted in the main renderer.
   // Send the live room roster to the transparent controls window instead.
   const overlayPeople=()=>{

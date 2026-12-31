@@ -1237,3 +1237,16 @@ test('لا بنفسجي في شيء يُشحن: الويب وويندوز وأن
   for (const c of ['#8f5cff', '#8B3FEF', '#15121c', '#2a2635', '#bba2ff', 'rgba(143, 92, 255, 0.4)', '#a956be']) assert.ok(isPurpleTone(parseColor(c)), c);
   for (const c of ['#f2f2f2', '#121212', '#ff6b70', '#f5c451', '#4cd293', '#f2b75b', '#c1121f']) assert.ok(!isPurpleTone(parseColor(c)), c);
 });
+
+test('أيقونة واحدة لكل معنى ومن مصدر واحد: لا رسم رمز خارج v35/icons.js، وكل اسم يُطلب موجود (أمر المالك: «SVG موحدة»)', async () => {
+  const { drawnOutside, webFiles } = await import('./agent/design-language.mjs');
+  const { GLYPH_NAMES, glyph } = await import('../apps/web/v35/icons.js');
+  assert.deepEqual(drawnOutside(), [], 'رمز مرسوم خارج العائلة: ارسمه في docs/brand/icons/unify.py ثم --write');
+  const known = new Set(GLYPH_NAMES); const missing = [];
+  for (const file of webFiles('.js')) {
+    const code = readFileSync(resolve(ROOT, 'apps/web', file), 'utf8'); const own = /function iconButton|const iconButton/.test(code) && file !== 'v35/icons.js'; // زر المشغّل بأسماء أفعاله
+    for (const m of code.matchAll(/\b(glyph|appGlyph|glyphNode|iconButton)\(\s*'([\w-]+)'/g)) if (!known.has(m[2]) && !(own && m[1] === 'iconButton')) missing.push(`${file}: ${m[2]}`);
+  }
+  assert.deepEqual(missing, [], 'اسم رمز غير موجود يُرسم «معلومات»');
+  for (const name of known) { const svg = glyph(name, { solid: true }); assert.match(svg, /viewBox="0 0 24 24"/, name); assert.doesNotMatch(svg, /NaN|undefined/, name); }
+});

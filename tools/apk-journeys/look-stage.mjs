@@ -20,7 +20,10 @@ export function readLook() {
   const root = document.querySelector('.v35'), bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   // سطح واحد: كل صفحة وقشرة ظاهرة تقرأ الخلفية نفسها، وما يذوب فيها من القناة نفسها
   const layers = [document.documentElement, root, ...document.querySelectorAll('.app, .page.active, .home-view:not([hidden]), .header, .drawer, #bottomNav, .sheet')].map((n) => { const s = getComputedStyle(n); return `${s.getPropertyValue('--bg').trim()} ${s.getPropertyValue('--ink').trim()}`; });
-  return { seen, purple: found.slice(0, 12), black: document.documentElement.dataset.black, bg, page: getComputedStyle(document.documentElement).backgroundColor, surfaces: [...new Set(layers)] };
+  // كل رمز ظاهر مرسوم فعلًا في هذا الـWebView: مسار بلا مساحة يعني زرًا فارغًا
+  const icons = [...document.querySelectorAll('svg.icon')].filter((n) => { const r = n.getBoundingClientRect(); return r.width && r.top < innerHeight && r.bottom > 0 && n.checkVisibility?.({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }); });
+  const blank = icons.filter((n) => { try { const b = n.getBBox(); return b.width < 4 || b.height < 1; } catch { return true; } }).map((n) => n.parentElement?.getAttribute('aria-label') ?? n.parentElement?.className ?? '؟').slice(0, 5);
+  return { icons: icons.length, blank, seen, purple: found.slice(0, 12), black: document.documentElement.dataset.black, bg, page: getComputedStyle(document.documentElement).backgroundColor, surfaces: [...new Set(layers)] };
 }
 /** يضبط «أسود صافٍ» كما يحفظه الإعداد. `null` يعيد ما كان. */
 export async function setBlack(on) {

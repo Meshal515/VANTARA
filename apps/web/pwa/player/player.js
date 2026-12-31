@@ -1,3 +1,4 @@
+import { glyph, seekGlyph } from '../../v35/icons.js';
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
 import { accentOf } from '../../v35/appearance.js';
 /**
@@ -133,38 +134,14 @@ export function judgePlayback({ duration, videoWidth, audioOnlyAllowed = false, 
   return null;
 }
 
-// ───────────────────────── الأيقونات (نفس رسوم Glyph في Ui.kt) ─────────────────────────
+// ───────────────────────── الأيقونات: عائلة التطبيق نفسها (v35/icons.js) ─────────────────────────
 
-const svg = (body, { fill = false } = {}) =>
-  `<svg viewBox="0 0 24 24" width="24" height="24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const g = (name) => glyph(name, { size: 24, cls: 'pp-glyph', solid: true });
 const ICON = {
-  back: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
-  play: svg('<path d="M8 5.5 19 12 8 18.5Z"/>', { fill: true }),
-  pause: svg('<rect x="6.5" y="5" width="3.5" height="14" rx="1.2"/><rect x="14" y="5" width="3.5" height="14" rx="1.2"/>', { fill: true }),
-  rewind: svg('<path d="M12 3.5a8.5 8.5 0 1 1-7.4 4.3"/><path d="M8 2.2 7.1 5.2l3.1.7"/><text x="12" y="14.7" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui">10</text>'),
-  forward: svg('<path d="M12 3.5a8.5 8.5 0 1 0 7.4 4.3"/><path d="m16 2.2.9 3-3.1.7"/><text x="12" y="14.7" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui">10</text>'),
-  more: svg('<circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>', { fill: true }),
-  episodes: svg('<rect x="3" y="4" width="18" height="11" rx="2.5"/><path d="m10.5 7.5 4 2-4 2Z" fill="currentColor"/><path d="M5 19h14"/>'),
-  servers: svg('<rect x="3.5" y="4" width="17" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2"/><path d="M12 7.25h5M12 16.75h5"/><circle cx="7.5" cy="7.25" r="1.1" fill="currentColor"/><circle cx="7.5" cy="16.75" r="1.1" fill="currentColor"/>'),
-  speed: svg('<path d="M3 14a9 9 0 0 1 18 0"/><path d="m12 14 4.5-5M3 14v4M21 14v4"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/>'),
-  fit: svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="7.5" y="9" width="9" height="6" rx="1.5"/>'),
-  fill: svg('<path d="M3 9V5h4M17 5h4v4M21 15v4h-4M7 19H3v-4"/>'),
-  next: svg('<path d="M5 5.5 15 12 5 18.5Z"/><rect x="16.5" y="5.5" width="2.5" height="13" rx="1"/>', { fill: true }),
-  lock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M7.5 10.5V9a4.5 4.5 0 0 1 9 0v1.5"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor"/>'),
-  unlock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M7.5 9a4.5 4.5 0 0 1 8.7-1.6"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor"/>'),
-  check: svg('<path d="m5 12.5 5 5L19 7"/>'),
-  spark: svg('<path d="M12 3 14 10l7 2-7 2-2 7-2-7-7-2 7-2Z"/>', { fill: true }),
-  pip: svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="12" y="11" width="7" height="5.5" rx="1.2" fill="currentColor"/>'),
-  full: svg('<path d="M3 9V5h4M17 5h4v4M21 15v4h-4M7 19H3v-4"/>'),
-  crop: svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6 12h3M15 12h3M7.5 10.2 5.8 12l1.7 1.8M16.5 10.2l1.7 1.8-1.7 1.8"/>'),
-  fullExit: svg('<path d="M8 3v4H4M16 3v4h4M16 21v-4h4M8 21v-4H4"/>'),
-  volume: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
-  volumeLow: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/>'),
-  mute: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" fill="currentColor"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
-  subtitles: svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6.5 13.5h4M13 13.5h4.5M6.5 16h7"/>'),
-  skip: svg('<path d="M4 6 11 12 4 18Z M12 6l7 6-7 6Z"/>', { fill: true }),
-  network: svg('<path d="M4 18h2.5v-4H4ZM9 18h2.5V10H9ZM14 18h2.5V7H14ZM19 18h2.5V4H19Z" fill="currentColor"/>'),
-  keyboard: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/>'),
+  back: g('back'), play: g('play'), pause: g('pause'), rewind: seekGlyph('seekBack'), forward: seekGlyph('seekFwd'), more: g('more'), episodes: g('episodes'), servers: g('server'),
+  speed: g('speed'), fit: g('fitWidth'), fill: g('full'), next: g('skipNext'), lock: g('lock'), unlock: g('unlock'), check: g('check'), spark: g('spark'), pip: g('pip'),
+  full: g('full'), crop: g('crop'), fullExit: g('fullExit'), volume: g('volume'), volumeLow: g('volumeLow'), mute: g('mute'), subtitles: g('subtitles'), skip: g('skip'),
+  network: g('chart'), keyboard: g('keyboard'),
 };
 
 function iconButton(name, label, onClick, cls = '') {

@@ -23,7 +23,7 @@ import { isNative } from '../pwa/platform.js';
 import { addonName, createServerSheet } from './server-sheet.js';
 import { isChecking, isUnavailable, isValid, validity } from '../lib/route-validity.js';
 import { isTorrentRoute } from '../lib/route-family.js';
-import { glyph } from './icons.js';
+import { artMark, glyph } from './icons.js';
 import { revealIn } from './motion.js';
 import { repaint } from './motion-system.js';
 import * as engine from '../lib/anime-engine.js';
@@ -381,7 +381,7 @@ export function createCinema(deps) {
   }
 
   // مثلث التشغيل الأبيض بفراغ على شكله (التصميم المعتمد، نفسه في بطاقة الأنمي)
-  const CN_PLAY_TRI = '<svg width="58" height="58" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="M6.20 7.92L6.20 16.08L6.24 16.53L6.36 16.97L6.55 17.38L6.81 17.76L7.13 18.08L7.50 18.34L7.91 18.53L8.35 18.64L8.81 18.68L9.26 18.64L9.70 18.52L10.11 18.33L17.13 14.25L17.50 13.99L17.82 13.67L18.08 13.30L18.27 12.89L18.39 12.45L18.43 12.00L18.39 11.55L18.27 11.11L18.08 10.70L17.82 10.33L17.50 10.01L17.13 9.75L10.11 5.67L9.70 5.48L9.26 5.36L8.81 5.32L8.35 5.36L7.91 5.47L7.50 5.66L7.13 5.92L6.81 6.24L6.55 6.62L6.36 7.03L6.24 7.47Z" fill="#f2f2f2" stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>';
+  const CN_PLAY_TRI = artMark('play');
   /** «أكمل المشاهدة»: إطار عريض، شريط أحمر رفيع، وكم باقي. */
   function continueCard(w) {
     const e = w.episodes?.[`${w.season ?? 0}:${w.episode}`] ?? {};

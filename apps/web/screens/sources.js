@@ -24,7 +24,7 @@
 
 import engine from '../lib/extension-engine.js';
 import { buildFramePayload, createFrameCapture, pageAtViewport, resolveFramePages } from '../lib/frame.js';
-import { icon } from '../lib/icons.js';
+import { glyphNode } from '../v35/icons.js';
 import { showToast } from '../lib/toast.js';
 import { createWorkIndex, gather, mergeChapters } from '../lib/catalog.js';
 
@@ -471,7 +471,7 @@ function mountFrameBar({ wrap, slots, frames, sourceId, manga, chapter }) {
 	const bar = el('div', 'frame-bar');
 	const shoot = el('button', 'frame-bar__shoot');
 	shoot.type = 'button';
-	shoot.append(icon('frame', 20), el('span', null, 'فريم'));
+	shoot.append(glyphNode('camera', { size: 20 }), el('span', null, 'فريم'));
 	const send = el('button', 'frame-bar__send');
 	send.type = 'button';
 	send.hidden = true;
@@ -480,7 +480,7 @@ function mountFrameBar({ wrap, slots, frames, sourceId, manga, chapter }) {
 
 	const refresh = () => {
 		send.hidden = capture.size === 0;
-		send.replaceChildren(icon('send', 18), el('span', null, `إرسال ${capture.size}`));
+		send.replaceChildren(glyphNode('send', { size: 18 }), el('span', null, `إرسال ${capture.size}`));
 		for (const slot of slots) {
 			slot.frame.classList.toggle('reader__frame--captured', capture.has(slot.page.index));
 		}

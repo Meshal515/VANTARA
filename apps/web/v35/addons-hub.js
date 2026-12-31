@@ -24,37 +24,10 @@ const EASE = 'cubic-bezier(.22,1,.36,1)';
 const EIN = 'cubic-bezier(.4,0,1,1)';
 const SPRING = 'cubic-bezier(.34,1.45,.64,1)';
 
-// ── الأيقونات: شبكة 24، خط 2، أطراف دائرية ──
-export const P = {
-  pin: '<path d="M8.75 3.5h6.5l-.7 5.5 3.7 3.65v2.1H5.75v-2.1L9.45 9z"/><path d="M12 14.75v6"/>',
-  pinOn: '<path d="M8.75 3.5h6.5l-.7 5.5 3.7 3.65v2.1H5.75v-2.1L9.45 9z" fill="currentColor"/><path d="M12 14.75v6"/>',
-  open: '<path d="M14.5 6 8.5 12l6 6"/>',
-  search: '<circle cx="10.75" cy="10.75" r="6.25"/><path d="m15.5 15.5 4.75 4.75"/>',
-  plus: '<path d="M12 5.25v13.5M5.25 12h13.5"/>',
-  sliders: '<path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20"/><circle cx="15" cy="7.5" r="2.5"/><circle cx="9" cy="16.5" r="2.5"/>',
-  update: '<path d="M12 4v10.5M7.75 10.25 12 14.5l4.25-4.25M5 19.5h14"/>',
-  // زر «تثبيت»: سهم إلى صينية، متمركز بصريًا لا رياضيًا. مركز ثقل الحبر (الساق 9.5 + الرأس 12 + الصينية 13 وحدة)
-  // عند y≈13.7 بينما مركز الصندوق 11.5؛ الحل الوسط بينهما يُرفع 0.6 وحدة فيبدو في المنتصف تمامًا داخل الدائرة.
-  install: '<path d="M12 3.9v9.5M7.75 9.4 12 13.65l4.25-4.25M5.5 17.9h13"/>',
-  spin: '<path d="M12 4.25a7.75 7.75 0 1 1-7.75 7.75" />',
-  retry: '<path d="M4.75 12a7.25 7.25 0 1 0 2.2-5.2L4.75 9"/><path d="M4.75 4.75V9H9"/>',
-  trash: '<path d="M4.75 7h14.5M9.75 7V4.75h4.5V7M6.75 7l.75 12.25h9L17.25 7"/>',
-  more: '<circle cx="12" cy="5.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.5" fill="currentColor" stroke="none"/>',
-  link: '<path d="M10 14a4.2 4.2 0 0 0 6 0l2.5-2.5a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-2.5 2.5a4.2 4.2 0 0 0 6 6l1-1"/>',
-  check: '<path d="m5.5 12.5 4.25 4.25 8.75-9.5"/>',
-  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  globe: '<circle cx="12" cy="12" r="8.25"/><path d="M3.75 12h16.5M12 3.75c2.4 2.3 3.6 5 3.6 8.25S14.4 18 12 20.25C9.6 18 8.4 15.25 8.4 12S9.6 6.05 12 3.75z"/>',
-  site: '<path d="M13.5 4.75h5.75v5.75M19.25 4.75 11 13"/><path d="M17.25 13.5v3.75a2 2 0 0 1-2 2H6.75a2 2 0 0 1-2-2V8.75a2 2 0 0 1 2-2h3.75"/>',
-  down: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
-  up: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
-  downMove: '<path d="M12 5v14m-5.5-5.5L12 19l5.5-5.5"/>',
-  grip: '<path d="M7 9h10M7 15h10"/>',
-  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5V7a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
-  repo: '<rect x="4" y="4.5" width="16" height="15" rx="3.5"/><path d="M4 9.5h16M8.5 14h7"/>',
-  shield: '<path d="M12 3.75 5.25 6.4v5.1c0 4.2 2.85 7.35 6.75 8.75 3.9-1.4 6.75-4.55 6.75-8.75V6.4z"/><path d="m9.25 12.1 1.9 1.9 3.6-3.85"/>',
-  share: '<path d="M12 15V4.5M8 8.25 12 4.5l4 3.75"/><path d="M6.5 11.5h-.75a1.5 1.5 0 0 0-1.5 1.5v5.25a1.5 1.5 0 0 0 1.5 1.5h12.5a1.5 1.5 0 0 0 1.5-1.5V13a1.5 1.5 0 0 0-1.5-1.5h-.75"/>',
-  file: '<path d="M13.5 3.75H7.25a2 2 0 0 0-2 2v12.5a2 2 0 0 0 2 2h9.5a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.75V9h5.25M12 12.5v5M9.5 15l2.5 2.5 2.5-2.5"/>',
-};
+// ── الأيقونات: أسماء هذه الشاشة على عائلة التطبيق (icons.js). المثبّت وغيره رمز واحد، ويفرّقهما اللون ──
+const NAME = Object.freeze({
+  pinOn: 'pin', open: 'chevron', update: 'download', install: 'download', retry: 'refresh', site: 'external', down: 'chevronDown', up: 'arrowUp', downMove: 'arrowDown', share: 'upload',
+});
 // علامات المزوّدات: رسم فانتارا الخاص، شبكة 32، عنصر مصمت واحد لكل علامة (لا شعارات تطبيقات)
 // العلامات من مصدر واحد مع ورقة السيرفرات (lib/engine-marks.js)
 const MARK = ENGINE_MARKS;
@@ -102,7 +75,7 @@ export function renderAddonsHub({
   const doc = globalThis.document, win = globalThis.window || globalThis;
   const RM = !!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   let D = (win.innerWidth || 0) >= 1000;
-  const g = (k, s = D ? 26 : 24) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:${s}px;height:${s}px;stroke-width:2;flex:none">${P[k] || ''}</svg>`;
+  const g = (k, s = D ? 26 : 24) => appGlyph(NAME[k] ?? k, { size: s, solid: true }).replace('<svg ', `<svg style="width:${s}px;height:${s}px;flex:none" `);
   const ib = (act, icon, { cls = '', id = '', label = '', s, dis = false } = {}) => `<button class="y-ib ${cls}" data-y="${act}" ${id ? `data-id="${esc(id)}"` : ''} aria-label="${esc(label)}" ${dis ? 'disabled' : ''}>${g(icon, s)}</button>`;
 
   // ── المحركات المتاحة على هذا الجهاز فقط ──
@@ -812,7 +785,7 @@ export function renderAddonsHub({
       return c.toDataURL('image/webp', 0.85);
     } finally { URL.revokeObjectURL(u); }
   }
-  const photoIcon = '<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/></svg>';
+  const photoIcon = appGlyph('image', { size: 25 });
   function repoError(el, m) { const e = el?.querySelector('.y-repo-error'); if (e) { e.textContent = m; e.hidden = !m; } }
   function refreshPhoto(el) { const pic = el.querySelector('.y-repo-photo'), img = pic.querySelector('img'); const u = repoImage(el.repoImage); img.hidden = !u; if (u) img.src = u; else img.removeAttribute('src'); pic.classList.toggle('has-photo', !!u); el.querySelector('[data-y="removePhoto"]').hidden = !u; el.querySelector('.y-photo-label').textContent = u ? 'تغيير الصورة' : 'اختيار صورة'; }
   // تعديل المستودع: اللقب والصورة تفضيل عرض على هذا الجهاز؛ الرابط هو هوية المستودع في المحرك فلا يُعدَّل هنا
@@ -1711,7 +1684,8 @@ ${D?`
 .y .y-sw:not(.off)::after,.y-sheet .y-sw:not(.off)::after{background:#000!important}
 /* أحجام وتباين أعلى من التصور (طلب المالك بعد التجربة): أيقونات 24px بلون النص الأول، وأسماء وشعارات أكبر */
 .y .y-ib svg,.y-sheet .y-ib svg{width:${sz(26, 24)}px!important;height:${sz(26, 24)}px!important}
-.y .y-ib.dim,.y-sheet .y-ib.dim{color:var(--text-1)!important}
+.y .y-ib.dim,.y-sheet .y-ib.dim{color:var(--text-3)!important}
+.y-act:not(.on)[data-y="pin"] svg{color:var(--text-3)}
 .y .y-prov>span.y-ib,.y .y-row>span.y-ib{color:var(--text-2)!important}
 .y .y-prov>span.y-ib svg,.y .y-row>span.y-ib svg{width:22px!important;height:22px!important}
 .y .y-grip{color:var(--text-2)!important}.y .y-grip svg{width:22px!important;height:24px!important}

@@ -11,18 +11,6 @@ import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
 import { ICON, button, el, faceNode } from './entry-ui.js';
 import { currentWorld, topIn } from './entry-world.js';
 
-// أيقونات SVG مصممة بأسلوب الكتلة المصمتة المستديرة مع فراغات سلبية نظيفة (Solid Negative-Space Cutout)
-const SERVER_SVG =
-  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">' +
-  '<path fill-rule="evenodd" clip-rule="evenodd" d="M5.2 3.2C3.65 3.2 2.4 4.45 2.4 6V8.6C2.4 10.15 3.65 11.4 5.2 11.4H18.8C20.35 11.4 21.6 10.15 21.6 8.6V6C21.6 4.45 20.35 3.2 18.8 3.2H5.2ZM6.6 8.45C7.24 8.45 7.75 7.94 7.75 7.3C7.75 6.66 7.24 6.15 6.6 6.15C5.96 6.15 5.45 6.66 5.45 7.3C5.45 7.94 5.96 8.45 6.6 8.45ZM10.4 6.45C9.93 6.45 9.55 6.83 9.55 7.3C9.55 7.77 9.93 8.15 10.4 8.15H17.4C17.87 8.15 18.25 7.77 18.25 7.3C18.25 6.83 17.87 6.45 17.4 6.45H10.4Z"/>' +
-  '<path fill-rule="evenodd" clip-rule="evenodd" d="M5.2 12.8C3.65 12.8 2.4 14.05 2.4 15.6V18.2C2.4 19.75 3.65 21 5.2 21H18.8C20.35 21 21.6 19.75 21.6 18.2V15.6C21.6 14.05 20.35 12.8 18.8 12.8H5.2ZM6.6 18.05C7.24 18.05 7.75 17.54 7.75 16.9C7.75 16.26 7.24 15.75 6.6 15.75C5.96 15.75 5.45 16.26 5.45 16.9C5.45 17.54 5.96 18.05 6.6 18.05ZM10.4 16.05C9.93 16.05 9.55 16.43 9.55 16.9C9.55 17.37 9.93 17.75 10.4 17.75H17.4C17.87 17.75 18.25 17.37 18.25 16.9C18.25 16.43 17.87 16.05 17.4 16.05H10.4Z"/>' +
-  '</svg>';
-
-const LOCAL_SVG =
-  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">' +
-  '<path fill-rule="evenodd" clip-rule="evenodd" d="M8.1 2.2C6.28 2.2 4.8 3.68 4.8 5.5V18.5C4.8 20.32 6.28 21.8 8.1 21.8H15.9C17.72 21.8 19.2 20.32 19.2 18.5V5.5C19.2 3.68 17.72 2.2 15.9 2.2H8.1ZM15.53 8.97C15.92 9.36 15.92 9.99 15.53 10.38L11.78 14.13C11.39 14.52 10.76 14.52 10.37 14.13L8.47 12.23C8.08 11.84 8.08 11.21 8.47 10.82C8.86 10.43 9.49 10.43 9.88 10.82L11.08 12.01L14.12 8.97C14.51 8.58 15.14 8.58 15.53 8.97ZM10 17.35C9.5 17.35 9.1 17.75 9.1 18.25C9.1 18.75 9.5 19.15 10 19.15H14C14.5 19.15 14.9 18.75 14.9 18.25C14.9 17.75 14.5 17.35 14 17.35H10Z"/>' +
-  '</svg>';
-
 // كلمة VANTARA بخط إنجليزي ممتلئ فخم يجمع بين الحدة الهندسية والسلاسة (Bold Sculpted Cinema Wordmark)
 const VANTARA_WORDMARK_SVG = `
 <svg class="vwel__wordmark-svg" viewBox="0 0 364 56" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VANTARA">
@@ -107,8 +95,8 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
   };
   const options = el('div', 'vwel__options');
   options.append(
-    card(known ? 'quiet' : 'primary', SERVER_SVG, 'ادخل مع أصحابك', 'برابط خادم، أو بحسابك على جهاز آخر', onServer),
-    card('secondary', LOCAL_SVG, 'على هذا الجهاز وحده', 'بلا خادم ولا تسجيل', onLocal),
+    card(known ? 'quiet' : 'primary', ICON.server, 'ادخل مع أصحابك', 'برابط خادم، أو بحسابك على جهاز آخر', onServer),
+    card('secondary', ICON.device, 'على هذا الجهاز وحده', 'بلا خادم ولا تسجيل', onLocal),
   );
   bottom.append(options);
 

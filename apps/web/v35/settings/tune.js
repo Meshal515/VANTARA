@@ -2,6 +2,7 @@
  * صفحات الضبط: أسطر بقيمها، وكل سطر يفتح ضبطه وحده. على الجوال ورقة، وعلى الكمبيوتر عمود بجانب الأسطر مفتوح دائمًا على
  * المختار. ضبط جديد سطر في تعريفه (lib/tune) لا شاشة.
  */
+import { glyph } from '../icons.js';
 import { rowValue, tuneGroups, withUnit } from '../../lib/tune/index.js';
 import { onPref, pref, prefState, resetPref, setPref, workPrefs } from '../../lib/prefs.js';
 import { DUR, SHIFT, run } from '../motion-system.js';
@@ -88,7 +89,7 @@ export function renderTune(body, ctx) {
         return b;
       };
       const line = el('div', 'tn-range-line');
-      line.append(step(-1, 'أقل', '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>'), input, step(1, 'أكثر', glyph('plus', { size: 22 })));
+      line.append(step(-1, 'أقل', glyph('minus', { size: 22 })), input, step(1, 'أكثر', glyph('plus', { size: 22 })));
       box.append(out, line);
       fill();
       return box;
