@@ -39,8 +39,9 @@ export function createReaderActions($ctx) {
   // والكتابة في حقل (بحث، تعليق) لا تقلّب
   const pagedStep = (e) => {
     if (e.target?.closest?.('input, textarea, [contenteditable="true"]')) return 0;
-    if (e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === 'ArrowDown' || (e.key === ' ' && !e.shiftKey)) return 1;
-    if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'ArrowUp' || (e.key === ' ' && e.shiftKey)) return -1;
+    const [ahead, back] = $ctx.settings.dir === 'ltr' ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+    if (e.key === ahead || e.key === 'PageDown' || e.key === 'ArrowDown' || (e.key === ' ' && !e.shiftKey)) return 1;
+    if (e.key === back || e.key === 'PageUp' || e.key === 'ArrowUp' || (e.key === ' ' && e.shiftKey)) return -1;
     return 0;
   };
 
@@ -69,6 +70,8 @@ export function createReaderActions($ctx) {
     clearTimeout(readerTogetherSection().state.progressTimer);
     deps.setReading?.(null);
     deps.immersive?.(false);
+    $ctx.volumeKeys?.off();
+    $ctx.stopSettings();
     $ctx.tl.destroy();
     $ctx.tg?.destroy();
     $ctx.unmountStrip?.();

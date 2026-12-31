@@ -13,6 +13,7 @@
  */
 
 // الـPWA: جسور الويب قبل أي وحدة تسأل عن الإضافات الأصلية. داخل الـAPK لا يفعل شيئًا.
+import { systemReader } from './lib/tune/reading.js';
 import './pwa/boot.js';
 import './lib/native-listeners.js';
 import { watchDetachedImages } from './lib/detached-images.js';
@@ -846,7 +847,7 @@ function screenSmartReader(target) {
         discord.update();
         beatSoon();
       },
-      immersive: (on) => void globalThis.Capacitor?.Plugins?.SystemUi?.immersive?.({ on }).catch?.(() => {}),
+      immersive: systemReader.immersive, volumeKeys: systemReader.volumeKeys,
     },
     target,
   );

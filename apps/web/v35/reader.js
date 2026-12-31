@@ -23,7 +23,8 @@ import { readStructure } from './experience.js';
 import { countLabel } from './plural.js';
 import { chapterKeyOf } from './reading.js';
 import { editionRows, safeAlternates, sourceLabel } from './works.js';
-import { PRIORITY, chapterLabel, chapterSequence, createScheduler, createActiveClock, loadSettings, neighbors, PAGES_TIMEOUT_MS, withDeadline } from './reader-core.js';
+import { readerSettings } from '../lib/tune/reading.js';
+import { PRIORITY, chapterLabel, chapterSequence, createScheduler, createActiveClock, neighbors, stepPage, PAGES_TIMEOUT_MS, withDeadline } from './reader-core.js';
 import { MAX_FRAME_PAGES } from '../lib/frame.js';
 import { createFollower } from '../lib/together/follow.js';
 import { clampPan, clampSides, isDoubleTap, zoomAround } from './reader-zoom.js';
@@ -136,7 +137,9 @@ export function openSmartReader(deps, ctx) {
   const { sync, engine } = deps;
   const scheduler = ensureScheduler(engine);
 
-  const settings = loadSettings();
+  /** ضبط هذا العمل فوق الضبط العام (lib/tune/reading.js). كائن واحد يُعدَّل في مكانه، فكل قسم يرى الجديد. */
+  const settingsWork = `manga:${ctx.seriesRef}`;
+  const settings = readerSettings(settingsWork);
   const sequence = chapterSequence(ctx.rows?.length ? ctx.rows : [ctx.row]);
   /**
    * بلا اتصال: التالي والسابق والتمرير المتواصل تمر على الفصول المحمّلة وحدها (كقارئ Mihon)، فلا يقف القارئ عند
@@ -282,6 +285,7 @@ export function openSmartReader(deps, ctx) {
   var readerToolbarSection$;
   function readerToolbarSection() {
     return (readerToolbarSection$ ??= createReaderToolbar({
+      get volumeKeys() { return volumeKeys; },
       get root() { return root; },
       get settings() { return settings; },
       get followAnchor() { return followAnchor; },
@@ -563,6 +567,17 @@ export function openSmartReader(deps, ctx) {
     scrollToFrame(readerTogetherSection().state.slots[index]?.frame, smooth);
   }
 
+  /** الصفحة التالية أو السابقة بأي طريق: لمس، لوحة مفاتيح، عجلة، زر صوت. في التمرير: شاشة إلا قليلًا، فيبقى سطر يصل ما قبله بما بعده. */
+  function turn(step) {
+    const { state } = readerTogetherSection();
+    if (settings.mode === 'paged') return jumpTo(stepPage(state.current, step, state.slots.length, root.dataset.double === 'true'));
+    intent.mark();
+    scroll.scrollBy({ top: step * scroll.clientHeight * 0.86, behavior: 'smooth' });
+  }
+  // أزرار الصوت (أندرويد): تقلّب لمن اختار، وتبقى للصوت لغيره
+  var volumeKeys = deps.volumeKeys?.((step) => { if (!readerTogetherSection().state.frameMode) turn(step); });
+  volumeKeys?.set(settings.volume === true);
+
   // ───────────────────────── اللمس ─────────────────────────
 
   // اللمسة: `tap-gesture.js` يقرر هل هي ضغطة فعلًا (قواعد Android/Mihon) —
@@ -592,7 +607,7 @@ export function openSmartReader(deps, ctx) {
       get readerTogetherSection() { return readerTogetherSection; },
       get toggleFramePage() { return toggleFramePage; },
       get settings() { return settings; },
-      get jumpTo() { return jumpTo; },
+      get turn() { return turn; },
       get setChrome() { return setChrome; },
     }));
   }
@@ -795,6 +810,7 @@ export function openSmartReader(deps, ctx) {
   var readerMenuSection$;
   function readerMenuSection() {
     return (readerMenuSection$ ??= createReaderMenu({
+      get settingsWork() { return settingsWork; },
       get openSheet() { return openSheet; },
       get el() { return el; },
       get readerTogetherSection() { return readerTogetherSection; },
@@ -887,6 +903,9 @@ export function openSmartReader(deps, ctx) {
   var readerActionsSection$;
   function readerActionsSection() {
     return (readerActionsSection$ ??= createReaderActions({
+      get settings() { return settings; },
+      get volumeKeys() { return volumeKeys; },
+      get stopSettings() { return readerToolbarSection().stopSettings; },
       get exit() { return exit; },
       get openChapters() { return openChapters; },
       get enterFrameMode() { return enterFrameMode; },
@@ -947,7 +966,7 @@ export function openSmartReader(deps, ctx) {
     const step = pagedStep(e);
     if (!step) return;
     e.preventDefault();
-    jumpTo(Math.max(0, Math.min(readerTogetherSection().state.current + step, readerTogetherSection().state.slots.length - 1)));
+    turn(step);
   };
   document.addEventListener('keydown', onKey);
   let wheelSum = 0;
@@ -963,7 +982,7 @@ export function openSmartReader(deps, ctx) {
     const step = wheelSum > 0 ? 1 : -1;
     wheelSum = 0;
     wheelQuietUntil = now + 280;
-    jumpTo(Math.max(0, Math.min(readerTogetherSection().state.current + step, readerTogetherSection().state.slots.length - 1)));
+    turn(step);
   };
   scroll.addEventListener('wheel', onWheel, { passive: false });
   // RD2: العمودي يستجيب للأسهم وPageDown والمسافة فور الفتح بلا نقرة داخله: التركيز على حاوية التمرير نفسها
