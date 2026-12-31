@@ -33,6 +33,7 @@ import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { openArtCredit, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { flipThenTouch, reach } from './reach-stage.mjs';
+import { slowSeam } from './line-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
 
@@ -1412,6 +1413,14 @@ await journey('البنر المتوسّع (31 ديسمبر): زر العمل ا
   const page = await appPage(device, PKG, 60_000);
   const r = await page.evaluate(flipThenTouch);
   if (!r.mine || r.opened.join() !== 'ب' || r.least < r.before - 0.02 || r.end < 0.99) throw new Error(JSON.stringify(r));
+  return r;
+});
+
+// بلاغ المالك (31 ديسمبر 2026): تجمّد التطبيق كله وهو يقرأ والترجمة تعمل. الخيط كان يدور بلا نهاية، فلا تعود evaluate نفسها: المهلة هي الدليل
+await journey('الترجمة وفقاعة يقطعها حد صورتين (31 ديسمبر): الرد أبطأ من المهلة، والتطبيق حي طوال الانتظار والجملة تصل للصفحتين', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const r = await Promise.race([page.evaluate(slowSeam), new Promise((_, no) => setTimeout(() => no(new Error('التطبيق تجمّد')), 20_000))]);
+  if (!r.both || r.longest > 600 || r.beats < 20) throw new Error(JSON.stringify(r));
   return r;
 });
 
