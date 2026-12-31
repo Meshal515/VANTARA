@@ -12,7 +12,7 @@ import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
-import { forgetUnsent, friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, shownHere, syncBackup } from './latest-threads.js';
+import { forgetUnsent, friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, shownHere, syncBackup, topHint } from './latest-threads.js';
 
 export const REST_MS = ADAPTIVE_INTERVALS.TICK_MS; // 5 دقائق — يفحص المستحق فقط (`dueOnly: true`)
 export const BOOT_PREWARM_MS = 800;
@@ -102,6 +102,7 @@ export async function installedProviders({ plugins = globalThis.Capacitor?.Plugi
 
 export function startLatestRunner({
   store,
+  account = null,
   ready = () => true,
   send = null,
   doc = globalThis.document,
@@ -166,6 +167,7 @@ export function startLatestRunner({
     }
   };
   const threadOptions = { onEvents: emitThreadEvents, visible: shownHere };
+  const hint = account ? topHint(account) : null;
   let pulling = null, retryTimer = null, failures = 0;
   /** الخيطان معًا: السجل المشترك، ونسخة الحساب (استعادة في أول تشغيل ثم الجديد فقط). الشاشة تُبلَّغ مع كل صفحة تصل. */
   const pullNow = async () => {
@@ -173,7 +175,7 @@ export function startLatestRunner({
     if (pulling) return pulling;
     clearTimer(retryTimer);
     pulling = Promise.all([
-      pullSignals(store, send, threadOptions).catch(() => ({ accepted: 0, rejected: 0, ok: false })),
+      pullSignals(store, send, { ...threadOptions, hint }).catch(() => ({ accepted: 0, rejected: 0, ok: false })),
       restoreBackup(store, send, threadOptions)
         .then((r) => (r.ok === false ? { synced: r.restored, ok: false } : syncBackup(store, send, threadOptions)))
         .catch(() => ({ synced: 0, ok: false })),

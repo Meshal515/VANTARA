@@ -104,6 +104,16 @@ async function killedWithGoogle(started) {
   const line = (await device.shell(`logcat -d -v epoch -s ActivityManager | grep 'Killing .*:${PKG}/' | grep 'dying proc com.google' | tail -1`).catch(() => '')).toString().trim();
   return Boolean(line) && Number(line.split('.')[0]) * 1000 >= started - 2000;
 }
+/** بعد أن أغلقنا تحديث خدمات جوجل: الإعادة تقيس التطبيق، لا التحديث وهو يأكل المعالج. ننتظر نصف المعالج فارغًا، وأقصاها دقيقة. */
+async function calm() {
+  const read = async () => { const n = (await device.shell('head -1 /proc/stat')).toString().trim().split(/\s+/).slice(1).map(Number); return { idle: n[3] + n[4], all: n.reduce((a, b) => a + b, 0) }; };
+  const started = Date.now();
+  for (let quiet = 0; quiet < 2 && Date.now() - started < 60_000;) {
+    const a = await read(); await new Promise((r) => setTimeout(r, 2000)); const b = await read();
+    quiet = (b.idle - a.idle) / Math.max(1, b.all - a.all) >= 0.5 ? quiet + 1 : 0;
+  }
+  console.log(`  هدأ الجهاز بعد ${Math.round((Date.now() - started) / 1000)}ث`);
+}
 async function attempt(name, run, retry = false) {
   const started = Date.now();
   try {
@@ -114,6 +124,7 @@ async function attempt(name, run, retry = false) {
     // الرحلة تُعاد مرة، والسبب يُكتب
     if (!retry && await killedWithGoogle(started)) {
       console.log(`  أغلقه النظام مع خدمات جوجل، تُعاد: ${name.slice(0, 60)}`);
+      await calm();
       await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
       return attempt(name, run, true);
     }
@@ -146,7 +157,7 @@ if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
       await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
     } catch (error) {
       // كان الجزء كله يسقط هنا بلا سطر واحد عن حال الجهاز (31 ديسمبر 2026)
-      if (!retry && await killedWithGoogle(started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); return open(true); }
+      if (!retry && await killedWithGoogle(started)) { console.log('  أغلقه النظام مع خدمات جوجل عند الفتح، يُعاد'); await calm(); return open(true); }
       console.log(`✗ فتح التطبيق قبل الرحلات: ${error?.message ?? error}`);
       await evidence(0);
       throw error;

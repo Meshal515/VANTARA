@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { createIndexedDbBackend, openLatestStore } from './latest-store.js';
-import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup } from './latest-threads.js';
+import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, topHint } from './latest-threads.js';
 import { createLatestEngine } from './latest-engine.js';
 
 let acc = 0;
@@ -139,5 +139,50 @@ describe('الخيط الثاني: إشارات الأصحاب', () => {
     await pushThreads(store, async (path, opts) => { if (path === '/v1/latest/signals') sent.push(...opts.body.signals); return { status: 200, body: {} }; });
     expect(sent).toEqual([{ eventId: 'ext:w|c:7', work: 'ext:w', section: 'manga', kind: 'chapter', season: null, number: 7, title: 'عمل', sourceId: 'pkg.ar', at: 1007 }]);
     expect(await store.getMeta('signals.outbox')).toEqual([]);
+  });
+});
+
+// جوال مشغول: قراءة القاعدة وحدها كانت تؤخر «أحدث ما كشفه الأعضاء» نصف ثانية وأكثر (محاكي 31 ديسمبر 2026)
+describe('الطلب ينطلق مع قراءة القاعدة، والقاعدة هي المرجع', () => {
+  const box = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const row = (n) => ({ id: `ext:w|c:${n}`, work: 'ext:w', section: 'manga', kind: 'chapter', season: null, number: n, title: 'عمل', at: 2000 + n, dated: true, sources: ['pkg.ar'] });
+  /** خادم بالعقد نفسه: ما بعد `after`، من الأحدث. */
+  const server = (top) => { const asked = []; const send = async (path) => { const q = new URL(path, 'https://x.invalid').searchParams, after = Number(q.get('after')); asked.push(`${q.get('all') ? 'all' : after}`); return { status: 200, body: { v: 2, events: Array.from({ length: Math.max(0, top.n - after) }, (_, i) => row(top.n - i)), newest: top.n > after ? top.n : null, more: false } }; }; return { asked, send }; };
+  const numbers = async (store) => (await store.timeline('manga')).events.map((e) => e.number);
+
+  it('العودة: الطلب خرج قبل أن ترد القاعدة، مرة واحدة ومن الرقم الصحيح، وما كشفوه كله عنده', async () => {
+    const store = fresh(), storage = box(), top = { n: 3 }, s = server(top), hint = topHint('srv:me', storage);
+    await pullSignals(store, s.send, { now: 9000, hint });
+    top.n = 6;
+    let open; const gate = new Promise((r) => { open = r; });
+    const slow = { ...store, getMeta: async (k) => { await gate; return store.getMeta(k); } };
+    const pulling = pullSignals(slow, s.send, { now: 9000, hint });
+    await Promise.resolve();
+    expect(s.asked).toEqual(['all', '3']);
+    open();
+    expect(await pulling).toEqual({ accepted: 3, rejected: 0 });
+    expect([s.asked, await numbers(store)]).toEqual([['all', '3'], [6, 5, 4, 3, 2, 1]]);
+  });
+  it('نسخة تخالف القاعدة: ردها يُرمى ويُطلب الصحيح، فلا يضيع ما بينهما', async () => {
+    const store = fresh(), storage = box(), top = { n: 3 }, s = server(top), hint = topHint('srv:me', storage);
+    await pullSignals(store, s.send, { now: 9000, hint });
+    top.n = 8;
+    hint.write(7);
+    await pullSignals(store, s.send, { now: 9000, hint });
+    expect([s.asked, await numbers(store), hint.read()]).toEqual([['all', '7', '3'], [8, 7, 6, 5, 4, 3, 2, 1], 8]);
+  });
+  it('قاعدة مُسحت ونسخة باقية: يرجع السجل كله، لا ما بعد الرقم القديم وحده', async () => {
+    const storage = box(), s = server({ n: 4 }), hint = topHint('srv:me', storage);
+    await pullSignals(fresh(), s.send, { now: 9000, hint });
+    const wiped = fresh();
+    await pullSignals(wiped, s.send, { now: 9000, hint });
+    expect([s.asked, await numbers(wiped)]).toEqual([['all', '4', 'all'], [4, 3, 2, 1]]);
+  });
+  it('تخزين ممنوع أو قيمة تالفة: كما كان، ولا طلب زائد حين لا تُقرأ النسخة', async () => {
+    const s = server({ n: 2 }), blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } }, store = fresh();
+    await pullSignals(store, s.send, { now: 9000, hint: topHint('a', blocked) });
+    expect([s.asked, await numbers(store)]).toEqual([['all'], [2, 1]]);
+    const bad = box(); bad.setItem('vantara.latest.top.v1:a', 'تالف');
+    expect(topHint('a', bad).read()).toBeNull();
   });
 });

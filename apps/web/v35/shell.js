@@ -297,6 +297,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     connectLocalTimeline({ store, ready: () => true, first: 'manga', mirror: (section) => mirrorServer({ store, send, section, onEvents: (events) => announce(events) }) });
     const runner = startLatestRunner({
       store,
+      account: nextKey,
       ready: () => true,
       send: sync.localMode ? null : send,
       onCoverFound: ({ work, cover }) => {

@@ -26,7 +26,24 @@ env:
   VANTARA_RUNTIME_DEBUG: 'true'
 
 jobs:
+  # شرط المالك (31 ديسمبر 2026): لا نشر قبل أن ينجح محاكي أندرويد كاملًا على هذه النسخة نفسها
+  emulator:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Require the full emulator journeys on this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release/require-journeys.mjs "${{ github.event.workflow_run.head_sha }}"
   apk:
+    needs: emulator
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 40

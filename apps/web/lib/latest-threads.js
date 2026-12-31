@@ -324,10 +324,22 @@ async function noteFresh(store, events, now) {
 }
 
 /**
+ * آخر رقم وصل من السجل المشترك، نسخة تُقرأ فورًا. قاعدة الجهاز وحدها المرجع: هذه تُطلق الطلب قبل أن ترد، وتُقارن بها حين ترد.
+ * `read` ← رقم، أو `null` لحساب بلا نسخة، أو `undefined` حين لا يعمل التخزين.
+ */
+export function topHint(account, storage = globalThis.localStorage) {
+  const key = `vantara.latest.top.v1:${account}`;
+  return {
+    read() { try { const v = storage.getItem(key); return v == null ? null : Number.isSafeInteger(Number(v)) ? Number(v) : null; } catch { return undefined; } },
+    write(top) { try { storage.setItem(key, String(top)); } catch { /* ممتلئ أو ممنوع: يبقى المرجع قاعدة الجهاز */ } },
+  };
+}
+
+/**
  * يسحب ما كشفه الأعضاء من الأحدث للأقدم. الصفحة الأولى تُحفظ وتُبلَّغ الشاشة بها قبل طلب الثانية، وما بينها وبين آخر ما
  * عندنا فجوة محفوظة تُكمل الآن أو في السحب التالي أو بعد إعادة التشغيل. كل ما يصل يُحفظ (انظر أول الملف).
  */
-export async function pullSignals(store, send, { allow = () => true, now = Date.now(), onEvents = null, visible } = {}) {
+export async function pullSignals(store, send, { allow = () => true, now = Date.now(), onEvents = null, visible, hint = null } = {}) {
   let accepted = 0, rejected = 0;
   const take = async (list) => {
     const events = list.map((x) => storable(friendEvent(x, now))).filter((e) => e && e.sources.some((x) => allow(e.section, x.s, e.title)));
@@ -336,17 +348,22 @@ export async function pullSignals(store, send, { allow = () => true, now = Date.
     await noteFresh(store, events, now);
   };
   const done = (ok = true) => ({ accepted, rejected, ...(ok ? {} : { ok: false }) });
+  const ask = ({ after = 0, before = 0, all = false }) => send(`/v1/latest/signals?v=2${all ? '&all=1' : ''}${before ? `&before=${before}` : ''}&after=${after}`);
+  // كان الطلب ينتظر قراءة القاعدة، 140 إلى 650ms من كل فتحة على المحاكي (31 ديسمبر 2026). الآن ينطلقان معًا، ورد طُلب برقم
+  // غير الذي في القاعدة يُرمى ويُطلب من جديد: لا يُحفظ إلا ما يكمل ما عندنا
+  const guess = hint?.read(), early = guess === undefined ? null : ask({ after: guess ?? 0, all: guess === null });
+  early?.catch(() => {});
   const saved = await store.getMeta(SHARED_KEY);
   let state = saved ?? { top: 0, gaps: [] };
-  const ask = ({ after = 0, before = 0, all = false }) => send(`/v1/latest/signals?v=2${all ? '&all=1' : ''}${before ? `&before=${before}` : ''}&after=${after}`);
   let head = { after: state.top, all: !saved };
-  let res = await ask(head);
+  let res = await (early && guess === (saved ? saved.top : null) ? early : ask(head));
   if (res?.status === 200 && res.body?.v === 2 && res.body.reset) { state = { top: 0, gaps: [] }; head = { after: 0, all: true }; res = await ask(head); }
   if (res?.status !== 200) return done(false);
   if (res.body?.v !== 2) return (await pullOldServer(store, send, res, take, head.after)) ? done() : done(false);
   await take(res.body.events ?? []);
   state = { top: Math.max(state.top, Number(res.body.newest) || 0), gaps: [...(res.body.more ? [{ ...head, before: res.body.oldest }] : []), ...state.gaps] };
   await store.setMeta(SHARED_KEY, state);
+  hint?.write(state.top);
   for (let page = 0; page < GAP_PAGES && state.gaps.length; page++) {
     const [gap, ...rest] = state.gaps;
     res = await ask(gap);

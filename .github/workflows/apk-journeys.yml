@@ -108,3 +108,12 @@ jobs:
           name: apk-journeys-evidence-${{ strategy.job-index }}
           retention-days: 7
           path: apk-journeys-evidence/
+  # حكم واحد يقرؤه نشر الخادم وStable (tools/release/require-journeys.mjs). التشخيص والتشغيل الجزئي والجهاز القديم لا يكتبونه
+  gate:
+    name: APK journeys gate
+    needs: journeys
+    if: always() && !inputs.probe && !inputs.only && (!inputs.api || inputs.api == '34')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.journeys.result }}" = success
