@@ -361,7 +361,6 @@
   .v35 .is-ar .sh-bubble { font-size: 18px; }
   .v35 .sh-btn { grid-column: auto; margin: 0; }
   .v35 .sh-sync { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .v35 .ln-head { grid-template-columns: minmax(0, 1fr) auto; }
   .v35 .sec-card__acts { max-width: 460px; }
 }
 @media (min-width: 1024px) {
@@ -439,6 +438,7 @@
 
 /* الحسابات المرتبطة (shell/links.js) */
 .v35 .ln-head { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
+@media (min-width: 700px) { .v35 .ln-head { grid-template-columns: minmax(0, 1fr) auto; } }
 .v35 .ln-head.is-bad small { color: var(--warning); }
 .v35 .ln-code { display: block; padding: 18px 0; font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; color: var(--text-1); user-select: all; }
 

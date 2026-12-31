@@ -90,11 +90,14 @@ export function createLinkSection(ctx) {
       } else {
         const field = Object.assign(el('input', 'st-field'), { type: 'password', autocomplete: 'off', placeholder: 'الصق الرمز هنا', dir: 'auto' });
         field.setAttribute('aria-label', `رمز ${service.name}`);
+        const go = el('button', 'btn btn-primary btn-block', `افتح ${service.name}`);
+        go.type = 'button'; go.onclick = () => open(step.url);
         done.type = 'submit'; done.textContent = 'اربط';
-        const again = el('button', 'btn btn-block', `افتح ${service.name}`);
-        again.type = 'button'; again.onclick = () => open(step.url);
+        // زر واحد في كل خطوة: افتح الصفحة، ثم اربط حين يصل الرمز
+        const turn = () => { const ready = Boolean(field.value.trim()); go.hidden = ready; done.hidden = !ready; };
+        field.oninput = turn; turn();
         box.onsubmit = async (event) => { event.preventDefault(); done.disabled = true; if (await finish(id, field.value)) ctx.closeSheet(); else done.disabled = false; };
-        box.append(el('p', 'st-note', `وافق في صفحة ${service.name}، وانسخ الرمز الذي تعرضه لك، ثم الصقه هنا.`), again, field, done);
+        box.append(el('p', 'st-note', `وافق في صفحة ${service.name}، وانسخ الرمز الذي تعرضه لك، ثم الصقه هنا.`), field, go, done);
       }
       sheet.append(box);
       return () => { alive = false; };
