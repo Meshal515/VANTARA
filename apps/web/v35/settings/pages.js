@@ -130,6 +130,7 @@ export function createSettingsPages(ctx) {
         // رمز بلا معلومات حساب: فشل الاسترداد يُعرف سببه
         if (bad && ctx.diagnostics()) group(null, [row('رمز التشخيص', { value: health.lastError?.code || (health.lastError?.status ? `HTTP ${health.lastError.status}` : 'غير محدد'), tone: 'warn' })]);
       }
+      group('حسابات أخرى', ctx.linkRows?.(row) ?? []);
       if (sync.signedIn || sync.localMode) {
         group('نسختي', [
           row('احفظها في ملف', { run: ctx.openExportPassportSheet, about: 'تصدير VANTARA Passport نسخة احتياطية مكتبتك وتقدمك وإعداداتك' }),

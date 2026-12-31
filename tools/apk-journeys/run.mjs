@@ -16,8 +16,9 @@ import { closeFriends, openLongGroup, mountFriends, readFriends } from './friend
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
-import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, volumeTurns } from './tune-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
@@ -881,16 +882,34 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
-  const screen = async () => { await device.shell('uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
+  const screen = async () => { await device.shell('rm -f /sdcard/tune.xml; uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
   const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
   const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
   const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  /**
+   * زر من أزرار المشغّل. قراءة الشاشة تنتظر سكونها، والفيديو العامل لا يسكن: يُوقف أولًا كما يفعل من يريد القائمة.
+   * والقراءة أبطأ من بقاء الأزرار (خمس ثوانٍ): يُعرف مكان الزر، ثم تُنتظر حتى تختفي، ثم تُظهرها لمسة ويُلمس الزر فورًا.
+   */
+  const control = async (text) => {
+    const mid = Math.round(size[0] / 2), show = () => device.shell(`input tap ${mid} ${Math.round(size[1] * 0.3)}`);
+    let seen = await screen();
+    for (let i = 0; i < 4 && !seen.some((x) => x.text === 'تشغيل'); i++) {
+      await show(); await wait(500);
+      await device.shell(`input tap ${mid} ${Math.round(size[1] / 2)}`); await wait(700);
+      seen = await screen();
+    }
+    const at = seen.find((x) => x.text === text);
+    if (!at) { steps.tree = seen.map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); }
+    await wait(5_600); await show(); await wait(450);
+    await device.shell(`input tap ${Math.round(at.x)} ${Math.round(at.y)}`); await wait(900);
+    return seen;
+  };
   /** يفتح المشغّل ويرجع الصوت المختار كما تقوله قائمته. */
   const plays = async (episode, shot) => {
     await page.evaluate(playLanguages, { video, episode });
     const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
     await wait(5_000);
-    await press('الصوت');
+    await control('الصوت');
     const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
     await device.screenshot({ path: join(OUT, `${shot}.png`) });
     if (names.some((n) => !list.some((x) => x.text === n))) { steps.list = list.map((x) => x.text).filter(Boolean); fail('أصوات الملف ليست كلها في القائمة'); }
@@ -899,6 +918,8 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
   const leave = async () => { for (let i = 0; i < 4 && /PlayerActivity/.test(await resumed()); i++) { await device.shell('input keyevent 4'); await wait(900); } };
   try {
     await page.evaluate(forgetLanguages); await page.reload(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    // القشرة هي من يسمع اختيار المشغّل ويحفظه (shell/tune.js)، كما هي عند المستخدم حين يفتح حلقة
+    await boot(page, { section: 'anime' });
     await page.evaluate(openLanguages);
     steps.settings = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
     await page.screenshot({ path: join(OUT, 'tune-languages.png') }).catch(() => {});
@@ -918,9 +939,8 @@ await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات �
     steps.watching = await page.evaluate(setWatching);
     await plays(4, 'tune-player-watching');
     await device.shell('input keyevent 4'); await wait(700);
-    let bar = await screen(); if (!bar.some((x) => x.text === 'المزيد')) { await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); bar = await screen(); }
+    const bar = await control('المزيد');
     steps.jump = bar.map((x) => x.text).filter((t) => /^(?:تقديم|رجوع) \d/.test(t));
-    await press('المزيد');
     steps.more = (await screen()).map((x) => x.text).filter(Boolean);
     await device.screenshot({ path: join(OUT, 'tune-player-more.png') });
     if (!steps.jump.includes('تقديم 30 ثانية') || !steps.more.includes('تعمل بعد 5 ثوانٍ') || !steps.more.includes('مؤقت النوم')) fail('ضبط المشاهدة لم يصل المشغّل');
@@ -940,11 +960,34 @@ await journey('أزرار الصوت في القراءة (31 ديسمبر): زر
     const turns = await page.evaluate(volumeTurns), after = await level();
     if (turns.join() !== '1,-1,1' || before !== after) throw new Error('التقليب بأزرار الصوت: ' + JSON.stringify({ turns, before, after }));
     await page.evaluate(releaseVolume); await wait(400);
-    await press(25);
+    // بلا صوت يعمل: أندرويد يجعل الضغطة الأولى تُظهر لوحة الصوت وحدها، والتي بعدها تغيّره
+    await press(25); await press(25); await press(25);
     const later = await page.evaluate(volumeTurns), quieter = await level();
     if (later.length !== 3 || (before !== null && quieter === before)) throw new Error('الأزرار لم تعد للصوت بعد الخروج: ' + JSON.stringify({ later, before, quieter }));
     return { turns, before, quieter };
   } finally { await page.evaluate(releaseVolume).catch(() => {}); }
+});
+
+await journey('ضبط التورنت (31 ديسمبر): يصل المحرك الأصلي بقيمه، وما خرج عن الحدود الآمنة يُقص، والأساس كما كان', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const { before, wild, same } = await page.evaluate(torrentTune);
+  if (!before.on || before.peers !== 400 || before.down !== 0 || !same) throw new Error('الأساس تغيّر: ' + JSON.stringify(before));
+  if (wild.down !== 256 * 1024 || wild.up !== 0 || wild.peers !== 400 || wild.warm !== 'wifi' || wild.idleBytes !== 0 || !wild.wifiOnly) throw new Error('الحدود الآمنة: ' + JSON.stringify(wild));
+  return { wild };
+});
+
+await journey('الحسابات المرتبطة (31 ديسمبر): الجسر يصل الخدمة ويرفض الإزالة، والسر مشفّر، والرجوع من المتصفح يصل هذا التطبيق', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const { open, removal, kept, gone } = await page.evaluate(linkBridge);
+  // أي رد من AniList نفسه (200، أو 429 حين تزدحم شبكة المحاكي) يثبت أن الجسر وصل
+  if (!(open.status >= 200)) throw new Error('الخدمة لم ترد: ' + JSON.stringify(open));
+  if (removal.refused !== 'link_not_allowed') throw new Error('طلب إزالة لم يُرفض: ' + JSON.stringify(removal));
+  if (kept !== 'x' || gone !== null) throw new Error(`السر: ${kept} ثم ${gone}`);
+  await device.shell(`am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${PKG}://link/mal?code=a&state=b'`);
+  let back = null;
+  for (let i = 0; i < 20 && !back; i++) { await new Promise((r) => setTimeout(r, 250)); back = await page.evaluate(linkBack); }
+  if (back !== `${PKG}://link/mal?code=a&state=b`) throw new Error('الرجوع لم يصل: ' + back);
+  return { status: open.status };
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
@@ -1222,6 +1265,12 @@ await journey('تبديل الحساب عشر مرات (30 ديسمبر): الو
   await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return switchTenTimes(page, 'Journey', { snapshot: (text) => writeFileSync(join(OUT, 'after-switches.heapsnapshot'), text) });
+});
+
+await journey('خريطة الرجوع (30 ديسمبر): زر الجهاز خطوة واحدة إلى الشاشة نفسها بتبويبها وتمريرها وعقدها، وقائمة «المزيد» وشرح القفل يُغلقان وحدهما، وتبويبات الملف تبقي أغلفتها', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return backJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

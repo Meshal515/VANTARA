@@ -577,9 +577,7 @@ export function createDownloadsUI(deps) {
   function openDeviceManage() { return downloadsManageSection().openDeviceManage.apply(this, arguments); }
   function selectedItems() { return downloadsManageSection().selectedItems.apply(this, arguments); }
   function sortWorks() { return downloadsManageSection().sortWorks.apply(this, arguments); }
-  function storageLine() { return downloadsManageSection().storageLine.apply(this, arguments); }
   function storageView() { return downloadsManageSection().storageView.apply(this, arguments); }
-  function toggleRow() { return downloadsManageSection().toggleRow.apply(this, arguments); }
 
   /** شريط التحديد: العدد، الكل/لا شيء، والأوامر على المحدد. */
   function selectBar(items) {

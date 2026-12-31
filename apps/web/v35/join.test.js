@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { platesAt, settles } from './join.js';
+import { HANDOFF, platesAt, settles } from './join.js';
 
 it('اللوحان ملتصقان بحافة واحدة طوال السحب، في الاتجاهين', () => {
   const x = (t) => Number(/translate3d\(([-\d.]+)px/.exec(t)[1]);
@@ -7,6 +7,15 @@ it('اللوحان ملتصقان بحافة واحدة طوال السحب، ف
   for (const p of [-0.1, -0.5, -0.9]) { const at = platesAt(p, 400); expect(x(at.other.transform) - x(at.current.transform)).toBeCloseTo(400); }
   // عند التمام الجار في مكان الأول بلا ميل
   expect(platesAt(1, 400).other.transform).toBe('translate3d(0.0px, 0px, 0px) rotateY(0.00deg)');
+});
+
+it('لقطة ترجع إلى مكانها: الصورة ظاهرة كاملة في كل لحظة من التسليم، والأصل لا يُرى قبل أن تصل فوقه', () => {
+  const at = (keys, p) => { const list = keys.map((k, i) => [k.offset ?? (i ? 1 : 0), k.opacity]), n = list.findIndex(([o]) => o >= p); if (n <= 0) return list[0][1]; const [a, b] = [list[n - 1], list[n]]; return a[1] + (b[1] - a[1]) * ((p - a[0]) / (b[0] - a[0] || 1)); };
+  for (let p = 0; p <= 1; p += 0.005) {
+    const seen = 1 - (1 - at(HANDOFF.under, p)) * (1 - at(HANDOFF.over, p));
+    expect(seen).toBeGreaterThan(0.99);
+    if (p < 0.9) expect(at(HANDOFF.under, p)).toBe(0);
+  }
 });
 
 it('سحبة قصيرة ترجع، والطويلة أو المرمية في اتجاهها تكتمل، والرمية عكسها ترجع', () => {

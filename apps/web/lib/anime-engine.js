@@ -853,7 +853,7 @@ export async function open(args) {
  *   momentPlay · momentPause · momentStop({ id })
  *   حدث `moment`: { id, state: loading|ready|playing|paused|ended|failed, position, buffered, still }
  */
-/** ما يقدر عليه الجسر، ومعه `warmOnMetered`: هل سمح المستخدم بالتسخين على باقة الجوال. */
+/** ما يقدر عليه الجسر، ومعه `warmOnMetered`: هل اختار التجهيز على بيانات الجوال أيضًا. */
 export const playbackCapabilities = () => Promise.resolve().then(() => bridge()?.capabilities?.() ?? null).catch(() => null);
 
 export function momentReady() {

@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '730d74a8fad510fc1a50348d54bfd627fc8ff1986fe7752493ef71e444de7169';
+const SHELL_DIGEST = '3b426b550c4bcf2ada07b6723557413401d0f3f43558e389ee09788fc52c51ef';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -269,6 +269,7 @@ const SHELL = [
   '/v35/shell/sheets.js',
   '/v35/shell/tune.js',
   '/v35/shell/card-facts.js',
+  '/v35/shell/links.js',
   '/v35/addon-navigation.js',
   '/v35/sheet-lifecycle.js',
   '/v35/markup.js',
@@ -570,6 +571,11 @@ const SHELL = [
   '/lib/track-choice.js',
   '/lib/catalog-art.js',
   '/lib/home-catalogs.js',
+  '/lib/link/clients.js',
+  '/lib/link/index.js',
+  '/lib/link/mine.js',
+  '/lib/link/plan.js',
+  '/lib/link/services.js',
   '/lib/tune/index.js',
   '/lib/tune/languages.js',
   '/lib/tune/player.js',
@@ -578,6 +584,8 @@ const SHELL = [
   '/lib/tune/downloads.js',
   '/lib/tune/look.js',
   '/lib/tune/reading.js',
+  '/lib/tune/lettering.js',
+  '/lib/tune/torrent.js',
   '/pwa/net/endpoint.js',
   '/pwa/net/fetcher.js',
   '/pwa/platform.js',

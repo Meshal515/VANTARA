@@ -388,6 +388,8 @@
 
 .v35 .st-group { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
 .v35 .st-group:first-child { margin-top: 4px; }
+/* ضبط تحت مجموعة أخرى في الصفحة نفسها («المحتوى» ثم «التحميل»): أول عنوانه عنوان مجموعة جديدة لا رأس صفحة */
+.v35 .st-group ~ * .st-group:first-child { margin-top: 30px; }
 .v35 .st-group > h2 { margin: 0 2px 4px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--text-3); }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) .setting { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 :is(.st-group, .st-list, .tn-editor, .sp) div.setting { cursor: default; }
@@ -435,6 +437,12 @@
 .v35 .sh-server-face.is-big { all: unset; position: relative; display: grid; place-items: center; width: 112px; height: 112px; border-radius: 32px; overflow: hidden; background: var(--surface-3); font-size: 44px; font-weight: 800; color: var(--text-1); cursor: pointer; }
 .v35 .sh-server-face.is-big img { width: 100%; height: 100%; object-fit: cover; }
 .v35 .st-cam { position: absolute; inset: auto 0 0; display: grid; place-items: center; height: 34px; background: var(--shade-3); color: var(--text-1); }
+
+/* الحسابات المرتبطة (shell/links.js) */
+.v35 .ln-head { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
+@media (min-width: 700px) { .v35 .ln-head { grid-template-columns: minmax(0, 1fr) auto; } }
+.v35 .ln-head.is-bad small { color: var(--warning); }
+.v35 .ln-code { display: block; padding: 18px 0; font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; color: var(--text-1); user-select: all; }
 
 /* الضبط المفتوح (settings/tune.js) */
 .v35 .tn-editor { gap: 18px; }
@@ -577,7 +585,7 @@
 .v35 .hc-work small { display: block; margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v35 .hc-work:focus-visible span { outline: 3px solid var(--text-1); outline-offset: 2px; }
 /* معاينة القراءة: صفحتان من عمل له، بما ضبطه الآن */
-.v35 .tn-read { background: var(--rd-bg, var(--bg)); height: 230px; display: grid; justify-items: center; overflow: hidden; transition: background-color 200ms ease; }
+.v35 .tn-read { aspect-ratio: auto; background: var(--rd-bg, var(--bg)); height: 230px; display: grid; justify-items: center; overflow: hidden; transition: background-color 200ms ease; }
 .v35 .tn-read::after { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: var(--rd-dim, 0); pointer-events: none; }
 .v35 .tn-pages { display: flex; gap: var(--page-gap, 0); height: 100%; }
 .v35 .tn-read[data-mode='vertical'] .tn-pages { flex-direction: column; align-items: center; height: auto; }
@@ -586,3 +594,6 @@
 .v35 .tn-page { position: relative; display: grid; place-items: center; width: 132px; aspect-ratio: 2 / 3; background: var(--surface-3); overflow: hidden; }
 .v35 .tn-page img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .v35 .tn-page b { position: relative; min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 17px; background: var(--shade-4); color: var(--text-1); font-size: 16px; font-variant-numeric: tabular-nums; }
+/* معاينة خط الترجمة: فقاعة على ورق المانجا */
+.v35 .tn-bubble { display: grid; place-items: center; min-height: 0; aspect-ratio: 12 / 5; background: var(--surface-3); }
+.v35 .tn-bubble svg { display: block; width: 100%; height: 100%; }

@@ -82,3 +82,25 @@ export async function listenVolume(on) {
 }
 export const volumeTurns = () => window.__turns.slice();
 export const releaseVolume = () => { window.__volume?.off(); window.__volume = null; };
+
+/** ضبط التورنت يصل المحرك الأصلي ويرجع ما طبّقه بعد القص، ثم يعود كما كان. */
+export async function torrentTune() {
+  const { torrentRules } = await import('/lib/tune/torrent.js');
+  const engine = globalThis.Capacitor.Plugins.AnimeEngine, before = await engine.tuneTorrents(torrentRules());
+  const wild = await engine.tuneTorrents({ on: true, wifiOnly: true, down: 1, up: -9, peers: 90000, warm: 'x', idleBytes: -1 });
+  const after = await engine.tuneTorrents(torrentRules());
+  return { before, wild, same: JSON.stringify(before) === JSON.stringify(after) };
+}
+
+/** جسر الحسابات المرتبطة في الـAPK: خدمة حقيقية ترد (سؤال عام بلا رمز)، وطلب إزالة لا يخرج، والسر يُحفظ مشفّرًا ويُمحى. */
+export async function linkBridge() {
+  const { LinkApi, App } = globalThis.Capacitor.Plugins, store = await import('/lib/secret-store.js');
+  const ask = (url, body) => LinkApi.request({ url, method: 'POST', body, contentType: 'application/json', headers: { Accept: 'application/json' } }).then((r) => ({ status: r.status, text: String(r.text).slice(0, 200) }), (e) => ({ refused: e.message }));
+  const open = await ask('https://graphql.anilist.co', JSON.stringify({ query: 'query { Media(id: 1) { id } }' }));
+  const removal = await ask('https://api.trakt.tv/sync/history/remove', '{}');
+  await store.putSecret('link.journey', 'x'); const kept = await store.getSecret('link.journey'); await store.dropSecret('link.journey');
+  globalThis.__linkBack = null;
+  await App.addListener('appUrlOpen', (event) => { globalThis.__linkBack = event.url; });
+  return { open, removal, kept, gone: await store.getSecret('link.journey') };
+}
+export const linkBack = () => globalThis.__linkBack;

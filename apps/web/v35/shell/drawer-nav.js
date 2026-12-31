@@ -22,7 +22,7 @@ import { shownHere } from '../../lib/latest-threads.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
-  // live: addonHubContext, addonHubState, addonHubView, addonNavigation, addonSourcePending, addonViewGeneration, anime, cinema, closeSheet, currentPage, downloadsUI, mangaSourcesCtrl, me, openSheet, q, railReady, root, sourceSnapshot, sourceVerification, sourceView, state, wideScreen
+  // live: addonHubContext, addonHubState, addonHubView, addonNavigation, addonSourcePending, addonViewGeneration, anime, cinema, closeSheet, currentPage, downloadsUI, leaveSheet, mangaSourcesCtrl, me, openSheet, q, railReady, root, sourceSnapshot, sourceVerification, sourceView, state, wideScreen
 
   // ───────────────────────── الدرج والتنقّل ─────────────────────────
 
@@ -119,7 +119,7 @@ export function createDrawerNav(ctx) {
         const text = el('span', 'digest-text');
         text.append(el('strong', null, item.title ?? item.ref), el('small', null, digestLine(item)));
         row.append(art, text);
-        row.onclick = () => { ctx.closeSheet(); void openWork(ctx.workFromRef(item.ref, item.title, item.cover)); };
+        row.onclick = () => { ctx.leaveSheet(); void openWork(ctx.workFromRef(item.ref, item.title, item.cover)); };
         list.append(row);
       }
       body.append(list);

@@ -1,5 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { packs } from '../../lib/lettering.js';
+import { basePack } from '../../lib/tune/lettering.js';
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
 import { readTranslateSettings, setTranslationLocked, translationLocked, writeTranslateSettings } from '../../lib/translate-settings.js';
 import { downloadModels, formatBytes, modelsStatus, nativeTranslationAvailable, removeModels } from '../../lib/translation-native.js';
@@ -128,7 +130,8 @@ export function createSocial(ctx) {
       toggle('ترجم إلى العربية', s.enabled, (enabled) => save({ enabled }), { about: 'الترجمة العربية: الفصول التي ليست بالعربية، من أي لغة' }),
       s.enabled ? choice('متى', { options: MODES, value: s.mode, pick: (mode) => save({ mode }), about: 'تلقائي عند الطلب' }) : null,
       s.enabled ? choice('النوع', { options: KINDS, value: s.speed, pick: (speed) => save({ speed }), about: 'ذكية سريعة' }) : null,
-      s.enabled ? toggle('راجع ما فاته', s.review, (review) => save({ review }), { about: 'يترجم الكلام الذي فاته حين يفرغ الجوال، وقد يزيد الصرف قليلًا' }) : null,
+      s.enabled ? row('الخط والنبرات', { value: basePack() ? packs.find((p) => p.id === basePack())?.name : 'لكل عمل', run: () => ctx.openSettingsPane('letters'), about: 'خط الترجمة الغضب الصراخ الهمس الحجم' }) : null,
+      s.enabled ? toggle('المراجعة الذاتية', s.review, (review) => save({ review }), { note: 'حين يفرغ الجوال يراجع صفحتك ويترجم ما فاته، وقد يزيد الصرف قليلًا.' }) : null,
       key,
     ], { scope: 'device' });
     if (!s.enabled) return;

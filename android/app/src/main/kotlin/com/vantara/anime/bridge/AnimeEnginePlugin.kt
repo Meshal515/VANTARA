@@ -201,8 +201,8 @@ class AnimeEnginePlugin : Plugin() {
     fun capabilities(call: PluginCall) {
         call.resolve(JSObject().put("addonStreams", true)
             .put("torrentSupported", com.vantara.addons.torrent.TorrentEngine.nativeAvailable())
-            // «تسخين كامل على باقة الجوال» في المشغّل: «اللحظة» تتبع الاختيار نفسه
-            .put("warmOnMetered", context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false))
+            // «التجهيز قبل الضغط» دائمًا (الإعدادات › التورنت): «اللحظة» تتبعه أيضًا
+            .put("warmOnMetered", com.vantara.addons.torrent.TorrentTune.read(context).warm == "always")
             .put("oldPlayer", oldPlayer()))
     }
 
@@ -759,6 +759,14 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     /** صحة كل مصدر وسيرفر: النجاح، آخر نجاح/فشل، الزمن، الدومين الحالي. */
+    /** ضبط التورنت من الإعدادات: يُحفظ ليعمل من أول جلسة، ويصل المحرك إن كان يعمل. يرجع ما طُبّق بعد القص. */
+    @PluginMethod
+    fun tuneTorrents(call: PluginCall) {
+        val next = com.vantara.addons.torrent.TorrentTune.save(context, call.data)
+        runCatching { com.vantara.addons.torrent.TorrentEngine.get(context).tuned(next) }
+        call.resolve(JSObject(next.json().toString()))
+    }
+
     /** إعدادات الإضافة نفسها (ConfigurableAnimeSource): قائمة فارغة حين لا شاشة لها. */
     @PluginMethod
     fun sourcePreferences(call: PluginCall) = preferences(call) { id, source -> com.vantara.plugins.SourcePreferences.read(themed(), id, source::setupPreferenceScreen) }

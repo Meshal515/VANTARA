@@ -68,7 +68,7 @@ export function moveEdge({ startMs, endMs }, edge, to, durationMs) {
 
 /**
  * هل يبدأ تجهيز وحده الآن؟ سبب المنع نصًا، أو null = نعم. الضغطة نفسها لا تسأل هذا: تطلب مباشرة.
- * `cellular`: ما اختاره في المشغّل («تسخين كامل على باقة الجوال»)، ومطفأ افتراضيًا.
+ * `cellular`: «التجهيز قبل الضغط: دائمًا» في إعدادات التورنت، وليس كذلك افتراضيًا.
  */
 export function prepBlocked({ visible = true, playing = false, network = {}, cellular = false } = {}) {
   if (network.online === false) return 'offline';

@@ -70,6 +70,17 @@ export function asButton(node, label) {
 
 // ───── قائمة «المزيد» داخل صفحة عمل ─────
 let menu = null; // واحدة مفتوحة على الأكثر
+/** ستارة خلف القائمة: الصفحة كلها تهدأ فتُقرأ الأسماء. صفحة المانجا ترسمها بنفسها (`mw-scrim`). ترجع ما يزيلها. */
+function dim(menuNode) {
+  const page = menuNode?.closest?.('.page');
+  if (!page || page.querySelector('.mw-scrim')) return null;
+  const veil = page.ownerDocument.createElement('div');
+  veil.className = 'aw-scrim';
+  veil.setAttribute('aria-hidden', 'true');
+  page.append(veil);
+  requestAnimationFrame(() => requestAnimationFrame(() => veil.classList.add('open')));
+  return () => { veil.classList.remove('open'); setTimeout(() => veil.remove(), 240); };
+}
 /**
  * قائمة فُتحت فوق الصفحة: لمسة خارجها أو Esc أو زر الرجوع تغلقها وحدها، والصفحة باقية (كان الرجوع في الأنمي والسينما يخرج
  * من العمل وقائمته مفتوحة). `inside` ما لمسه لا يغلقها، و`close` يخفيها.
@@ -82,7 +93,8 @@ export function holdMenu(inside, close) {
     closeOpenMenu();
   };
   for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, away, true);
-  menu = { close, off: () => { for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, away, true); } };
+  const veil = dim(inside[0]);
+  menu = { close, off: () => { veil?.(); for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, away, true); } };
 }
 export function releaseMenu() { menu?.off(); menu = null; }
 /** يغلق المفتوحة إن وُجدت، ويقول هل وُجدت. */
