@@ -917,17 +917,15 @@ These regions came back without Arabic in the first pass. Each one is its own bu
  * لحاسبة الترجمة المقدّمة. الصفحات المحفوظة من قبل (لأي حساب) لا تُحسب.
  */
 /**
- * هل الترجمة مفتوحة لهذا الحساب؟ مفتوحة لكل عضو فعّال (قرار المالك، 30 ديسمبر 2026: «انشرها عامة للكل»)؛ كانت لأكثر
- * حساب ترجم وحده أثناء تطويرها. `TRANSLATE_USERS` إن ضُبط يقصرها على من فيه. السقف الشهري وحصة العضو يحميان الكلفة.
+ * هل يستعمل هذا الحساب مفتاح الخادم القديم (سرّ `OPENAI_API_KEY`)؟ المالك وحده، ومن سمّاهم في `TRANSLATE_USERS`
+ * (قرار المالك، 30 ديسمبر 2026 ليلًا: «كل عضو بمفتاحه»، ينسخ «انشرها عامة للكل» من مساء اليوم نفسه). من يريد غيره من
+ * الأعضاء يحفظ مفتاحه من التطبيق ويختارهم (translation-key.ts)، والعضو يضع مفتاحه على جهازه.
  */
 export async function translationAllowed(env: TranslationEnv, userId: string): Promise<boolean> {
+  const active = await env.DB.prepare("SELECT username, badge FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL").bind(userId).first<{ username: string; badge: string | null }>();
+  if (active?.badge === 'owner') return true;
   const list = (env.TRANSLATE_USERS ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
-  if (list.length) {
-    if (list.includes(userId.toLowerCase())) return true;
-    const row = await env.DB.prepare('SELECT username FROM accounts WHERE user_id = ?').bind(userId).first<{ username: string }>();
-    return Boolean(row && list.includes(row.username.toLowerCase()));
-  }
-  return Boolean(await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL").bind(userId).first());
+  return Boolean(active) && (list.includes(userId.toLowerCase()) || list.includes((active?.username ?? '').toLowerCase()));
 }
 
 export async function handleTranslateUsage(env: TranslationEnv, userId: string, now: number, access?: { allowed: boolean; mine: boolean; managed: boolean; owner: boolean }): Promise<Response> {

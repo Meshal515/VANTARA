@@ -40,6 +40,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.vantara.plugins.LatestStorePlugin.class);
         // جسر Cloudflare API الآمن لإنشاء وتحديث الخوادم الشخصية
         registerPlugin(com.vantara.plugins.CloudflareApiPlugin.class);
+        registerPlugin(com.vantara.plugins.LinkApiPlugin.class);
         // رمز Cloudflare للمالك: مشفّر بمفتاح الجهاز
         registerPlugin(com.vantara.plugins.SecretStorePlugin.class);
         super.onCreate(savedInstanceState);
@@ -104,6 +105,11 @@ public class MainActivity extends BridgeActivity {
                 return true;
             }
         });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return SystemUiPlugin.volumeKey(event) || super.dispatchKeyEvent(event);
     }
 
     @Override

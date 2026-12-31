@@ -102,6 +102,7 @@ import { refreshHomeLooks } from './home-look.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
 import { createSettingsPages } from './settings/pages.js';
+import { createRows } from './settings/rows.js';
 import { createTune } from './shell/tune.js';
 import { mountExtras } from './extras/index.js';
 import { tuneIndex, tuneLine } from './settings/tune.js';
@@ -124,6 +125,11 @@ import { createUnifiedLibrary } from './unified-library.js';
 import { createUnifiedSearch } from './unified-search.js';
 import { createCinemaPager, createUnifiedDiscover } from './unified-discover.js';
 import { createDiscoverShell } from './shell/discover.js';
+import { createCardFacts } from './shell/card-facts.js';
+import { installCardLife, setCardMarks } from './card-life.js';
+import { installCardPaths } from './card-paths.js';
+import { onPref, pref } from '../lib/prefs.js';
+import '../lib/tune/look.js';
 import { trimArtCache } from '../lib/together/art.js';
 import { createSheets } from './shell/sheets.js';
 import { createSavedWorksSection } from './shell/saved-works.js';
@@ -146,6 +152,7 @@ import { createDrawerNav } from './shell/drawer-nav.js';
 import { createAccountSecurity } from './shell/account-security.js';
 import { createSocial } from './shell/social.js';
 import { createServerManage, manageError, settle } from './shell/server-manage.js';
+import { createLinkSection } from './shell/links.js';
 import { createOwnerPanel } from './shell/owner-panel.js';
 import { createSectionSwitcher } from './shell/section-switcher.js';
 import { createExperience } from './shell/experience.js';
@@ -757,6 +764,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function homeSection() {
     return (homeSection$ ??= createHome({
       get el() { return el; },
+      get listen() { return listen; },
       get openCollection() { return openCollection; },
       get renderStrip() { return renderStrip; },
       get sync() { return sync; },
@@ -791,6 +799,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get emptyState() { return emptyState; },
       get refreshHomeUpdates() { return refreshHomeUpdates; },
       get showAddMangaSource() { return showAddMangaSource; },
+      get catalogWorks() { return catalogWorks; }, get openCatalog() { return openCatalog; },
       get homeCheckedAt() { return homeCheckedAt; }, set homeCheckedAt(v) { homeCheckedAt = v; },
     }));
   }
@@ -1992,9 +2001,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
       get writeSection() { return writeSection; }, get applySection() { return applySection; }, get titleOf() { return titleOf; }, get genreLabel() { return librarySection().genreLabel; }, get state() { return state; },
-      get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; },
+      get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; }, get workFromRef() { return workFromRef; },
     }));
   }
+  // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج من مكان بلاطته (home-catalogs.js)
+  const catalogWorks = (spec) => discoverShell()?.libraryItems(spec) ?? [];
+  const openCatalog = (spec, from = null) => (discoverShell() ? discoverShell().catalog(spec, from) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
   let cinemaPager = null;
   const unifiedDiscover = createUnifiedDiscover({
     el, glyph,
@@ -2905,6 +2917,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var socialSection$;
   function socialSection() {
     return (socialSection$ ??= createSocial({
+      get openSettingsPane() { return openSettingsPane; },
       get q() { return q; },
       get emptyState() { return emptyState; },
       get state() { return state; },
@@ -3103,8 +3116,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ───────────────────────── الإعدادات ─────────────────────────
   // الترتيب في settings-center.js، والصفحات في settings/pages.js وserver-page.js، والضبط في settings/tune.js. هنا فتحها ووصلها.
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
-  const tune = createTune({ el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
+  const tune = createTune({ openPage: (id) => openSettingsPane(id), el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
   teardown.push(() => tune.destroy());
+  const linked = createLinkSection({ el, glyph, sync, toast, openSheet, closeSheet, openPage: (id) => openSettingsPane(id), refresh: () => refreshSettings(), ago: (at) => deps.settings?.ago?.(at) ?? '',
+    isOpen: (id) => onSettings() && (wideSettings() ? state.settingsWide : currentPage() === 'settingsPane' && state.settingsPane) === id });
+  teardown.push(() => linked.destroy());
   // الكمبيوتر: القائمة عمود ثابت والصفحة بجانبها. الجوال: صفحة لكل اسم
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
   const settingsOwner = () => !sync.localMode && canManageDangerZone(sync);
@@ -3206,7 +3222,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** كل سطر في كل صفحة، من الصفحات نفسها وهي مرسومة خارج الشاشة: سطر جديد يُبحث عنه بلا قائمة تُحدَّث باليد. */
   function settingsIndex() {
     const out = [];
-    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), 'advanced']) {
+    for (const id of [...shownCategories().map((c) => c.id), ...(settingsOwner() ? ['serverManage'] : []), ...(supports('translation') ? ['letters'] : []), 'torrent', 'advanced']) {
       if (tune.isTune(id)) out.push(...tuneIndex(id));
       if (!settingsPages().has(id)) continue;
       const box = el('div'), c = categoryOf(id);
@@ -3214,7 +3230,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       for (const r of box.querySelectorAll('.setting')) out.push({ cat: id, in: c.title, icon: c.icon, title: r.querySelector('strong')?.textContent ?? '', text: r.dataset.about ?? '' });
     }
     for (const [title, text] of [['النمط', 'صفحة العمل شكل المانجا الأنمي السينما كلاسيكي المعرض الملف ويبتوني المحور المنصة'], ['البنر', 'السينمائي الهادي المتوسع الرئيسية'], ['اللون', 'لون القسم أبيض ذهبي أزرق أحمر ألوان'], ['الخلفية', 'أسود صافٍ داكن OLED زجاجي'], ['الحركة', 'أنيميشن تقليل'], ['التوحيد', 'توحيد المحتوى النمط الموحد']]) out.push({ cat: 'appearance', title, text });
-    for (const [title, text] of [['ترتيب صفوف الرئيسية', 'اسحب رتب رئيسيتي'], ['إخفاء صف من الرئيسية', 'أظهر رئيسيتي'], ['مصدر البنر', 'كتالوج رئيسيتي'], ['اسم الصف وشكله', 'أغلفة عريض مرقم رئيسيتي']]) out.push({ cat: 'myHome', in: 'رئيسيتي', icon: 'home', title, text });
+    for (const [title, text] of [['ترتيب صفوف الرئيسية', 'اسحب رتب رئيسيتي'], ['أضف كتالوجًا إلى الرئيسية', 'تصنيف قائمة مجموعة بلاطة صورة gif svg رئيسيتي'], ['إخفاء صف من الرئيسية', 'أظهر رئيسيتي'], ['مصدر البنر', 'كتالوج رئيسيتي'], ['اسم الصف وشكله', 'أغلفة عريض مرقم رئيسيتي']]) out.push({ cat: 'myHome', in: 'رئيسيتي', icon: 'home', title, text });
     return out;
   }
   // إضافة جديدة: كتالوجاتها تُعرض للاختيار بعد أن تنهي شاشة الإضافات رسالتها
@@ -3258,9 +3274,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
       });
     }
     // صفحات الضبط من تعريفات prefs: تحفظ وتحدّث نفسها
-    if (tune.isTune(pane)) tune.render(body, pane, { wide, openRow: settingsRow });
+    const tuned = () => { if (tune.isTune(pane)) tune.render(body, pane, { wide, openRow: settingsRow }); };
     if (isStudio(pane)) return void renderLook(body, wide);
+    // «المحتوى»: الإضافات والتحميلات أولًا، ثم ضبط التحميل
+    if (pane !== 'content') tuned();
+    if (linked.has(pane)) linked.render(pane, body, createRows({ el, glyph, body, openSheet, closeSheet }));
     settingsPages().render(pane, body);
+    if (pane === 'content') tuned();
   }
   /** «المظهر»: «الشكل» و«رئيسيتي»، كلاهما بمعاينة حية يحفظ ويحدّثها بنفسه بلا إعادة رسم الصفحة. */
   function renderLook(body, wide) {
@@ -3268,6 +3288,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       el, glyph, toast, patchAppearance, wide, section: root.dataset.section, account: sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime,
       // المظهر يغيّر الألوان فقط؛ البنية وحدها تعيد التجربة (الشريط والرئيسية)
       apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
+      openSheet, closeSheet, genreAr, catalogWorks, shelfSizes: (worlds) => discoverShell()?.shelfSizes(worlds) ?? {},
       works: myWorks, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
       onChange: () => { refreshHomeRows(); pushHomeLayout(); },
       scope: sync.localMode ? null : {
@@ -3430,7 +3451,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       mountStorage: (body) => void downloadsUI.mountStorage(body, { videoDownloads: () => downloadsUI.open(), translationModels: () => openSettingsPane('read'), extensions: () => openAddons() }),
       openReport: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }), openWhatsNew, updateCheck,
       hasAdvanced: () => currentPlatform() === 'pwa' || diagnosticsUi.available() || Boolean(anime.sourcesAvailable?.()) || Boolean(deps.settings?.resetWeb && available()),
-      renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
+      linkRows: (row) => linked.rows(row), renderAdvanced, keyRow: (row) => socialSection().keyRow(row), renderReading: (body, kit) => socialSection().renderTranslationSettings(body, kit),
     }));
   }
 
@@ -4065,6 +4086,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     data: {
       plan: () => homePlan('unified', sync.user?.userId ?? null),
       addons: { account: () => sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime },
+      catalogWorks,
       continue: () => unifiedFeed(collectItems((t, pick) => sync.rows(t, pick), { userId: me(), cinemaTypes: readJson('vantara.cinema.types.v2', {}) })),
       animeHome: () => experienceSection().unifiedData.anime,
       cinema: () => experienceSection().unifiedData.cinema,
@@ -4105,6 +4127,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     },
     open: {
       item: (it) => openUnified(it),
+      catalog: openCatalog,
       manga: openManga,
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
@@ -4221,6 +4244,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
     if (tables.includes('settings') || tables.includes('session')) tune.refresh();
+    if (tables.includes('session')) void linked.flush();
     if (tables.includes('settings')) { followHomeLayout(); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); }
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس
@@ -4253,6 +4277,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
   /** زرّ الرجوع (أندرويد وEsc): الورقة ثم الدرج ثم الصفحة السابقة. */
   function handleBack() {
+    if (cardLife.opened) return cardLife.close() ?? true; // نافذة البطاقة فوق كل صفحة: زر الرجوع في التابلت يعيدها إلى غلافها
     if (editor?.open) return editor.handleBack();
     if (unifiedSearch.close()) return true;
     if (unifiedDiscover.back()) return true;
@@ -4465,6 +4490,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   // «التحميلات»: الصفحة وورقة البدء ومدخلها في ترويسة مكتبتي (downloads.js)
   const downloadsUI = createDownloadsUI({
+    openDownloadSettings: () => openSetting('content'),
     root, q, el, toast, openSheet, closeSheet, currentPage,
     // «حذف المقروء/المشاهَد»: من علامات حسابك نفسها (مفتاح فصل المانجا هو مفتاح التنزيل)
     consumed: (item) => {
@@ -4507,7 +4533,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
-    openUpdates: (section) => openUpdates(section),
+    openUpdates: (section) => openUpdates(section), catalogWorks, openCatalog,
     addonRuntime: deps.addonRuntime,
     // عمل برقم IMDb في كتالوج أنمي: صفحته في السينما
     openCinema: (m) => openCinemaRef(`cinema:${m.id}`, { title: m.title, cover: m.poster, type: m.type ?? null }),
@@ -4548,10 +4574,28 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // ترشيح فيلم أو مسلسل: نفس ورقة المانجا والأنمي، بمرجع `cinema:` يفتحه المجلس في قسمه
     share: (work) => recommendWork(work),
     room: sync.localMode ? null : (work) => room.openRoom({ ...work, at: work.at ?? room.placeOf(work.ref) }),
-    openUpdates: (section) => openUpdates(section),
+    openUpdates: (section) => openUpdates(section), catalogWorks, openCatalog,
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
+  // حياة البطاقات على الكمبيوتر والآيباد (card-life.js): الميل والنافذة لكل بطاقة في كل قسم، بتفويض واحد على الجذر
+  const cardFacts = createCardFacts({
+    el, glyph, sync, toast, titleOf, genreAr, descriptorOf, workFromRef, ratingFor, artFor, me: () => me(),
+    get anime() { return anime; }, get cinema() { return cinema; },
+    openWork: (w, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); if (root.dataset.section !== 'manga') { writeSection('manga'); applySection('manga'); } return openWork(w, o); },
+    playAnime: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openAnimeRef(ref, o); },
+    playCinema: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openCinemaRef(ref, o); },
+    options: (_who, card) => (card._work ? () => cardsSection().openCardActions(card._work) : null),
+    count: (ref) => downloadsUI.count(ref),
+  });
+  // «أسهم الصفوف» (المظهر): مطفأة ما لم يشغّلها صاحب الجهاز
+  const shelfTurns = (on) => root.toggleAttribute('data-shelf-turn', on === true);
+  shelfTurns(pref('look.shelfTurns'));
+  teardown.push(onPref('look.shelfTurns', shelfTurns));
+  setCardMarks(cardFacts.mark);
+  const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, bounds: () => root.querySelector('.app').getBoundingClientRect() });
+  const cardPaths = installCardPaths(root, { el, glyph, life: cardLife, back: () => handleBack() });
+  teardown.push(() => { cardPaths.destroy(); cardLife.destroy(); });
   // المزايا المضافة (extras/): كل واحدة ملف ومفتاح في الإعدادات، ولا يعرفها شيء غير هذا السطر
   teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب

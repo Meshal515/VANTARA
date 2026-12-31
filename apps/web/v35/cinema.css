@@ -10,8 +10,8 @@
 
 .v35 .cinema-home,
 .v35 .cinema-page {
-  --cn-r: 6px;
-  --cn-gutter: 16px;
+  --cn-r: var(--r-cinema);
+  --cn-gutter: var(--sp-16);
   --cn-gold: var(--gold);
 }
 
@@ -51,7 +51,7 @@
 }
 .v35 .cn-skel-line {
   height: 14px;
-  margin: 14px var(--cn-gutter) 0;
+  margin: var(--sp-12) var(--cn-gutter) 0;
   width: 60%;
 }
 .v35 .cn-skel-line.short {
@@ -59,21 +59,21 @@
 }
 .v35 .cn-skel-btn {
   height: 50px;
-  margin-top: 18px;
+  margin-top: var(--sp-16);
 }
 
 .v35 .cn-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: 46px;
-  padding: 0 20px;
+  padding: 0 var(--sp-20);
   border: 0;
   border-radius: var(--cn-r);
   font: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   cursor: pointer;
   transition: transform 120ms ease, background-color 120ms ease;
@@ -108,16 +108,16 @@
   display: flex;
   width: 100%;
   min-height: 50px;
-  font-size: 16px;
-  margin-top: 18px;
+  font-size: var(--fs-title-sm);
+  margin-top: var(--sp-20);
 }
 .v35 .cn-link {
   border: 0;
   background: none;
-  padding: 4px 0;
+  padding: var(--sp-4) 0;
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--accent-text);
   cursor: pointer;
 }
@@ -126,8 +126,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  font-size: 13px;
+  gap: var(--sp-4) var(--sp-12);
+  font-size: var(--fs-meta);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -137,7 +137,7 @@
   display: inline-block;
   width: 3px;
   height: 3px;
-  margin-inline-end: 12px;
+  margin-inline-end: var(--sp-12);
   vertical-align: middle;
   border-radius: 50%;
   background: var(--text-4);
@@ -145,21 +145,21 @@
 .v35 .cn-imdb {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-4);
   direction: ltr;
 }
 .v35 .cn-imdb b {
-  padding: 1px 4px;
-  border-radius: 3px;
+  padding: 1px var(--sp-4);
+  border-radius: var(--r-xs);
   background: var(--cn-gold);
   color: var(--on-paint);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.2px;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-title);
+  letter-spacing: 0;
 }
 .v35 .cn-imdb span {
   color: var(--text-1);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .v35 .cn-mark {
@@ -167,8 +167,8 @@
 }
 .v35 .cn-mark-text {
   margin: 0;
-  font-weight: 800;
-  line-height: 1.2;
+  font-weight: var(--fw-title);
+  line-height: var(--lh-tight);
   color: var(--text-1);
   text-wrap: balance;
 }
@@ -207,31 +207,31 @@
 .v35 .cn-empty {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 56px 32px;
+  gap: var(--sp-6);
+  padding: var(--sp-64) var(--sp-32);
   text-align: center;
   color: var(--text-3);
 }
 .v35 .cn-empty h3 {
-  margin: 8px 0 0;
-  font-size: 16px;
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-title-sm);
   color: var(--text-1);
 }
 .v35 .cn-empty p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-body);
 }
 .v35 .cn-empty .cn-btn {
-  margin-top: 12px;
+  margin-top: var(--sp-12);
 }
 /* صفوف كتالوجات الإضافات: سطر السبب مكان الأعمال حين لا تُعرض */
 .v35 .cn-addon-row > .cn-note { margin: 0 var(--cn-gutter); text-align: start; }
 .v35 .cn-addon-row > .cn-skel-line { margin-inline: var(--cn-gutter); }
 .v35 .cn-note,
 .v35 .cn-credit {
-  margin: 24px var(--cn-gutter) 8px;
-  font-size: 12px;
+  margin: var(--sp-24) var(--cn-gutter) var(--sp-8);
+  font-size: var(--fs-caption);
   color: var(--text-4);
   text-align: center;
 }
@@ -239,21 +239,21 @@
 /* ───────────── الرئيسية ───────────── */
 
 .v35 .cn-home {
-  padding-bottom: 24px;
+  padding-bottom: var(--sp-24);
 }
 .v35 .cn-kinds {
   display: flex;
-  gap: 22px;
-  padding: 2px var(--cn-gutter) 12px;
+  gap: var(--sp-20);
+  padding: var(--sp-2) var(--cn-gutter) var(--sp-12);
 }
 .v35 .cn-kind {
   position: relative;
   border: 0;
   background: none;
-  padding: 6px 0;
+  padding: var(--sp-6) 0;
   font: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
   cursor: pointer;
   transition: color 200ms ease;
@@ -275,12 +275,12 @@
   transform: scaleX(1);
 }
 .v35 .cn-kinds--inline {
-  padding-top: 4px;
+  padding-top: var(--sp-4);
 }
 
 /* الواجهة الكبرى: الصورة بعرض الشاشة بلا إطار، والكلام تحتها */
 .v35 .cn-bill {
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
 }
 .v35 .cn-bill-stage {
   position: relative;
@@ -316,8 +316,8 @@
 }
 .v35 .cn-bill-info {
   display: grid;
-  gap: 10px;
-  padding: 4px var(--cn-gutter) 0;
+  gap: var(--sp-12);
+  padding: var(--sp-4) var(--cn-gutter) 0;
   /* ارتفاع ثابت لكل شريحة: الشعار والسطور والأزرار في نفس المكان دائمًا */
   height: var(--cn-bill-info-h);
   align-content: start;
@@ -325,7 +325,7 @@
 }
 .v35 .cn-bill-top {
   display: grid;
-  gap: 10px;
+  gap: var(--sp-12);
 }
 /* خانة الشعار ثابتة الارتفاع: الشعار (أو الاسم) يجلس على قاعدتها مهما كان مقاسه */
 .v35 .cn-bill-mark {
@@ -339,7 +339,7 @@
   object-position: right bottom;
 }
 .v35 .cn-bill-mark .cn-mark-text {
-  font-size: 28px;
+  font-size: var(--fs-title-lg);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -352,10 +352,10 @@
   white-space: nowrap;
 }
 .v35 .cn-bill-genres {
-  margin: -2px 0 0;
+  margin: calc(-1 * var(--sp-2)) 0 0;
   height: 18px;
   line-height: 18px;
-  font-size: 13px;
+  font-size: var(--fs-meta);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -363,8 +363,8 @@
 }
 .v35 .cn-bill-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--sp-8);
+  margin-top: var(--sp-4);
   height: 46px;
 }
 .v35 .cn-bill-actions .cn-btn--play {
@@ -375,14 +375,14 @@
 .v35 .cn-bill-actions .cn-btn--icon {
   flex: none;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-4);
   width: 64px;
   min-height: 46px;
   padding: 0;
   background: none;
   box-shadow: none;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
   color: var(--text-2);
 }
 .v35 .cn-bill-actions .cn-btn--ghost svg,
@@ -396,9 +396,9 @@
 }
 .v35 .cn-bill-ticks {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-4);
   height: 18px;
-  padding: 16px var(--cn-gutter) 0;
+  padding: var(--sp-16) var(--cn-gutter) 0;
 }
 .v35 .cn-tick {
   flex: 1;
@@ -512,40 +512,40 @@
 
 /* الأشرطة */
 .v35 .cn-rail {
-  margin-top: 28px;
+  margin-top: var(--sp-32);
 }
 .v35 .cn-rail-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 0 var(--cn-gutter) 12px;
+  gap: var(--sp-8);
+  padding: 0 var(--cn-gutter) var(--sp-12);
 }
 .v35 .cn-rail-head h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 800;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
   color: var(--text-1);
 }
 .v35 .cn-rail-sub {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-rail-more {
   margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
   cursor: pointer;
 }
 .v35 .cn-strip {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-8);
   padding: 0 var(--cn-gutter);
   overflow-x: auto;
   scroll-snap-type: x proximity;
@@ -560,7 +560,7 @@
   flex: none;
   width: 124px;
   display: grid;
-  gap: 6px;
+  gap: var(--sp-6);
   /* بطاقات الصف تتمدد لأطولها: السطور تبقى من الأعلى فيبدأ كل اسم من نفس الخط */
   /* والفائض للصف الأخير فيقف سطر السنة والتقييم على خط واحد */
   grid-template-rows: auto auto 1fr;
@@ -594,9 +594,9 @@
 .v35 .cn-poster-title {
   /* الاسم الإنجليزي (dir=auto) يبدأ من يساره فيبدو موسّطًا في سطرين: يمين دائمًا كبقية الصف */
   text-align: right;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-title);
   color: var(--text-1);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -605,13 +605,13 @@
 }
 .v35 .cn-poster-meta {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-8);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   align-self: end;
-  margin-top: -3px;
-  font-size: 11.5px;
+  margin-top: calc(-1 * var(--sp-4));
+  font-size: var(--fs-caption);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -627,7 +627,7 @@
   flex: none;
   width: 248px;
   display: grid;
-  gap: 4px;
+  gap: var(--sp-4);
   border: 0;
   padding: 0;
   background: none;
@@ -644,7 +644,7 @@
   border-radius: var(--cn-r);
   overflow: hidden;
   background: var(--surface-1);
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-4);
 }
 .v35 .cn-wide-art .cn-progress {
   position: absolute;
@@ -653,15 +653,15 @@
 }
 .v35 .cn-wide-title {
   text-align: right;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .v35 .cn-wide-sub {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
   /* سطر واحد يُقصّ بـ«…» داخل البطاقة، لا يفيض تحت البطاقة المجاورة */
   min-width: 0;
@@ -673,7 +673,7 @@
 .v35 .cn-wide .cw-name {
   display: flex;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--sp-2);
   min-width: 0;
 }
 .v35 .cn-wide .cw-name .cn-wide-title {
@@ -682,7 +682,7 @@
 }
 /* ⋮ يلي الاسم مباشرة داخل حدود بطاقته، لا على حافتها قرب البطاقة المجاورة */
 .v35 .cn-wide .cw-name .cw-more {
-  margin: -4px 0 0;
+  margin: calc(-1 * var(--sp-4)) 0 0;
 }
 
 /* قائمة IMDb: ثلاثة صفوف في كل عمود، تمرير أفقي */
@@ -691,7 +691,7 @@
   grid-auto-flow: column;
   grid-template-rows: repeat(3, auto);
   grid-auto-columns: 84%;
-  gap: 10px 14px;
+  gap: var(--sp-12) var(--sp-12);
   margin: 0;
   padding: 0 var(--cn-gutter);
   list-style: none;
@@ -710,7 +710,7 @@
   display: grid;
   grid-template-columns: 34px 52px 1fr;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   width: 100%;
   border: 0;
   padding: 0;
@@ -721,8 +721,8 @@
   cursor: pointer;
 }
 .v35 .cn-chart-rank {
-  font-size: 30px;
-  font-weight: 300;
+  font-size: var(--fs-display);
+  font-weight: var(--fw-text);
   line-height: 1;
   color: var(--text-3);
   text-align: center;
@@ -731,25 +731,25 @@
 .v35 .cn-chart-art {
   display: block;
   aspect-ratio: 2 / 3;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   background: var(--surface-1);
 }
 .v35 .cn-chart-copy {
   display: grid;
-  gap: 3px;
+  gap: var(--sp-4);
   min-width: 0;
 }
 .v35 .cn-chart-copy b {
   text-align: right;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .v35 .cn-chart-copy span {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -760,7 +760,7 @@
 .v35 .cn-genres {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: var(--sp-8);
   padding: 0 var(--cn-gutter);
 }
 .v35 .cn-genre {
@@ -768,7 +768,7 @@
   display: flex;
   align-items: flex-end;
   height: 84px;
-  padding: 0 12px 10px;
+  padding: 0 var(--sp-12) var(--sp-8);
   border: 0;
   border-radius: var(--cn-r);
   overflow: hidden;
@@ -796,8 +796,8 @@
   background: linear-gradient(to top, rgb(var(--ink) / 0.88) 0%, rgb(var(--ink) / 0.45) 55%, rgb(var(--ink) / 0.15) 100%);
 }
 .v35 .cn-genre b {
-  font-size: 16px;
-  font-weight: 800;
+  font-size: var(--fs-title-sm);
+  font-weight: var(--fw-title);
   color: var(--text-1);
 }
 .v35 .cn-genre:active {
@@ -807,7 +807,7 @@
 /* ───────────── صفحة العمل ───────────── */
 
 .v35 .cinema-page {
-  padding-bottom: 32px;
+  padding-bottom: var(--sp-32);
 }
 .v35 .cn-detail {
   position: relative;
@@ -822,7 +822,7 @@
   height: var(--cn-bar-h);
   margin-bottom: calc(-1 * var(--cn-bar-h));
   z-index: 5;
-  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) 10px 0;
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) var(--sp-12) 0;
   transform: translateZ(0);
   pointer-events: none;
 }
@@ -840,7 +840,7 @@
 .v35 .cn-detail-bar {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .v35 .cn-detail-bar::before {
   content: '';
@@ -893,8 +893,8 @@
 }
 .v35 .cn-bar-text {
   min-width: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -926,52 +926,52 @@
   background: linear-gradient(to top, var(--bg), rgb(var(--ink) / 0));
 }
 .v35 .cn-detail-body {
-  padding: 2px var(--cn-gutter) 0;
+  padding: var(--sp-2) var(--cn-gutter) 0;
 }
 .v35 .cn-detail-mark .cn-mark-text {
-  font-size: 30px;
+  font-size: var(--fs-display);
 }
 .v35 .cn-original {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: var(--sp-6) 0 0;
+  font-size: var(--fs-meta);
   color: var(--text-3);
   text-align: right;
 }
 .v35 .cn-detail-body > .cn-facts {
-  margin-top: 12px;
+  margin-top: var(--sp-12);
 }
 .v35 .cn-genre-line {
-  margin: 8px 0 0;
-  font-size: 13px;
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-meta);
   color: var(--text-3);
 }
 .v35 .cn-resume {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  font-size: 12px;
+  gap: var(--sp-8);
+  margin-top: var(--sp-12);
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-resume .cn-progress {
   flex: 1;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 .v35 .cn-actions {
   display: flex;
-  gap: 28px;
-  margin-top: 18px;
-  padding-inline: 4px;
+  gap: var(--sp-24);
+  margin-top: var(--sp-20);
+  padding-inline: var(--sp-4);
 }
 .v35 .cn-action {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   border: 0;
   background: none;
-  padding: 2px 0;
+  padding: var(--sp-2) 0;
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-2);
   cursor: pointer;
 }
@@ -988,11 +988,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-  padding: 12px 0;
+  gap: var(--sp-8);
+  margin-top: var(--sp-20);
+  padding: var(--sp-12) 0;
   border-block: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--fs-meta);
   color: var(--text-2);
 }
 .v35 .cn-sources:empty {
@@ -1007,7 +1007,7 @@
   display: block;
   width: min(62%, 260px);
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--r-cinema);
   background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%) 0 0 / 200% 100%;
   animation: cn-skel-sweep 1.4s linear infinite;
 }
@@ -1053,19 +1053,19 @@
   margin-inline-start: auto;
 }
 .v35 .cn-about {
-  margin-top: 18px;
+  margin-top: var(--sp-20);
 }
 .v35 .cn-tagline {
-  margin: 0 0 8px;
-  font-size: 15px;
-  font-weight: 700;
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
-  line-height: 1.6;
+  line-height: var(--lh-body);
 }
 .v35 .cn-synopsis {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: var(--fs-body);
+  line-height: var(--lh-read);
   color: var(--text-2);
 }
 .v35 .cn-synopsis.clamped {
@@ -1076,32 +1076,32 @@
 }
 
 .v35 .cn-episodes {
-  margin-top: 28px;
+  margin-top: var(--sp-32);
 }
 .v35 .cn-eps-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: var(--sp-16);
 }
 .v35 .cn-eps-head h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 800;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
 }
 .v35 .cn-season-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--sp-12);
   border: 0;
   border-radius: var(--cn-r);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--text-1);
   cursor: pointer;
 }
@@ -1113,7 +1113,7 @@
 }
 .v35 .cn-eps {
   display: grid;
-  gap: 4px;
+  gap: var(--sp-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1121,10 +1121,10 @@
 .v35 .cn-ep-row {
   display: grid;
   grid-template-columns: 132px 1fr;
-  gap: 12px;
+  gap: var(--sp-12);
   width: 100%;
   border: 0;
-  padding: 8px 0;
+  padding: var(--sp-8) 0;
   background: none;
   text-align: start;
   font: inherit;
@@ -1139,7 +1139,7 @@
   position: relative;
   display: block;
   aspect-ratio: 16 / 9;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   background: var(--surface-1);
   align-self: start;
@@ -1163,23 +1163,23 @@
 }
 .v35 .cn-ep-copy {
   display: grid;
-  gap: 4px;
+  gap: var(--sp-4);
   align-content: start;
   min-width: 0;
 }
 .v35 .cn-ep-top {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-8);
   align-items: baseline;
   min-width: 0;
 }
 .v35 .cn-ep-no {
-  font-size: 13px;
+  font-size: var(--fs-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 .v35 .cn-ep-title {
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text-1);
   min-width: 0;
   display: -webkit-box;
@@ -1188,17 +1188,17 @@
   overflow: hidden;
   text-align: right;
 }
-.v35 .cn-ep-title:dir(ltr) { padding-right: 4px; }
+.v35 .cn-ep-title:dir(ltr) { padding-right: var(--sp-4); }
 .v35 .cn-ep-sub {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-ep.seen .cn-ep-sub {
   color: var(--accent-text);
 }
 .v35 .cn-ep-over {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-body);
   color: var(--text-3);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1207,16 +1207,16 @@
 }
 
 .v35 .cn-cast {
-  margin-top: 28px;
+  margin-top: var(--sp-32);
 }
 .v35 .cn-cast .cn-section-title {
-  margin: 0 0 12px;
-  font-size: 18px;
-  font-weight: 700;
+  margin: 0 0 var(--sp-12);
+  font-size: var(--fs-title-sm);
+  font-weight: var(--fw-strong);
 }
 .v35 .cn-cast-strip {
   display: flex;
-  gap: 14px;
+  gap: var(--sp-12);
   overflow-x: auto;
   margin-inline: calc(var(--cn-gutter) * -1);
   padding-inline: var(--cn-gutter);
@@ -1230,7 +1230,7 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 6px;
+  gap: var(--sp-6);
   text-align: center;
 }
 .v35 .cn-face {
@@ -1242,8 +1242,8 @@
   place-items: center;
   background: var(--surface-2);
   color: var(--text-3);
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
 }
 .v35 .cn-face img {
   width: 100%;
@@ -1253,9 +1253,9 @@
 }
 .v35 .cn-person-name {
   max-width: 100%;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.3;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-text);
+  line-height: var(--lh-title);
   color: var(--text-1);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1265,9 +1265,9 @@
 .v35 .cn-credits {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px 16px;
-  margin: 28px 0 0;
-  font-size: 13px;
+  gap: var(--sp-8) var(--sp-16);
+  margin: var(--sp-32) 0 0;
+  font-size: var(--fs-meta);
 }
 .v35 .cn-credits dt {
   color: var(--text-3);
@@ -1275,7 +1275,7 @@
 .v35 .cn-credits dd {
   margin: 0;
   color: var(--text-2);
-  line-height: 1.6;
+  line-height: var(--lh-body);
 }
 .v35 .cn-similar .cn-rail {
   margin-inline: calc(var(--cn-gutter) * -1);
@@ -1283,24 +1283,24 @@
 
 .v35 .cn-season-list {
   display: grid;
-  gap: 6px;
-  padding: 4px 0 8px;
+  gap: var(--sp-6);
+  padding: var(--sp-4) 0 var(--sp-8);
 }
 .v35 .cn-season-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 52px;
-  padding: 0 16px;
+  padding: 0 var(--sp-16);
   border: 0;
-  border-radius: var(--cn-r, 6px);
+  border-radius: var(--cn-r, var(--r-cinema));
   background: var(--surface-2);
   font: inherit;
   color: var(--text-1);
   cursor: pointer;
 }
 .v35 .cn-season-row span {
-  font-size: 13px;
+  font-size: var(--fs-meta);
   color: var(--text-3);
 }
 .v35 .cn-season-row.active {
@@ -1314,8 +1314,8 @@
 
 .v35 #cinemaDiscover,
 .v35 #cinemaLibrary {
-  --cn-r: 6px;
-  --cn-gutter: 16px;
+  --cn-r: var(--r-cinema);
+  --cn-gutter: var(--sp-16);
 }
 .v35 .cn-discover.page-body {
   /* عناصر السينما تحمل هامشها (--cn-gutter): لا هامش مضاعف، والبحث بعرض الشبكة */
@@ -1324,16 +1324,16 @@
 .v35 .cn-search-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px var(--cn-gutter) 8px;
+  gap: var(--sp-8);
+  margin: var(--sp-4) var(--cn-gutter) var(--sp-8);
 }
 .v35 .cn-search {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-12);
   min-height: 46px;
   border-radius: var(--cn-r);
   background: var(--surface-1);
@@ -1349,7 +1349,7 @@
   background: none;
   outline: none;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--fs-body-lg);
   color: var(--text-1);
 }
 .v35 .cn-filter-btn {
@@ -1371,11 +1371,11 @@
   inset-inline-end: 6px;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
-  border-radius: 99px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 10px;
+  font-size: var(--fs-badge);
   line-height: 16px;
   text-align: center;
 }
@@ -1384,8 +1384,8 @@
 }
 .v35 .cn-chips {
   display: flex;
-  gap: 6px;
-  padding: 4px var(--cn-gutter) 14px;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--cn-gutter) var(--sp-16);
   overflow-x: auto;
   scrollbar-width: none;
   /* يتلاشى عند الحافتين بدل أن تُقصّ الرقاقة */
@@ -1398,19 +1398,19 @@
 .v35 .cn-chip {
   flex: none;
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   border: 0;
   border-radius: var(--cn-r);
   background: var(--surface-1);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-meta);
   color: var(--text-2);
   cursor: pointer;
 }
 .v35 .cn-chip.active {
   background: var(--text-1);
   color: var(--bg);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 /* ما قبل الكتابة: بقطع بحث المانجا نفسها، بهامش السينما */
 .v35 .cn-discover-body > .search-head,
@@ -1419,7 +1419,7 @@
   margin-inline: var(--cn-gutter);
 }
 .v35 .cn-discover-body > .search-head:first-child {
-  margin-top: 8px;
+  margin-top: var(--sp-8);
 }
 .v35 .cn-trend {
   background: none;
@@ -1433,22 +1433,22 @@
   inset-inline: 76px 0;
 }
 .v35 .cn-discover-genres {
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
 }
 .v35 .cn-discover-body > .cn-rail-head {
-  margin-top: 28px;
+  margin-top: var(--sp-32);
 }
 .v35 .cn-filter-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 0 var(--cn-gutter) 12px;
-  font-size: 13px;
+  gap: var(--sp-12);
+  margin: 0 var(--cn-gutter) var(--sp-12);
+  font-size: var(--fs-meta);
   color: var(--text-2);
 }
 .v35 .cn-list-head {
-  padding-top: 4px;
+  padding-top: var(--sp-4);
 }
 .v35 .cn-more {
   height: 1px;
@@ -1467,44 +1467,44 @@
   margin: 0;
 }
 .v35 .cn-fs-group {
-  margin-top: 16px;
+  margin-top: var(--sp-16);
 }
 .v35 .cn-fs-group h4 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 700;
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-strong);
   color: var(--text-3);
 }
 .v35 .cn-fs-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .v35 .cn-fs-years {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   color: var(--text-3);
 }
 .v35 .cn-fs-select {
   flex: 1;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 var(--sp-8);
   border: 0;
   border-radius: var(--cn-r);
   background: var(--surface-1);
   color: var(--text-1);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 .v35 .cn-fs-apply {
   width: 100%;
-  margin-top: 20px;
+  margin-top: var(--sp-20);
 }
 .v35 .cn-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px 10px;
+  gap: var(--sp-16) var(--sp-8);
   padding: 0 var(--cn-gutter);
 }
 .v35 .cn-grid .cn-poster {
@@ -1513,7 +1513,7 @@
 .v35 .cn-wide-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 16px 10px;
+  gap: var(--sp-16) var(--sp-8);
   padding: 0 var(--cn-gutter);
 }
 .v35 .cn-wide-grid .cn-wide {
@@ -1534,7 +1534,7 @@
   /* مكتبة السينما: بطاقتان عريضتان بنصف الشاشة كانتا ضخمتين على الكمبيوتر */
   .v35 .cn-wide-grid {
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 20px 16px;
+    gap: var(--sp-20) var(--sp-16);
   }
   .v35 .cn-chart-grid {
     grid-auto-columns: 46%;
@@ -1561,25 +1561,25 @@
 /* لم يُعثر عليه: بلا سطر حالة (قرار المالك)؛ تظهر النتائج القريبة وفحص المطوّر فقط، وإلا يختفي السطر وخطّاه */
 .v35 .cn-sources[data-state='none']:not(:empty) {
   display: grid;
-  gap: 10px;
+  gap: var(--sp-12);
 }
 .v35 .cn-near {
   display: grid;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .v35 .cn-near-label {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-near-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--sp-8);
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-cinema);
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
@@ -1588,8 +1588,8 @@
   cursor: pointer;
 }
 .v35 .cn-near-item b {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-label);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1597,7 +1597,7 @@
 }
 .v35 .cn-near-item span {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-badge);
   color: var(--text-3);
 }
 .v35 .cn-diag-open {
@@ -1605,32 +1605,32 @@
 }
 .v35 .cn-diag {
   display: grid;
-  gap: 16px;
-  padding-bottom: 12px;
+  gap: var(--sp-16);
+  padding-bottom: var(--sp-12);
 }
 .v35 .cn-diag-src h4 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-body);
 }
 .v35 .cn-diag-steps {
   display: grid;
-  gap: 6px;
+  gap: var(--sp-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .v35 .cn-diag-steps li {
   display: grid;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-8);
+  border-radius: var(--r-cinema);
   background: var(--surface-2);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-2);
   border-inline-start: 3px solid var(--text-4);
 }
 .v35 .cn-diag-steps li b {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-1);
 }
 .v35 .cn-diag-steps li span {
@@ -1650,50 +1650,50 @@
 
 .v35 .cn-perf-actions {
   display: flex;
-  gap: 8px;
-  margin: 12px 0 4px;
+  gap: var(--sp-8);
+  margin: var(--sp-12) 0 var(--sp-4);
 }
 .v35 .cn-perf-status {
   min-height: 18px;
-  margin: 6px 0;
-  font-size: 12px;
+  margin: var(--sp-6) 0;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-perf h4 {
-  margin: 18px 0 8px;
-  font-size: 14px;
+  margin: var(--sp-20) 0 var(--sp-8);
+  font-size: var(--fs-body);
 }
 .v35 .cn-perf-sum {
   display: grid;
-  gap: 2px;
-  padding: 12px;
-  border-radius: var(--cn-r, 6px);
+  gap: var(--sp-2);
+  padding: var(--sp-12);
+  border-radius: var(--cn-r, var(--r-cinema));
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .v35 .cn-perf-sum b {
-  font-size: 15px;
+  font-size: var(--fs-body-lg);
 }
 .v35 .cn-perf-sum span {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 .v35 .cn-perf-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-variant-numeric: tabular-nums;
 }
 .v35 .cn-perf-table th,
 .v35 .cn-perf-table td {
-  padding: 7px 4px;
+  padding: var(--sp-8) var(--sp-4);
   border-bottom: 1px solid var(--line);
   text-align: center;
   white-space: nowrap;
 }
 .v35 .cn-perf-table th {
   color: var(--text-3);
-  font-weight: 600;
+  font-weight: var(--fw-label);
 }
 .v35 .cn-perf-table td:first-child,
 .v35 .cn-perf-table th:first-child {
@@ -1703,8 +1703,8 @@
   text-overflow: ellipsis;
 }
 .v35 .cn-perf-err {
-  margin: 4px 0 0;
-  font-size: 11px;
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-badge);
   color: var(--text-3);
 }
 
@@ -1770,9 +1770,9 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   opacity: 0.6;
 }
 .v35 .cn-eps-count {
-  margin: -4px 0 10px;
+  margin: calc(-1 * var(--sp-4)) 0 var(--sp-12);
   min-height: 1.5em;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1813,11 +1813,11 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
-.v35 .cn-detail-mark:not(.has-logo) .cn-mark-text { font-size: 28px; }
+.v35 .cn-detail-mark:not(.has-logo) .cn-mark-text { font-size: var(--fs-title-lg); }
 .v35 .cn-detail-body > .cn-facts { min-height: 22px; }
-.v35 .cn-genre-line { min-height: 1.5em; line-height: 1.5; }
+.v35 .cn-genre-line { min-height: 1.5em; line-height: var(--lh-body); }
 @media (min-width: 900px) {
   .v35 .cn-detail-mark { height: 96px; }
   .v35 .cn-detail-mark .cn-mark-logo { max-height: 96px; }
@@ -1834,9 +1834,9 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
  *   العرض الأول   ← نسخة «المحور» في الأنمي: الملصق على حافة الخلفية، الشعار، ولقطة التشغيل
  *   الملصق       ← روح «البطاقة الطائرة»: الملصق المائل في أجواء خلفيته
  *   الشريط العريض ← إطار 2.39 بين شريطين أسودين، كريدت، والحلقات خط زمني بلقطاتها */
-.v35 .cn-detail:not([data-style='current']) { --look-r: 4px; }
-.v35 .cn-detail:not([data-style='current']) .cn-episodes { margin-top: 30px; }
-.v35 .cn-detail:not([data-style='current']) .cn-about { margin-top: 26px; }
+.v35 .cn-detail:not([data-style='current']) { --look-r: var(--r-xs); }
+.v35 .cn-detail:not([data-style='current']) .cn-episodes { margin-top: var(--sp-32); }
+.v35 .cn-detail:not([data-style='current']) .cn-about { margin-top: var(--sp-24); }
 .v35 .cn-detail:not([data-style='current']) :is(.cn-ep-art, .cn-season-btn) { border-radius: var(--look-r); }
 .v35 .cn-detail:not([data-style='current']) :is(.cn-about, .cn-cast, .cn-credits, .cn-episodes, .cn-similar) { text-align: start; }
 .v35 .cn-detail:not([data-style='current']) :is(.cn-resume, .cn-sources) { justify-content: center; }
@@ -1847,7 +1847,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   width: min(46vw, 200px);
   aspect-ratio: 2 / 3;
   margin: 0 auto;
-  border-radius: var(--look-r, 4px);
+  border-radius: var(--look-r, var(--r-xs));
   overflow: hidden;
   background: var(--surface-1);
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong);
@@ -1865,10 +1865,10 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   margin-top: calc(-0.62 * min(46vw, 200px) * 1.5);
   text-align: center;
 }
-.v35 .cn-detail[data-style='premiere'] .cn-detail-mark { justify-content: center; height: 76px; margin-top: 22px; }
+.v35 .cn-detail[data-style='premiere'] .cn-detail-mark { justify-content: center; height: 76px; margin-top: var(--sp-20); }
 .v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-logo { max-height: 76px; max-width: 76%; object-position: center bottom; margin-inline: auto; }
-.v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-text { text-align: center; font-size: 28px; }
-.v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { justify-content: center; margin-top: 14px; }
+.v35 .cn-detail[data-style='premiere'] .cn-detail-mark .cn-mark-text { text-align: center; font-size: var(--fs-title-lg); }
+.v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { justify-content: center; margin-top: var(--sp-16); }
 .v35 .cn-detail[data-style='premiere'] .cn-genre-line { text-align: center; }
 /* لقطة التشغيل: 16:9 حادة، النص والزر الدائري في أسفلها */
 .v35 .cn-look-still.cn-btn--play {
@@ -1877,12 +1877,12 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   grid-template-columns: 1fr auto;
   grid-template-rows: 1fr auto auto;
   align-items: end;
-  column-gap: 12px;
+  column-gap: var(--sp-12);
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  margin-top: 20px;
-  padding: 16px;
+  margin-top: var(--sp-20);
+  padding: var(--sp-16);
   border-radius: var(--look-r);
   overflow: hidden;
   background: var(--surface-1);
@@ -1899,10 +1899,10 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   z-index: 0;
   background: linear-gradient(to top, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0) 62%);
 }
-.v35 .cn-look-still > span { grid-column: 1; grid-row: 2; z-index: 1; font-size: 17px; font-weight: 800; }
+.v35 .cn-look-still > span { grid-column: 1; grid-row: 2; z-index: 1; font-size: var(--fs-title-sm); font-weight: var(--fw-title); }
 .v35 .cn-look-still > small {
   grid-column: 1; grid-row: 3; z-index: 1;
-  font-size: 12.5px; font-weight: 600; color: var(--text-2);
+  font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .v35 .cn-look-still .cn-still-go {
@@ -1944,13 +1944,13 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   transform: perspective(900px) rotateX(4deg);
   transform-origin: 50% 100%;
 }
-.v35 .cn-detail[data-style='poster'] .cn-detail-mark { justify-content: center; align-items: center; height: 64px; margin-top: 20px; }
+.v35 .cn-detail[data-style='poster'] .cn-detail-mark { justify-content: center; align-items: center; height: 64px; margin-top: var(--sp-20); }
 /* الشعار على الملصق نفسه: تحته الاسم بخطه لا الشعار مرة ثانية */
 .v35 .cn-detail[data-style='poster'] .cn-detail-mark .cn-mark-logo { display: none; }
-.v35 .cn-detail[data-style='poster'] .cn-detail-mark .cn-mark-text { position: static; width: auto; height: auto; clip: auto; display: -webkit-box; text-align: center; font-size: 24px; font-weight: 800; }
+.v35 .cn-detail[data-style='poster'] .cn-detail-mark .cn-mark-text { position: static; width: auto; height: auto; clip: auto; display: -webkit-box; text-align: center; font-size: var(--fs-title-lg); font-weight: var(--fw-title); }
 .v35 .cn-detail[data-style='poster'] .cn-detail-body > .cn-facts { justify-content: center; }
 .v35 .cn-detail[data-style='poster'] .cn-genre-line { text-align: center; }
-.v35 .cn-detail[data-style='poster'] #cinemaPlay { margin-top: 18px; border-radius: var(--look-r); }
+.v35 .cn-detail[data-style='poster'] #cinemaPlay { margin-top: var(--sp-20); border-radius: var(--look-r); }
 
 /* ════ الشريط العريض ════ */
 .v35 .cn-detail[data-style='marquee'] .cn-detail-art {
@@ -1963,27 +1963,27 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-art > .cn-img { width: 100%; height: 100%; object-fit: cover; }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-art::after { display: none; }
-.v35 .cn-detail[data-style='marquee'] .cn-detail-body { padding-top: 30px; text-align: center; }
+.v35 .cn-detail[data-style='marquee'] .cn-detail-body { padding-top: var(--sp-32); text-align: center; }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-mark { justify-content: center; height: 60px; }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-logo { max-height: 60px; max-width: 66%; object-position: center bottom; margin-inline: auto; }
-.v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-text { text-align: center; font-size: 22px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+.v35 .cn-detail[data-style='marquee'] .cn-detail-mark .cn-mark-text { text-align: center; font-size: var(--fs-title); font-weight: var(--fw-strong); letter-spacing: 0.16em; text-transform: uppercase; }
 .v35 .cn-detail[data-style='marquee'] .cn-detail-body > .cn-facts { display: none; }
-.v35 .cn-detail[data-style='marquee'] .cn-genre-line { text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-3); margin-top: 12px; }
+.v35 .cn-detail[data-style='marquee'] .cn-genre-line { text-align: center; font-size: var(--fs-caption); font-weight: var(--fw-strong); letter-spacing: 0.12em; color: var(--text-3); margin-top: var(--sp-12); }
 .v35 .cn-look-credits {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  margin: 18px 0 0;
-  padding: 14px 0;
+  margin: var(--sp-20) 0 0;
+  padding: var(--sp-16) 0;
   box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line);
 }
-.v35 .cn-look-credits > div { display: grid; gap: 4px; justify-items: center; min-width: 0; padding: 0 6px; }
+.v35 .cn-look-credits > div { display: grid; gap: var(--sp-4); justify-items: center; min-width: 0; padding: 0 var(--sp-6); }
 .v35 .cn-look-credits > div + div { box-shadow: inset -1px 0 0 var(--line); }
-.v35 .cn-look-credits dt { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-3); }
-.v35 .cn-look-credits dd { margin: 0; max-width: 100%; font-size: 14px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v35 .cn-detail[data-style='marquee'] #cinemaPlay { margin-top: 20px; border-radius: var(--look-r); height: 52px; }
+.v35 .cn-look-credits dt { font-size: var(--fs-badge); font-weight: var(--fw-strong); letter-spacing: 0.08em; color: var(--text-3); }
+.v35 .cn-look-credits dd { margin: 0; max-width: 100%; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v35 .cn-detail[data-style='marquee'] #cinemaPlay { margin-top: var(--sp-20); border-radius: var(--look-r); height: 52px; }
 /* الحلقات خط زمني: خط شعري على جهة البداية، ونقطة لكل حلقة عند منتصف لقطتها (المشاهَدة ممتلئة) */
 .v35 .cn-detail[data-style='marquee'] .cn-eps { gap: 0; }
-.v35 .cn-detail[data-style='marquee'] .cn-ep { padding-inline-start: 22px; }
+.v35 .cn-detail[data-style='marquee'] .cn-ep { padding-inline-start: var(--sp-20); }
 .v35 .cn-detail[data-style='marquee'] .cn-ep::before {
   content: '';
   position: absolute;
@@ -2032,12 +2032,12 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   padding: 0;
   background: none;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text-1);
 }
-.v35 .cn-detail:not([data-style='current']) .cn-eps-head h2 { font-size: 17px; }
-.v35 .cn-detail:not([data-style='current']) .cn-detail-body > .cn-facts { font-size: 12.5px; color: var(--text-2); }
-.v35 .cn-detail:not([data-style='current']) .cn-genre-line { letter-spacing: 0; font-size: 12.5px; }
+.v35 .cn-detail:not([data-style='current']) .cn-eps-head h2 { font-size: var(--fs-title-sm); }
+.v35 .cn-detail:not([data-style='current']) .cn-detail-body > .cn-facts { font-size: var(--fs-meta); color: var(--text-2); }
+.v35 .cn-detail:not([data-style='current']) .cn-genre-line { letter-spacing: 0; font-size: var(--fs-meta); }
 .v35 .cn-look-credits dt { letter-spacing: 0; }
 /* زر التشغيل في الملصق والشريط العريض: بلون القسم الذي اختاره المستخدم (لا أبيض ثابت)، حاد الزوايا */
 .v35 .cn-detail:is([data-style='poster'], [data-style='marquee']) #cinemaPlay {
@@ -2045,7 +2045,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   color: var(--on-accent);
   border-radius: var(--look-r);
   height: 52px;
-  font-weight: 800;
+  font-weight: var(--fw-title);
 }
 
 /* العرض الأول: الخلفية ظاهرة والملصق على حافتها السفلى فقط */
@@ -2053,8 +2053,8 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 .cn-look-still .cn-still-go { width: 48px; height: 48px; } /* بلون القسم (var(--accent)) كبقية أزرار التشغيل */
 .v35 .cn-look-still.cn-btn--play { aspect-ratio: 2.1 / 1; }
 /* حلقات العرض الأول: لقطة عريضة كاملة العرض والعنوان تحتها (كبطاقات الأفلام القصيرة) */
-.v35 .cn-detail[data-style='premiere'] .cn-eps { gap: 18px; }
-.v35 .cn-detail[data-style='premiere'] .cn-ep-row { grid-template-columns: 1fr; gap: 10px; padding: 0; }
+.v35 .cn-detail[data-style='premiere'] .cn-eps { gap: var(--sp-16); }
+.v35 .cn-detail[data-style='premiere'] .cn-ep-row { grid-template-columns: 1fr; gap: var(--sp-8); padding: 0; }
 .v35 .cn-detail[data-style='premiere'] .cn-ep-over { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .v35 .cn-detail[data-style='premiere'] .cn-ep-seen { top: 10px; inset-inline-start: 10px; }
 
@@ -2062,13 +2062,13 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 
 /* ───── «آخر المشاهدات» في مكتبة السينما بالتصميم المعتمد (docs/brand/library review-06، مثل الأنمي) ───── */
 .v35 .cn-wide-poster, .v35 .cn-wide-play, .v35 .cn-wide-when { display: none; }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide { position: relative; container-type: inline-size; width: auto; gap: 1px; padding-bottom: 8px; }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art { border-radius: 16px; margin-bottom: 0; box-shadow: none; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide { position: relative; container-type: inline-size; width: auto; gap: 1px; padding-bottom: var(--sp-8); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art { border-radius: var(--r-lg); margin-bottom: 0; box-shadow: none; }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress { height: 4px; background: var(--shade-2); }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress i { background: var(--paint); box-shadow: none; }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-poster {
   display: block; position: absolute; inset-inline-end: 12px; top: calc(56.25cqw - 54px); width: 66px; aspect-ratio: 2 / 3;
-  border-radius: 10px; overflow: hidden; background: var(--surface-2); box-shadow: 0 0 0 3px var(--bg);
+  border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); box-shadow: 0 0 0 3px var(--bg);
 }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-play { display: block; position: absolute; inset-inline-start: 4px; top: calc(56.25cqw - 31px); width: 58px; height: 58px; }
@@ -2076,11 +2076,11 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name,
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub,
 .v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { margin-inline: 72px 92px; }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name { padding-top: 9px; }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-title { font-size: 16px; font-weight: 800; color: var(--text-1); }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub { font-size: 14px; font-weight: 600; color: var(--text-1); }
-.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { display: block; font-size: 13px; color: var(--text-3); }
-.v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: 1fr; gap: 22px; padding-inline: 16px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name { padding-top: var(--sp-8); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-title { font-size: var(--fs-title-sm); font-weight: var(--fw-title); color: var(--text-1); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub { font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text-1); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { display: block; font-size: var(--fs-meta); color: var(--text-3); }
+.v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: 1fr; gap: var(--sp-20); padding-inline: var(--sp-16); }
 @media (min-width: 700px) {
-  .v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 28px 20px; }
+  .v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--sp-32) var(--sp-20); }
 }

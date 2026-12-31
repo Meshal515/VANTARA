@@ -39,8 +39,9 @@ describe('مسارات يقرؤها العميل ولم يكن لها اختبا
     expect((await call(ME, '/v1/progress/pending'))['content']).toEqual([]);
   });
 
-  it('حصة الترجمة على خادم بلا مفتاح: مفتوحة وغير مهيّأة، بلا خطأ', async () => {
+  // قرار المالك 30 ديسمبر 2026 («كل عضو بمفتاحه») نسخ «عامة للكل»: العضو على خادم بلا مفتاح يعرف أنها ليست مفتوحة له، بلا خطأ
+  it('حصة الترجمة على خادم بلا مفتاح: للعضو مغلقة وغير مهيّأة، بلا خطأ', async () => {
     const { call } = await server();
-    expect(await call(ME, '/v1/translate/usage')).toMatchObject({ allowed: true, configured: false, used: 0 });
+    expect(await call(ME, '/v1/translate/usage')).toMatchObject({ allowed: false, configured: false });
   });
 });

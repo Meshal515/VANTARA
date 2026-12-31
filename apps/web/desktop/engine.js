@@ -1,3 +1,4 @@
+import { allowedStreams } from '../lib/tune/torrent.js';
 import { alignEpisode, identifiesEpisode, movieListing } from '../lib/episode-align.js';
 import { discoverSubtitles } from '../addons/subtitles.js';
 import { createDesktopTogetherPlayer } from './together-player.js';
@@ -225,7 +226,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
             let accepting = true;
             const publish = streams => {
               if (!accepting || !valid()) return;
-              for (const st of streams ?? []) {
+              for (const st of allowedStreams(streams)) {
                 if (!st || st.status && st.status !== 'RESOLVED' || !(st.url || st.infoHash || st.magnet)) continue;
                 if (st.url) { try { publicUrl(st.url); } catch { continue; } }
                 const key = `${st.url ?? st.infoHash ?? st.magnet}|${st.fileIdx ?? ''}|${st.quality ?? server.quality ?? ''}`;

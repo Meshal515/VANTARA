@@ -2,7 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
 
 export function createReaderTouch($ctx) {
-  const { jumpTo, readerTogetherSection, setChrome, settings, toggleFramePage } = $ctx;
+  const { readerTogetherSection, setChrome, settings, toggleFramePage, turn } = $ctx;
 
   const pointer = (e) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), target: e.target });
 
@@ -14,15 +14,15 @@ export function createReaderTouch($ctx) {
       return;
     }
     if (settings.mode === 'paged') {
-      // اتجاه عربي: يسار الشاشة للأمام، يمينها للخلف، والوسط للشريط
-      const x = e.clientX / window.innerWidth;
-      if (x < 0.3) return void jumpTo(Math.min(readerTogetherSection().state.current + 1, readerTogetherSection().state.slots.length - 1));
-      if (x > 0.7) return void jumpTo(Math.max(readerTogetherSection().state.current - 1, 0));
+      // من اليمين: يسار الشاشة للأمام ويمينها للخلف. من اليسار: العكس. والوسط للشريط
+      const x = e.clientX / window.innerWidth, side = x < 0.3 ? 1 : x > 0.7 ? -1 : 0;
+      if (side && settings.tap !== 'off') return void turn(settings.tap === 'next' ? 1 : settings.dir === 'ltr' ? -side : side);
     }
     // إظهار الشريط بلمسة في وسط الشاشة فقط؛ وإخفاؤه بأي لمسة
     if (!readerTogetherSection().state.chrome && settings.mode !== 'paged') {
       const x = e.clientX / window.innerWidth;
       const y = e.clientY / window.innerHeight;
+      if (settings.edge && (y < 0.22 || y > 0.78)) return void turn(y > 0.5 ? 1 : -1);
       if (x < 0.2 || x > 0.8 || y < 0.22 || y > 0.78) return;
     }
     setChrome(!readerTogetherSection().state.chrome);

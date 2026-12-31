@@ -4,7 +4,7 @@ import { glyph } from '../icons.js';
 import { available, browseLive, displayName, isAdult, mergeWorkPages } from '../works.js';
 import { readKv, writeKv } from '../../lib/chapter-store.js';
 import engine from '../../lib/extension-engine.js';
-import { countLabel } from '../plural.js';
+import { countLabel, wideCards } from '../plural.js';
 import { rankFriendsReading } from '../friends-reading.js';
 import { createFeedSnapshot } from '../feed-snapshot.js';
 import { mergeEditions } from '../work-ref.js';
@@ -15,6 +15,8 @@ import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
 import { noteSourceTiers } from '../../lib/source-policy.js';
 import { homePlan } from '../../lib/home-layout.js';
+import { mangaWork } from '../../lib/discover-feed.js';
+import { createHomeCatalogs } from '../home-catalogs.js';
 import { wideCard } from '../home-rows.js';
 import { normalizeTitle } from '../../lib/catalog.js';
 import { createHomeStage } from '../home-stage.js';
@@ -50,6 +52,14 @@ export function createHome(ctx) {
 
   /** «رئيسيتي»: ترتيب المستخدم وأسماؤه وأشكاله لهذا الحساب. */
   const planOf = () => homePlan('manga', sync.user?.userId ?? null);
+  const catalogs = createHomeCatalogs({
+    section: 'manga', el, account: () => sync.user?.userId ?? null, works: (spec) => ctx.catalogWorks(spec), openCatalog: (spec, from) => ctx.openCatalog(spec, from), adapt: (x) => x.work ?? mangaWork(x),
+    shaped: (shape, title, items, { more } = {}) => {
+      const s = sectionBlock(title, null, items, 'own', shape);
+      if (more) { const b = el('button', 'link'); b.type = 'button'; b.innerHTML = `<span>الكل</span>${glyph('chevron')}`; b.setAttribute('aria-label', `عرض الكل: ${title}`); b.onclick = more; s.querySelector('.section-head').append(b); }
+      return s;
+    },
+  });
   const SHAPE_LAYOUT = { covers: 'covers', ranked: 'chart', wide: 'wide' };
 
   function sectionBlock(title, kind, items, layoutKind = kind, shape = null) {
@@ -72,8 +82,9 @@ export function createHome(ctx) {
       h.append(b);
     }
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
+    if (spec.layout === 'covers') { strip.dataset.shelf = 'cover'; if (!kind) strip.dataset.shelfAll = ''; }
     // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
-    strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
+    strip.dataset.limit = String(layoutKind === 'recent' && !wideCards() ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
     s.append(h, strip);
     fill(s, layoutKind, items);
     return s;
@@ -83,8 +94,9 @@ export function createHome(ctx) {
   function fillStrip(strip, items) {
     if (!strip.classList.contains('card-strip--wide')) return void renderStrip(strip, items);
     strip.className = 'card-strip--wide hr-strip';
+    strip.dataset.shelf = 'wide';
     strip.replaceChildren(...items.slice(0, 12).map((w) => wideCard({
-      el, title: titleOf(w), art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
+      el, title: titleOf(w), life: { ref: String(w.id), work: w }, art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
       meta: [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')], open: () => void openWork(w),
     })));
   }
@@ -96,7 +108,8 @@ export function createHome(ctx) {
    */
   const roomy = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 500px)') ?? null;
   const staged = () => Boolean(roomy?.matches);
-  roomy?.addEventListener?.('change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
+  // `listen` القشرة: تُلغى مع القشرة. مراقبة بلا إلغاء أبقت كل واجهة قديمة في الذاكرة بعد تبديل الحساب
+  ctx.listen(roomy, 'change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
   /**
    * القسم بمشهده: «تابع القراءة» آخر عمل قرأته كبيرًا فوق البقية، والصف المرقّم («الأكثر قراءة» كما صُمّم) الأول مشهدًا برقمه والقائمة من الثاني.
    * بطاقة المشهد هي بطاقة العمل نفسها في شريط من واحدة، فتُحدَّث بالمطابقة كغيرها ولا تُعاد من جديد.
@@ -374,7 +387,7 @@ export function createHome(ctx) {
     const sourcesSec = plan.shows('mangaSources') ? ensureMangaSourcesSection() : null;
     if (!specs.length && !sourcesSec) return;
     const host = ctx.q('homeSections');
-    const sig = `${computeHomeSig(specs, sourcesSec)}|${JSON.stringify([plan.hero, HOME_ORDER.map((id) => [plan.shows(id), plan.title(id, ''), plan.shape(id)]), plan.arrange(HOME_ORDER.map((id) => [id, { dataset: {}, id }])).map((n) => n.id)])}`;
+    const sig = `${computeHomeSig(specs, sourcesSec)}|${JSON.stringify([plan.hero, plan.stamp, HOME_ORDER.map((id) => [plan.shows(id), plan.title(id, ''), plan.shape(id)]), plan.arrange(HOME_ORDER.map((id) => [id, { dataset: {}, id }])).map((n) => n.id)])}`;
     if (ifChanged && sig === lastHomeRenderSig && host?.childElementCount > 0) return;
     lastHomeRenderSig = sig;
     paintIndex();
@@ -408,7 +421,7 @@ export function createHome(ctx) {
     // «تصفّح» فوق الأقسام كما صُمّم؛ من رتّبه في «رئيسيتي» يأخذ مكانه بينها
     const browse = ctx.root.querySelector('#mangaHome .mg-browse');
     if (browse) browse.hidden = !plan.shows('browse');
-    const blocks = plan.arrange(browse && plan.ordered ? [['browse', browse], ...built] : built);
+    const blocks = catalogs.arrange(plan, browse && plan.ordered ? [['browse', browse], ...built] : built);
     if (browse && !plan.ordered && browse.parentElement === host) host.before(browse);
     if (browse) browse.dataset.row = 'browse';
     // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات ثم أقسام المصادر)، لا بترتيب وصول بياناتها
@@ -494,6 +507,7 @@ export function createHome(ctx) {
         const h = el('div', 'section-head');
         h.append(el('h2', null, title));
         const strip = el('div', 'card-strip');
+        strip.dataset.shelf = 'cover';
         strip.append(...skeletonCards(5));
         s.append(h, strip);
         return s;

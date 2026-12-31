@@ -1,3 +1,4 @@
+import { allowedStreams } from '../lib/tune/torrent.js';
 import { subtitleRequest } from './subtitles.js';
 import { singleMovieIdentity } from './anime-mapping.js';
 
@@ -69,7 +70,7 @@ export function nativeAddonPreparation({ runtime, copies, episode }) {
           if (cancelled || result.cancelled) return;
           const found = result.ok ? result.value : null;
           const reason = found ? null : result.timeout ? 'انتهت مهلة تجهيز سيرفر الإضافة' : 'تعذر الاتصال بالإضافة أو العثور على فيديو مطابق';
-          const payload = { session, sourceId: entry.copy.sourceId, name: entry.provider.name, streams: found?.list ?? [], reason, ...(found?.provider ? { provider: found.provider } : {}), ...(addonGeneration ? { addonGeneration } : {}) };
+          const payload = { session, sourceId: entry.copy.sourceId, name: entry.provider.name, streams: allowedStreams(found?.list), reason, ...(found?.provider ? { provider: found.provider } : {}), ...(addonGeneration ? { addonGeneration } : {}) };
           const delivered = await bounded(() => plugin.appendAddonStreams(payload), deliveryBudget, { cancellation });
           if (cancelled || delivered.cancelled || delivered.ok) return;
           // A rejected or unresponsive bridge must not strand an already-reserved batch.

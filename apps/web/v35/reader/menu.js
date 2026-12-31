@@ -2,7 +2,9 @@
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
 import { isChapterRead } from '../reading.js';
-import { chapterLabel, saveSettings } from '../reader-core.js';
+import { chapterLabel } from '../reader-core.js';
+import { prefState, resetPref } from '../../lib/prefs.js';
+import { READER_IDS, READ_BACKGROUNDS, READ_PREFS, WORK_READ, readerSettings, setReader } from '../../lib/tune/reading.js';
 import { openReport } from '../problem-report.js';
 
 export function createReaderMenu($ctx) {
@@ -72,39 +74,54 @@ export function createReaderMenu($ctx) {
     return row;
   }
 
+  /** لهذا العمل أو لكل الأعمال: يبدأ بالعمل حين له ضبط يخصه. */
+  let scope = null;
+  const ownWork = () => WORK_READ.some((id) => prefState(id, { work: $ctx.settingsWork }).from === 'work');
+  function change(key, value) {
+    const before = settings.mode;
+    setReader(key, value, scope === 'work' ? { work: $ctx.settingsWork, title: ctx.title } : {});
+    // ضبط يخص العمل يغلب العام: من اختار «كل الأعمال» يريد أن يراه هنا أيضًا
+    if (scope === 'all') for (const id of WORK_READ) if (id === READER_IDS[key]) resetPref(id, { work: $ctx.settingsWork });
+    Object.assign(settings, readerSettings($ctx.settingsWork));
+    applySettings();
+    if (key === 'mode' && before !== value && readerTogetherSection().state.slots.length) {
+      const at = readerTogetherSection().state.current;
+      requestAnimationFrame(() => jumpTo(at, false));
+    }
+  }
+  /** ما يغيّر الصفحة التي أمامك. ما هو عادة (التكبير، وأزرار الصوت، والفصل التالي) في الإعدادات › القراءة وحدها. */
   function openSettings() {
-    const change = (key, value) => {
-      const before = settings.mode;
-      settings[key] = value;
-      saveSettings(settings);
-      applySettings();
-      if (key === 'mode' && before !== value && readerTogetherSection().state.slots.length) {
-        const at = readerTogetherSection().state.current;
-        requestAnimationFrame(() => jumpTo(at, false));
-      }
-      openSettings();
-    };
+    scope ??= ownWork() ? 'work' : 'all';
+    const paged = settings.mode === 'paged', big = innerWidth >= 700;
+    const pick = (key, label, icons = {}) => segmented(label, READ_PREFS.find((d) => d.id === READER_IDS[key]).options.map((o) => [key === 'gap' ? Number(o.id) : o.id, o.name, icons[o.id]]), settings[key], (v) => { change(key, v); openSettings(); });
     openSheet((body) => {
-      body.append(el('h3', null, 'إعدادات القارئ'));
-      body.append(
-        segmented('طريقة القراءة', [['vertical', 'تمرير عمودي', 'scroll'], ['paged', 'صفحة صفحة', 'pages']], settings.mode, (v) => change('mode', v)),
-      );
-      if (settings.mode === 'paged') {
-        body.append(segmented('ملاءمة الصفحة', [['width', 'العرض', 'fitWidth'], ['height', 'الشاشة', 'fitHeight']], settings.fit, (v) => change('fit', v)));
+      body.append(el('h3', null, 'إعدادات القراءة'));
+      body.append(segmented('أين يسري', [['work', 'هذا العمل'], ['all', 'كل الأعمال']], scope, (v) => { scope = v; openSettings(); }));
+      body.append(pick('mode', 'طريقة القراءة', { vertical: 'scroll', paged: 'pages' }));
+      if (paged) body.append(pick('dir', 'اتجاه الصفحات'), pick('fit', 'مقاس الصفحة', { width: 'fitWidth', height: 'fitHeight' }));
+      if (paged && big) body.append(toggleRow('صفحتان معًا', 'والشاشة بالعرض. الغلاف وحده.', settings.double, (v) => change('double', v)));
+      if (!paged) body.append(pick('gap', 'المسافة بين الصفحات'));
+      if (!paged && big) body.append(pick('width', 'عرض الصفحات'));
+      const colors = el('div', 'rd-setting'), row = el('div', 'tn-colors');
+      row.setAttribute('role', 'radiogroup');
+      row.setAttribute('aria-label', 'ما حول الصفحة');
+      for (const c of READ_BACKGROUNDS) {
+        const b = el('button', `tn-color${c.id === settings.bg ? ' is-on' : ''}`);
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(c.id === settings.bg));
+        b.setAttribute('aria-label', c.name);
+        b.style.setProperty('--sw', c.hex);
+        b.onclick = () => { change('bg', c.id); openSettings(); };
+        row.append(b);
       }
-      body.append(segmented('المسافة بين الصفحات', [[0, 'بلا'], [8, 'صغيرة'], [24, 'كبيرة']], settings.gap, (v) => change('gap', v)));
-      body.append(toggleRow('التكبير بلمستين', 'لمستان سريعتان تكبّران الصفحة', settings.doubleTapZoom, (v) => change('doubleTapZoom', v)));
-      body.append(toggleRow('التكبير بإصبعين', 'افتح إصبعيك على الصفحة لتكبيرها', settings.pinchZoom, (v) => change('pinchZoom', v)));
-      body.append(
-        segmented(
-          'تجهيز الفصل التالي',
-          [['smart', 'ذكي'], ['wifi', 'Wi‑Fi فقط'], ['always', 'دائمًا'], ['never', 'أوقف']],
-          settings.prefetch,
-          (v) => change('prefetch', v),
-        ),
-      );
-      const hint = el('p', 'rd-setting-hint', 'الذكي يجهّز الفصل كاملًا على Wi‑Fi، وقائمة صفحاته فقط على بيانات الجوال أو مع توفير البيانات.');
-      body.append(hint);
+      colors.append(el('div', 'rd-setting-label', 'ما حول الصفحة'), row);
+      const light = el('label', 'rd-setting rd-light');
+      const input = Object.assign(el('input'), { type: 'range', min: 25, max: 100, step: 5, value: settings.dim });
+      input.setAttribute('aria-label', 'السطوع داخل القارئ');
+      input.oninput = () => change('dim', Number(input.value));
+      light.append(el('span', 'rd-setting-label', 'السطوع'), input);
+      body.append(colors, light, el('p', 'rd-setting-hint', 'التكبير واللمس وأزرار الصوت وتجهيز الفصل التالي في الإعدادات، «القراءة».'));
     });
   }
 

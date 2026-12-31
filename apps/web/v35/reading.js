@@ -19,7 +19,7 @@ export function _resetPending() {
   pending = new Map();
 }
 
-function shortRef(ref) {
+export function shortRef(ref) {
   if (ref.length <= 120) return ref;
   // عنوان طويل جدًّا: بصمة ثابتة بدل قصٍّ قد يجمع عملين في مفتاح واحد
   let h = 2166136261;

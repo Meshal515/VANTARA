@@ -39,7 +39,7 @@ export function shellMoments({ anime, cinema, openAt, sources }) {
   document.addEventListener('visibilitychange', seen);
   const net = () => box.resume();
   addEventListener('online', net);
-  // «تسخين كامل على باقة الجوال»: اختيار المستخدم نفسه في المشغّل، لا إعداد ثانٍ
+  // «التجهيز قبل الضغط: دائمًا» في إعدادات التورنت، لا إعداد ثانٍ
   void engine.playbackCapabilities().then((c) => { cellular = c?.warmOnMetered === true; box.resume(); });
   const destroy = box.destroy;
   return { ...box, destroy() { for (const off of offs) off?.(); document.removeEventListener('visibilitychange', seen); removeEventListener('online', net); destroy(); } };

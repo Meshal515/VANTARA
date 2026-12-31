@@ -33,6 +33,7 @@ export function createAddonRowsHome(ctx) {
     const s = el('section', 'cn-rail cn-addon-row');
     s.setAttribute('aria-hidden', 'true');
     const strip = el('div', 'cn-strip');
+    strip.dataset.shelf = 'cover';
     for (let i = 0; i < 4; i += 1) strip.append(el('div', 'cn-skel cn-skel-poster'));
     s.append(el('div', 'cn-skel cn-skel-line short'), strip);
     return s;
@@ -62,7 +63,8 @@ export function createAddonRowsHome(ctx) {
     const who = account();
     const chosen = readAddonRows(who, undefined, section);
     if (!chosen.length) return null;
-    const keys = chosen.filter((k) => wants(kindOf(k)));
+    // ما اختاره بلاطة لا يُطلب من إضافته حتى يفتحه (home-catalogs.js)
+    const keys = chosen.filter((k) => wants(kindOf(k)) && plan?.shape(k) !== 'tile');
     if (!keys.length) return null;
     const stamp = `${who ?? ''}|${chosen.join()}`;
     if (cache.key !== stamp) cache = { key: stamp, at: 0, rows: new Map() };

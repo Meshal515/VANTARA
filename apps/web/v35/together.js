@@ -285,7 +285,7 @@ export function createTogether(deps) {
       const reading = media.kind === 'manga';
       const head = el('div', 'tg-head');
       head.append(el('h3', null, reading ? 'غرفة قراءة معًا' : 'غرفة مشاهدة معًا'), el('p', null, 'جلسة تبدأ الآن، وتنتهي حين تخرجون.'));
-      const art = tagWork(el('div', `tg-stage${media.kind === 'cinema' ? ' tg-stage--cinema' : ''}`), media.seriesRef);
+      const art = tagWork(el('div', `tg-stage${media.kind === 'cinema' ? ' tg-stage--cinema' : reading && media.cover ? ' tg-stage--book' : ''}`), media.seriesRef);
       const wide = media.backdrop ?? media.banner ?? null;
       const shot = el('span', `tg-stage-art${wide ? '' : ' is-cover'}`);
       if (scene) { shot.classList.remove('is-cover'); shot.append(scene); }
@@ -295,6 +295,8 @@ export function createTogether(deps) {
       const unit = el('span', 'tg-stage-unit', media.episodeTitle ? [media.unit, media.episodeTitle].filter(Boolean).join(' · ') : media.unit ?? (media.label ?? '').split(' — ').slice(1).join(' — '));
       what.append(title, unit);
       art.append(shot, what);
+      // المانجا كتاب: غلافها كاملًا واسمها بجانبه، كبطاقة ترشيحها. كان مكانها ضبابًا من ألوان الغلاف
+      if (reading && media.cover) { const book = new Image(); book.alt = ''; book.className = 'tg-stage-book'; book.onerror = () => { book.remove(); art.classList.remove('tg-stage--book'); }; book.src = media.cover; shot.after(book); }
       // فُتحت بلا صفحة العمل: الرقم من آخر مكانك، ويُصحَّح هنا
       if (adjust && media.format !== 'movie') {
         const step = (by) => {

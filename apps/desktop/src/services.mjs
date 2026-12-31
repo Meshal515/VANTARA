@@ -19,6 +19,7 @@ import { join, basename, resolve, sep } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { selectTorrentCacheRoot, windowsFixedRoots, prepareTorrentCache, cacheFreeBytes, validateStreamingHeadroom } from './torrent-cache.mjs';
 import { createResumePoints, prewarmRanges, resumePoint } from './resume-points.mjs';
+import { createPreviewProcess } from './preview-process.mjs';
 import { planWindow, readNeedsRebuild, rangeStart, createHolePuncher, safeEvictionEnd } from './torrent-window.mjs';
 import { createUnblockingLookup, FragmentingAgent, looksLikeSniReset, describeNetError } from './net-unblock.mjs';
 
@@ -506,9 +507,11 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     state.trace?.stop();state.stopped=true;state.budget?.dispose();state.resolveReady?.(false);state.resolveCommands?.(false);state.controller.abort();clearInterval(state.statsTimer);clearInterval(state.windowTimer);clearTimeout(state.firstFrameWatchdog);clearTimeout(state.subtitleGrace);
     for(const pending of state.pending.values()) {clearTimeout(pending.timer);pending.reject(cancelled());}state.pending.clear();
     state.socket?.destroy();
+    const preview=state.preview;state.preview=null;
     const watched=state.resumePoint&&state.win&&state.infoHash?resumePoints.remember({infoHash:state.infoHash,fileIdx:state.win.index},state.resumePoint):null;
     state.cleanup=(async()=>{
       await watched;
+      await preview?.close();
       if(state.proxy){state.proxy.closeAllConnections();await new Promise(resolve=>state.proxy.close(resolve));}
       await state.engineTask?.catch(()=>{});
       await state.bootstrapTask?.catch(()=>{});
@@ -1032,7 +1035,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const freeMemory=freemem();
     const aheadMiB=freeMemory<2*1024**3?128:freeMemory<6*1024**3?256:512;
     const behindMiB=freeMemory<2*1024**3?32:freeMemory<6*1024**3?64:128;
-    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no',...(subtitleFonts?[`--sub-fonts-dir=${subtitleFonts}`]:[]),...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
+    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no','--sub-ass-style-overrides=Encoding=-1',...(subtitleFonts?[`--sub-fonts-dir=${subtitleFonts}`]:[]),...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
     if(state.videoSurface)args.push(`--wid=${state.videoSurface.windowId}`,'--osc=no','--input-cursor=no');
     if(state.clip)args.push('--demuxer-max-bytes=48MiB',`--cache-secs=${state.clip.cacheSeconds}`,...(state.clip.end>position?[`--end=${state.clip.end/1000}`]:[]));
     state.fullCache={bytes:`${aheadMiB}MiB`};
@@ -1090,6 +1093,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
             if(expected&&(expected.none?!selected:selected?.lang===expected.lang&&selected?.label===expected.label))state.subtitleExpectedSelection=null;
             else if(!expected&&state.lastSubtitleSelection!=null&&state.lastSubtitleSelection!==selectedId)state.subtitleManual=true;
             state.lastSubtitleSelection=selectedId;
+            // ترجمة عادية (srt/vtt): اتجاه كل سطر من كلامه، فتقف النقطة وعلامة السؤال في آخر العربي، وmpv يبدأ به. ملفات ASS كما ضبطها صانعها
+            const shown=event.data.find(t=>t.type==='sub'&&t.selected===true);
+            const direction=shown?/^(?:ass|ssa)$/.test(shown.codec??'')?'':'Encoding=-1':null;
+            if(direction!=null&&(state.subtitleDirection??'Encoding=-1')!==direction){state.subtitleDirection=direction;ipcCommand(state,['set_property','sub-ass-style-overrides',direction]).catch(()=>{});}
             emitSubtitleTracks(state);autoSubtitle(state);
           }
           // قياس المشغل للوحة «الشبكة» (كالـAPK): الجاهز أمامك، وسرعة ما يصل للمشغل، ومعدل الفيديو. تُرفق بتقدم الوقت التالي.
@@ -1450,7 +1457,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     else if(command==='subtitle-select'&&Number.isSafeInteger(value)&&state.subtitleTracks.some(t=>t.id===value)) {chooseSubtitle(state,null);await ipcCommand(state,['set_property','sid',value]);}
     else if(command==='subtitle-delay'&&Number.isFinite(value)&&Math.abs(value)<=60000)await ipcCommand(state,['set_property','sub-delay',value/1000]);
     // شكل الترجمة كما اختاره الشخص. خاصية لا يعرفها إصدار mpv أقدم تُتجاوز، والبقية تعمل
-    else if(command==='subtitle-style'){for(const [name,option]of subtitleStyle(value))await ipcCommand(state,['set_property',name,option]).catch(()=>{});}
+    else if(command==='subtitle-style'){// ما تغيّر وحده: إعادة ضبط خاصية تعيد بناء المسار تُخفي السطر الظاهر والفيديو متوقف
+      const last=state.subtitleStyle??=new Map();for(const [name,option]of subtitleStyle(value))if(last.get(name)!==option){last.set(name,option);await ipcCommand(state,['set_property',name,option]).catch(()=>{});}}
     else if(command==='subtitle-size'&&Number.isFinite(value)&&value>=20&&value<=80)await ipcCommand(state,['set_property','sub-font-size',value]);
     else throw new Error('أمر مشغل غير مسموح');
   }
@@ -1511,6 +1519,18 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const seq=s.thumbSeq=(s.thumbSeq??0)+1;
     try{await s.thumbBusy;}catch{}
     if(seq!==s.thumbSeq||s.stopped||current!==s)return {available:false,stale:true};
+    const keep=src=>{if(s.thumbs.size>=120)s.thumbs.delete(s.thumbs.keys().next().value);s.thumbs.set(ms,src);return src;};
+    // مشغّل معاينة واحد يبقى مفتوحًا (preview-process.mjs)؛ ورابط لا يفتحه يُعاد بالطريقة القديمة
+    if(!s.stopped){
+      s.preview??=createPreviewProcess({binary:binaries.mpv,url:s.playUrl,env:cleanEnv(),platform});
+      if(s.preview.usable){
+        const src=await s.preview.frame(seekMs/1000);
+        if(s.stopped||current!==s)return {available:false,stale:true};
+        if(src)return {available:true,positionMs:ms,src:keep(src)};
+        if(seq!==s.thumbSeq)return {available:false,stale:true};
+        if(s.preview.usable)return {available:false,positionMs:ms};
+      }
+    }
     const job=(async()=>{
       const dir=await fs.mkdtemp(join(tmpdir(),'vantara-thumb-'));
       try{
@@ -1523,9 +1543,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         const file=(await fs.readdir(dir)).find(n=>/\.jpe?g$/i.test(n));
         if(!file)return null;
         const src=`data:image/jpeg;base64,${(await fs.readFile(join(dir,file))).toString('base64')}`;
-        if(s.thumbs.size>=120)s.thumbs.delete(s.thumbs.keys().next().value);
-        s.thumbs.set(ms,src);
-        return src;
+        return keep(src);
       }finally{await rm(dir,{recursive:true,force:true}).catch(()=>{});}
     })();
     s.thumbBusy=job;

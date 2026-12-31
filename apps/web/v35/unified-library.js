@@ -9,6 +9,7 @@
  */
 
 import { EMPTY_COPY, LIBRARY_FILTERS, LIBRARY_TABS, shelfCounts } from './library-model.js';
+import { cardWork, takesPress } from './card-life.js';
 
 const KIND_WORD = Object.freeze({ manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' });
 
@@ -81,11 +82,12 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
 
   /** لمسة تفتح العمل، والضغط المطوّل يفتح خياراته (أضف لمكتبتي، أزل من آخر المشاهدات). */
   function hold(node, item) {
+    cardWork(node, { ref: String(item.ref ?? ''), work: { title: item.title, poster: item.cover, ...(item.kind === 'movie' || item.kind === 'series' ? { type: item.kind } : {}) }, options: itemMenu ? () => itemMenu(item) : null });
     let timer = 0, held = false, x = 0, y = 0;
     const cancel = () => { clearTimeout(timer); timer = 0; };
     node.addEventListener('pointerdown', (e) => {
       held = false; x = e.clientX; y = e.clientY; cancel();
-      if (itemMenu) timer = setTimeout(() => { timer = 0; held = true; itemMenu(item); }, 480);
+      if (itemMenu) timer = setTimeout(() => { timer = 0; if (takesPress(node)) return; held = true; itemMenu(item); }, 480);
     });
     node.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) cancel(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(t, cancel);
@@ -190,6 +192,7 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
       head.append(more);
       // صف يُسحب: ثلاثة أغلفة وطرف الرابع على الجوال، ويملأ السطر على الكمبيوتر
       const peek = el('div', 'ul-peek');
+      peek.dataset.shelf = 'cover';
       peek.append(...data.recent.slice(0, 12).map(recentCard));
       sec.append(head, peek);
       page.append(sec);

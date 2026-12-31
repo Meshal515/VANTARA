@@ -52,11 +52,14 @@ export async function runChooser() {
   for (const pick of [0, 1, 0]) {
     if (!out.live) break;
     await wait(1100);
-    const doc = document.querySelector('.vchoose iframe')?.contentDocument;
-    const image = [...(doc?.images ?? [])].filter((i) => i.complete && i.naturalWidth && i.getBoundingClientRect().width > 100 && i.getBoundingClientRect().top < innerHeight).length;
+    // متى يرى الفن في المعاينة بعد كل سؤال: يُقاس ويُسجَّل، وإن لم يظهر في أربع ثوانٍ تسقط الرحلة
+    const asked = performance.now();
+    const drawn = () => [...(document.querySelector('.vchoose iframe')?.contentDocument?.images ?? [])].filter((i) => i.complete && i.naturalWidth && i.getBoundingClientRect().width > 100 && i.getBoundingClientRect().top < innerHeight).length;
+    await until(() => drawn() > 0, 4000);
+    const image = drawn(), artMs = Math.round(performance.now() - asked);
     const options = [...document.querySelectorAll('.vchoose__opt')];
     const question = document.querySelector('.vchoose__q').textContent;
-    out.steps.push({ question, image, options: options.map((b) => ({ seen: seen(b), height: Math.round(b.getBoundingClientRect().height) })), skip: seen(document.querySelector('.vchoose__skip')) });
+    out.steps.push({ question, image, artMs, options: options.map((b) => ({ seen: seen(b), height: Math.round(b.getBoundingClientRect().height) })), skip: seen(document.querySelector('.vchoose__skip')) });
     options[pick].click();
     await until(() => document.querySelector('.vchoose__q')?.textContent !== question || out.steps.length === 3, 4000);
   }

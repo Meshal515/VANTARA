@@ -1,4 +1,5 @@
 import { episodeCount, episodePage, isSingleMovie } from './anime-episodes.js';
+import { watchedHere } from '../lib/tune/downloads.js';
 import { createEpisodeControls } from './anime-episode-controls.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { nativeFollowTime, flushFollowTime } from '../lib/follow-time.js';
@@ -47,6 +48,7 @@ import { createAnimeHome } from './anime/home.js';
 import { createAnimeMyList } from './anime/my-list.js';
 import { createAnimeWorkPage } from './anime/work-page.js';
 import { createAnimeEpisodes } from './anime/episodes.js';
+import { cardWork } from './card-life.js';
 import { createAnimeSources } from './anime/sources.js';
 import { createAnimePlayback } from './anime/playback.js';
 import { createAnimeLibrary } from './anime/library.js';
@@ -1097,6 +1099,7 @@ export function createAnime(deps) {
       positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(animePositionKey(cur.m.id, n)); positionClock.clear(); }
       account?.recordView(cur.m, n);
+      if (watchedRatio >= 0.8) watchedHere({ ref: `anime:${cur.m.id}`, number: n });
       if (watchedRatio >= 0.8 && account) {
         if (!account.isSeen(cur.m.id, n)) account.markEpisode(cur.m, n, true);
         // «أنهى الحلقة N» من المشغّل وحده: تعليم العين يدويًّا لا يعلن شيئًا
@@ -1753,6 +1756,7 @@ export function createAnime(deps) {
     const ratio = e.duration ? Math.min(1, e.position / e.duration) : e.done ? 1 : 0;
     const c = asButton(el('div', `an-hc${e.done ? ' done' : ''}`), `تابع ${w.title} — ${unitLabel(w, w.episode)}`);
     c.dataset.ref = `anime:${w.id}`;
+    cardWork(c, { ref: `anime:${w.id}`, work: { title: w.title, format: w.format, poster: w.poster, banner: w.banner, color: w.color } });
     tint(c, w.color);
     const stage = el('div', 'an-hc-stage');
     const wide = w.banner ?? w.poster ?? null;
@@ -1972,5 +1976,5 @@ export function createAnime(deps) {
     if (!m || isMovie(m)) return null;
     return { idMal: m.idMal ?? null, left: () => { const seen = seenCountOf(m); return { unseen: Math.max(0, episodeCount(m) - seen), minutes: m.duration ?? null, started: seen > 0 }; } };
   };
-  return { show, loadHome, refreshHome, homeData: () => state.home, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

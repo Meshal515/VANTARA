@@ -23,13 +23,52 @@ export function packFor(genre, { quiet = false, face, taken = [] } = {}) {
   return quiet && id !== 'quiet' ? id + '~' : id;
 }
 /** معرّف الحزمة بلا علامة الهدوء: للعرض والمقارنة في القوائم. */
-export const packId = (pack) => String(pack ?? '').replace(/~$/, '');
+export const packId = (pack) => String(pack ?? '').replace(/~?(?:!.*)?$/, '');
+const hushed = (pack) => /~(?:!|$)/.test(String(pack ?? ''));
+
+/**
+ * اختيار الشخص لصوت بعينه يسافر داخل معرّف الحزمة نفسه: `murim~!shout=lalezar,120,b;whisper=,90,`. فيصل الشاشة والصورة النهائية،
+ * ويعرف المحفوظ أنه رُسم بغيره فيُرسم من جديد بلا ترجمة. ما لا نعرفه يسقط وحده. نظيره `voices` في Typesetter.kt.
+ */
+export const VOICE_GROUPS = Object.freeze(['speech', 'thought', 'narration', 'shout', 'rage', 'whisper', 'fun', 'dread']);
+export const VOICE_SIZE = Object.freeze([80, 130]);
+const GROUP_OF = { shout: 'shout', scream: 'shout', angry: 'rage', rage: 'rage', menace: 'rage', tender: 'whisper', broken: 'whisper', whisper: 'whisper', playful: 'fun', inhuman: 'dread', lord: 'dread', epic: 'dread', system: 'narration', title: 'narration', memory: 'thought', vow: 'speech' };
+const ROLE_GROUP = { shout: 'shout', whisper: 'whisper', thought: 'thought', narration: 'narration', sign: 'narration' };
+const parsedVoices = new Map();
+function voicesOf(pack) {
+  const text = /!(.+)$/.exec(String(pack ?? ''))?.[1];
+  if (!text) return null;
+  if (parsedVoices.has(text)) return parsedVoices.get(text);
+  const out = {};
+  for (const part of text.split(';')) {
+    const m = /^([a-z]+)=([a-z0-9-]*),(\d{2,3}),(b?)$/.exec(part);
+    if (!m || !VOICE_GROUPS.includes(m[1]) || (m[2] && !own(FACES, m[2]))) continue;
+    out[m[1]] = { face: m[2] || null, k: Math.min(VOICE_SIZE[1], Math.max(VOICE_SIZE[0], Number(m[3]))) / 100, bold: m[4] === 'b' };
+  }
+  parsedVoices.set(text, out);
+  return out;
+}
+/** `voices`: ‏{ shout: { face?, size?, bold? } }. ما طابق الحزمة لا يُكتب، فمن لم يغيّر شيئًا معرّفه كما كان. */
+export function withVoices(pack, voices) {
+  const parts = VOICE_GROUPS.flatMap((g) => { const v = voices?.[g], face = own(FACES, v?.face) ? v.face : '', size = v?.size ?? 100; return face || size !== 100 || v?.bold ? [`${g}=${face},${size},${v.bold ? 'b' : ''}`] : []; });
+  return parts.length ? `${pack}!${parts.join(';')}` : pack;
+}
 const VOICES = ['rage', 'inhuman', 'lord', 'memory', 'thought', 'playful', 'system', 'epic'];
 const plain = new Map();
+/** خط حوار اختاره الشخص: كل ما كان بخط الحوار يتبعه، والنبرات بخطوطها. */
+const chosenBooks = new Map();
+function spokenIn(book, face, quiet) {
+  if (!chosenBooks.has(book)) chosenBooks.set(book, new Map());
+  const kept = chosenBooks.get(book), key = `${face}|${quiet}`, loud = FACES[face].bold ?? face;
+  if (!kept.has(key)) kept.set(key, quiet ? { ...book, ...Object.fromEntries(['speech', ...VOICES].map((v) => [v, face])), shout: loud, scream: loud, rage: loud } : Object.fromEntries(Object.entries(book).map(([v, f]) => [v, v === 'speech' || f === book.speech ? face : f])));
+  return kept.get(key);
+}
 /** وجوه الحزمة لكل صوت. في الهادئة كلها خط الحوار، والصراخ أثقله. */
 function bookOf(pack) {
   const book = own(PACKS, packId(pack)) ?? PACKS[FALLBACK];
-  if (!String(pack ?? '').endsWith('~')) return book;
+  const mine = voicesOf(pack)?.speech?.face;
+  if (mine) return spokenIn(book, mine, hushed(pack));
+  if (!hushed(pack)) return book;
   if (!plain.has(book)) { const loud = FACES[book.speech].bold ?? book.speech; plain.set(book, { ...book, ...Object.fromEntries(VOICES.map((v) => [v, book.speech])), shout: loud, scream: loud, rage: loud }); }
   return plain.get(book);
 }
@@ -149,9 +188,10 @@ export function lookOf(style, mood, pack, kind) {
   const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, mood);
   // calm من المترجم تكسر ظن الشكل: علامة تعجب في فقاعة هادئة ليست صراخًا إلا إن كبّرها الأصل أو ثقّلها
   const base = told ?? (mood === 'calm' && role === 'shout' && style.weight < 900 ? ROLE_LOOKS.speech : own(ROLE_LOOKS, role) ?? ROLE_LOOKS.speech);
-  const id = book[base.face] ?? book.speech;
+  const mine = voicesOf(pack)?.[told ? own(GROUP_OF, mood) : base === ROLE_LOOKS.speech ? 'speech' : own(ROLE_GROUP, role) ?? 'speech'];
+  const light = mine?.face ?? book[base.face] ?? book.speech, id = mine?.bold ? FACES[light].bold ?? light : light;
   // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
-  return { ...base, face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
+  return { ...base, ...(mine && mine.k !== 1 && { k: (base.k ?? 1) * mine.k }), face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
 }
 
 // ── وصفة المخرج (العقد 6): لحظة نادرة تقررها لونا من القصة ──
@@ -626,18 +666,19 @@ function load(face) {
 }
 /** خط واحد خارج الفقاعات (شكل ترجمة الفيديو في الإعدادات): عائلته الآن، ويُحمَّل في الخلفية. */
 export function loadFace(face) { if (globalThis.FontFace) void load(face); return { family: family(face) }; }
+const voiceFaces = (pack) => Object.values(voicesOf(pack) ?? {}).map((v) => v.face).filter(Boolean);
 /** خطوط الحزمة قبل أول قياس، فلا قياس بخط ورسم بآخر ولا وميض: المتن أولًا، ووجوه النبرات تلحق في الخلفية. */
 export function lettersReady(pack) {
   const book = bookOf(pack);
   const need = [...new Set([book.speech, FACES[book.speech].bold ?? book.speech, book.shout])];
   return Promise.all(need.map(load)).then((all) => {
-    for (const f of new Set([book.rage, book.system, book.scream, book.inhuman, book.playful, book.epic, book.honor, book.lord, book.memory, book.thought])) load(f);
+    for (const f of new Set([...voiceFaces(pack), book.rage, book.system, book.scream, book.inhuman, book.playful, book.epic, book.honor, book.lord, book.memory, book.thought])) load(f);
     return all.every(Boolean);
   });
 }
 /** وجه النبرة بعينها: يُنتظر قبل رسم فقاعتها فقط. */
 export function moodReady(pack, mood, kind) {
   const book = bookOf(pack);
-  const faces = [book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : [])];
+  const faces = [...voiceFaces(pack), book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : [])];
   return Promise.all([...new Set(faces.flatMap((f) => [f, FACES[f].bold ?? f]))].map(load)).then((all) => all.every(Boolean));
 }

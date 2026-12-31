@@ -13,6 +13,7 @@ import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
 import { createAddonRowsHome } from '../cinema/addon-rows-view.js';
+import { createHomeCatalogs } from '../home-catalogs.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { anilistIdOf } from '../../lib/addon-anime.js';
 
@@ -88,9 +89,14 @@ export function createAnimeHome($ctx) {
       const best = rail(title, { ...opts, cls: 'an-rail--top', items: top.slice(1), card: (m) => posterCard(m, { rank: top.indexOf(m) + 1, onOpen: openAny }) });
       return stage.ranked(best, best.querySelector('.an-strip'), asScene(top[0]));
     }
-    if (shape === 'wide') return rail(title, { ...opts, cls: 'hr-rail--wide', items, card: (m) => wideCard({ el, title: m.title, art: m.banner ?? m.poster, meta: [m.year, m.score ? `★ ${m.score.toFixed(1)}` : null], open: () => openAny(m) }) });
+    if (shape === 'wide') return rail(title, { ...opts, cls: 'hr-rail--wide', items, card: (m) => wideCard({ el, title: m.title, art: m.banner ?? m.poster, life: { ref: `anime:${m.id}`, work: m }, meta: [m.year, m.score ? `★ ${m.score.toFixed(1)}` : null], open: () => openAny(m) }) });
     return rail(title, { ...opts, items, card: (m) => posterCard(m, { onOpen: openAny }) });
   }
+
+  const catalogs = createHomeCatalogs({
+    section: 'anime', el, account: () => deps.sync?.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime, shaped: (...args) => shaped(...args), works: (spec) => deps.catalogWorks?.(spec) ?? [], openCatalog: (spec, from) => deps.openCatalog?.(spec, from),
+    adapt: (x) => ({ id: x.n, title: x.title, poster: x.cover, posterSmall: x.small, banner: x.wide, score: x.score, year: x.year, genres: x.genres, color: x.color }),
+  });
 
   /** لماذا هذا العمل في البنر: اسم الصف الذي جاء منه. كتالوج الإضافة يُسمّى باسم المستخدم له، أو يُسكت عنه. */
   const HERO_WHY = { season: 'من أفضل الموسم', trending: 'رائج هذا الأسبوع', popular: 'من الأشهر على الإطلاق', top: 'من الأعلى تقييمًا' };
@@ -125,10 +131,10 @@ export function createAnimeHome($ctx) {
     list('popular', 'الأشهر على الإطلاق', data.popular, { more: () => $ctx.openCollection({ kind: 'popular' }) });
     list('top', 'الأعلى تقييمًا', data.top?.filter((m) => m !== daily), { more: () => $ctx.openCollection({ kind: 'top' }) });
     // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، أو حيث رتّبها في «رئيسيتي»
-    const extra = addonRows.mount(() => true, { layout: plan, split: plan.ordered });
-    if (plan.ordered) rows.push(...(extra ?? []));
-    blocks.append(...plan.arrange(rows));
-    if (extra && !plan.ordered) blocks.append(extra);
+    const extra = addonRows.mount(() => true, { layout: plan, split: plan.split });
+    if (plan.split) rows.push(...(extra ?? []));
+    blocks.append(...catalogs.arrange(plan, rows));
+    if (extra && !plan.split) blocks.append(extra);
     blocks.append(el('p', 'an-credit', 'بيانات الأعمال من AniList · التشغيل من المصادر العربية'));
     q('animeHome').replaceChildren(blocks);
     return blocks;
@@ -142,6 +148,7 @@ export function createAnimeHome($ctx) {
       const head = el('div', 'an-rail-head');
       head.append(el('span', 'an-skel an-skel-line'));
       const strip = el('div', 'an-strip');
+      strip.dataset.shelf = wide ? 'wide' : 'cover';
       for (let i = 0; i < 5; i++) strip.append(el('div', `an-skel ${wide ? 'an-skel-wide' : 'an-skel-poster'}`));
       r.append(head, strip);
       box.append(r);

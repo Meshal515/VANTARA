@@ -59,8 +59,8 @@ export function createBrowse(ctx) {
   function paintTools() {
     if (!tools) return;
     const bits = [];
-    if (!spec.addon && !spec.fixedSort) bits.push(parts.names(SORTS, spec.sort ?? 'popular', (v) => { spec.sort = v; paintTools(); void load(); }, { cls: 'dw-names--sm', label: 'الترتيب' }).nav);
-    if (!spec.addon) {
+    if (!spec.addon && !spec.list && !spec.fixedSort) bits.push(parts.names(SORTS, spec.sort ?? 'popular', (v) => { spec.sort = v; paintTools(); void load(); }, { cls: 'dw-names--sm', label: 'الترتيب' }).nav);
+    if (!spec.addon && !spec.list) {
       const f = parts.btn(`dw-side dw-filter${filtersOn() ? ' on' : ''}`, filtersOn() ? 'فلترة، مفعّلة' : 'فلترة', openFilters);
       f.innerHTML = glyph('filter', { size: 20 });
       bits.push(f);
@@ -69,7 +69,9 @@ export function createBrowse(ctx) {
   }
 
   function paintHead(dir = 1) {
-    const face = spec.genre ? faceOf(feed(), spec.world, spec.genre) : null;
+    // صورة اختارها لكتالوجه: هي رأس صفحته. رسم مربع أو شعار (SVG) يظهر كاملًا، لا مقصوصًا
+    if (spec.art?.mark) { const m = Object.assign(el('img', 'dw-head-mark'), { src: spec.art.src, alt: '', referrerPolicy: 'no-referrer' }); headSrc = spec.art.src; head.replaceChildren(m); return; }
+    const face = spec.art ? { src: spec.art.src, at: '50% 50%' } : spec.genre ? faceOf(feed(), spec.world, spec.genre) : null;
     const first = spec.items?.find((x) => x.wide) ?? null;
     const src = face?.src ?? first?.wide ?? null;
     headSrc = src;
@@ -145,7 +147,7 @@ export function createBrowse(ctx) {
         // الفلاتر قد تُسقط صفحة كاملة: نتابع قليلًا قبل أن نقول لا نتائج
         while (!items.length && !done && hops < 4) {
           page += 1; hops += 1;
-          const r = spec.addon ? await loadCatalog(spec.addon).then((list) => ({ items: list, hasNext: false })) : await browse(want, page);
+          const r = spec.addon ? await loadCatalog(spec.addon, spec.world).then((list) => ({ items: list, hasNext: false })) : spec.list ? { items: spec.list, hasNext: false } : await browse(want, page);
           if (mine !== token) return;
           items = unique(r.items, seen);
           items.forEach((x) => seen.add(x.ref));
@@ -158,7 +160,7 @@ export function createBrowse(ctx) {
         const nodes = lay(items);
         const first = page === hops;
         if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
-        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note('لا أعمال بهذه الشروط', 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
+        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note(spec.list || spec.addon ? 'لا أعمال فيها الآن' : 'لا أعمال بهذه الشروط', spec.list ? 'تظهر هنا أعمالك حين تضيفها.' : spec.addon ? 'لم ترسل الإضافة أعمالًا لهذا الكتالوج.' : 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
       } catch {
         if (mine !== token) return;
         page -= 1;

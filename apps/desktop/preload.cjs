@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   requestFirstParty: call('request-first-party'),
   setFirstPartyOrigin: call('first-party-origin'),
   requestCloudflareApi: call('request-cloudflare-api'),
+  // الحسابات المرتبطة (AniList وMyAnimeList وTrakt): مضيفاتها وحدها، تُفحص في العملية الرئيسية
+  requestLinked: call('request-linked'),
   // أسرار هذا الجهاز (رمز Cloudflare للمالك) مشفّرة بحساب ويندوز: أربع عمليات تُفحص في العملية الرئيسية
   secretStore: call('secret-store'),
   verifySource: call('verify-source'),

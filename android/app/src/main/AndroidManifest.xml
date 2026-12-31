@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -33,6 +34,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="vantara" />
+            </intent-filter>
+
+            <!-- الرجوع من صفحة موافقة خدمة القوائم. المخطط باسم الحزمة: Stable وDebug على جوال واحد لا يأخذ أحدهما رمز الآخر. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="link" />
             </intent-filter>
 
         </activity>
@@ -83,6 +92,15 @@
             android:name="com.vantara.downloads.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- خط الرموز التعبيرية من خدمات جوجل: لا يحتاجه التطبيق (واجهته WebView والرموز من خط الجهاز)، ووصله بمزوّدها يجعل النظام يغلق
+             التطبيق، ولو في منتصف مشاهدة، لحظة تحدّث خدمات جوجل نفسها. رآه المحاكي في 30 ديسمبر 2026: «depends on provider …FontsProvider» -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+        </provider>
     </application>
 
     <!-- Permissions -->

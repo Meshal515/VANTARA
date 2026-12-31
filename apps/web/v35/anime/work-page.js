@@ -1031,8 +1031,8 @@ export function createAnimeWorkPage($ctx) {
     }
     const others = (m.relations ?? []).filter((r) => r.relation !== 'الجزء السابق' && r.relation !== 'الجزء التالي');
     const world = [...(m.relations ?? []).filter((r) => r.relation === 'الجزء السابق' || r.relation === 'الجزء التالي'), ...others];
-    if (world.length) blocks.push(rail('من نفس العالم', { items: world, card: (r) => posterCard(r) }));
-    if (m.recommendations?.length) blocks.push(rail('إذا عجبك هذا', { items: m.recommendations, card: (r) => posterCard(r) }));
+    if (world.length) blocks.push(rail('من نفس العالم', { shelf: null, items: world, card: (r) => posterCard(r) }));
+    if (m.recommendations?.length) blocks.push(rail('إذا عجبك هذا', { shelf: null, items: m.recommendations, card: (r) => posterCard(r) }));
     const facts = workFacts(m);
     if (facts.length) {
       const s = el('section', 'aw-info');

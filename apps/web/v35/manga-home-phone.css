@@ -1,0 +1,253 @@
+/*
+ * رئيسية المانجا على الجوال: مقفلة كما اعتمدها المالك (31 ديسمبر 2026: «الجوال لا تلمسها نهائيًا»).
+ *
+ * الاستثناء الوحيد من سلّم المقاسات في tokens.css: كل خط ومسافة وزاوية يصل إلى هذه الشاشة، بقيمته المعتمدة وترتيبه. تُحمَّل بعد
+ * كل ورقة، ومحصورة بـ#mangaHome تحت 700. أداة design-language لا تلمسها، وtools/ui-qa/manga-home-lock.mjs يقارنها بكسلًا ببكسل.
+ */
+@media (max-width: 699px) {
+#mangaHome { font-size: 14px; font-weight: 400; line-height: 1.5; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --fs-caption: 11.5px; --fs-meta: 12.5px; --fs-body: 14px; --fs-body-lg: 15px; --fs-title-sm: 16px; --fs-title: 19px; --fs-title-lg: 23px; }
+button:not(.v35 *):is(#mangaHome, #mangaHome *) { font: inherit; }
+h2:not(.v35 *):is(#mangaHome, #mangaHome *), h3:not(.v35 *):is(#mangaHome, #mangaHome *), p:not(.v35 *):is(#mangaHome, #mangaHome *) { margin: 0; }
+.btn:not(.v35 *):is(#mangaHome, #mangaHome *) { gap: 8px; padding: 0 20px; border-radius: 999px; font-size: 15px; font-weight: 700; }
+.v35 .btn:is(#mangaHome, #mangaHome *) { padding: 0 18px; border-radius: var(--r-md); gap: 8px; font-size: var(--fs-body); font-weight: 650; }
+.v35 .section:is(#mangaHome, #mangaHome *) { padding: 26px 0 0; }
+.v35 .section-head:is(#mangaHome, #mangaHome *) { gap: 12px; padding: 0 var(--gutter); margin-bottom: 12px; }
+.v35 .section-head h2:is(#mangaHome, #mangaHome *) { margin: 0; font-size: var(--fs-title); font-weight: 750; line-height: 1.3; }
+.v35 .link:is(#mangaHome, #mangaHome *) { gap: 2px; padding: 0 4px 0 0; font-size: var(--fs-meta); font-weight: 600; }
+.v35 .card-strip:is(#mangaHome, #mangaHome *) { gap: 10px; padding: 0 var(--gutter) 4px; }
+.v35 .poster:is(#mangaHome, #mangaHome *) { border-radius: var(--r-md); }
+.v35 .work-score:is(#mangaHome, #mangaHome *) { gap: 2px; font-size: 11px; line-height: 1.3; }
+.v35 .work-score b:is(#mangaHome, #mangaHome *) { font-weight: 600; }
+.v35 .work-lang:is(#mangaHome, #mangaHome *) { padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 1.5; }
+.v35 .poster:is(#mangaHome, #mangaHome *)::after { border-radius: inherit; }
+.v35 .work-title:is(#mangaHome, #mangaHome *) { margin-top: 8px; font-size: 13px; font-weight: 550; line-height: 1.35; }
+.v35 .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 2px; font-size: var(--fs-caption); font-weight: 600; }
+.v35 .work-facts:is(#mangaHome, #mangaHome *) { gap: 8px; margin-top: 2px; font-size: var(--fs-caption); }
+.v35 .skeleton-line:is(#mangaHome, #mangaHome *) { margin-top: 10px; border-radius: 6px; }
+.v35 .skeleton-line + .skeleton-line:is(#mangaHome, #mangaHome *) { margin-top: 6px; }
+.v35 .dock .nav .icon:is(#mangaHome, #mangaHome *) { margin: -11px 0 0 -11px; }
+.v35 .dock-opt-label b:is(#mangaHome, #mangaHome *) { font-size: 11.5px; font-weight: 760; letter-spacing: 2.4px; margin-right: -2.4px; }
+.v35 .dock-opt-label small:is(#mangaHome, #mangaHome *) { font-size: 10.5px; font-weight: 600; }
+.v35 .dock .nav:focus-visible .icon:is(#mangaHome, #mangaHome *) { border-radius: 8px; }
+.v35 #home > .home-view.layer-standby:is(#mangaHome, #mangaHome *), .v35 #home > .home-view[hidden]:is(#mangaHome, #mangaHome *) { padding-top: var(--layer-top, 0px); }
+.v35 .read-cta small:is(#mangaHome, #mangaHome *) { font-size: var(--fs-meta); font-weight: 500; }
+.v35 .read-cta small:is(#mangaHome, #mangaHome *)::before { margin-inline-end: 8px; }
+.v35 .progress-bar > i:is(#mangaHome, #mangaHome *) { border-radius: inherit; }
+.v35 .block-head h2:is(#mangaHome, #mangaHome *) { margin: 0; font-size: var(--fs-title-sm); font-weight: 750; }
+.v35 .empty-art:is(#mangaHome, #mangaHome *) { margin: 0 auto 16px; border-radius: 20px; }
+.v35 .drawer-me img:is(#mangaHome, #mangaHome *), .v35 .drawer-me .avatar-letter:is(#mangaHome, #mangaHome *) { border-radius: 99px; }
+.v35 .drawer-me small:is(#mangaHome, #mangaHome *) { font-size: var(--fs-caption); }
+.v35 .avatar-letter:is(#mangaHome, #mangaHome *) { font-weight: 700; }
+.v35 .sheet h3:is(#mangaHome, #mangaHome *) { margin: 0 0 4px; font-size: var(--fs-title-sm); font-weight: 700; }
+.v35 .sheet p:is(#mangaHome, #mangaHome *) { margin: 0; font-size: var(--fs-meta); line-height: 1.7; }
+.v35 .segmented > button[aria-pressed]:is(#mangaHome, #mangaHome *) { padding: 0 14px; border-radius: 99px; font: inherit; font-size: var(--fs-meta); font-weight: 600; }
+.v35 .up-art:is(#mangaHome, #mangaHome *) { margin-bottom: 4px; border-radius: 8px; }
+.v35 .feed-refresh:is(#mangaHome, #mangaHome *) { font: inherit; font-size: .75rem; }
+.v35 :is(#settingsBody, #settingsPaneBody):is(#mangaHome, #mangaHome *) { padding-top: 8px; }
+.v35 .dock.brand-dock .nav .icon:is(#mangaHome, #mangaHome *) { margin: 0; }
+.v35 .brand-dock .dock-opt-label small:is(#mangaHome, #mangaHome *) { font-size: 14px; font-weight: 700; }
+.v35 .drawer .drawer-me small:is(#mangaHome, #mangaHome *) { font-size: 12.5px; }
+.v35 .majlis-copy p:is(#mangaHome, #mangaHome *) { font-size: 10.5px; margin: 4px 0 0; }
+.v35 .majlis-copy p:is(#mangaHome, #mangaHome *) { font-size: 10.5px; margin: 4px 0 0; }
+.v35 .majlis-title-wrap span:is(#mangaHome, #mangaHome *) { font-size: 10px; margin-top: 4px; }
+.v35 .majlis-member img:is(#mangaHome, #mangaHome *) { border-radius: 50%; }
+.v35 .majlis-member span:is(#mangaHome, #mangaHome *) { font-size: 8px; margin-top: 2px; }
+.v35 .majlis-card .majlis-copy p:is(#mangaHome, #mangaHome *) { font-size: 10.5px; }
+.v35 .majlis-stack img:is(#mangaHome, #mangaHome *) { border-radius: 50%; margin-left: -13px; }
+.v35 .majlis-stack img:first-child:is(#mangaHome, #mangaHome *) { margin-left: 0; }
+.v35 .majlis-heading span:is(#mangaHome, #mangaHome *) { font-size: 10px; margin-top: 4px; }
+.v35 .majlis-member img:is(#mangaHome, #mangaHome *) { border-radius: 50%; }
+.v35 .majlis-member span:is(#mangaHome, #mangaHome *) { font-size: 8px; margin-top: 2px; }
+.v35 .majlis-work-copy span:is(#mangaHome, #mangaHome *) { font-size: 9px; margin-top: 5px; line-height: 1.45; }
+.v35 .majlis-sheet-info h3:is(#mangaHome, #mangaHome *) { font-size: 17px; margin: 2px 0 6px; }
+.v35 .majlis-member-status i:is(#mangaHome, #mangaHome *) { border-radius: 50%; }
+.v35 .an-rail-head h2:is(#mangaHome, #mangaHome *) { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25; }
+.v35 .an-card-score b:is(#mangaHome, #mangaHome *) { font-weight: 600; }
+.v35 .ah-cover > b:is(#mangaHome, #mangaHome *) { margin-top: 9px; font-size: 13px; font-weight: 800; }
+.v35 .ah-cw-bar > i:is(#mangaHome, #mangaHome *) { border-radius: 2px; }
+.v35 .ah-cw-name > b:is(#mangaHome, #mangaHome *) { font-size: 14.5px; font-weight: 700; }
+.v35 .ah-day > b:is(#mangaHome, #mangaHome *) { font-size: 14px; font-weight: 700; }
+.v35 .ah-day > small:is(#mangaHome, #mangaHome *) { font-size: 11.5px; }
+.v35 .ah-day.on:is(#mangaHome, #mangaHome *)::after { border-radius: 2px; }
+.v35 .ah-row-tm > b:is(#mangaHome, #mangaHome *) { font-size: 16px; font-weight: 800; line-height: 1.1; }
+.v35 .ah-row-tm > small:is(#mangaHome, #mangaHome *) { font-size: 11px; }
+.v35 .ah-row-tx > b:is(#mangaHome, #mangaHome *) { font-size: 14px; font-weight: 700; line-height: 1.4; }
+.v35 .ah-row-tx > small:is(#mangaHome, #mangaHome *) { margin-top: 2px; font-size: 12px; }
+.v35 .cn-facts > span + span:not(.cn-imdb):is(#mangaHome, #mangaHome *)::before, .v35 .cn-facts > .cn-imdb + span:is(#mangaHome, #mangaHome *)::before { margin-inline-end: 12px; border-radius: 50%; }
+.v35 .cn-imdb b:is(#mangaHome, #mangaHome *) { padding: 1px 4px; border-radius: 3px; font-size: 10px; font-weight: 900; letter-spacing: 0.2px; }
+.v35 .cn-imdb span:is(#mangaHome, #mangaHome *) { font-weight: 700; }
+.v35 .cn-rail-head h2:is(#mangaHome, #mangaHome *) { margin: 0; font-size: 19px; font-weight: 800; }
+.v35 .cn-chart-copy b:is(#mangaHome, #mangaHome *) { font-size: 14px; }
+.v35 .cn-chart-copy span:is(#mangaHome, #mangaHome *) { font-size: 12px; }
+.v35 .cn-genre b:is(#mangaHome, #mangaHome *) { font-size: 16px; font-weight: 800; }
+.v35 .ss-tab.on:is(#mangaHome, #mangaHome *)::after { border-radius: 2px; }
+.v35 .hero-kicker:is(#mangaHome, #mangaHome *) { font-size: var(--fs-caption); font-weight: 700; }
+.v35 .hero-name:is(#mangaHome, #mangaHome *) { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 800; letter-spacing: -0.2px; }
+.v35 .shortcuts:is(#mangaHome, #mangaHome *) { margin: 22px var(--gutter) 0; }
+.v35 .shortcut:is(#mangaHome, #mangaHome *) { gap: 8px; padding: 12px 0; font: inherit; }
+.v35 .shortcut:nth-child(odd):is(#mangaHome, #mangaHome *) { padding-inline-end: 12px; }
+.v35 .shortcut:nth-child(even):is(#mangaHome, #mangaHome *) { padding-inline-start: 12px; }
+.v35 .shortcut-cover:is(#mangaHome, #mangaHome *) { border-radius: 3px; }
+.v35 .shortcut-text:is(#mangaHome, #mangaHome *) { gap: 2px; }
+.v35 .shortcut-label:is(#mangaHome, #mangaHome *) { font-size: 13.5px; font-weight: 800; }
+.v35 .shortcut-sub:is(#mangaHome, #mangaHome *) { font-size: 11px; }
+.v35 #homeSections .section:is(#mangaHome, #mangaHome *) { padding-top: 34px; }
+.v35 #homeSections .section-head:is(#mangaHome, #mangaHome *) { margin-bottom: 14px; }
+.v35 .section-titles:is(#mangaHome, #mangaHome *) { gap: 5px; }
+.v35 .section-eyebrow:is(#mangaHome, #mangaHome *) { gap: 8px; font-size: 10px; font-weight: 800; letter-spacing: 2.4px; line-height: 1; }
+.v35 #homeSections .section-head h2:is(#mangaHome, #mangaHome *) { font-size: 22px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.2; }
+.v35 #homeSections .card-strip--covers:is(#mangaHome, #mangaHome *) { gap: 12px; }
+.v35 .card-strip--resume:is(#mangaHome, #mangaHome *) { gap: 10px; }
+.v35 .card-strip--resume .work-card:is(#mangaHome, #mangaHome *) { column-gap: 12px; padding: 10px; padding-inline-end: 14px; border-radius: var(--m-r); }
+.v35 .card-strip--resume .work-title:is(#mangaHome, #mangaHome *) { margin-top: 2px; font-size: 14px; font-weight: 700; }
+.v35 .card-strip--resume .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 3px; }
+.v35 .card-strip--resume .work-card:is(#mangaHome, #mangaHome *)::after { font-size: 12px; font-weight: 700; padding-bottom: 1px; }
+.v35 .card-strip--chart:is(#mangaHome, #mangaHome *) { gap: 0 18px; }
+.v35 .card-strip--chart .work-card:is(#mangaHome, #mangaHome *) { column-gap: 12px; padding: 9px 0; }
+.v35 .card-strip--chart .work-card:is(#mangaHome, #mangaHome *)::before { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+.v35 .card-strip--chart .work-title:is(#mangaHome, #mangaHome *) { margin-top: 0; font-size: 13.5px; font-weight: 700; }
+.v35 .card-strip--grid:is(#mangaHome, #mangaHome *) { gap: 18px 10px; }
+.v35 .poster:is(#mangaHome, #mangaHome *) { border-radius: var(--m-r); }
+.v35 .work-title:is(#mangaHome, #mangaHome *) { margin-top: 9px; font-weight: 650; }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid):not(.up-feed):is(#mangaHome, #mangaHome *) { gap: 18px 12px; }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .poster:is(#mangaHome, #mangaHome *) { border-radius: 10px; }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-title:is(#mangaHome, #mangaHome *) { margin-top: 8px; font-size: 13.5px; font-weight: 700; line-height: 1.35; }
+.v35[data-section='manga'] :is(#discoverGrid, #searchGrid, #collectionGrid) .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 3px; font-size: 12px; }
+@media (max-width: 370px) { .v35 .hero-name:is(#mangaHome, #mangaHome *) { font-size: 18px; } }
+@media (max-width: 370px) { .v35 .shortcut-label:is(#mangaHome, #mangaHome *) { font-size: 13px; } }
+.v35 #mangaHome .mg-hero:is(#mangaHome, #mangaHome *) { margin-top: calc(-1 * (var(--top-h) + var(--safe-top))); padding-top: calc(var(--top-h) + var(--safe-top) + 8px); }
+.v35 .mg-cover:is(#mangaHome, #mangaHome *) { padding: 0; border-radius: 12px; }
+.v35 .mg-copy:is(#mangaHome, #mangaHome *) { padding: 16px var(--gutter) 0; }
+.v35 .mg-copy .hero-kicker:is(#mangaHome, #mangaHome *) { font-size: 13px; font-weight: 500; }
+.v35 .mg-hero .mg-copy .hero-name:is(#mangaHome, #mangaHome *) { margin-top: 6px; font-size: 22px; font-weight: 800; line-height: 1.3; }
+.v35 .mg-acts:is(#mangaHome, #mangaHome *) { gap: 10px; margin-top: 14px; }
+.v35 .mg-acts .btn:is(#mangaHome, #mangaHome *) { border-radius: 22px; padding: 0 20px; font-size: 14.5px; font-weight: 800; }
+.v35 #mangaHome .section-head h2:is(#mangaHome, #mangaHome *), .v35 .mg-browse h2:is(#mangaHome, #mangaHome *) { font-size: 19px; font-weight: 800; line-height: 1.2; }
+.v35 #mangaHome #homeSections .section:is(#mangaHome, #mangaHome *) { padding-top: 34px; }
+.v35 #mangaHome #homeSections .section-head:is(#mangaHome, #mangaHome *) { margin-bottom: 12px; }
+.v35 .mg-browse:is(#mangaHome, #mangaHome *) { padding: 34px var(--gutter) 0; }
+.v35 .mg-browse .section-head:is(#mangaHome, #mangaHome *) { margin-bottom: 12px; padding-inline: 0; }
+.v35 #mangaHome .shortcuts:is(#mangaHome, #mangaHome *) { margin: 0; gap: 10px; }
+.v35 #mangaHome .shortcut:is(#mangaHome, #mangaHome *), .v35 #mangaHome .shortcut:nth-child(odd):is(#mangaHome, #mangaHome *), .v35 #mangaHome .shortcut:nth-child(even):is(#mangaHome, #mangaHome *) { padding: 12px; border-radius: 14px; }
+.v35 #mangaHome .shortcut-cover:is(#mangaHome, #mangaHome *) { border-radius: 5px; }
+.v35 #mangaHome .shortcut-text:is(#mangaHome, #mangaHome *) { gap: 1px; }
+.v35 #mangaHome .shortcut-label:is(#mangaHome, #mangaHome *) { font-size: 15px; font-weight: 800; }
+.v35 #mangaHome .shortcut-sub:is(#mangaHome, #mangaHome *) { font-size: 11.5px; font-weight: 500; }
+.v35 #mangaHome .card-strip--resume:is(#mangaHome, #mangaHome *) { gap: 12px; }
+.v35 #mangaHome .card-strip--resume .work-card:is(#mangaHome, #mangaHome *) { column-gap: 12px; padding: 10px; border-radius: 16px; }
+.v35 #mangaHome .card-strip--resume .poster:is(#mangaHome, #mangaHome *) { border-radius: 10px; }
+.v35 #mangaHome .card-strip--resume .work-title:is(#mangaHome, #mangaHome *) { margin-top: 2px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.v35 #mangaHome .card-strip--resume .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 4px; font-weight: 700; font-size: 12.5px; }
+.v35 #mangaHome .card-strip--resume .work-when:is(#mangaHome, #mangaHome *) { font-size: 11.5px; }
+.v35 #mangaHome .card-strip--chart:is(#mangaHome, #mangaHome *) { gap: 12px 14px; }
+.v35 #mangaHome .card-strip--chart .work-card:is(#mangaHome, #mangaHome *) { column-gap: 12px; padding: 0; }
+.v35 #mangaHome .card-strip--chart .work-card:is(#mangaHome, #mangaHome *)::before { font-size: 15px; }
+.v35 #mangaHome .card-strip--chart .poster:is(#mangaHome, #mangaHome *) { border-radius: 8px; }
+.v35 #mangaHome .card-strip--chart .work-title:is(#mangaHome, #mangaHome *) { margin-top: 0; font-size: 14px; font-weight: 700; }
+.v35 #mangaHome .card-strip--chart .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 2px; font-size: 12px; }
+.v35 #mangaHome .card-strip--grid:is(#mangaHome, #mangaHome *) { gap: 14px; }
+.v35 #mangaHome .card-strip--grid .work-card:is(#mangaHome, #mangaHome *) { column-gap: 12px; }
+.v35 #mangaHome .card-strip--grid .poster:is(#mangaHome, #mangaHome *) { border-radius: 9px; }
+.v35 #mangaHome .card-strip--grid .work-title:is(#mangaHome, #mangaHome *) { margin-top: 0; font-size: 14.5px; font-weight: 700; }
+.v35 #mangaHome .card-strip--grid .work-meta:is(#mangaHome, #mangaHome *) { gap: 10px; margin-top: 7px; padding-bottom: 12px; font-size: 12.5px; }
+.v35 #mangaHome .card-strip--grid .work-meta-main:is(#mangaHome, #mangaHome *)::before { border-radius: 50%; margin-inline-end: 7px; }
+.v35 #mangaHome .card-strip--grid .work-meta-when:is(#mangaHome, #mangaHome *) { font-size: 11.5px; }
+.v35 #mangaHome .mg-pick:is(#mangaHome, #mangaHome *) { gap: 14px; margin: 34px var(--gutter) 0; padding: 18px !important; border-radius: 18px; }
+.v35 .mg-pick-cover:is(#mangaHome, #mangaHome *) { border-radius: 9px; }
+.v35 .mg-pick-copy small:is(#mangaHome, #mangaHome *) { font-weight: 700; font-size: 12px; }
+.v35 .mg-pick-copy h3:is(#mangaHome, #mangaHome *) { font-size: 20px; font-weight: 800; line-height: 1.3; margin-top: 4px; }
+.v35 .mg-pick-copy p:is(#mangaHome, #mangaHome *) { font-size: 12.5px; margin-top: 6px; }
+.v35 .mg-pick-copy .btn:is(#mangaHome, #mangaHome *) { margin-top: 12px; border-radius: 19px; padding: 0 18px; }
+.v35 .mg-hero .mg-acts .mg-read:is(#mangaHome, #mangaHome *) { gap: 8px; padding: 0 14px; border-radius: 22px; font: inherit; font-size: 15.5px; font-weight: 800; letter-spacing: 0.2px; }
+.v35 .mg-hero .mg-acts .mg-read:is(#mangaHome, #mangaHome *) { padding: 0 30px; }
+.v35 .mg-hero .mg-acts .mg-read svg:is(#mangaHome, #mangaHome *) { margin-top: -6px; }
+.v35 #mangaHome .shortcut-label:is(#mangaHome, #mangaHome *) { font-size: 14px; }
+.v35 :is(#settingsBody, #settingsPaneBody):is(#mangaHome, #mangaHome *) { padding-inline: 16px; }
+.v35 .uv-art:is(#mangaHome, #mangaHome *) { border-radius: var(--uv-r); }
+.v35 .uv-art:is(#mangaHome, #mangaHome *) { border-radius: 14px; }
+.v35 .uv-art:is(#mangaHome, #mangaHome *)::after { border-radius: inherit; }
+.v35 .uv-art:is(#mangaHome, #mangaHome *) { border-radius: var(--uv-r); }
+.v35 .uv-door-cv:is(#mangaHome, #mangaHome *) { border-radius: 4px; }
+.v35 .uv-rv-art:is(#mangaHome, #mangaHome *) { border-radius: 10px; }
+.v35 .ul-shelf.on:is(#mangaHome, #mangaHome *) { font-weight: 800; }
+.v35 .ul-recent-art:is(#mangaHome, #mangaHome *) { border-radius: var(--ul-r); }
+.v35 .ul-art:is(#mangaHome, #mangaHome *) { border-radius: var(--ul-r); }
+.v35 .ul-art:is(#mangaHome, #mangaHome *), .v35 .ul-recent-art:is(#mangaHome, #mangaHome *) { border-radius: 12px; }
+.us-art:is(#mangaHome, #mangaHome *) { border-radius: 12px; }
+.v35.v35 :is(.poster, .an-poster, .cn-poster-art, .cn-wide-art, .uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .up-art, .an-hc-poster, .ah-cw-poster, .uv-slot-art, .an-slot-art):is(#mangaHome, #mangaHome *) { border-radius: var(--card-r); }
+.v35.v35 :is(.ad-trend-cover, .us-rank-art, .uv-door-cv, .uv-ar-img, .rv-cover):is(#mangaHome, #mangaHome *) { border-radius: var(--card-r-sm); }
+.v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .cn-poster-art, .up-art):is(#mangaHome, #mangaHome *)::after { border-radius: inherit; }
+.v35.v35 :is(.work-title, .an-card-title, .cn-poster-title, .uv-t1, .ul-title, .us-t1, .up-title, .uv-rv-t, .uv-slot-title):is(#mangaHome, #mangaHome *) { font-size: var(--card-title-size); line-height: var(--card-title-line); font-weight: 700; }
+.v35.v35 :is(.work-meta, .cn-poster-meta, .uv-t2, .ul-sub, .us-t2, .uv-rv-s, .up-meta):is(#mangaHome, #mangaHome *) { font-size: var(--card-sub-size); line-height: var(--card-sub-line); }
+.v35.v35 :is(#unifiedLibrary, #unifiedDiscover):is(#mangaHome, #mangaHome *) { padding-inline: 0; }
+.v35 .mg-sources:is(#mangaHome, #mangaHome *) { gap: 24px; padding-inline: var(--gutter, 16px); }
+.v35 .mg-sources__list:is(#mangaHome, #mangaHome *) { gap: 26px; }
+.v35 .mg-src:is(#mangaHome, #mangaHome *) { gap: 12px; }
+.v35 .mg-src__head:is(#mangaHome, #mangaHome *) { gap: 10px; }
+.v35 .mg-src__id:is(#mangaHome, #mangaHome *) { gap: 10px; }
+.v35 .mg-src__rank:is(#mangaHome, #mangaHome *) { font-size: 32px; line-height: 0.82; font-weight: 800; letter-spacing: -1.5px; }
+.v35 .mg-src__icon:is(#mangaHome, #mangaHome *) { border-radius: var(--card-r-sm); }
+.v35 .mg-src__icon--txt:is(#mangaHome, #mangaHome *) { font-size: 11.5px; font-weight: 800; }
+.v35 .mg-src__name:is(#mangaHome, #mangaHome *) { font-size: 15px; font-weight: 700; }
+.v35 .mg-src__covers:is(#mangaHome, #mangaHome *) { gap: 8px; }
+.v35 .mg-src__cover:is(#mangaHome, #mangaHome *) { padding: 0; margin: 0; border-radius: var(--card-r); }
+.v35 .mg-src__cover:is(#mangaHome, #mangaHome *)::after { border-radius: inherit; }
+.v35 .mg-sources__all:is(#mangaHome, #mangaHome *) { font: inherit; font-size: 13.5px; font-weight: 700; padding: 12px 16px; border-radius: var(--card-r); }
+.v35 .mg-hero .mg-acts:is(#mangaHome, #mangaHome *) { gap: 10px; margin-top: 16px; }
+.v35 .mg-hero .mg-acts .mg-read:is(#mangaHome, #mangaHome *) { gap: 9px; margin: 0; padding: 0 24px; border-radius: var(--hl-r); font-size: 16px; font-weight: 800; letter-spacing: 0; }
+.v35 .mg-hero .mg-acts .mg-read svg:is(#mangaHome, #mangaHome *) { margin: 0; }
+.v35 .hl-side:is(#mangaHome, #mangaHome *) { padding: 0; border-radius: var(--hl-r); }
+.v35 .ah-hero .ah-meta > span + span:is(#mangaHome, #mangaHome *)::before, .v35 .cn-bill .cn-facts > span + span:is(#mangaHome, #mangaHome *)::before { margin-inline: 8px; }
+.v35 :is(.mg-copy:not(.flow-lines), .mg-lines):is(#mangaHome, #mangaHome *) { gap: 6px; }
+.v35 .mg-hero .mg-copy .hero-name:is(#mangaHome, #mangaHome *) { margin: 0; font-size: 26px; }
+.v35 .mg-copy .hero-kicker:is(#mangaHome, #mangaHome *) { font-size: 13.5px; font-weight: 600; }
+.v35 .mg-hero .mg-acts:is(#mangaHome, #mangaHome *) { margin-top: 10px; }
+.v35[data-home-style='cinematic'] .hl-dots:is(#mangaHome, #mangaHome *) { margin: 14px auto 0; }
+.v35[data-home-style='cinematic'] .cn-bill > .hl-dots:is(#mangaHome, #mangaHome *) { margin: 0 auto; }
+.v35 .cn-poster-rate b:is(#mangaHome, #mangaHome *) { font-weight: 600; }
+.v35 .cn-poster-meta--event b:is(#mangaHome, #mangaHome *) { font-weight: 700; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-card:is(#mangaHome, #mangaHome *) { column-gap: 14px; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-title:is(#mangaHome, #mangaHome *) { margin-top: 0; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-when:is(#mangaHome, #mangaHome *) { margin-top: 4px; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-go:is(#mangaHome, #mangaHome *) { border-radius: 50%; }
+.v35 #mangaHome.hs-on .card-strip--chart .work-card:is(#mangaHome, #mangaHome *)::before, .v35 #mangaHome.hs-on .card-strip--chart .work-card:nth-child(-n + 3):is(#mangaHome, #mangaHome *)::before { font-size: 30px; font-weight: 300; line-height: 1; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 5px; padding-bottom: 0; }
+.v35 .hr-strip:is(#mangaHome, #mangaHome *) { gap: 12px; padding-inline: var(--gutter); }
+.v35 .sheet h3:is(#mangaHome, #mangaHome *) { font-size: 23px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.35; }
+.v35 .sheet > div > p:is(#mangaHome, #mangaHome *), .v35 .sheet > p:is(#mangaHome, #mangaHome *) { font-size: 14.5px; font-weight: 500; line-height: 1.7; }
+.v35 .sheet .btn:is(#mangaHome, #mangaHome *) { border-radius: 25px; font-size: 15.5px; font-weight: 800; }
+.v35 :is(#mangaHome, #animeHome, #cinemaHome):is(#mangaHome, #mangaHome *) { --hs-g: var(--gutter, 16px); --hs-r: 14px; }
+.v35.v35 #mangaHome.hs-on :is(.section-head h2, .mg-browse h2):is(#mangaHome, #mangaHome *) { font-size: 25px; font-weight: 800; letter-spacing: 0; line-height: 1.25; }
+.v35 #mangaHome.hs-on #homeSections .section:is(#mangaHome, #mangaHome *) { padding-top: 52px; }
+.v35 .hs-facts > * + *:is(#mangaHome, #mangaHome *)::before { margin-inline: 7px; font-weight: 400; }
+.v35 #mangaHome.hs-on .card-strip--lead:is(#mangaHome, #mangaHome *) { padding: 0; margin-bottom: 18px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-card:is(#mangaHome, #mangaHome *) { column-gap: 22px; padding: 30px var(--hs-g); }
+.v35 #mangaHome.hs-on .card-strip--lead .poster:is(#mangaHome, #mangaHome *) { border-radius: 4px 12px 12px 4px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-card-frame:is(#mangaHome, #mangaHome *)::before { border-radius: 2px 0 0 2px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-title:is(#mangaHome, #mangaHome *) { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 800; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-meta:is(#mangaHome, #mangaHome *) { margin-top: 8px; font-size: 14px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-when:is(#mangaHome, #mangaHome *) { margin-top: 6px; font-size: 13px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-go:is(#mangaHome, #mangaHome *) { gap: 9px; padding: 0 22px; margin-top: 16px; border-radius: 23px; }
+.v35 #mangaHome.hs-on .card-strip--lead .work-go:is(#mangaHome, #mangaHome *)::after { font-size: 15px; font-weight: 800; }
+.v35 #mangaHome.hs-on .shortcuts:is(#mangaHome, #mangaHome *) { gap: 10px; }
+.v35.v35 #mangaHome.hs-on .shortcut:is(#mangaHome, #mangaHome *) { padding: 0 14px 12px; border-radius: var(--hs-r); }
+.v35.v35 #mangaHome.hs-on .shortcut-cover:is(#mangaHome, #mangaHome *) { border-radius: 0; }
+.v35.v35 #mangaHome.hs-on .shortcut-text b:is(#mangaHome, #mangaHome *), .v35.v35 #mangaHome.hs-on .shortcut-label:is(#mangaHome, #mangaHome *) { font-size: 18px; font-weight: 800; }
+.v35.v35 #mangaHome.hs-on .shortcut-sub:is(#mangaHome, #mangaHome *) { font-size: 12.5px; }
+.v35 #mangaHome.hs-on .card-strip--grid:is(#mangaHome, #mangaHome *) { gap: 0; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-card:is(#mangaHome, #mangaHome *) { column-gap: 16px; padding: 12px 0; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-title:is(#mangaHome, #mangaHome *) { font-size: 16px; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-meta-when:is(#mangaHome, #mangaHome *) { margin-top: 5px; font-size: 13px; font-weight: 500; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-meta-main:is(#mangaHome, #mangaHome *) { gap: 2px; font-size: 12px; font-weight: 600; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-no:is(#mangaHome, #mangaHome *) { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
+.v35 .work-faces > * + *:is(#mangaHome, #mangaHome *) { margin-right: -9px; }
+.v35 .hs-on .work-card-frame:has(> .work-faces):is(#mangaHome, #mangaHome *) { margin-bottom: 12px; }
+.v35 .work-faces > .avatar-letter:is(#mangaHome, #mangaHome *) { font-size: 12px; }
+.v35 .dw :is(button, input):is(#mangaHome, #mangaHome *) { font: inherit; }
+.v35 .dw button:is(#mangaHome, #mangaHome *) { padding: 0; }
+.v35 .dw :is(h1, h2, h3, p):is(#mangaHome, #mangaHome *) { margin: 0; }
+.v35 .dw [data-kind='anime']:is(#mangaHome, #mangaHome *) { --dw-r: 16px; }
+.v35 .dw [data-kind='manga']:is(#mangaHome, #mangaHome *) { --dw-r: 9px; }
+.v35 .dw [data-kind='cinema']:is(#mangaHome, #mangaHome *) { --dw-r: 6px; }
+.v35 .dw .dw-n.on:is(#mangaHome, #mangaHome *) { font-weight: 800; }
+}

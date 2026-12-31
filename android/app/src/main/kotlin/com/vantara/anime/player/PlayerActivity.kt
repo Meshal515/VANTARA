@@ -1191,6 +1191,7 @@ class PlayerActivity : Activity() {
                 source = { CandidateMediaSources.create(c, playbackDataSourceFactory(c, measured = false, preview = true), false, "${c.id}|preview").mediaSource },
                 torrent = c.url.startsWith("vantara-torrent:"),
                 localFile = file,
+                identity = { duration -> if (clip != null) null else PreviewShelf.key(launch.section, launch.ref(), null, "$episode|${launch.subtitleIdentity.orEmpty()}", duration) },
             )
         }
         externalAudioUrls = media.externalAudioUrls
@@ -2920,11 +2921,6 @@ class PlayerActivity : Activity() {
             if (!isMovie()) body.addView(sheetRow("الحلقة التالية", nextText(play.next), leading = glyphView(Glyph.Kind.EPISODES)) { showNextDelay() })
             if (together == null) body.addView(sheetRow("مؤقت النوم", sleepTimer.leftMinutes?.let { "بقي $it دقيقة" } ?: napName(sleepTimer.choice), leading = glyphView(Glyph.Kind.SLEEP)) { showSleep() })
             body.addView(sheetRow("قفل الشاشة", "يمنع اللمس العارض أثناء المشاهدة", leading = glyphView(Glyph.Kind.LOCK)) { sheet.close(); setLocked(true) })
-            val warmOn = settings.getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false)
-            body.addView(sheetRow("تسخين كامل على باقة الجوال", "قبل التشغيل: أول قطعة ونهاية الملف حتى 16MB لكل خيار. على Wi-Fi يعمل دائمًا", leading = glyphView(Glyph.Kind.SAVE), trailing = if (warmOn) check() else null, selected = warmOn) {
-                settings.edit().putBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, !warmOn).apply()
-                sheet.refresh()
-            })
             if (BuildConfig.DEBUG) {
                 // الخيار B: مفتاح Debug للرجوع إلى الوضع الموثق؛ Stable مفعّل مع التعافي عند فشل التحقق
                 val turboOn = settings.getBoolean(com.vantara.addons.torrent.TurboRead.PREF, true)
