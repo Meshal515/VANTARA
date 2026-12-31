@@ -21,6 +21,7 @@ import {
 import { openAddAccount, verifyLocalPin } from './add-account.js';
 import { DEVICE_BADGE_SVG, LOCK_SVG, el, mountGateCarousel } from './gate-carousel.js';
 import { ICON, button, choiceRow, faceNode, initialOf, openWindow, revealToggle, windowHead } from './entry-ui.js';
+import { DUR, EASE, run } from '../v35/motion-system.js';
 import { countLabel } from '../v35/plural.js';
 import { requestNumber } from '../lib/request-number.js';
 import { pinPad } from './pin-pad.js';
@@ -343,7 +344,15 @@ export async function screenAccounts({
       shown.enter.disabled = false;
       shown.enter.onclick = () => void onLocal();
     }, 6000)];
-    return { done() { over = true; timers.forEach(clearTimeout); shown?.teardown?.(); shown = null; return () => {}; } };
+    return { done() {
+      over = true;
+      timers.forEach(clearTimeout);
+      // الوجوه وصلت بعد أن رأى «نفتح الخادم…»: ما يحل محلها يظهر بتلاشٍ، لا يقفز مكانها
+      if (shown) queueMicrotask(() => { const inner = document.querySelector('.gate .gate__inner'); if (inner) run(inner, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'backwards' }); });
+      shown?.teardown?.();
+      shown = null;
+      return () => {};
+    } };
   }
 
   // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
