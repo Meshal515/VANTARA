@@ -13,6 +13,7 @@ import { mangaMetadata } from './manga-meta.js';
 import { isRemovedAny } from './removed-works.js';
 import { isPartName } from './work-evidence.js';
 import { storageFor } from './roomy-storage.js';
+import { KIND_FACES, mangaKindSpecs } from './manga-kinds.js';
 
 export const FEED_KEY = 'vantara.discover.feed.v1';
 export const RELATED_KEY = 'vantara.discover.related.v1';
@@ -265,6 +266,20 @@ export function faceOf(feed, world, genre) {
   return src ? { src, at } : null;
 }
 
+const KIND_KEY = 'vantara.discover.kinds.v1', KIND_TTL = 30 * 86_400_000;
+let kindAsk = null;
+/** مشاهد أنواع المانجا الرسمية: طلب واحد في الشهر لكلها، ويُرجع المحفوظ إن تعذّر. `{ [رقم العمل]: رابط }` */
+export function kindScenes({ storage = storageFor(KIND_KEY), now = Date.now(), ...opts } = {}) {
+  const kept = readStore(storage, KIND_KEY);
+  if (kept?.at && now - kept.at < KIND_TTL && KIND_FACES.every((id) => id in kept.art)) return Promise.resolve(kept.art);
+  kindAsk ??= gql('query($ids:[Int]){Page(perPage:50){media(id_in:$ids){id bannerImage}}}', { ids: [...new Set(KIND_FACES)] }, { ...opts, priority: 'background' }).then((d) => {
+    const got = new Map((d.Page?.media ?? []).map((m) => [m.id, officialArt(m.bannerImage)])), art = Object.fromEntries(KIND_FACES.map((id) => [id, got.get(id) ?? kept?.art?.[id] ?? null]));
+    writeStore(storage, KIND_KEY, { at: now, art });
+    return art;
+  }).catch(() => kept?.art ?? {}).finally(() => { kindAsk = null; });
+  return kindAsk;
+}
+
 /** ما يعرضه عالم: القوائم نفسها لكل العوالم، و«الكل» منسوج منها. */
 export function worldOf(feed, world) {
   const f = (k) => feed?.[k] ?? [];
@@ -287,6 +302,7 @@ export function catalogSpecs(now = new Date()) {
     { key: 'manga.korean', from: 'mKr', title: 'مانهوا كورية', note: 'ملوّنة وتُقرأ نزولًا', world: 'manga', filters: { country: 'KR' } },
     { key: 'manga.done', from: 'mDone', title: 'مكتملة للنهاية', note: 'تقرؤها بلا انتظار', world: 'manga', filters: { status: 'FINISHED' } },
     { key: 'manga.gems', from: 'mGems', title: 'كنوز مانجا', note: 'تقييم عالٍ وقليل من يعرفها', world: 'manga', sort: 'score', filters: { popMax: 25_000, popMin: 5000 } },
+    ...mangaKindSpecs(),
     { key: 'cinema.newMovies', from: 'newMovies', title: `أفلام ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'movie', sort: 'newest' },
     { key: 'cinema.newSeries', from: 'newSeries', title: `مسلسلات ${year}`, note: 'جديد هذه السنة', world: 'cinema', type: 'series', sort: 'newest' },
     { key: 'cinema.topMovies', from: 'topMovies', title: 'أفلام القمة', note: 'أعلى المشهور تقييمًا على IMDb', world: 'cinema', type: 'movie', sort: 'score' },
@@ -298,22 +314,25 @@ const FRONT = ['anime.season', 'cinema.newMovies', 'manga.korean', 'anime.gems',
 export function catalogsOf(feed, world, now = new Date()) {
   const all = catalogSpecs(now);
   const pick = world === 'all' ? FRONT.map((k) => all.find((c) => c.key === k)) : all.filter((c) => c.world === world);
-  return pick.map(({ from, ...c }) => ({ ...c, items: feed?.[from] })).filter((c) => c.items?.length >= 3);
+  return pick.filter((c) => c.from).map(({ from, ...c }) => ({ ...c, items: feed?.[from] })).filter((c) => c.items?.length >= 3);
 }
 
 // ───── صفحة تصنيف أو كتالوج: بلا نهاية ─────
 const TAGS = { Isekai: 'Isekai', 'Martial Arts': 'Martial Arts', Historical: 'Historical', 'School Life': 'School' };
 const SORTS = { popular: 'POPULARITY_DESC', trending: 'TRENDING_DESC', score: 'SCORE_DESC', newest: 'START_DATE_DESC' };
-const BROWSE_QUERY = `query($page:Int,$type:MediaType,$genres:[String],$tags:[String],$sort:[MediaSort],$status:MediaStatus,$format:MediaFormat,$notNovel:MediaFormat,$season:MediaSeason,$year:Int,$after:FuzzyDateInt,$before:FuzzyDateInt,$minScore:Int,$popMin:Int,$popMax:Int,$epMax:Int,$country:CountryCode){
-Page(page:$page,perPage:30){pageInfo{hasNextPage} media(type:$type,isAdult:false,genre_in:$genres,tag_in:$tags,sort:$sort,status:$status,format:$format,format_not:$notNovel,season:$season,seasonYear:$year,startDate_greater:$after,startDate_lesser:$before,averageScore_greater:$minScore,popularity_greater:$popMin,popularity_lesser:$popMax,episodes_lesser:$epMax,countryOfOrigin:$country){${MEDIA}}}}`;
+const BROWSE_QUERY = `query($page:Int,$type:MediaType,$genres:[String],$tags:[String],$sort:[MediaSort],$status:MediaStatus,$format:MediaFormat,$notNovel:MediaFormat,$season:MediaSeason,$year:Int,$after:FuzzyDateInt,$before:FuzzyDateInt,$minScore:Int,$popMin:Int,$popMax:Int,$epMax:Int,$country:CountryCode,$rank:Int,$noTags:[String]){
+Page(page:$page,perPage:30){pageInfo{hasNextPage} media(type:$type,isAdult:false,genre_in:$genres,tag_in:$tags,tag_not_in:$noTags,minimumTagRank:$rank,sort:$sort,status:$status,format:$format,format_not:$notNovel,season:$season,seasonYear:$year,startDate_greater:$after,startDate_lesser:$before,averageScore_greater:$minScore,popularity_greater:$popMin,popularity_lesser:$popMax,episodes_lesser:$epMax,countryOfOrigin:$country){${MEDIA}}}}`;
 
+const NOT_FOR_ALL = ["Boys' Love", 'Yuri', "Teens' Love", 'Ero Guro', 'Incest', 'Nudity'];
 /** متغيّرات طلب AniList من وصف القائمة. ما لم يُختر لا يُرسل. */
 export function browseVars(spec, page = 1) {
   const f = spec.filters ?? {};
   const manga = spec.world === 'manga';
   const genres = f.genres ?? (spec.genre ? [spec.genre] : []);
   const vars = {
-    page, type: manga ? 'MANGA' : 'ANIME', genres: genres.filter((g) => !TAGS[g]), tags: genres.filter((g) => TAGS[g]).map((g) => TAGS[g]),
+    page, type: manga ? 'MANGA' : 'ANIME', genres: genres.filter((g) => !TAGS[g]), tags: [...(f.tags ?? []), ...genres.filter((g) => TAGS[g]).map((g) => TAGS[g])],
+    // نوع من أنواعنا: وسمه قوي فيه، وبلا ما لا يناسب الجميع
+    ...(f.tags && { rank: 60, noTags: NOT_FOR_ALL }),
     sort: [SORTS[spec.sort] ?? SORTS.popular], status: f.status, format: f.format, notNovel: manga && !f.format ? 'NOVEL' : undefined,
     season: f.season, year: f.season ? f.year : undefined,
     after: !f.season && f.yearFrom ? f.yearFrom * 10_000 : undefined, before: !f.season && f.yearTo ? (f.yearTo + 1) * 10_000 : undefined,

@@ -101,7 +101,8 @@ import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platfor
 import { parsePassport, restorePassport, summary as backupSummary } from '../lib/backup.js';
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
-import { refreshHomeLooks } from './home-look.js';
+import { mountHomeDepth, refreshHomeLooks } from './home-look.js';
+import { createMangaScene } from './shell/manga-scene.js';
 import { openSure } from './sure.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
@@ -868,10 +869,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function heroCoverNode() { return mangaBannerSection().heroCoverNode.apply(this, arguments); }
   function heroPosition() { return mangaBannerSection().heroPosition.apply(this, arguments); }
   function restartHero() { return mangaBannerSection().restartHero.apply(this, arguments); }
+  let mangaScene = null;
   function renderHero() {
     const items = state.heroItems;
     if (!items.length) return renderHeroFallback();
     q('hero').classList.remove('mg-hero--empty');
+    if (homeStyleOf(undefined, 'manga') === 'scene') {
+      mangaScene ??= createMangaScene({ el, hero: q('hero'), titleOf, mountImage, openWork, factsOf: (w) => mangaBannerSection().factsOf(w, { count: true }), linesOf: (w) => mangaBannerSection().linesOf(w), onAim: (i) => { state.heroIndex = i; } });
+      mangaScene.show(items, state.heroIndex ?? 0);
+      mountHomeDepth('manga', q('hero'), () => currentPage() === 'home' && q('mangaHome')?.hidden === false);
+      return;
+    }
+    if (mangaScene?.on) { mangaScene.hide(); delete q('hero').dataset.bound; }
     q('heroTrack').replaceChildren(...items.map((w, i) => heroCoverNode(w, i)));
     q('heroDots')?.replaceChildren();
     state.heroIndex = Math.min(state.heroIndex ?? 0, items.length - 1);
@@ -880,6 +889,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     restartHero();
   }
   function renderHeroFallback() {
+    mangaScene?.hide();
     state.heroItems = [];
     q('hero').classList.add('mg-hero--empty');
     q('heroTrack').replaceChildren();
@@ -4060,7 +4070,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const homes = [['homeAnime', homeStyleOf(undefined, 'anime')], ['homeCinema', homeStyleOf(undefined, 'cinema')], ['homeManga', homeStyleOf(undefined, 'manga')],
       // manga-home-phone.css مختوم كما اعتمده المالك ويقرأ هذا الاسم: معناه فيه «معرض الأغلفة»
       ['homeStyle', homeStyleOf(undefined, 'manga') === 'gallery' ? 'cinematic' : 'scene']];
-    if (homes.some(([k, v]) => root.dataset[k] !== v) || document.documentElement.dataset.motion !== motionWas) { for (const [k, v] of homes) root.dataset[k] = v; refreshHomeLooks(); }
+    if (homes.some(([k, v]) => root.dataset[k] !== v) || document.documentElement.dataset.motion !== motionWas) {
+      const banner = root.dataset.homeManga !== homes[2][1];
+      for (const [k, v] of homes) root.dataset[k] = v;
+      if (banner && state.heroItems.length) renderHero();
+      refreshHomeLooks();
+    }
     // المادة: «الحالي» بلا أي سمة، وGlass سمة على <html> بمستوى الجهاز (glass.js). الشريط ينشئ عدسته أو يزيلها
     syncGlass({ doc: document });
     dockCtl?.refreshMaterial?.();

@@ -113,6 +113,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
     const text = el('span', 'gate__resume-label', `ارجع إلى ${name}`);
     text.dir = 'auto';
     resume.append(text, faceNode({ avatarKey: activeSession.avatarKey, name }, { className: 'gate__resume-av' }));
+    resume.dataset.motionFixed = '';
     root.prepend(resume);
   }
 
@@ -129,7 +130,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
   const intro = !welcomeIntroPlayed && !activeSession && !faces.length && !reduced() && Boolean(world) && typeof body.animate === 'function';
   welcomeIntroPlayed = true;
   if (intro) playIntro();
-  else queueMicrotask(() => { settle(came === 'welcome'); if (root.isConnected && came && came !== 'welcome') arrive(); });
+  else queueMicrotask(() => settle(came === 'welcome')); // ومن رجع إليها يدخلها الانتقال الواحد (app.js: swapScreen)
   if (world && typeof ResizeObserver === 'function') new ResizeObserver(() => { if (body.style.visibility !== 'hidden') settle(true); }).observe(root);
 
   function playIntro() {
@@ -168,6 +169,6 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
     void Promise.resolve(world.ready).then(() => requestAnimationFrame(through));
   }
 
-  root.teardown = () => root.remove();
+  root.teardown = () => {}; // لا تزيل نفسها: تبقى حتى تُبنى التي بعدها، ثم يذهب بها الانتقال (app.js: swapScreen)
   return root;
 }

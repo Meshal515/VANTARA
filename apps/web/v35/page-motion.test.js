@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MOTION, WORK_READY_MS, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, pressPage, readyGate, settleIn, veil } from './page-motion.js';
+import { MOTION, WORK_READY_MS, afterMotion, bindTabMotion, dockIn, dockOut, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, paintable, pressPage, readyGate, settleIn, stageIn, swapStage, veil } from './page-motion.js';
 
 afterEach(() => { finishPageMotion(); vi.unstubAllGlobals(); });
 
@@ -18,7 +18,7 @@ function page(rect = { top: -900, left: 0, width: 390, height: 3000 }) {
     veils: [],
     before(n) { this.veils.push(n); n.isConnected = true; n.remove = () => { n.isConnected = false; }; },
     setAttribute() {},
-    ownerDocument: { createElement: () => page({ top: 0, left: 0, width: 0, height: 0 }) },
+    ownerDocument: { createElement: () => { const n = page({ top: 0, left: 0, width: 0, height: 0 }), base = n.animate; n.animate = vi.fn((...x) => Object.assign(base(...x), { pause: vi.fn(), play: vi.fn() })); return n; } },
   };
 }
 /** قيم خاصية في إطارات حركة، مع مواضعها الزمنية. */
@@ -35,6 +35,8 @@ function work(rect = { top: 0, left: 0, width: 390, height: 2400 }) {
   for (const c of p.children) c.parentElement = p;
   return { p, bar, hero, body };
 }
+/** أقل من درجة لون واحدة من 255: لا تُرى، ويرسمها المتصفح (الصفر لا يُرسم، فكان أول رسم للصفحة يقع في وسط حركتها). */
+const UNSEEN = 0.004;
 const doc = (motion) => ({ documentElement: { dataset: motion ? { motion } : {} } });
 
 // قرار المالك (31 ديسمبر 2026): «فيد إن فيد أوت، مع اندفاع للداخل واندفاع للخارج. هذه معتمدة». وكانت الصفحتان تتلاشيان معًا فوق
@@ -46,7 +48,7 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     expect(a.anims).toEqual([]);
     const [shade] = a.veils;
     expect(track(shade.anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
-    expect(track(of(b, 'opacity'), 'opacity')).toEqual([[null, 0], [0.3, 0], [null, 1]]);
+    expect(track(of(b, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [0.3, UNSEEN], [null, 1]]);
     expect(of(b, 'scale').frames.map((f) => f.scale)).toEqual([String(MOTION.push), String(MOTION.push), '1']);
     for (const x of [...shade.anims, ...b.anims]) expect(x.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
     expect([a.classes.has('page-out'), a.classes.has('page-over'), b.classes.has('page-in')]).toEqual([true, false, true]);
@@ -63,55 +65,88 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     expect(b.anims).toEqual([]);
     expect(b.classes.has('page-under')).toBe(true);
     expect(a.classes.has('page-over')).toBe(true);
-    expect(track(of(a, 'opacity'), 'opacity')).toEqual([[null, 1], [0.7, 0], [null, 0]]);
+    expect(track(of(a, 'opacity'), 'opacity')).toEqual([[null, 1], [0.7, UNSEEN], [null, UNSEEN]]);
     expect(of(a, 'scale').frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push), String(MOTION.push)]);
     expect(track(a.veils[0].anims[0], 'opacity')).toEqual([[null, 1], [0.6, 1], [null, 0]]);
     finishPageMotion();
     expect([a.classes.size, b.classes.size, a.veils[0].isConnected]).toEqual([0, 0, false]);
   });
-  // مقطع المالك (31 ديسمبر 2026، 1:21 ظهرًا): العمل الجديد ظهر كاملًا والقديمة باقية تحته 0.4 ث ثم اختفت. المحرك لا يسرّع حركة
-  // تبدأ والأولى جارية على الخاصية نفسها (compositeFailed 64، قيس)، فيقف الستار ما دام المعالج يبني الصفحة
-  it('the veil never carries two running fades: the press fade is cancelled as the cover takes over from where it stood', async () => {
-    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.3' }));
-    const a = page(), gate = readyGate(5000);
-    pageOut(a, { gate: gate.promise, doc: doc() });
-    const shade = a.veils[0], [dim] = shade.anims;
-    expect([shade.anims.length, dim.cancel.mock.calls.length]).toEqual([1, 0]);
-    gate.ready();
-    await gate.promise;
-    await Promise.resolve();
-    expect(shade.anims).toHaveLength(2);
-    expect(dim.cancel).toHaveBeenCalledOnce();
-    expect(track(shade.anims[1], 'opacity')).toEqual([[null, 0.3], [0.4, 1], [null, 1]]);
+  // مقطع المالك من جواله (31 ديسمبر 2026، المساء: «يدرّق»): نصف تعتيم الضغطة بقي معلقًا 0.8 ثانية، ثم تجمّد الدخول 225+200ms والفصول
+  // تُرسم فيه. فبُدّل العقد عن قصد: لا شيء يتغير على الشاشة حتى تُبنى الجديدة وتُرسم، ثم حركة واحدة لا يُكتب فيها شيء
+  const frame = () => { const q = []; vi.stubGlobal('requestAnimationFrame', (fn) => q.push(fn)); return async (now) => { const all = q.splice(0); for (const fn of all) fn(now); for (let i = 0; i < 6; i++) await Promise.resolve(); }; };
+  const paused = () => { const p = page(); p.animate = vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), pause: vi.fn(), play: vi.fn() }; p.anims.push(a); return a; }); return p; };
+  it('while the new page is being built the old one stays exactly as it is, then everything starts in one frame, once the screen is quiet', async () => {
+    const tick = frame(), a = paused(), b = paused(), gate = readyGate(5000);
+    pageOut(a, { gate: gate.promise, doc: doc() }); pageIn(b, { gate: gate.promise, doc: doc() });
+    const veil = () => a.veils[0], started = () => [...veil().anims, ...b.anims].map((x) => x.play.mock.calls.length);
+    expect(track(veil().anims[0], 'opacity')[0]).toEqual([null, 0]); // لا تعتيم قبل الجاهزية
+    await tick(0); await tick(8);
+    expect(started().every((n) => n === 0)).toBe(true);
+    gate.ready(); await gate.promise; for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect([b.anims.length, started().every((n) => n === 0)]).toEqual([2, true]); // الاندفاع جُهّز وهو متوقف
+    await tick(100); await tick(340); // إطار تأخر 240ms: الجديدة تُرسم أول مرة
+    expect(started().every((n) => n === 0)).toBe(true);
+    await tick(348);
+    expect(started()).toEqual([1, 1, 1]);
   });
-  it('a press is answered before anything is built: the dim starts at once, and the page that opens takes over the same veil', async () => {
-    vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
-    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.2' }));
-    const a = page(), painted = pressPage(a, doc());
-    expect([a.veils.length, track(a.veils[0].anims[0], 'opacity')]).toEqual([1, [[null, 0], [null, 0.5]]]);
-    await painted;
-    const gate = readyGate(5000);
-    pageOut(a, { gate: gate.promise, doc: doc() });
-    gate.ready();
-    await gate.promise;
-    await Promise.resolve();
-    expect(a.veils).toHaveLength(1);
-    expect(a.veils[0].anims[0].cancel).toHaveBeenCalledOnce();
-    expect(track(a.veils[0].anims[1], 'opacity')[0]).toEqual([null, 0.2]);
+  it('nothing is painted into a page from the first frame of its motion to the last', async () => {
+    const tick = frame(), b = paused(), drawn = [];
+    pageIn(b, { doc: doc() });
+    expect(paintable(b)).toBe(true); // قبل أن تبدأ: هذا وقت البناء
+    await tick(-8); await tick(0); await tick(8); await tick(16);
+    expect([b.anims[0].play.mock.calls.length, paintable(b)]).toEqual([1, false]);
+    afterMotion(b, () => drawn.push('الفصول'));
+    expect(drawn).toEqual([]);
+    finishPageMotion(); await Promise.resolve(); await Promise.resolve();
+    expect([drawn, paintable(b)]).toEqual([['الفصول'], true]);
   });
-  it('a press that opens nothing lifts its dim by itself; without motion nothing waits', () => {
+  it('a screen that never calms down still moves: the wait has a limit', async () => {
     vi.useFakeTimers();
+    try {
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      const b = paused(); pageIn(b, { doc: doc() });
+      await vi.advanceTimersByTimeAsync(230);
+      expect(b.anims[0].play).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+  it('Back waits for the page underneath to be drawn too: its first half used to be lost', async () => {
+    const tick = frame(), a = paused(), b = paused();
+    pageOut(a, { back: true, doc: doc() }); pageIn(b, { back: true, doc: doc() });
+    await tick(-8); await tick(0); await tick(160);
+    expect(a.anims.every((x) => x.play.mock.calls.length === 0)).toBe(true);
+    await tick(168);
+    expect(a.anims.every((x) => x.play.mock.calls.length === 1)).toBe(true);
+  });
+  // صورة المالك (31 ديسمبر 2026، 5:59): «ادخل مع أصحابك» و«على هذا الجهاز» تركا الفن وحده بلا كلام لحظة. القديمة كانت تُزال في إطار واحد
+  it('two entry screens over one picture: the old one stays whole until the new one is drawn, then both turn in one frame, no curtain over the picture', async () => {
+    const tick = frame(), old = paused(), next = paused(), done = vi.fn();
+    swapStage(old, next, { doc: doc(), done });
+    await tick(-8); await tick(0); await tick(120);
+    expect([done.mock.calls.length, old.veils.length, ...old.anims.map((x) => x.play.mock.calls.length)]).toEqual([0, 0, 0]);
+    await tick(128);
+    expect([...old.anims, ...next.anims].map((x) => x.play.mock.calls.length)).toEqual([1, 1, 1]);
+    expect([track(of(old, 'opacity'), 'opacity'), track(of(next, 'opacity'), 'opacity')]).toEqual([[[null, 1], [0.4, 0], [null, 0]], [[null, UNSEEN], [0.3, UNSEEN], [null, 1]]]);
+    old.anims[0].onfinish();
+    expect(done).toHaveBeenCalledOnce();
+  });
+  it('a writing page covers what is under it with its first frame, not before; interrupted before it starts it is still shown', async () => {
+    const tick = frame(), sheet = paused(), begin = vi.fn();
+    stageIn(sheet, { doc: doc(), begin });
+    await tick(-8); await tick(0); await tick(120);
+    expect(begin).not.toHaveBeenCalled();
+    await tick(128);
+    expect(begin).toHaveBeenCalledOnce();
+    const quick = paused(), shown = vi.fn();
+    stageIn(quick, { doc: doc(), begin: shown });
+    finishPageMotion();
+    expect(shown).toHaveBeenCalledOnce();
+  });
+  it('a press leaves nothing on the page: only its card answers, and the build starts after that frame is drawn', async () => {
     vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
-    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.5' }));
     const a = page();
-    void pressPage(a, doc());
-    vi.advanceTimersByTime(1000);
-    const up = a.veils[0].anims[1];
-    expect(track(up, 'opacity')).toEqual([[null, 0.5], [null, 0]]);
-    up.onfinish();
-    expect(a.veils[0].isConnected).toBe(false);
+    await pressPage(a, doc());
+    expect([a.anims, a.veils]).toEqual([[], []]);
     expect(pressPage(page(), doc('off'))).toBeNull();
-    vi.useRealTimers();
   });
   it('two moving layers at most: the page and its veil', () => {
     const a = page(); const b = page();
@@ -253,13 +288,13 @@ describe('الموحد يتبع العقد نفسه: الطبقة الفرعية
     const arrived = vi.fn();
     layerIn(layer, { doc: doc(), onComplete: arrived });
     expect(arrived).not.toHaveBeenCalled();
-    expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, 0], [0.3, 0], [null, 1]]);
+    expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [0.3, UNSEEN], [null, 1]]);
     expect(of(layer, 'scale').frames.at(-1).scale).toBe('1');
     expect(track(layer.veils[0].anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
     layerOut(layer, done, { doc: doc() });
     expect(arrived).toHaveBeenCalledOnce();
     const out = layer.anims.filter((x) => 'opacity' in x.frames[0]).at(-1);
-    expect(track(out, 'opacity')).toEqual([[null, 1], [0.7, 0], [null, 0]]);
+    expect(track(out, 'opacity')).toEqual([[null, 1], [0.7, UNSEEN], [null, UNSEEN]]);
     expect(out.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.exit });
     expect(done).not.toHaveBeenCalled();
     finishPageMotion();
@@ -287,20 +322,17 @@ describe('الموحد يتبع العقد نفسه: الطبقة الفرعية
 // بوابة الجاهزية: الانتقال كله ينتظر أساس صفحة العمل أو المهلة، ثم يبدأ دفعة واحدة من إطاره الأول
 describe('بوابة جاهزية صفحة العمل', () => {
   const playable = () => { const p = page(); p.animate = vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), pause: vi.fn(), play: vi.fn(), finished: new Promise(() => {}) }; p.anims.push(a); return a; }); return p; };
-  it('الضغطة تُجاب فورًا بتعتيم القديمة وهي مرئية، والداخلة متوقفة على إطارها الأول؛ وحين تجهز يكتمل الستار وتظهر', async () => {
-    const g = readyGate(10_000);
-    const a = playable(), b = playable();
+  it('الداخلة متوقفة على إطارها الأول والقديمة كما هي حتى يجهز القسم', async () => {
+    const g = readyGate(10_000), a = playable(), b = playable();
     pageOut(a, { gate: g.promise, doc: doc() }); pageIn(b, { gate: g.promise, doc: doc() });
     const [shade] = a.veils;
-    expect(shade.anims).toHaveLength(1);
-    expect(shade.anims[0].frames.at(-1).opacity).toBeLessThan(0.6);
+    expect(shade.anims[0].frames[0].opacity).toBe(0);
     expect(b.anims[0].pause).toHaveBeenCalled();
     expect(b.anims[0].play).not.toHaveBeenCalled();
-    vi.stubGlobal('getComputedStyle', () => ({ opacity: '0.5', scale: 'none' }));
     g.ready();
     await g.promise;
     await Promise.resolve();
-    expect(shade.anims[1].frames.map((f) => f.opacity)).toEqual([0.5, 1, 1]);
+    expect(shade.anims).toHaveLength(1);
     expect(b.anims[0].play).toHaveBeenCalled();
   });
   it('المهلة تفتح البوابة إن تأخر القسم', async () => {

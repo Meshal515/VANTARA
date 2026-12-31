@@ -347,8 +347,6 @@ export async function screenAccounts({
     return { done() {
       over = true;
       timers.forEach(clearTimeout);
-      // الوجوه وصلت بعد أن رأى «نفتح الخادم…»: ما يحل محلها يظهر بتلاشٍ، لا يقفز مكانها
-      if (shown) queueMicrotask(() => { const inner = document.querySelector('.gate .gate__inner'); if (inner) run(inner, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'backwards' }); });
       shown?.teardown?.();
       shown = null;
       return () => {};
@@ -635,7 +633,6 @@ export async function screenAccounts({
       subtitle: 'اكتب رمز الحساب',
       avatar: account.avatarKey || null,
       initial: initialOf(account.displayName),
-      from: carousel.faceOf(),
       submit: async (pin) => {
         lastPin = pin;
         try {
@@ -915,7 +912,7 @@ export const LOCAL_PIN_LOST = 'هذا الحساب على جهازك وحده، 
 /** لحظة الدخول ثم الدخول نفسه؛ إن فشل زال الستار وبقيت الشاشة. */
 async function enterWith(carousel, run) {
   const moment = carousel.entrance();
-  try { return await run(); } catch (error) { moment.cancel(); throw error; }
+  try { await moment.begun; return await run(); } catch (error) { moment.cancel(); throw error; }
 }
 
 export function screenLocalAccountsGate({
@@ -988,7 +985,6 @@ export function screenLocalAccountsGate({
           subtitle: 'اكتب رمز الحساب',
           avatar: acc.avatarKey || null,
           initial: initialOf(acc.displayName),
-          from: carousel.faceOf(),
           forgotNote: LOCAL_PIN_LOST,
           submit: (pin) => verifyLocalPinWithLockout(acc.userId, pin, acc.pinHash),
           onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(acc)),
@@ -1109,7 +1105,6 @@ export function screenSavedAccountsGate({
             subtitle: 'اكتب رمز الحساب',
             avatar: item.avatarKey || null,
             initial: initialOf(item.displayName),
-            from: carousel.faceOf(),
             forgotNote: LOCAL_PIN_LOST,
             submit: (pin) => verifyLocalPinWithLockout(item.userId, pin, item.pinHash),
             onDone: () => void enterWith(carousel, () => onSelectLocalAccount?.(item)),

@@ -7,7 +7,8 @@
 import { glyph } from '../icons.js';
 import { addonPages } from '../../lib/addon-pages.js';
 import { catalogKey, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
-import { GENRES, catalogsOf, faceOf, fresh, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
+import { GENRES, catalogSpecs, catalogsOf, faceOf, fresh, kindScenes, loadFeed, readyFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
+import { MANGA_GROUPS } from '../../lib/manga-kinds.js';
 import { mountDepth } from '../depth.js';
 import { DUR, EASE, SHIFT, reduced, reveal, run } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
@@ -117,6 +118,25 @@ export function createDiscoverWorld(ctx) {
     return s;
   }
 
+  /** أنواعنا للمانجا وسنواتها: أبواب متساوية بمشاهد أعمالها، والباقي أسماء. مشاهدها تصل بطلب واحد في الشهر. */
+  function mangaKinds() {
+    const all = catalogSpecs(), show = globalThis.matchMedia?.('(min-width: 1100px)')?.matches ? 10 : 8;
+    return MANGA_GROUPS.slice(0, 2).map(([group, title]) => {
+      const list = all.filter((c) => c.group === group), s = section(`dw-genres dw-${group}`, title), box = el('div', 'dw-mosaic dw-even');
+      const go = (c) => browse.open({ ...c, fixedSort: false });
+      const doors = list.slice(0, show).map((c) => {
+        const b = parts.btn('dw-door', null, () => go(c)), art = el('span', 'dw-door-art');
+        b.append(art, el('span', 'dw-door-t', c.title));
+        return { b, art, face: c.face };
+      });
+      box.append(...doors.map((d) => d.b));
+      s.append(box);
+      const rest = [...list.slice(show), ...(group === 'kinds' ? all.filter((c) => c.group === 'audience') : [])];
+      if (rest.length) { const names = el('div', 'dw-rest'); for (const c of rest) { const b = parts.btn('dw-rest-b', null, () => go(c)); b.textContent = c.title; names.append(b); } s.append(names); }
+      void kindScenes().then((faces) => { for (const d of doors) if (faces[d.face] && !d.art.childElementCount) d.art.append(parts.pic(faces[d.face], '', { at: '50% 30%' })); });
+      return s;
+    });
+  }
   function because(r) {
     const s = section('dw-because');
     const x = r.seed;
@@ -230,7 +250,7 @@ export function createDiscoverWorld(ctx) {
     if (lead > 0) news.unshift(...news.splice(lead, 1));
     const top = w.top.filter((x) => x.score).slice(0, 7);
     const blocks = [
-      news.length >= 3 ? latest(news) : null, genres(), top.length ? summit.node : null, slotFor[0],
+      news.length >= 3 ? latest(news) : null, genres(), ...(world === 'manga' ? mangaKinds() : []), top.length ? summit.node : null, slotFor[0],
       w.pool.length > 6 ? chance(unique([...w.top, ...w.pool]).slice(0, 14)) : null, slotFor[1], catalogs(), slotAdd,
     ].filter(Boolean);
     if (turning) crossBody(blocks, dir); else ui.body.replaceChildren(...blocks);

@@ -54,7 +54,7 @@ export function ownChoices(section, { genreAr = (g) => g, taken = [], shelves = 
   const NAME = { anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' };
   const free = (c) => !taken.some((t) => sameSpec(t.spec, c.spec));
   return {
-    lists: catalogSpecs().filter((c) => worlds.includes(c.world)).map((c) => ({ title: c.title, note: c.note, spec: { list: c.key } })).filter(free),
+    lists: catalogSpecs().filter((c) => worlds.includes(c.world)).map((c) => ({ title: c.title, note: c.note, group: c.group ?? null, face: c.face ?? null, spec: { list: c.key } })).filter(free),
     shelves: Object.entries(SHELVES).filter(([id]) => shelves[id] > 0).map(([id, title]) => ({ title, note: `${shelves[id]} في مكتبتك`, spec: { shelf: id } })).filter(free),
     genres: worlds.flatMap((world) => GENRES[world].map((genre) => ({ title: many ? `${genreAr(genre)} · ${NAME[world]}` : genreAr(genre), note: NAME[world], spec: { world, genre } }))).filter(free),
   };
@@ -69,6 +69,6 @@ export function browseSpec(entry, { section, works = () => [] } = {}) {
   }
   const { spec } = entry, title = entry.name || entry.title;
   if (spec.genre) return { world: spec.world, genre: spec.genre, title };
-  if (spec.list) { const { key, note, ...c } = catalogSpecs().find((x) => x.key === spec.list) ?? {}; return c.world ? { ...c, title, note, fixedSort: Boolean(c.sort) } : null; }
+  if (spec.list) { const { key, note, group, face, ...c } = catalogSpecs().find((x) => x.key === spec.list) ?? {}; return c.world ? { ...c, title, note, fixedSort: Boolean(c.sort) } : null; }
   return { world: section === 'unified' ? 'all' : section, title, list: works(spec) };
 }

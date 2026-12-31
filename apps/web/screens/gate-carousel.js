@@ -15,7 +15,6 @@ export const DEVICE_BADGE_SVG = ICON.device;
 
 const wideQuery = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? false;
 /** اللوحة الجانبية (الكمبيوتر): الشرط نفسه في account.css. */
-const sideQuery = () => globalThis.matchMedia?.('(min-width: 1000px), (min-width: 700px) and (orientation: landscape)')?.matches ?? false;
 
 /** حجم الوجه وموضعه حسب بعده عن الوسط (بوحدة عرض الوجه الأوسط). كسور البعد تُستكمل بين القيمتين. */
 const LINE = Object.freeze({
@@ -58,10 +57,10 @@ export function mountGateCarousel({
   const gate = el('main', `gate${place ? ' gate--places' : ''}`);
   // من أين جاء: من الترحيب تنزلق اللوحة كلها، وبين شاشتي وجوه يتبدل ما فيها فقط
   const world = currentWorld();
-  const arrived = world?.state === 'welcome';
 
   // ── الشريط العلوي: رجوع، والعودة لحسابك المفتوح ──
   const top = el('header', 'gate__top');
+  top.dataset.motionFixed = ''; // الرجوع و«ارجع إلى» يثبتان في مكانهما، والمحتوى يندفع حولهما
   if (onBack) {
     const back = button('gate__back', undefined, () => onBack());
     back.setAttribute('aria-label', backLabel);
@@ -137,11 +136,6 @@ export function mountGateCarousel({
     watch.observe(caption);
     watch.observe(gate);
   }
-  if (arrived) {
-    const side = sideQuery();
-    run(gate, [{ opacity: side ? 1 : 0, transform: side ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 48px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.expand, easing: EASE.enter, fill: 'backwards' });
-  }
-
   // ── لا أحد بعد: مكان فارغ ينتظر صاحبه، وزر أبيض واحد ──
   if (items.length === 0) {
     gate.classList.add('gate--empty');
@@ -164,7 +158,6 @@ export function mountGateCarousel({
       emptyActions.forEach((act, i) => row.append(button(`gate__enter${i ? ' gate__enter--quiet' : ''}`, act.label, () => act.run?.())));
       strip.replaceWith(row);
     }
-    run(empty, [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: DUR.big, easing: EASE.enter, fill: 'backwards' });
     return {
       gate, enter, message, nameEl, statusEl, extraCaptionEl,
       getCurrent: () => null,
@@ -213,7 +206,6 @@ export function mountGateCarousel({
   let drag = null;
   let width = 208;
   let wide = wideQuery();
-  let spread = 1;
 
   function wrapped(i, v) {
     if (linear) return i - v;
@@ -232,7 +224,7 @@ export function mountGateCarousel({
       const d = Math.abs(o);
       const scale = along(line.size, d);
       // التالي على اليسار: الصف يُقرأ كما تُقرأ العربية
-      const x = -Math.sign(o) * along(line.at, d) * width * spread;
+      const x = -Math.sign(o) * along(line.at, d) * width;
       card.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), -50%, 0) scale(${scale.toFixed(4)})`;
       const edge = linear ? 1 : Math.min(1, Math.max(0, (count / 2 - d) / 0.5 + (count % 2 ? 0.5 : 0)));
       const { face, label } = parts[i];
@@ -378,22 +370,6 @@ export function mountGateCarousel({
   // على الكمبيوتر الأسهم تعمل من أول لحظة
   if (wide) flow.focus?.({ preventScroll: true });
 
-  // دخول الشاشة: الوجوه تخرج من الوسط إلى أماكنها
-  let introFrame = null;
-  if (!reduced() && count > 1 && typeof stage.animate === 'function') {
-    const began = performance.now();
-    const grow = (now) => {
-      const t = Math.min(1, Math.max(0, (now - began) / DUR.expand));
-      spread = 0.55 + 0.45 * (1 - Math.pow(1 - t, 4));
-      paint();
-      introFrame = t < 1 ? requestAnimationFrame(grow) : null;
-    };
-    spread = 0.55;
-    introFrame = requestAnimationFrame(grow);
-  }
-  run(stage, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move, fill: 'backwards' });
-  [brand, caption, enter].forEach((n, i) => run(n, [{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, delay: 40 * i, fill: 'backwards' }));
-
   const faceOf = () => parts[currentIndex]?.face ?? null;
   return {
     gate, enter, message, nameEl, statusEl, extraCaptionEl,
@@ -406,7 +382,6 @@ export function mountGateCarousel({
     entrance: () => playEntrance(),
     teardown: () => {
       if (raf !== null) cancelAnimationFrame(raf);
-      if (introFrame !== null) cancelAnimationFrame(introFrame);
       resizeObserver?.disconnect();
     },
   };

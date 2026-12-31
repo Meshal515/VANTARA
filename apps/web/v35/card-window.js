@@ -72,6 +72,17 @@ export function logoReady(src) {
   while (logos.size > 60) logos.delete(logos.keys().next().value);
   return job;
 }
+/**
+ * بيت النافذة في كل طبقة: يُبنى مرة ويبقى. كانت تُضاف إلى الصفحة وتُزال منها مباشرة، وإزالة ابن من جذر التطبيق تعيد حساب أسلوب كل ما فيه:
+ * 4325 عنصرًا في توقف واحد عند كل إغلاق (بلاغ المالك من ويندوز، 31 ديسمبر 2026: «أحس في لاق»).
+ */
+const hosts = new WeakMap();
+function hostOf(layer) {
+  let host = hosts.get(layer);
+  if (!host) { host = layer.ownerDocument.createElement('div'); host.className = 'cl-host'; hosts.set(layer, host); }
+  if (host.parentNode !== layer) layer.append(host);
+  return host;
+}
 /** أول مشهد يصل ويصلح نافذة: عريض وواضح. يُنزَّل واحد ثم التالي عند فشله، لا كلهم معًا. */
 export async function sceneReady(urls, load = ratioOf) {
   for (const src of urls ?? []) {
@@ -152,7 +163,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
     const layer = card.closest('[data-card-layer], .uv-page') ?? root;
     const air = el('div', `cl-air cl-air--${info.kind}`);
     if (info.tone) air.style.setProperty('--cl-tone', info.tone);
-    layer.append(air);
+    hostOf(layer).append(air);
     const zero = air.getBoundingClientRect();
     const local = (r) => ({ ...r, x: r.x - zero.left, y: r.y - zero.top });
     const b = bounds?.(layer) ?? layer.getBoundingClientRect(), H = doc.defaultView.innerHeight;
@@ -205,11 +216,11 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
       joint.show(start);
       if (!cover) { const bare = art.cloneNode(true); bare.removeAttribute('style'); bare.classList.add('cl-bare'); joint.node.querySelector('.jt-clip').prepend(bare); }
       if (at.shape === 'scene') joint.node.querySelector('.jt-clip').append(sheet);
-      // منحنى يبدأ بهدوء: بمنحنى الدخول كان نصف التكبير في أول 40ms، فيُحسّ قفزة ثم زحفًا
+      // منحنى الدخول: يجيب المؤشر فورًا ثم يهدأ. جُرّب منحنى يبدأ ببطء فبدا التكبير متأخرًا عن اليد (المالك، 31 ديسمبر 2026)
       sheet.style.opacity = '0';
-      joint.go(goal, { from: { ...local(from), r: radius }, ms: DUR.big, easing: EASE.move, link: at.shape === 'page' ? page(true) : undefined });
+      joint.go(goal, { from: { ...local(from), r: radius }, ms: DUR.big, easing: EASE.enter, link: at.shape === 'page' ? page(true) : undefined });
       if (at.shape === 'scene') fade(sheet, 1, DUR.enter, calm ? 0 : 90);
-      items().forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: (calm ? 0 : 200) + i * SHIFT.stagger, easing: EASE.enter, fill: 'backwards' }));
+      items().forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: (calm ? 0 : 130) + i * SHIFT.stagger, easing: EASE.enter, fill: 'backwards' }));
       air.classList.add('is-open');
     }
     function finish() {

@@ -128,7 +128,7 @@ export const HOME_STYLES = Object.freeze([
 /** بنرا رئيسية المانجا (المالك، 31 ديسمبر 2026): الحالي باسمه، وثانٍ من طبيعتها. */
 export const MANGA_HOME_STYLES = Object.freeze([
   { id: 'gallery', name: 'معرض الأغلفة', note: 'الغلاف في الوسط، والبقية على جانبيه' },
-  { id: 'book', name: 'الكتاب المفتوح', note: 'الغلاف كاملًا وقصته أمامه، وبقية الكتب على كعوبها' },
+  { id: 'scene', name: 'المشهد', note: 'صورة العمل بعرض الشاشة، والغلاف أمامها' },
 ]);
 export const homeStylesOf = (section) => (section === 'manga' ? MANGA_HOME_STYLES : HOME_STYLES);
 /**

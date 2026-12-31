@@ -1,6 +1,7 @@
 /** تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. */
 import { anilistFetch } from './anilist.js';
 import { normalizeTitle } from './catalog.js';
+import { dexFetch } from './dex-fetch.js';
 import { adultGenre, dirtyEcchiGenre, ecchiGenre } from './adult-filter.js';
 
 
@@ -110,16 +111,29 @@ export function matchMangaRating(title, candidates) {
  * والبنر العريض. هذا المصدر الرئيسي لأغلفة المانجا وبنراتها؛ غلاف المصدر يأتي بعده إلا إن كان أعلى جودة.
  * @returns {{ cover: string|null, banner: string|null, color: string|null }|null}
  */
+const KIN = ['ADAPTATION', 'PARENT', 'PREQUEL', 'SEQUEL', 'SIDE_STORY', 'ALTERNATIVE', 'SOURCE', 'SPIN_OFF'];
+/**
+ * بنر من قريب رسمي: أنمي المانجا أولًا، ثم أجزاؤها. مانجا بلا بنر كانت تظهر ضبابًا وبنر أنميها موجود (المالك، 31 ديسمبر 2026: «عشان ما
+ * في عمل يكون كذا مغبش»). من عينة 350 عملًا: 65% لها بنر، و72% مع أقاربها. ظهور شخصية في عمل آخر ليس قرابة.
+ */
+export function kinBanner(m) {
+  const near = (m?.relations?.edges ?? []).filter((e) => e?.node?.bannerImage && KIN.includes(e.relationType));
+  const rank = (e) => KIN.indexOf(e.relationType) - (e.node.type === 'ANIME' ? 0.5 : 0);
+  return near.sort((a, b) => rank(a) - rank(b))[0]?.node.bannerImage ?? null;
+}
 export function matchMangaArt(title, candidates) {
   const key = normalizeTitle(title);
   if (!key) return null;
-  const named = (candidates ?? []).filter((m) => !m.isAdult && !adultGenre(m.genres)
-    && [m.title?.romaji, m.title?.english, m.title?.native, ...(m.synonyms ?? [])].some((c) => normalizeTitle(c) === key));
+  const clean = (candidates ?? []).filter((m) => !m.isAdult && !adultGenre(m.genres)), is = (names) => names.some((c) => normalizeTitle(c) === key);
+  // الاسم الرسمي قبل البديل: رواية جانبية تضع «My Hero Academia» في أسمائها البديلة كانت تجعل الاسم غامضًا، فيبقى أشهر الأعمال بلا فنه
+  const official = clean.filter((m) => is([m.title?.romaji, m.title?.english, m.title?.native]));
+  const named = official.length ? official : clean.filter((m) => is(m.synonyms ?? []));
   if (named.length !== 1) return null;
   const m = named[0];
   const cover = m.coverImage?.extraLarge || m.coverImage?.large || null;
-  if (!cover && !m.bannerImage) return null;
-  return { id: m.id, cover, banner: m.bannerImage || null, color: m.coverImage?.color || null };
+  const banner = m.bannerImage || kinBanner(m);
+  if (!cover && !banner) return null;
+  return { id: m.id, cover, banner, color: m.coverImage?.color || null };
 }
 
 /**
@@ -177,7 +191,7 @@ export async function fetchMangaMatches(titles, { fetchImpl = anilistFetch, time
   const variables = Object.fromEntries(names.map((name, i) => [`q${i}`, name]));
   const args = names.map((_, i) => `$q${i}: String!`).join(', ');
   // بلا isAdult:false: عمل للكبار يجب أن يُعرف فيُحجب، لا أن يختفي من البحث فيبقى في القائمة
-  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres coverImage { extraLarge large color } bannerImage } }`).join(' ');
+  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres coverImage { extraLarge large color } bannerImage relations { edges { relationType node { type bannerImage } } } } }`).join(' ');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -211,7 +225,7 @@ export async function fetchMangaRatings(titles, options = {}) {
  * التطبيع، وله رقم، وليس للكبار. وإلا لا دليل.
  * @returns {Promise<{ id: number, names: string[] }|null>}
  */
-export async function fetchMangaDexIdentity(title, { fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+export async function fetchMangaDexIdentity(title, { fetchImpl = dexFetch, timeoutMs = 8000 } = {}) {
   const key = normalizeTitle(title);
   if (!key || typeof fetchImpl !== 'function') return null;
   const url = new URL('https://api.mangadex.org/manga');
@@ -241,12 +255,47 @@ export async function fetchMangaDexIdentity(title, { fetchImpl = globalThis.fetc
 }
 
 /**
+ * أغلفة مجلدات العمل الحقيقية من MangaDex، بترتيبها: بها يُملأ مكان المشهد لعمل لا بنر له ولا لأقاربه. الحارس نفسه: رقم AniList للعمل، أو
+ * عمل واحد بالضبط بهذا الاسم، وليس للكبار.
+ * @returns {Promise<string[]>}
+ */
+export async function fetchMangaVolumes(title, { officialId = null, limit = 8, fetchImpl = dexFetch, timeoutMs = 8000 } = {}) {
+  const key = normalizeTitle(title);
+  if (!key || typeof fetchImpl !== 'function') return [];
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
+  const get = async (path, params) => {
+    const url = new URL(`https://api.mangadex.org/${path}`);
+    for (const [k, v] of params) url.searchParams.append(k, v);
+    const res = await fetchImpl(url.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } });
+    return res?.ok ? (await res.json())?.data ?? [] : [];
+  };
+  try {
+    const found = (await get('manga', [['title', String(title).trim()], ['limit', '10'], ['contentRating[]', 'safe'], ['contentRating[]', 'suggestive']])).map((m) => {
+      const a = m?.attributes ?? {}, tags = (a.tags ?? []).map((t) => t?.attributes?.name?.en ?? '');
+      return { id: m.id, al: Number(a.links?.al) || null, clean: !adultGenre(tags) && !dirtyEcchiGenre(tags), names: [...Object.values(a.title ?? {}), ...(a.altTitles ?? []).flatMap((t) => Object.values(t ?? {}))] };
+    });
+    const same = found.filter((m) => m.names.some((n) => normalizeTitle(n) === key));
+    const hit = (officialId && found.find((m) => m.al === officialId)) || (same.length === 1 ? same[0] : null);
+    if (!hit?.clean || !/^[0-9a-f-]{36}$/.test(hit.id)) return [];
+    const seen = new Set(), out = [];
+    for (const c of await get('cover', [['manga[]', hit.id], ['limit', '40'], ['order[volume]', 'asc']])) {
+      const { volume, fileName } = c?.attributes ?? {}, at = volume ?? fileName;
+      if (!/^[\w-]+\.(?:jpe?g|png|webp|gif)$/i.test(fileName ?? '') || seen.has(at)) continue;
+      seen.add(at);
+      out.push(`https://uploads.mangadex.org/covers/${hit.id}/${fileName}.512.jpg`);
+      if (out.length === limit) break;
+    }
+    return out;
+  } catch { return []; } finally { clearTimeout(timer); }
+}
+
+/**
  * الأسماء العربية لعمل نعرفه بالإنجليزي (مهمة الإضافات في البطاقة العامة، 22 نوفمبر): المصدر العربي يُسأل بالإنجليزي
  * فقط إن لم نعرف للعمل اسمًا عربيًا، وكثير منها يسمّيه بالعربي. MangaDex يعرف الاسم العربي، والحارس رقم AniList للعمل
  * (`links.al` = رقمه) أو، بلا رقم، عمل واحد بالضبط بهذا الاسم. للكبار لا شيء.
  * @returns {Promise<string[]>}
  */
-export async function fetchMangaDexArabicNames(title, { officialId = null, fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+export async function fetchMangaDexArabicNames(title, { officialId = null, fetchImpl = dexFetch, timeoutMs = 8000 } = {}) {
   const key = normalizeTitle(title);
   if (!key || typeof fetchImpl !== 'function') return [];
   const url = new URL('https://api.mangadex.org/manga');

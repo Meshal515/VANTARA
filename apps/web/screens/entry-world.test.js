@@ -54,14 +54,29 @@ describe('عالم الدخول', () => {
     world.horizon(200, { of: 'gate' });
     const own = shade();
     const back = coverWorld();
+    // الظل يبقى مكانه تحت الورقة (31 ديسمبر 2026): كان ينزل قبل أن تصل فيلمع أسفل الجدار لحظة
     const page = shade();
-    expect(page).not.toBe(own);
+    expect(page).toBe(own);
     world.horizon(230, { of: 'gate' });
     expect(shade()).toBe(page);
     world.horizon(200, { of: 'gate' });
     back();
     expect(shade()).toBe(own);
     release();
+  });
+
+  // صورة المالك (31 ديسمبر 2026): «حساباتي» تومض ثم يغطيها جدار الأغلفة ويبقى، فلا وجه ولا زر
+  it('تبديل الحساب والرئيسية ما زالت في الصفحة: الفن تحت شاشة الدخول، ولو كان فوق الرئيسية قبلها', () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('network')));
+    document.querySelector('#root').innerHTML = '<div class="v35"></div>';
+    const lock = coverWorld('page', { instant: true });
+    expect(document.querySelector('.eworld').className).toMatch(/eworld--over/);
+    const gate = holdWorld('gate', { network: true, over: false });
+    expect(document.querySelector('.eworld').className).not.toMatch(/eworld--over/);
+    lock(); gate.release();
+    const first = holdWorld('gate', { network: true, over: false });
+    expect(document.querySelector('.eworld').className).not.toMatch(/eworld--over/);
+    first.release();
   });
 
   it('من داخل التطبيق: الصفحة تأتي بفنها فوق الرئيسية، بلا طلب شبكة، ولا تترك شيئًا بعدها', () => {

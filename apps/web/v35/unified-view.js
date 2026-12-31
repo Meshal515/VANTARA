@@ -218,7 +218,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
         return [
           { node: cards[a], at: (t) => ({ x: dir * W * 0.42 * t, s: 1 - 0.12 * t, o: 1 - t }) },
           ...(two ? [{ node: cards[b], at: (t) => ({ x: -dir * W * 0.42 * (1 - t), s: 0.88 + 0.12 * t, o: t }) }] : []),
-          ...copyLayers(copyOf(a), two ? copyOf(b) : [], dir, W), ...steadyLayers(two ? actsOf(a) : [], two ? actsOf(b) : []), ...(two ? dots.layers(a, b) : []),
+          ...copyLayers(copyOf(a), two ? copyOf(b) : [], dir, W), ...steadyLayers(actsOf(a), two ? actsOf(b) : null), ...(two ? dots.layers(a, b) : []),
         ];
       },
       onRest: () => { info.classList.remove('flowing'); cards.forEach((c, k) => { c.style.zIndex = ''; showing(k, false); }); dots.set(st.hero); },

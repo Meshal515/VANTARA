@@ -5,7 +5,7 @@
  *  - فعل أبيض واحد في كل شاشة، وسطر واحد يقول الخطوة القادمة.
  */
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
-import { dockIn, pageIn } from '../v35/page-motion.js';
+import { dockIn, pageIn, stageIn, stageOut } from '../v35/page-motion.js';
 import { glyph } from '../v35/icons.js';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 
@@ -154,19 +154,20 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
   if (kind === 'page') root.prepend(close);
 
   // صفحة الكتابة تقف في العالم نفسه: ما تحتها يختفي والفن يبقى ويقترب
-  const uncover = kind === 'page' ? coverWorld('page') : null;
+  let uncover = null;
   let settle = null;
   let gone = false;
   function dismiss(now = false) {
     if (gone) return;
     gone = true;
-    uncover?.();
     settle?.();
-    root.classList.remove('vacct--in');
+    const reveal = () => { uncover?.(); root.classList.remove('vacct--in'); };
     // من فتحها يستعيد التركيز، إلا إن أُغلقت لتُفتح شاشة أخرى مكانه
     if (opener?.isConnected && root.contains?.(document.activeElement)) opener.focus?.({ preventScroll: true });
-    if (now === true) root.remove();
-    else setTimeout(() => root.remove(), DUR.exit);
+    if (now === true) { reveal(); return root.remove(); }
+    if (kind === 'page') return stageOut(root, { begin: reveal, done: () => root.remove() });
+    reveal();
+    setTimeout(() => root.remove(), DUR.exit);
   }
   const cancel = () => { if (gone || !canClose()) return; dismiss(); onClose?.(); };
   close.onclick = cancel;
@@ -180,8 +181,12 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
     if (e.shiftKey ? at <= 0 : at === stops.length - 1) { e.preventDefault(); stops[e.shiftKey ? stops.length - 1 : 0].focus(); }
   });
   mount.append(root);
-  if (kind === 'page') settle = slideSheet(root, panel);
-  (globalThis.requestAnimationFrame ?? setTimeout)(() => root.classList.add('vacct--in'));
+  const arrive = () => { if (!gone) root.classList.add('vacct--in'); };
+  if (kind === 'page') {
+    settle = slideSheet(root, panel);
+    // ما تحتها يذهب مع أول إطار من دخولها، لا قبله ولا بعده (page-motion.js: stageIn)
+    stageIn(root, { begin: () => { if (!gone) uncover = coverWorld('page'); arrive(); } });
+  } else (globalThis.requestAnimationFrame ?? setTimeout)(arrive);
   return { root, panel, close, dismiss, cancel };
 }
 
@@ -202,7 +207,9 @@ export function windowHead(title, subtitle, close, before = null) {
  * يطير ولا فن يذوب (المالك، 31 ديسمبر 2026). لا انتظار مضاف: يُرفع حين تجهز الرئيسية (أو «اختر فانتاراك» في أول مرة)، وبعد
  * مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
  */
-export function playEntrance({ ready = () => document.querySelector('#home.active, .vchoose.is-live'), limit = 5000 } = {}) {
+let entering = false;
+export function playEntrance({ ready = () => document.querySelector('.v35 .page.active, .vchoose.is-live, .vpin--solid'), limit = 5000 } = {}) {
+  if (entering) return { cancel() {} }; // لحظة واحدة، ولو طلبها الوجه والزر معًا
   if (reduced() || typeof document.body.animate !== 'function') return { cancel() {} };
   const veil = el('div', 'eveil');
   veil.setAttribute('aria-hidden', 'true');
@@ -211,9 +218,11 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   hold.world.node.classList.add('eworld--over');
   document.body.append(veil);
   // شاشة الدخول نفسها تبقى تحت الستار حتى يكتمل: كانت الرئيسية تحل محلها في إطار، فيختفي الوجه والأزرار فجأة
-  const gate = document.querySelector('.gate');
+  const gate = document.querySelector(':is(.gate, .vwel):not([inert])');
+  if (gate?.classList.contains('gate')) gate.style.zIndex = '899'; // والفن صعد: كلامها يبقى فوقه، وتحت لوحة الرمز
+  entering = true;
   const drop = () => { left?.disconnect(); if (gate?.parentElement === document.body) gate.remove(); };
-  const left = gate && typeof MutationObserver === 'function' ? new MutationObserver(() => { if (gate.isConnected) return; left.disconnect(); gate.inert = true; gate.style.zIndex = '999'; veil.before(gate); }) : null;
+  const left = gate && typeof MutationObserver === 'function' ? new MutationObserver(() => { if (gate.isConnected) return; left.disconnect(); gate.inert = true; veil.before(gate); }) : null;
   left?.observe(gate.parentElement, { childList: true });
   setTimeout(drop, DUR.exit + 20);
   run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, fill: 'backwards' });
@@ -223,6 +232,7 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   const finish = () => {
     if (ended) return;
     ended = true;
+    entering = false;
     clearTimeout(timer);
     hold.world.node.style.opacity = '0'; // انتهى تحت الستار: لا يُرى وهو يُزال
     hold.release();
@@ -242,9 +252,13 @@ export function playEntrance({ ready = () => document.querySelector('#home.activ
   };
   look();
   return {
+    // أول إطار من الستار رُسم: ما بعده يُبنى والستار يمشي على خيط الرسم. كان بناء الرئيسية يسبقه، فتمر 0.4 ثانية ولا شيء يتحرك
+    begun: new Promise((r) => { const late = setTimeout(r, 80); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(late); r(); })); }),
     cancel() {
       if (ended) return;
       ended = true;
+      entering = false;
+      if (gate) gate.style.zIndex = '';
       clearTimeout(timer);
       drop();
       veil.remove();

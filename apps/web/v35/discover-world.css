@@ -190,6 +190,10 @@
 .v35 .dw-door:nth-child(1) { grid-column: 1 / -1; grid-row: span 2; }
 .v35 .dw-door:nth-child(4), .v35 .dw-door:nth-child(7) { grid-row: span 2; }
 .v35 .dw-door:nth-child(10) { grid-column: 1 / -1; }
+.v35 .dw-even .dw-door:nth-child(n) { grid-column: auto; grid-row: auto; padding: 0 var(--sp-12) var(--sp-8) !important; }
+.v35 .dw-even { grid-auto-rows: 92px; }
+.v35 .dw-even .dw-door:nth-child(n) .dw-door-t { font-size: var(--fs-title-sm); }
+.v35 .dw-years .dw-even .dw-door:nth-child(1) { grid-column: 1 / -1; }
 .v35 .dw-door-art { position: absolute; inset: 0; z-index: -1; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .dw-door-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.6) 44%, rgb(var(--ink) / 0.04)); }
 .v35 .dw-door-t { font-size: var(--fs-title); font-weight: var(--fw-title); line-height: var(--lh-body); color: var(--text-1); }
@@ -442,6 +446,8 @@
   .v35 .dw-sec { padding-top: var(--sp-64); }
   .v35 .dw-stills { gap: var(--sp-20); }
   .v35 .dw .dw-still { flex-basis: 320px; }
+  .v35 .dw-even { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 104px; }
+  .v35 .dw-years .dw-even .dw-door:nth-child(1) { grid-column: auto; }
   .v35 .dw-mosaic { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 128px; gap: var(--sp-12); }
   .v35 .dw-door:nth-child(1) { grid-column: span 2; }
   .v35 .dw-door:nth-child(4), .v35 .dw-door:nth-child(7) { grid-row: span 1; }
@@ -534,6 +540,7 @@
   .v35 .dw-still:nth-child(1) .dw-still-info { padding: var(--sp-16) var(--sp-24) 0 0; }
   .v35 .dw-still:nth-child(1) .dw-t { font-size: var(--fs-title-lg); line-height: var(--lh-title); }
   .v35 .dw-still:nth-child(1) .dw-sub { font-size: var(--fs-body-lg); }
+  .v35 .dw .dw-even { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 116px; }
   .v35 .dw-mosaic { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 150px; gap: var(--sp-12); }
   .v35 .dw-door:nth-child(1) { grid-column: span 3; grid-row: span 2; }
   .v35 .dw-door:nth-child(2) { grid-column: span 2; }

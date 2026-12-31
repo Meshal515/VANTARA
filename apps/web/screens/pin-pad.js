@@ -12,6 +12,7 @@
 import { DUR, EASE, run } from '../v35/motion-system.js';
 import { ICON, initialOf, slideSheet } from './entry-ui.js';
 import { coverWorld, currentWorld } from './entry-world.js';
+import { stageIn, stageOut } from '../v35/page-motion.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -34,7 +35,6 @@ const clock = (ms) => {
  *   forgotPassword?: boolean, // للحساب كلمة مرور: تُكتب هنا بدل مفتاح المالك
  *   forgot?: (key: string) => Promise<{ ok?: boolean, message?: string }>,
  *   forgotNote?: string, // لا طريق استعادة لهذا الحساب: «نسيت الرقم؟» تقول ذلك ولا تطلب مفتاحًا لا يوجد
- *   from?: Element|null, // الوجه الذي ضُغط: يطير منه إلى مكانه هنا
  * }} opts
  */
 export function pinPad(opts) {
@@ -48,8 +48,9 @@ export function pinPad(opts) {
   let lockTimer = 0;
 
   // في الدخول وعند القفل: اللوحة تقف في عالم الدخول. وداخل الإعدادات تبقى فوق الصفحة التي فتحتها
-  const uncover = opts.solid || currentWorld() ? coverWorld('page', { instant: Boolean(opts.solid) }) : null;
-  const root = el('div', `vpin${opts.solid ? ' vpin--solid' : ''}${uncover ? ' vpin--world' : ''}`);
+  const staged = Boolean(opts.solid || currentWorld());
+  let uncover = opts.solid ? coverWorld('page', { instant: true }) : null, gone = false;
+  const root = el('div', `vpin${opts.solid ? ' vpin--solid' : ''}${staged ? ' vpin--world' : ''}`);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   const panel = el('div', 'vpin__panel');
@@ -63,7 +64,6 @@ export function pinPad(opts) {
     img.addEventListener('error', () => face.replaceChildren(el('span', 'vpin__initial', initial)), { once: true });
     face.append(img);
   } else face.append(el('span', 'vpin__initial', initial));
-  const origin = opts.from?.getBoundingClientRect?.();
 
   const title = el('h2', 'vpin__title', opts.title);
   const subtitle = el('p', 'vpin__subtitle', opts.subtitle ?? '');
@@ -164,9 +164,7 @@ export function pinPad(opts) {
     busy = false;
     keyDone.disabled = false;
     if (out?.ok) {
-      root.classList.add('vpin--done');
-      setTimeout(() => close(), 160);
-      opts.onDone?.();
+      left();
       return;
     }
     note.classList.add('vpin__note--error');
@@ -182,17 +180,12 @@ export function pinPad(opts) {
   panel.append(face, title, subtitle, lengths, dots, note, pad, foot, ...(canForget ? [keyBox] : []));
   root.append(panel);
   mount.append(root);
-  requestAnimationFrame(() => root.classList.add('vpin--in'));
-  // الورقة ترتفع من أسفل، والوجه الذي ضُغط يطير إلى حافتها: المنحنى والمدة واحد، فيُطرح ارتفاعها من طريقه
-  const rise = uncover && panel.offsetTop > 0 ? 96 : 0;
-  const motion = { duration: DUR.big, easing: EASE.enter, fill: 'backwards' };
-  if (rise) run(panel, [{ transform: `translate3d(0, ${rise}px, 0)` }, { transform: 'none' }], motion);
-  if (origin?.width) {
-    const at = face.getBoundingClientRect();
-    const y = panel.offsetTop + face.offsetTop - root.scrollTop;
-    if (at.width) run(face, [{ transform: `translate(${origin.left + origin.width / 2 - at.left - at.width / 2}px, ${origin.top + origin.height / 2 - y - face.offsetHeight / 2 - rise}px) scale(${origin.width / at.width})` }, { transform: 'none' }], motion);
-  }
-  const settle = uncover ? slideSheet(root, panel) : null;
+  // القفل يغطي فورًا بلا تلاشٍ؛ وفوق شاشة الدخول تظهر بعد أن يذهب كلامها. ولا وجه يطير ولا لوحة تصعد: انتقال واحد
+  const arrive = () => { if (!gone) root.classList.add('vpin--in'); };
+  if (opts.solid) arrive();
+  else if (staged) stageIn(root, { begin: () => { if (!gone) uncover = coverWorld('page'); arrive(); } });
+  else requestAnimationFrame(arrive);
+  const settle = staged ? slideSheet(root, panel) : null;
 
   function paintDots() {
     dots.replaceChildren(
@@ -301,9 +294,7 @@ export function pinPad(opts) {
     }
     busy = false;
     if (out?.ok) {
-      root.classList.add('vpin--done');
-      setTimeout(() => close(), 160);
-      opts.onDone?.();
+      left();
       return;
     }
     setKeysDisabled(false);
@@ -353,12 +344,21 @@ export function pinPad(opts) {
   }
   document.addEventListener('keydown', onKey, true);
 
+  /** نجح الرمز: ما بعده يُبنى، واللوحة تذهب معه. فوق الفن بالانتقال الواحد، فلا يبقى الفن وحده لحظة. */
+  function left() {
+    if (!staged) { root.classList.add('vpin--done'); setTimeout(() => close(), 160); return void opts.onDone?.(); }
+    opts.onDone?.();
+    close();
+  }
   function close() {
     clearInterval(lockTimer);
     document.removeEventListener('keydown', onKey, true);
-    uncover?.();
+    if (gone) return;
+    gone = true;
     settle?.();
-    root.classList.remove('vpin--in');
+    const reveal = () => { uncover?.(); root.classList.remove('vpin--in'); };
+    if (staged) return stageOut(root, { begin: reveal, done: () => root.remove() });
+    reveal();
     setTimeout(() => root.remove(), 220);
   }
 

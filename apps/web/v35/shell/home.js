@@ -152,7 +152,7 @@ export function createHome(ctx) {
     const nameOf = new Map(friends.map((p) => [p.userId, p.displayName]));
     return rankFriendsReading(sync.rows('work_views'), { me: ctx.me(), friendIds, canonical: canonicalRefOf })
       .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _faces: e.readerIds.map((id) => faceOf.get(id)).filter(Boolean).slice(0, 3), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }))
-      .map((w) => ({ ...w, _heroNote: w._viewLabel }));
+      .map((w) => ({ ...w, _heroNote: w._viewLabel ? `يقرؤه ${w._viewLabel}` : null }));
   }
 
   /**

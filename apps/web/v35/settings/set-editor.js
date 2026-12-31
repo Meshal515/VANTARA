@@ -4,6 +4,7 @@
  *
  * ما كتبه لا يضيع إن أُغلقت الورقة قبل الحفظ: المسودة تبقى عند من فتحها ما دامت الصفحة مفتوحة.
  */
+import { MANGA_GROUPS } from '../../lib/manga-kinds.js';
 import { firstOf } from '../../lib/addon-pages.js';
 import { ART_ERRORS, artFromFile, artFromLink } from '../../lib/catalog-art.js';
 import { MAX_FOLDERS, MAX_PARTS, VIEWS, packSet, partsOf } from '../../lib/catalog-sets.js';
@@ -157,7 +158,8 @@ export function openSetEditor({ el, glyph, toast, openSheet, closeSheet, section
       // كتالوجاته: ما اختاره بترتيبه يسحبه حيث يشاء (المالك، 31 ديسمبر 2026)، ثم ما يُضاف: من إضافاته أولًا، ثم قوائم فانتارا
       const count = el('h3', null), order = el('div', 'hc-order'), pickHead = el('h3', null), list = el('div', 'hc-setter-list');
       const own = ownChoices(section, { genreAr, shelves });
-      const mine = [['قوائم جاهزة', own.lists], ['من مكتبتك', own.shelves], ['التصنيفات', own.genres]].flatMap(([from, items]) => items.map((c) => ({ from, title: c.title, note: c.note, part: { spec: c.spec, title: c.title } })));
+      const plain = own.lists.filter((c) => !c.group), kinds = MANGA_GROUPS.map(([id, title]) => [title, own.lists.filter((c) => c.group === id)]);
+      const mine = [['قوائم جاهزة', plain], ...kinds, ['من مكتبتك', own.shelves], ['التصنيفات', own.genres]].flatMap(([from, items]) => items.map((c) => ({ from, title: c.title, note: c.note ?? 'مانجا', part: { spec: c.spec, title: c.title } })));
       const theirs = choices.map((c) => ({ from: c.addonName, title: c.title, note: KIND[c.type] ?? c.type, part: { addonKey: c.addonKey, type: c.type, id: c.id, key: c.key, world: c.world, title: c.title, name: c.title } }));
       let word = '', open = !theirs.length;
       const known = new Map([...theirs, ...mine].map((c) => [markOf(c.part), c]));

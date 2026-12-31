@@ -183,12 +183,14 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
         { node: out.copy, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
         ...(into ? [{ node: into.copy, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
         // الجوال: أزرار العملين في مكان واحد فلا تتحرك. الواسع: لكل لوحة أزرارها، فتمشي معها
-        ...(layout?.peek ?? true ? steadyLayers(into ? [out.acts] : [], into ? [into.acts] : []) : [
+        ...(layout?.peek ?? true ? steadyLayers([out.acts], into ? [into.acts] : null) : [
           { node: out.acts, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
           ...(into ? [{ node: into.acts, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
         ]),
       ];
     },
+    // زر العمل الجديد يُلمس من لحظة القلب لا بعد أن تهدأ: كان معطّلًا حتى الآخر، فتمر اللمسة من خلاله ولا يفتح شيء
+    onTurn: (i) => { for (const [k, w] of works) off(w, k !== i); },
     onRest: (i) => {
       info.classList.remove('flowing');
       for (const [k, w] of works) { off(w, k !== i); if (Math.abs(k - i) > 1) { w.root.remove(); works.delete(k); } }

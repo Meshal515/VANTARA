@@ -32,7 +32,7 @@ import {
   screenServersGate,
   LOCAL_PIN_LOST,
 } from './screens/accounts.js';
-import { initialOf } from './screens/entry-ui.js';
+import { initialOf, playEntrance } from './screens/entry-ui.js';
 import { screenWelcome } from './screens/welcome.js';
 import { readSection } from './v35/sections.js';
 import { shellOLED } from './v35/appearance.js';
@@ -40,6 +40,7 @@ import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
 import { screenSafeExit } from './screens/safe-exit.js';
 import { holdWorld } from './screens/entry-world.js';
+import { finishPageMotion, swapStage } from './v35/page-motion.js';
 import { choiceDue, chooseLook, offerChoice, settleChoice } from './screens/choose-look.js';
 import {
   DEFAULT_SERVER_ID,
@@ -207,8 +208,34 @@ function mount(node) {
   if (!GATE_ROUTE_NAMES.has(state.route?.name)) leaveEntry();
   if (state.teardown) state.teardown();
   state.teardown = null;
-  root.replaceChildren(node);
+  swapScreen(node);
 }
+
+/** عمق كل شاشة دخول: إلى الأعمق فتح، وإلى الأقرب رجوع. */
+const ENTRY_DEPTH = { welcome: 0, savedAccounts: 1, servers: 1, localGate: 1, safeExit: 1, gate: 2 };
+let shownRoute = null;
+/**
+ * شاشة دخول مكان شاشة دخول: القديمة تبقى حتى تُبنى الجديدة، ثم الانتقال الواحد بينهما فوق الفن نفسه (page-motion.js: swapStage).
+ * تحديث الشاشة نفسها (لقطة خادم وصلت) يُبدّل في مكانه بلا حركة: لم ينتقل أحد.
+ */
+function swapScreen(node) {
+  if (swapping) finishPageMotion(); // عاد قبل أن يكتمل: ما كان ذاهبًا قد يكون هو الراجع، فلا يُزال بعد رجوعه
+  const route = state.route, was = shownRoute, old = root.querySelector(':scope > :is(.gate, .vwel, .v35)');
+  shownRoute = route;
+  node.inert = false;
+  // من الرئيسية إلى الحسابات فتحٌ كغيره: كانت تختفي في إطار واحد
+  const fresh = was?.name in ENTRY_DEPTH ? was === route || was.name !== route.name : old?.classList.contains('v35');
+  const moved = old && old !== node && route?.name in ENTRY_DEPTH && fresh;
+  if (!moved) return void root.replaceChildren(node);
+  let landed;
+  const mine = (swapping = new Promise((r) => { landed = r; }));
+  old.inert = true;
+  root.replaceChildren(node, old); // القديمة آخرًا: فوق الجديدة حتى تذهب، ومن يبحث عن الشاشة يجد الجديدة أولًا
+  swapStage(old, node, { scene: old.classList.contains('v35') ? entryHold?.world.node : null, back: ENTRY_DEPTH[route.name] < ENTRY_DEPTH[was?.name], done: () => { old.remove(); old.inert = false; if (swapping === mine) swapping = null; landed(); } });
+}
+/** تحديث وصل والانتقال جارٍ: يُرسم بعده، لا في منتصفه. */
+let swapping = null;
+const afterSwap = (fn) => (swapping ? void swapping.then(fn) : fn());
 
 // ───────────────────────────── الحضور ووقت الاستخدام ─────────────────────────────
 
@@ -1206,9 +1233,11 @@ async function go(route) {
   state.route = route;
   state.back = null;
   // عالم الدخول واحد لكل شاشاته: يبقى ما دام الطريق بينها، ويُترك حين تُفتح الرئيسية (من يحرّكها يمسكه حتى تكتمل)
-  if (GATE_ROUTE_NAMES.has(route.name)) entryHold ??= holdWorld(route.name === 'welcome' ? 'welcome' : 'gate', { network: true });
+  if (GATE_ROUTE_NAMES.has(route.name)) entryHold ??= holdWorld(route.name === 'welcome' ? 'welcome' : 'gate', { network: true, over: false });
+  if (GATE_ROUTE_NAMES.has(route.name)) entryHold.world.node.classList.remove('eworld--over'); // وإن كان فوق الرئيسية لصفحة أو قفل قبلها
   const activeSession = activeSwitchSession();
-  const onResumeActive = activeSession ? () => resumeActiveSession() : null;
+  // «ارجع إلى»: لحظة الدخول نفسها التي يدخل بها من اختار وجهه. كانت الرئيسية تظهر من خلال الجدار وهو يذوب
+  const onResumeActive = activeSession ? async () => { const moment = playEntrance(); try { await moment.begun; await resumeActiveSession(); } catch (error) { moment.cancel(); throw error; } } : null;
   switch (route.name) {
     case 'welcome': {
       state.screen = 'GATE';
@@ -1317,13 +1346,11 @@ async function go(route) {
       else if (route.open === 'create') openWizard();
       // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
       void snapshotManager.refreshServers({ force: false }).then((results) => {
-        if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
-          void go({ name: 'servers' });
-        }
+        if (results.some((r) => r?.status === 'updated' || r?.status === 'ended')) afterSwap(() => { if (state.route?.name === 'servers') void go({ name: 'servers' }); });
       });
       // شاشة الانتظار: قرار المالك يظهر عند الرجوع إلى التطبيق أو بزر «تحقق»، بلا فحص دوري (server-snapshot.js: watchPending)
       const stopWatching = snapshotManager.watchPending({
-        onResolved: () => { if (state.route?.name === 'servers') void go({ name: 'servers' }); },
+        onResolved: () => afterSwap(() => { if (state.route?.name === 'servers') void go({ name: 'servers' }); }),
       });
       state.teardown = () => { stopWatching(); teardown?.(); };
       state.back = () => stepBackInSwitchPath('servers');

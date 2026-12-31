@@ -1,6 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { heroDots, heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
+import { countLabel } from '../plural.js';
 import { glyph } from '../icons.js';
 import { copyLayers, createFlow, steadyLayers } from '../flow.js';
 import { DUR, SWIPE, drag } from '../motion-system.js';
@@ -70,16 +71,12 @@ export function createMangaBanner(ctx) {
     toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
   }
 
-  /** كلام عمل وأزراره: يُبنى مرة ويبقى للحالي وجاريه، والقديم والجديد يمشيان معًا مع الأغلفة. */
-  const copies = new Map();
-  function copyOf(i) {
-    const w = ctx.state.heroItems[i], kept = copies.get(i);
-    if (kept?.w === w && kept.root.isConnected) return kept;
-    kept?.root.remove();
+  /** نوعه وحالته وعدد فصوله، بما يُعرف منها. */
+  const factsOf = (w, { count = false } = {}) => [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status], count && w.chapters ? countLabel(w.chapters, 'chapter') : null].filter(Boolean).join(' · ');
+  /** سطر العمل وأزراره، لبنري المانجا كليهما. */
+  function linesOf(w) {
     // «ما يقرؤه أصدقاؤك» يقول من يقرؤه: هو سبب ظهوره هنا
-    const kicker = w._heroNote || [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
-    const name = el('h3', 'hero-name', titleOf(w));
-    name.dir = 'auto';
+    const kicker = w._heroNote || factsOf(w);
     const acts = el('div', 'mg-acts');
     // الجوال: زر واحد بشكل الأقسام الثلاثة ومعه «مكتبتي» و«التفاصيل» (اعتماد المالك، 30 ديسمبر، يحل محل قرار النص بلا
     // حاوية). الشاشة العريضة كما كانت: «اقرأ الآن» نص وحده
@@ -89,6 +86,18 @@ export function createMangaBanner(ctx) {
     read.innerHTML = `${glyph('manga', { size: 18, solid: true })}<span>اقرأ الآن</span>`;
     read.onclick = () => void openWork(w, { autoRead: true });
     acts.append(read, ...heroSideButtons({ el, glyph, name: 'مكتبتي', isOn: () => libraryEntry(String(w.id))?.row, toggle: () => toggleLibrary(w), details: () => void openWork(w) }));
+    return { kicker, acts };
+  }
+
+  /** كلام عمل وأزراره: يُبنى مرة ويبقى للحالي وجاريه، والقديم والجديد يمشيان معًا مع الأغلفة. */
+  const copies = new Map();
+  function copyOf(i) {
+    const w = ctx.state.heroItems[i], kept = copies.get(i);
+    if (kept?.w === w && kept.root.isConnected) return kept;
+    kept?.root.remove();
+    const name = el('h3', 'hero-name', titleOf(w));
+    name.dir = 'auto';
+    const { kicker, acts } = linesOf(w);
     const root = el('div', 'mg-lines'), copy = [kicker ? el('div', 'hero-kicker', kicker) : null, name].filter(Boolean);
     root.append(...copy, acts);
     const made = { w, root, copy, steady: [acts] };
@@ -137,8 +146,9 @@ export function createMangaBanner(ctx) {
         return gone ? [] : [{ node: c, base: BASE, at, z }];
       });
       const width = globalThis.innerWidth ?? 390;
-      return [...move, ...copyLayers(out.copy, into?.copy ?? [], side, Math.min(width, 900)), ...steadyLayers(into ? out.steady : [], into?.steady ?? []), ...dots.layers(a, to)];
+      return [...move, ...copyLayers(out.copy, into?.copy ?? [], side, Math.min(width, 900)), ...steadyLayers(out.steady, into?.steady), ...dots.layers(a, to)];
     },
+    onTurn: (i) => { for (const [k, c] of copies) hide(c, k !== i); },
     onRest: (i) => {
       ctx.q('heroCopy').classList.remove('flowing');
       settleCovers();
@@ -242,5 +252,5 @@ export function createMangaBanner(ctx) {
     ctx.state.heroTimer = null;
   }
 
-  return { bindHero, destroy, heroCoverNode, heroPosition, restartHero };
+  return { bindHero, destroy, heroCoverNode, heroPosition, factsOf, linesOf, restartHero };
 }

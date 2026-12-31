@@ -336,3 +336,55 @@
   /* جدول البث: عمودان يسعان الاسم بدل ثلاثة تقصّه */
   .v35 .ah-wk .ah-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 }
+
+/* ── المانجا، «المشهد» (shell/manga-scene.js): صورة العمل الرسمية بعرض الشاشة، والغلاف حادًا أمامها ── */
+.v35[data-home-manga='scene'] .mg-hero > :not(.ms) { display: none; }
+.v35[data-home-manga='scene'] #mangaHome .mg-hero.mg-hero:is(#mangaHome, #mangaHome *) { padding-top: 0; }
+.v35 .ms { position: relative; cursor: pointer; }
+.v35 .ms-art { position: absolute; inset: 0 0 auto; height: calc(var(--top-h) + var(--safe-top) + 214px); overflow: hidden; overflow: clip; isolation: isolate; }
+.v35 .ms-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--hl-bg) 2%, rgb(var(--ink) / 0.5) 34%, transparent 66%), linear-gradient(to bottom, rgb(var(--ink) / 0.62), transparent 112px); }
+.v35 .ms-pic, .v35 .ms-amb { position: absolute; inset: 0; background: var(--bg); overflow: hidden; }
+.v35 .ms-pic { will-change: transform, opacity; }
+.v35 .ms-wide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+.v35 .ms-wall { position: absolute; inset: -22% -8%; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); align-content: start; gap: var(--sp-8); transform: rotate(-7deg); }
+.v35 .ms-wall img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-sm); background: var(--surface-2); }
+.v35 .ms-wall img:nth-child(even) { transform: translateY(-16%); }
+.v35 .ms-shade { position: absolute; inset: 0; background: rgb(var(--ink)); opacity: 0; }
+/* بلا صورة رسمية: غلافه نفسه يمتد خلفه، بضبابية تخفي صغره ولا تمحو شكله. ربع المقاس ثم تكبير: كلفة أقل بستة عشر */
+.v35 .ms-amb img { position: absolute; left: 0; top: 0; width: 25%; height: 25%; object-fit: cover; object-position: 50% 24%; transform-origin: 0 0; transform: scale(4); filter: blur(1.6px) saturate(1.1); opacity: 0.72; }
+.v35 .ms-amb > :not(img) { display: none; }
+.v35 .ms-lift { position: relative; padding: calc(var(--top-h) + var(--safe-top) + 106px) var(--gutter) 0; }
+.v35 .ms-body { display: grid; grid-template: 'cover text' auto 'acts acts' auto / 116px minmax(0, 1fr); column-gap: var(--sp-16); align-items: end; cursor: default; }
+/* بلا all: unset: كان يلغي .flow-off فيظهر غلاف العمل المجاور فوق غلاف هذا */
+.v35 .ms-cover { grid-area: cover; position: relative; display: block; width: 100%; padding: 0; border: 0; aspect-ratio: 2 / 3; border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); box-shadow: var(--shadow-3); cursor: pointer; }
+.v35 .ms-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v35 .ms-cover:focus-visible { outline: 3px solid var(--text-1); outline-offset: 3px; }
+.v35 .ms-text { grid-area: text; min-width: 0; display: grid; gap: var(--sp-6); padding-bottom: var(--sp-6); }
+.v35 .ms-kicker { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-label); line-height: var(--lh-body); color: var(--text-2); }
+.v35 .ms-name { margin: 0; font-size: var(--fs-title-lg); font-weight: var(--fw-title); line-height: var(--lh-title); color: var(--text-1); text-align: right; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v35 .ms-facts { margin: 0; min-height: 1.6em; font-size: var(--fs-body); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-2); }
+.v35 .ms-lineup { display: none; }
+.v35 .mg-hero .ms-body .mg-acts { grid-area: acts; justify-content: flex-start; margin: var(--sp-16) 0 0; }
+.v35 .mg-hero .ms-body .mg-acts .mg-read { flex: 1 1 auto; }
+.v35 .mg-hero .ms .hl-dots { display: block; position: relative; height: 6px; margin: var(--sp-16) auto 0; }
+@media (min-width: 700px) {
+  .v35 .ms-art { height: clamp(340px, 50vh, 470px); }
+  .v35 .ms-lift { padding: clamp(176px, 25vh, 236px) var(--hl-pad) 0; }
+  .v35 .ms-body { grid-template: 'cover text' 1fr 'cover acts' auto / clamp(168px, 14vw, 208px) minmax(0, 1fr); column-gap: var(--sp-32); }
+  .v35 .ms-text { align-self: end; gap: var(--sp-8); padding: 0; }
+  .v35 .ms-kicker, .v35 .ms-facts { font-size: var(--fs-title-sm); }
+  .v35 .ms-name { max-width: 20ch; font-size: var(--fs-hero); -webkit-line-clamp: 2; }
+  .v35 .mg-hero .ms-body .mg-acts { margin-top: var(--sp-20); }
+  .v35 .mg-hero .ms-body .mg-acts .mg-read { flex: 0 0 auto; }
+  .v35 .mg-hero .ms .hl-dots { height: 7px; margin: var(--sp-20) 0 0; }
+}
+@media (min-width: 1100px) {
+  .v35 .ms-body { padding-inline-end: 420px; }
+  .v35 .mg-hero .ms .hl-dots { display: none; }
+  .v35 .ms-lineup { position: absolute; inset-inline-end: var(--hl-pad); bottom: 0; display: flex; gap: var(--sp-8); }
+  .v35 .ms-pick { position: relative; width: 58px; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); opacity: 0.5; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .v35 .ms-pick img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .v35 .ms-pick:is(.is-on, :hover, :focus-visible) { opacity: 1; }
+  .v35 .ms-pick.is-on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text-1); overflow: visible; }
+  .v35 .ms-pick.is-on img { border-radius: inherit; }
+}

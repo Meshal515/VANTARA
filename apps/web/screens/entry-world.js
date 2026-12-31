@@ -26,7 +26,7 @@ const tablet = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? f
 const CAMERA = Object.freeze({
   welcome: { scale: 1, dim: 0, shade: 0 },
   gate: { scale: 1.1, dim: 0.06, shade: -10 },
-  page: { scale: 1.2, dim: 0.36, shade: 60 }, // نموذج يُكتب فيه: الجدار خلفه لا ينافسه
+  page: { scale: 1.2, dim: 0.36, shade: null }, // نموذج يُكتب فيه: الجدار خلفه لا ينافسه. والظل يبقى مكانه: كان ينزل قبل أن تصل الورقة فيلمع الجدار تحتها
   enter: { scale: 1.5, dim: 0.2, shade: 30 },
 });
 
@@ -168,7 +168,7 @@ function createWorld({ network }) {
       node.dataset.state = next;
       place(camera, 'transform', `scale(${at.scale})`, moving);
       place(dim, 'opacity', String(at.dim), moving);
-      darken(marks[next] ?? at.shade, moving);
+      if (at.shade !== null) darken(marks[next] ?? at.shade, moving);
     },
     /** `y`: أعلى سطر في الشاشة الحالية، بالبكسل. الفن حر فوقه، والكلام يُقرأ من عنده. */
     horizon(y, { instant = false, of = state } = {}) {
@@ -224,15 +224,19 @@ function createWorld({ network }) {
 
 /**
  * يمسك العالم (وينشئه إن لم يكن). يرجع { world, release }. `instant`: قفل الحساب يغطي الرئيسية من أول إطار، بلا تلاشٍ.
+ * `over`: صفحة أو قفل فوق الرئيسية نفسها. وشاشات الدخول تمرر false.
  * `network`: شاشات الدخول وحدها تجلب أغلفتها إن لم تكن محفوظة؛ من داخل التطبيق لا طلب.
  */
-export function holdWorld(state = null, { network = false, instant = false } = {}) {
+export function holdWorld(state = null, { network = false, instant = false, over = Boolean(document.querySelector('.v35')) } = {}) {
   if (network) live?.enrich();
+  // شاشة دخول كاملة تقف فوق الفن دائمًا. «هل الرئيسية في الصفحة؟» كان يُسأل والرئيسية لم تُزل بعد (تبديل الحساب)، فيصعد الجدار فوق
+  // «حساباتي» بعد جزء من الثانية ويبقى فوقها (صورة المالك، 31 ديسمبر 2026)
+  if (!over) live?.node.classList.remove('eworld--over');
   if (!live) {
     live = createWorld({ network });
     document.body.prepend(live.node);
     // داخل التطبيق (إنشاء خادم من الإعدادات، قفل الحساب): الفن فوق الرئيسية وتحت الصفحة
-    if (document.querySelector('.v35')) {
+    if (over) {
       live.node.classList.add('eworld--over');
       if (!instant) run(live.node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'backwards' });
     }

@@ -23,14 +23,15 @@ function node(name) {
 }
 const pass = (ms, each) => { for (let i = 0; i < ms; i += 8) { now.t += 8; for (const a of [...live]) if (!a.done && now.t - a.start >= a.duration) { a.done = true; a.onfinish?.(); } each(); } };
 
-function banner(count = 5) {
+function banner(count = 5, onTurn = null) {
   const works = Array.from({ length: count }, (_, i) => ({ art: node(`art${i}`), copy: node(`copy${i}`), acts: node(`acts${i}`) }));
   const flow = createFlow({
     layers: (a, b, side) => [
       ...pictureLayers(works[a].art, works[b]?.art, side, 390),
       ...copyLayers([works[a].copy], b === null ? [] : [works[b].copy], side, 390),
-      ...steadyLayers(b === null ? [] : [works[a].acts], b === null ? [] : [works[b].acts]),
+      ...steadyLayers([works[a].acts], b === null ? null : [works[b].acts]),
     ],
+    onTurn,
   });
   flow.set(0);
   /** كما تراه العين: ما ليس عليه أسلوب فهو ظاهر إن كان الحالي، ومخفي (flow-off) إن لم يكن. */
@@ -97,6 +98,21 @@ describe('تقدّم واحد لعملين: لا قفزة في أي لحظة', (
     expect(w.worst.x, w.worst.who).toBeLessThan(26);
     const shown = Object.entries(look()).filter(([, v]) => v.o > 0).map(([k]) => k);
     expect(shown.sort()).toEqual([`acts${flow.at}`, `art${flow.at}`, `copy${flow.at}`].sort());
+  });
+
+  // مقطع المالك (31 ديسمبر 2026): قلب البنر ولمس «شاهد» قبل أن يهدأ، فذاب الزر تحت إصبعه ولم يفتح شيء، ثم رجع دفعة واحدة
+  it('لمسة في آخر القلبة: أزرار العمل الجديد لا تخفت لحظة، وتُلمس من لحظة القلب', () => {
+    const turned = [], { flow, look } = banner(5, (i) => turned.push(i));
+    flow.go(1, 1, { duration: 420 });
+    expect(turned).toEqual([1]);
+    pass(300, () => {});
+    flow.take();
+    const held = look().acts1.o, seen = [];
+    flow.back({ duration: 420 });
+    pass(440, () => seen.push(look().acts1.o));
+    expect(held).toBeGreaterThan(0.6);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(held - 0.001);
+    expect(turned).toEqual([1, 1]);
   });
 
   it('سحبة رجعت: يعود من حيث تراه العين، والعمل نفسه يبقى', () => {

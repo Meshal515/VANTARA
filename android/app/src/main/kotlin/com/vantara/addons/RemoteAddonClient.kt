@@ -51,7 +51,7 @@ class RemoteAddonClient(
                     .url(target)
                     .get()
                     .header("Accept", "application/json, application/vnd.api+json, text/plain, */*")
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", agentFor(target.host))
                     .apply { clearance(target)?.let { header("Cookie", "cf_clearance=$it") } }
                     .build(),
             )
@@ -191,6 +191,10 @@ class RemoteAddonClient(
 
     companion object {
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        /** MangaDex ترفض من يعرّف نفسه متصفحًا، وتقبل تطبيقًا يقول من هو: الهوية نفسها في نسخة ويندوز (apps/desktop/src/services.mjs). */
+        const val APP_AGENT = "VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)"
+        private val APP_HOSTS = Regex("""^(?:api|uploads)\.mangadex\.org$|\.mangadex\.network$""")
+        fun agentFor(host: String): String = if (APP_HOSTS.containsMatchIn(host)) APP_AGENT else USER_AGENT
         fun publicUrl(input: String): HttpUrl {
             val u = input.toHttpUrl()
             require(u.scheme == "https" && u.port == 443 && u.username.isEmpty() && u.password.isEmpty()) { "رابط إضافة غير مسموح" }

@@ -70,6 +70,20 @@ describe('البنر المتوسّع كما يستعمله الناس', () => {
     return { seen, banner, panels: [...banner.node.querySelectorAll('.xb-panel')] };
   };
 
+  // مقطع المالك (31 ديسمبر 2026): «ضغطت على شاهد وما راح شيء… لأنه شفاف داخليا». زر العمل الجديد كان معطّلًا حتى تهدأ القلبة
+  it('زر العمل الجديد يُلمس والقلبة جارية، وزر القديم لا يُلمس', async () => {
+    const { banner } = make(), proto = Object.getPrototypeOf(Object.getPrototypeOf(banner.node));
+    proto.animate = () => ({ cancel() {}, effect: { getComputedTiming: () => ({ progress: 0.3 }) } });
+    try {
+      await Promise.resolve();
+      banner.select(1, true);
+      const rows = [...banner.node.querySelectorAll('.xb-lines')], can = (r) => !r.inert && !r.querySelector('.xb-acts').classList.contains('flow-off');
+      const by = Object.fromEntries(rows.map((r) => [r.textContent, can(r)]));
+      expect(banner.node.querySelector('.flowing')).toBeTruthy(); // ما زالت تمشي
+      expect([by.A, by.B]).toEqual([false, true]);
+    } finally { delete proto.animate; }
+  });
+
   it('الضغط على شريحة يفتحها ولا يفتح العمل، والضغط على المفتوح يفتح عمله', () => {
     const { seen, panels } = make();
     panels[2].onclick();

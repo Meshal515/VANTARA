@@ -5,6 +5,7 @@
  *   التقييم: أول تقييم معروف (AniList ثم MAL) من 10.
  * الناتج محفوظ لكل عمل في الذاكرة طوال الجلسة.
  */
+import { dexFetch } from './dex-fetch.js';
 const MAL = { Finished: 'FINISHED', Publishing: 'RELEASING', 'On Hiatus': 'HIATUS', Discontinued: 'CANCELLED', 'Not yet published': 'NOT_YET_RELEASED' };
 const MDX = { completed: 'FINISHED', ongoing: 'RELEASING', hiatus: 'HIATUS', cancelled: 'CANCELLED' };
 const cache = new Map();
@@ -33,7 +34,7 @@ export function mangaFacts({ ref, title, alStatus = null, alScore = null }) {
       const q = encodeURIComponent(title ?? '');
       const [jk, md] = await Promise.all([
         title ? get(`https://api.jikan.moe/v4/manga?q=${q}&limit=3`) : null,
-        title ? get(`https://api.mangadex.org/manga?title=${q}&limit=3`) : null,
+        title ? dexFetch(`https://api.mangadex.org/manga?title=${q}&limit=3`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
       ]);
       const want = norm(title);
       const pick = (items, names) => items?.find((x) => names(x).some((n) => norm(n) === want)) ?? items?.[0] ?? null;

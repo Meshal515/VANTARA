@@ -214,8 +214,24 @@ try {
     });
     const off=corners.filter((x)=>x.slice(2).some((r)=>r<15.4||r>17.6));
     if(corners.length!==41||off.length)throw new Error('Card window corners jump: '+JSON.stringify(off.slice(0,4)));
+    // النافذة نفسها بين آلاف العناصر: إغلاقها لا يضيف إلى الصفحة ولا يزيل منها. كانت تُزال من جذر التطبيق فيُعاد حساب أسلوب كل ما فيه: 253ms (المالك، 31 ديسمبر 2026)
+    const home=await visual.evaluate(async()=>{
+      document.body.innerHTML='<div class="v35"><div class="app"><section class="page active"><button class="an-card"><span class="an-poster" style="display:block;width:180px;height:270px"></span></button></section></div></div>';
+      const {createCardWindow}=await import('/v35/card-window.js'),root=document.querySelector('.v35'),card=root.querySelector('.an-card'),art=card.firstElementChild,wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
+      const el=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n};
+      const src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#158ad9"/></svg>');
+      const w=createCardWindow({root,doc:document,el,glyph:()=>'',bounds:()=>root.getBoundingClientRect()}),changed=[];
+      const cover=Object.assign(new Image(),{src});await cover.decode();art.append(cover);
+      const once=async()=>{const r=art.getBoundingClientRect(),me=w.open(card,art,{kind:'anime',title:'عمل',cover:src,facts:{},open(){},primary:{icon:'play',label:'شاهد',run(){}}},{},{x:r.left,y:r.top,w:r.width,h:r.height},{onClosed(){}});if(!me)return false;await wait(480);me.close();await wait(480);return document.querySelectorAll('.cl-air').length===0};
+      const first=await once();
+      const watch=new MutationObserver((all)=>{for(const m of all)changed.push([...m.addedNodes,...m.removedNodes].map((n)=>n.className).join())});
+      watch.observe(root,{childList:true});
+      const second=await once();
+      return {first,second,changed};
+    });
+    if(!home.first||!home.second||home.changed.length)throw new Error('Card window touches the page when it closes: '+JSON.stringify(home));
   } finally {await visual.close()}
   await writeFile(out+'/visual-proof.json',JSON.stringify({cinemaToManga:{delta,samples},marqueeWidths:[360,390,768]},null,2));
   if(errors.length)throw new Error('Uncaught shell exceptions: '+errors.join('\\n'));
-  console.log('Visual motion PASS: 24 section cases, cinema work -> manga, marquee art at 3 widths, no black bars or entry jump, seasons shelf whole at 3 computer widths, card window corners steady');
+  console.log('Visual motion PASS: 24 section cases, cinema work -> manga, marquee art at 3 widths, no black bars or entry jump, seasons shelf whole at 3 computer widths, card window corners steady, card window never touches the page');
 } finally {await browser.close();server.close();}
