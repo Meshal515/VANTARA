@@ -387,7 +387,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `security.cjs` ~60L
 - `source-browser.cjs` ~250L
 - `source-smoke.cjs` ~40L
-- `suwayomi-engine.cjs` ~600L
+- `suwayomi-engine.cjs` ~650L
 - `suwayomi-runtime.cjs` ~400L
 - `suwayomi-smoke.cjs` ~100L
 - `torrent-smoke.cjs` ~80L — وضع إثبات صريح (سطر أوامر فقط): تشغيل تورنت حقيقي داخل VANTARA المثبّت نفسه — Electron الحقيقي
@@ -398,7 +398,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `window-zoom.cjs` ~60L
 
 ## apps/desktop/engine-tools/
-- `VantaraExtensionJar.java` ~400L — VANTARA (AGPL-3.0-only) — طبقة تحويل إضافات Mihon لويندوز قبل محرك Suwayomi.
+- `VantaraExtensionJar.java` ~500L — VANTARA (AGPL-3.0-only) — طبقة تحويل إضافات Mihon لويندوز قبل محرك Suwayomi.
 
 ## apps/desktop/src/
 - `mp4-bootstrap.mjs` ~30L — Container hints only: reads may be incomplete/unverified rqbit storage. — exports: inspectMp4Index — tests: mp4-bootstrap.test.mjs
@@ -531,7 +531,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `entry-art.js` ~90L — أعمال جدار الدخول: من كتالوج التطبيق نفسه وقت التشغيل، لا صور محزومة. الطلبات هي طلبات الرئيسيات نفسها وتُح… — exports: WALL_SECTIONS, OWN_WORKS, savedWall, loadWall — tests: entry-art.test.js
 - `episode-align.js` ~60L — «الحلقة 3» نفس الحلقة في كل المصادر التي تُجمع سيرفراتها في قائمة واحدة — نفس قاعدة Android — exports: episodeWords, identifiesEpisode, alignEpisode, movieListing — tests: episode-align.test.js
 - `extension-consent.js` ~50L — سؤال المستودع الجديد: حسابك يذكر مستودع إضافات ليس على هذا الجهاز، والإضافة كود يعمل داخل التطبيق، فتُضاف ب… — exports: repositoryPlace, extensionCount, showExtensionConsent
-- `extension-engine.js` ~500L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, prepare +19 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, extension-sync.test.js +16
+- `extension-engine.js` ~500L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, wake +20 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, extension-sync.test.js +16
 - `extension-sync.js` ~300L — المرحلة 3 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): قائمة الإضافات في حسابك. — exports: REPO_PREFIX, EXT_PREFIX, fieldKey, readAccount, fieldFor, planSync, startExtensionSync — tests: extension-sync.test.js, great-stabilization.integration.test.js
 - `extensions-transfer.js` ~200L — «إضافاتي» في ملف واحد ينتقل بين أجهزتك ومنصاتك (طلب المالك، 20 نوفمبر 2026). — exports: FORMAT, VERSION, GROUPS, collectExtensions, serialize, parseExtensions, planImport, installItem +2 — tests: extensions-transfer.test.js
 - `follow-time.js` ~150L — Native time is journaled independently of the WebView, then handed off durably. — exports: nativeFollowTime, setReaderTime, listenFollowForeground, mergeCredits, flushFollowTime, FLUSH_EVERY_MS, collectFollowTime — tests: follow-time.test.js

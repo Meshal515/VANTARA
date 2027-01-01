@@ -10,6 +10,9 @@
 //      ومُنشئ يقفز من C إلى جدّه يصير مُنشئ أبيه المباشر. النوع الحقيقي مكتوب في DEX فلا تخمين.
 //   2) يُعاد لكل C المُنشئ المحذوف بنفس الوصف (يمرر للأب كما كان R8 سيفعل لو أبقاه).
 //   3) الإطارات تُحسب بتسلسل أصناف كامل: الإضافة ثم مكتبات Suwayomi (طبقة أندرويد وokhttp وkotlin)، بلا تحميل أي صنف.
+//   ‏3ب) أصناف الواجهة 1.7 (SManga$ContentRating وأخواتها) التي لا يملكها هذا المحرك تُضاف إلى jar. الإضافة تسأل أولًا «هل
+//      عند التطبيق setContentRating؟» ولا تستعملها إن غابت، وأندرويد يكتفي بهذا؛ أما JVM فيطلب الصنف المذكور في الكود
+//      ولو لم يُنفَّذ سطره، فتسقط الإضافة كلها بـNoClassDefFoundError (ويندوز حقيقي، 1 يناير 2027: كل مصادر المانجا).
 //   4) jar جاهز: الأصناف + AndroidManifest.xml نصيًا + resources.arsc وres وassets، ثم خطوة Suwayomi نفسها
 //      (BytecodeEditor.fixAndroidClasses) كما تُطبَّق على APK، فيثبّته Suwayomi كما هو.
 // التشغيل: java -cp "Suwayomi-Server.jar;vantara-extension-jar.jar" VantaraExtensionJar <in.apk> <out.jar>
@@ -30,6 +33,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -83,6 +87,7 @@ public final class VantaraExtensionJar {
                 unresolved++;
                 if (DEBUG) System.err.println("unresolved " + call.owner + "." + call.desc + " in " + node.name + "." + m.name);
             }
+            int supplied = supplyModels(nodes, VantaraExtensionJar.class.getClassLoader());
             Hierarchy hierarchy = new Hierarchy(nodes, VantaraExtensionJar.class.getClassLoader());
             Map<String, byte[]> fixed = new LinkedHashMap<>();
             for (ClassNode node : nodes.values()) {
@@ -95,7 +100,7 @@ public final class VantaraExtensionJar {
             String manifest;
             try (ApkFile parsed = new ApkFile(apk.toFile())) { manifest = parsed.getManifestXml(); }
             writeJar(out, fixed, manifest, apkBytes);
-            System.out.println("{\"ok\":true,\"classes\":" + fixed.size() + ",\"retargeted\":" + retargeted + ",\"addedCtors\":" + addedCtors + ",\"unresolved\":" + unresolved + "}");
+            System.out.println("{\"ok\":true,\"classes\":" + fixed.size() + ",\"retargeted\":" + retargeted + ",\"addedCtors\":" + addedCtors + ",\"unresolved\":" + unresolved + ",\"supplied\":" + supplied + "}");
         } catch (Throwable t) {
             String message = t.getMessage() == null ? t.getClass().getName() : t.getClass().getSimpleName() + ": " + t.getMessage();
             System.out.println("{\"ok\":false,\"error\":" + json(message.length() > 400 ? message.substring(0, 400) : message) + "}");
@@ -334,6 +339,129 @@ public final class VantaraExtensionJar {
             for (String at : chain(b)) if (ca.contains(at)) return at;
             return OBJECT;
         }
+    }
+
+    // ---------- الخطوة 3ب: أصناف الواجهة 1.7 ----------
+    // التواقيع من source-api الرسمية (mihonapp/mihon، Apache-2.0). ما يملكه المحرك أو الإضافة منها لا يُمس.
+
+    private static final String MODEL = "eu/kanade/tachiyomi/source/model/";
+    private static final String STRING = "Ljava/lang/String;", LONG = "Ljava/lang/Long;";
+
+    private static int supplyModels(Map<String, ClassNode> nodes, ClassLoader engine) {
+        String access = MODEL + "SChapter$ContentAccess";
+        ClassNode sealed = type(access, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, OBJECT);
+        List<ClassNode> all = new ArrayList<>(List.of(
+            choice("SManga$ContentRating", "Everyone", "Teen", "Mature", "Adults"),
+            choice("SManga$ReadingMode", "RightToLeft", "LeftToRight", "LongStrip"),
+            choice("SManga$Tracker", "AniList", "Bangumi", "Comick", "Hikka", "Kitsu", "MangaBaka", "MangaUpdates", "MyAnimeList", "Shikimori", "AnimePlanet", "NovelUpdates"),
+            value("SManga$Rating", null, "score", "I", "votes", "Ljava/lang/Integer;"),
+            value("SManga$ExternalLink", null, "label", STRING, "url", STRING, "language", STRING),
+            value("SManga$ExtraInfo", null, "label", STRING, "value", STRING),
+            value("SManga$Stats", null, "views", LONG, "likes", LONG, "followers", LONG),
+            value("SChapter$Stats", null, "views", LONG, "likes", LONG),
+            value("SChapter$Thumbnail", null, "url", STRING, "aspectRatio", "D"),
+            value("SChapter$ContentAccess$Scheduled", access, "unlockAt", "Lkotlin/time/Instant;"),
+            sealed));
+        for (String one : List.of("Open", "Unlocked", "Locked")) all.add(single(access + "$" + one, access));
+        int added = 0;
+        for (ClassNode node : all) {
+            if (nodes.containsKey(node.name) || engine.getResource(node.name + ".class") != null) continue;
+            nodes.put(node.name, node);
+            added++;
+        }
+        return added;
+    }
+
+    private static ClassNode type(String name, int access, String parent, String... interfaces) {
+        ClassNode node = new ClassNode();
+        node.visit(Opcodes.V1_8, access, name, null, parent, interfaces);
+        return node;
+    }
+
+    /** صنف قيم: حقول نهائية، ومُنشئ بترتيبها، وقارئ لكل حقل. */
+    private static ClassNode value(String name, String parent, String... fields) {
+        ClassNode node = type(MODEL + name, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, OBJECT, parent == null ? new String[0] : new String[] { parent });
+        StringBuilder desc = new StringBuilder("(");
+        for (int i = 1; i < fields.length; i += 2) desc.append(fields[i]);
+        var make = node.visitMethod(Opcodes.ACC_PUBLIC, "<init>", desc + ")V", null, null);
+        make.visitVarInsn(Opcodes.ALOAD, 0);
+        make.visitMethodInsn(Opcodes.INVOKESPECIAL, OBJECT, "<init>", "()V", false);
+        int slot = 1;
+        for (int i = 0; i < fields.length; i += 2) {
+            String field = fields[i];
+            Type kind = Type.getType(fields[i + 1]);
+            node.fields.add(new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, field, fields[i + 1], null, null));
+            make.visitVarInsn(Opcodes.ALOAD, 0);
+            make.visitVarInsn(kind.getOpcode(Opcodes.ILOAD), slot);
+            make.visitFieldInsn(Opcodes.PUTFIELD, node.name, field, fields[i + 1]);
+            slot += kind.getSize();
+            var read = node.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "get" + Character.toUpperCase(field.charAt(0)) + field.substring(1), "()" + fields[i + 1], null, null);
+            read.visitVarInsn(Opcodes.ALOAD, 0);
+            read.visitFieldInsn(Opcodes.GETFIELD, node.name, field, fields[i + 1]);
+            read.visitInsn(kind.getOpcode(Opcodes.IRETURN));
+        }
+        make.visitInsn(Opcodes.RETURN);
+        return node;
+    }
+
+    /** كائن واحد (`data object`): INSTANCE وحدها. */
+    private static ClassNode single(String name, String parent) {
+        ClassNode node = type(name, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, OBJECT, parent);
+        String self = "L" + name + ";";
+        node.fields.add(new FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL, "INSTANCE", self, null, null));
+        var make = node.visitMethod(Opcodes.ACC_PRIVATE, "<init>", "()V", null, null);
+        make.visitVarInsn(Opcodes.ALOAD, 0);
+        make.visitMethodInsn(Opcodes.INVOKESPECIAL, OBJECT, "<init>", "()V", false);
+        make.visitInsn(Opcodes.RETURN);
+        var start = node.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        start.visitTypeInsn(Opcodes.NEW, name);
+        start.visitInsn(Opcodes.DUP);
+        start.visitMethodInsn(Opcodes.INVOKESPECIAL, name, "<init>", "()V", false);
+        start.visitFieldInsn(Opcodes.PUTSTATIC, name, "INSTANCE", self);
+        start.visitInsn(Opcodes.RETURN);
+        return node;
+    }
+
+    private static ClassNode choice(String shortName, String... names) {
+        String name = MODEL + shortName, self = "L" + name + ";", many = "[" + self;
+        ClassNode node = type(name, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER | Opcodes.ACC_ENUM, "java/lang/Enum");
+        var make = node.visitMethod(Opcodes.ACC_PRIVATE, "<init>", "(Ljava/lang/String;I)V", null, null);
+        make.visitVarInsn(Opcodes.ALOAD, 0);
+        make.visitVarInsn(Opcodes.ALOAD, 1);
+        make.visitVarInsn(Opcodes.ILOAD, 2);
+        make.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Enum", "<init>", "(Ljava/lang/String;I)V", false);
+        make.visitInsn(Opcodes.RETURN);
+        var start = node.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        start.visitIntInsn(Opcodes.BIPUSH, names.length);
+        start.visitTypeInsn(Opcodes.ANEWARRAY, name);
+        for (int i = 0; i < names.length; i++) {
+            node.fields.add(new FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_ENUM, names[i], self, null, null));
+            start.visitInsn(Opcodes.DUP);
+            start.visitIntInsn(Opcodes.BIPUSH, i);
+            start.visitTypeInsn(Opcodes.NEW, name);
+            start.visitInsn(Opcodes.DUP);
+            start.visitLdcInsn(names[i]);
+            start.visitIntInsn(Opcodes.BIPUSH, i);
+            start.visitMethodInsn(Opcodes.INVOKESPECIAL, name, "<init>", "(Ljava/lang/String;I)V", false);
+            start.visitInsn(Opcodes.DUP);
+            start.visitFieldInsn(Opcodes.PUTSTATIC, name, names[i], self);
+            start.visitInsn(Opcodes.AASTORE);
+        }
+        node.fields.add(new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, "$VALUES", many, null, null));
+        start.visitFieldInsn(Opcodes.PUTSTATIC, name, "$VALUES", many);
+        start.visitInsn(Opcodes.RETURN);
+        var values = node.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "values", "()" + many, null, null);
+        values.visitFieldInsn(Opcodes.GETSTATIC, name, "$VALUES", many);
+        values.visitMethodInsn(Opcodes.INVOKEVIRTUAL, many, "clone", "()Ljava/lang/Object;", false);
+        values.visitTypeInsn(Opcodes.CHECKCAST, many);
+        values.visitInsn(Opcodes.ARETURN);
+        var one = node.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "valueOf", "(Ljava/lang/String;)" + self, null, null);
+        one.visitLdcInsn(Type.getObjectType(name));
+        one.visitVarInsn(Opcodes.ALOAD, 0);
+        one.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Enum", "valueOf", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;", false);
+        one.visitTypeInsn(Opcodes.CHECKCAST, name);
+        one.visitInsn(Opcodes.ARETURN);
+        return node;
     }
 
     // ---------- الخطوة 4: الحزمة ----------

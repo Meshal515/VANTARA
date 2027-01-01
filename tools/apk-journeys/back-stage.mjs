@@ -145,7 +145,8 @@ export async function backJourney({ page, pressBack }) {
   const way = await page.evaluate(() => window.__place), home1 = way.filter(([, title]) => title.endsWith(' 1'));
   if (!home1.length || home1.some(([y]) => Math.abs(y - left) > 4)) throw new Error(`رجع إلى العمل الأول بقفزة: تركه عند ${left} ورُئي عند ${[...new Set(home1.map(([y]) => y))].join('، ')}`);
   done.push({ name: 'من عمل إلى عمل ثم رجوع', y: left });
-  await pressBack(); await wait(1200);
+  // استعادة الموضع تبقى ثلاث ثوانٍ وتقف مع أول لمسة إصبع. الرحلة تضغط بلا لمس، فتنتظرها كي لا تُحسب حركتها على الحذف
+  await pressBack(); await wait(3400);
 
   // الحذف من «آخر المشاهدات» من المكتبة ومن الرئيسية: البطاقة تخفت وتذهب، والموضع لا يتحرك، وما حولها عُقده نفسها
   const forget = async (name, box) => {

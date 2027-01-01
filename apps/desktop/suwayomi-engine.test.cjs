@@ -81,7 +81,7 @@ function setup(options = {}) {
   const fake = fakeSuwayomi(options.fake);
   const events = [];
   const fetchBytes = async (url) => { const b = files.get(url) ?? blobs.get(url); if (!b) throw new Error(`404 ${url}`); return b; };
-  const make = () => createSuwayomiEngine({ root: dir, runtime: fake.runtime, fetchBytes, convert: options.convert ?? null, onEvent: (e) => events.push(e) });
+  const make = () => createSuwayomiEngine({ root: dir, runtime: fake.runtime, fetchBytes, convert: options.convert ?? null, ...(options.engine ?? {}), onEvent: (e) => events.push(e) });
   return { dir, fake, events, make, engine: make(), setRepo: (o) => { files = repoFiles(o); } };
 }
 
@@ -239,6 +239,38 @@ test('warm-up starts the engine only for someone who has Mihon extensions', asyn
   started = 0;
   assert.equal(await t.make().warmUp(), true);
   assert.equal(started, 1);
+});
+
+test('entering manga wakes the engine, and only for someone who has Mihon extensions', async () => {
+  const t = setup();
+  let started = 0;
+  const start = t.fake.runtime.start;
+  t.fake.runtime.start = async () => { started += 1; return start(); };
+  assert.deepEqual(await t.engine.call('wake'), { awake: false });
+  assert.equal(started, 0);
+  await t.engine.call('addRepo', { url: ROOT });
+  await t.engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  started = 0;
+  assert.deepEqual(await t.make().call('wake'), { awake: true });
+  assert.equal(started, 1);
+});
+
+test('the daily update never swaps an extension under someone who is reading: it waits for a quiet moment', async () => {
+  let clock = 1_800_000_000_000;
+  const t = setup({ engine: { now: () => clock, quietMs: 40 } });
+  await t.engine.call('addRepo', { url: ROOT });
+  await t.engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  t.setRepo({ version: '1.4.99', code: 99, apk: 'teamx-new.apk' });
+  const before = t.fake.engine.uploads.length;
+  await t.engine.call('popular', { sourceId: `${PKG}#${SRC}`, page: 1 });
+  const update = t.engine.autoUpdate();
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(t.fake.engine.uploads.length, before, 'استُبدلت الإضافة وهو يقرأ');
+  clock += 1000;
+  const alive = setInterval(() => {}, 20); // مؤقتات الانتظار لا تُبقي التطبيق مفتوحًا وحدها
+  const out = await update;
+  clearInterval(alive);
+  assert.deepEqual([out.checked, t.fake.engine.uploads.length], [1, before + 1]);
 });
 
 test('an extension the JVM verifier refuses is reported plainly and not recorded; other refusals keep their reason', async () => {

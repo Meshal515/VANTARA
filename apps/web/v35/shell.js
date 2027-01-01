@@ -99,7 +99,7 @@ import { noteRefAliases, refsOf } from '../lib/manga-alias-store.js';
 import { connectSourceReports } from '../lib/source-report.js';
 import { latestGroups, mountTimeline } from './updates-view.js';
 import { isEnrichOnlySource } from '../lib/source-policy.js';
-import { onChapters } from '../lib/extension-engine.js';
+import { onChapters, wake as wakeMangaEngine } from '../lib/extension-engine.js';
 import { createInsights } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
 import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platform.js';
@@ -4286,6 +4286,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // (أطول على الجوال)، فيبدو أن الاختيار لم يُسجَّل (بلاغ المالك)
     dockCtl?.setSection(id);
     writeSection(id);
+    if (id === 'manga') wakeMangaEngine();
     const dim = dockCtl?.takeScrim() ?? 0; // عتمة المبدّل تغادر مع القسم الخارج
     if (currentPage() !== 'home') {
       const leave = root.querySelector('.page.active');

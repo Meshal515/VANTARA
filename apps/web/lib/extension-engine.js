@@ -185,6 +185,10 @@ export async function sources() {
  * أول نداء يلمس الشبكة وقد يطول (تنزيل حزمة ~٦٠ كيلوبايت ثم فكّ DEX)، وما
  * بعده يُخدَم من الذاكرة. فالواجهة تُظهر «جارٍ فتح المصدر» على هذا وحده.
  */
+/** محرك الكمبيوتر برنامج مستقل يأخذ ثوانيَ ليقوم: يصحو حين تدخل قسم المانجا، لا مع أول عمل تفتحه. الجوال محركه داخله. */
+export function wake() {
+	void Promise.resolve(desktopPlugin('ExtensionEngine')?.wake?.()).catch(() => {});
+}
 export async function prepare(sourceId) {
 	return forSource(sourceId).prepare({ sourceId });
 }

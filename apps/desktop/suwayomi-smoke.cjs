@@ -87,10 +87,12 @@ async function runMangaEngineSmoke({ engine, runtime, reportPath, repo = REPO, p
     log = [...errors, '---', ...lines.slice(-20)].join('\n');
   } catch { /* */ }
   const working = chains.filter((c) => c.ok).map((c) => c.pkg);
+  // عيب عندنا لا في المواقع: المحرك لم يقبل كود الإضافة أصلًا. كل مصادر المانجا سقطت هكذا أيامًا والفحص لا يقول إلا «لم يكتمل»
+  const unfit = chains.filter((c) => c.steps.some((s) => !s.ok && /لا يتوافق|لم يقبل الإضافة|NoClassDefFound|VerifyError|NoSuchMethod/.test(s.error ?? ''))).map((c) => c.pkg);
   const required = REQUIRED.filter((pkg) => pkgs.includes(pkg));
   const report = {
     complete: steps.length === 4 && steps.every((s) => s.ok) && working.length > 0 && required.every((pkg) => working.includes(pkg)),
-    working, required, steps, chains, engine: runtime.state(), log,
+    working, unfit, required, steps, chains, engine: runtime.state(), log,
   };
   await fs.writeFile(reportPath, JSON.stringify(report, null, 2));
   return report;

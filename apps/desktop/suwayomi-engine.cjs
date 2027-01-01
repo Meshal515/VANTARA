@@ -64,7 +64,7 @@ function toManga(m) {
 }
 const toChapter = (c) => ({ url: c.url, name: c.name ?? '', dateUpload: Number(c.uploadDate) || 0, chapterNumber: Number.isFinite(c.chapterNumber) ? c.chapterNumber : -1, scanlator: c.scanlator ?? null });
 
-function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEvent = () => {}, now = Date.now }) {
+function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEvent = () => {}, now = Date.now, quietMs = 30_000 }) {
   const stateFile = path.join(root, 'extensions.json');
   const apkDir = path.join(root, 'apks');
   const client = repoLib.createRepoClient({ fetchBytes });
@@ -535,6 +535,7 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
         if (!ext || ext.version === mine.version || !(ext.versionCode > mine.versionCode)) continue;
         if (log.held && ext.versionCode <= log.held) { await note(mine.pkg, 'SKIP_HELD', ext); continue; }
         checked += 1;
+        await quiet();
         await exclusive(async () => {
           try { await stageAndCommit(await load(), repo, ext, { auto: true }); await note(mine.pkg, 'APPLY', ext); }
           catch (error) { await note(mine.pkg, /لم يرد|timeout|Timeout|UnknownHost/i.test(String(error?.message)) ? 'SKIP_UNVERIFIED' : 'SKIP_REJECTED', ext); }
@@ -587,10 +588,20 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     image: async ({ page } = {}) => { if (!mediaPath(page?.imageUrl)) throw arabic('صفحة غير صالحة'); return { path: page.imageUrl, bytes: 0, cached: false }; },
     cover: async ({ url } = {}) => { if (!mediaPath(url)) throw arabic('غلاف غير صالح'); return { path: url }; },
     repos, addRepo, removeRepo, repoIndex, installExtension, uninstallExtension, enableExtension, rollbackExtension, updateState, engineState, enableEngine,
+    // القارئ في قسم المانجا: المحرك يصحو الآن (لمن عنده إضافات)، لا مع أول عمل يفتحه. نام بعد 45 دقيقة أو لم يقم بعد
+    wake: async () => ({ awake: await warmUp() }),
   };
+
+  /** آخر ما طلبه المستخدم من المحرك: التحديث التلقائي يفك الإضافة ويعيد تركيبها، فلا يبدأ وهو يتصفح أو يفتح عملًا. */
+  const READS = new Set(['catalogue', 'popular', 'latest', 'search', 'series', 'chapters', 'pages']);
+  let lastRead = 0;
+  async function quiet() {
+    while (now() - lastRead < quietMs) await new Promise((r) => { setTimeout(r, Math.min(quietMs, 5000)).unref?.(); });
+  }
 
   /** نقطة الدخول الوحيدة من الواجهة: دالة معروفة فقط. */
   async function call(method, args) {
+    if (READS.has(method)) lastRead = now();
     const fn = Object.hasOwn(METHODS, method) ? METHODS[method] : null;
     if (!fn) throw arabic('وظيفة المحرك غير متاحة', 'ENGINE_METHOD');
     return fn(args ?? {});
