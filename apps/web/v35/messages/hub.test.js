@@ -91,6 +91,28 @@ describe('المحادثة', () => {
   });
 });
 
+describe('لوحة معلومات المحادثة على الكمبيوتر', () => {
+  it('تُخفى وتعود بمحتواها كل مرة، لا عمودًا فارغًا', async () => {
+    const screen = { matches: true, addEventListener() {}, removeEventListener() {} };
+    vi.stubGlobal('matchMedia', () => screen);
+    const { hub, document, $ } = await mount({ tables: { majlis_messages: [text('1', 'هلا', 5)] } });
+    hub.show();
+    hub.open();
+    await vi.advanceTimersByTimeAsync(100);
+    const press = () => $('.mt-info-btn').dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
+    const full = $('.ms-info').textContent;
+    expect(full).toContain('نواف');
+    for (let i = 0; i < 2; i += 1) {
+      press();
+      expect($('.ms-info').hidden).toBe(true);
+      press();
+      expect($('.ms-info').hidden).toBe(false);
+      expect($('.ms-info').textContent).toBe(full);
+    }
+    hub.hide();
+  });
+});
+
 describe('الخروج من مجموعة', () => {
   it('محادثتها تُغلق حالًا، وتظهر فيما تقدر تدخله', async () => {
     const { createLocalStore } = await import('./local-store.js');

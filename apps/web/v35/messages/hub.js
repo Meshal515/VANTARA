@@ -214,7 +214,8 @@ export function createMessages(ctx) {
     built.root.classList.toggle('has-info', show);
     ctx.page?.classList.toggle('has-info', show);
     built.info.hidden = !show;
-    if (!show) return built.info.replaceChildren();
+    // بصمتها تُمحى معها: كانت تبقى، فتُفتح بعدها فارغة وتظن أنها مرسومة (صورة المالك من الكمبيوتر، 1 يناير 2027: ربع الشاشة أسود)
+    if (!show) { delete built.info.dataset.sig; return built.info.replaceChildren(); }
     const sig = JSON.stringify([c.id, bits.convName(c), c.avatarKey, c.memberIds, c.last?.work?.ref, c.kind === 'direct' ? [bits.stateLine(c.with), profileSig(c.with)] : c.memberIds.map((u) => bits.stateOf(u).tone)]);
     if (built.info.dataset.sig === sig) return;
     const swap = built.info.dataset.conv && built.info.dataset.conv !== c.id;
