@@ -4,6 +4,7 @@
  */
 import { dayLabel, el } from '../social-kit.js';
 import { ACTION_ICON, agoWords, button, everyone, shortTitle } from './bits.js';
+import { pendingUpdate, sawUpdate, updateMark } from '../../lib/update-mark.js';
 
 export function createNotices({ ctx, kit, bits }) {
   const { sync } = ctx;
@@ -44,11 +45,21 @@ export function createNotices({ ctx, kit, bits }) {
     return b;
   }
 
+  /** «يوجد تحديث جديد» أول القائمة، وعلامته «!» كما في الإعدادات. تبقى حتى يُثبَّت: ليست إشعارًا من أحد. */
+  function updateRow(version) {
+    const b = button('nt nt--update is-new', '', '', () => ctx.openUpdate?.());
+    const face = el('span', 'nt-face'), text = el('span', 'nt-copy');
+    face.append(updateMark());
+    text.append(el('span', 'nt-line', 'يوجد تحديث جديد'), el('bdi', 'nt-title', `فانتارا ${version}`));
+    b.append(face, text);
+    return b;
+  }
+
   function render(host) {
-    const all = rows();
+    const all = rows(), update = ctx.openUpdate ? pendingUpdate() : null;
     // جديد هذه الزيارة يبقى مميزًا حتى تغادر، ولو صار مقروءًا في الخادم
     for (const r of all) if (!r.read) fresh.add(r.id);
-    const nodes = [];
+    const nodes = update ? [updateRow(update)] : [];
     let day = null;
     const alive = new Set();
     for (const r of all) {
@@ -62,12 +73,12 @@ export function createNotices({ ctx, kit, bits }) {
       nodes.push(n);
     }
     for (const k of cache.keys()) if (!alive.has(k)) cache.delete(k);
-    if (!all.length) { const e = el('div', 'ms-empty'); e.append(el('b', null, 'لا إشعارات'), el('p', null, 'ترشيح من صديق، أو غرفة تُفتح، أو رد عليك: يصلك هنا.')); nodes.push(e); }
+    if (!all.length && !update) { const e = el('div', 'ms-empty'); e.append(el('b', null, 'لا إشعارات'), el('p', null, 'ترشيح من صديق، أو غرفة تُفتح، أو رد عليك: يصلك هنا.')); nodes.push(e); }
     host.classList.add('nt-list');
     host.replaceChildren(...nodes);
     // رأيتها = قرأتها، بعد لحظة تكفي لتعرف الجديد منها
     clearTimeout(timer);
-    timer = setTimeout(() => { if (ctx.noticesVisible()) for (const r of all) if (!r.read) sync.enqueue('notification.read', { id: r.id }); }, 900);
+    timer = setTimeout(() => { if (ctx.noticesVisible()) sawUpdate(); if (ctx.noticesVisible()) for (const r of all) if (!r.read) sync.enqueue('notification.read', { id: r.id }); }, 900);
     return all.some((r) => !r.read);
   }
   return { render, leave() { fresh = new Set(); cache.clear(); } };

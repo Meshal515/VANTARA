@@ -19,6 +19,7 @@ import { playbackHealth } from '../../lib/source-report.js';
 import { sectionNavColor } from '../appearance.js';
 import { markDigestSeen, readDigest } from '../../lib/digest.js';
 import { shownHere } from '../../lib/latest-threads.js';
+import { paintUpdateMark, unseenUpdate } from '../../lib/update-mark.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
@@ -26,7 +27,7 @@ export function createDrawerNav(ctx) {
 
   // ───────────────────────── الدرج والتنقّل ─────────────────────────
 
-  const unreadNotifications = () => sync.rows('notifications', (r) => r.user_id === ctx.me() && !r.read).length;
+  const unreadNotifications = () => sync.rows('notifications', (r) => r.user_id === ctx.me() && !r.read).length + (unseenUpdate() ? 1 : 0);
 
   let pendingSection = null;
   /**
@@ -178,6 +179,7 @@ export function createDrawerNav(ctx) {
           if (key === 'notifications' && unread) b.append(el('span', 'badge', unread > 99 ? '99+' : String(unread)));
           b.dataset.key = key;
           if (key === 'digest') paintDigestBadge(b);
+          if (key === 'settings') paintUpdateMark(b);
           if (key === here) {
             b.classList.add('active');
             b.setAttribute('aria-current', 'page');

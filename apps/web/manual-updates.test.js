@@ -10,11 +10,11 @@ function handlers(over = {}) {
     reportHealthy: vi.fn(async () => ({ confirmed: true })),
     showToast: vi.fn(), checkDesktopUpdate: vi.fn(),
     findUpdate: vi.fn(async () => null), stageWeb: vi.fn(async () => true), activateStaged: vi.fn(async () => true),
-    supports: () => false, document: { addEventListener: vi.fn() }, setInterval: vi.fn(),
+    supports: () => false, document: { addEventListener: vi.fn() }, setInterval: vi.fn(), setTimeout: vi.fn(), askQuietly: vi.fn(async () => {}), noteUpdate: vi.fn(),
     appVersion: () => '1.0.0', ...over,
   };
   const context = vm.createContext(deps);
-  vm.runInContext(section + '\nthis.handlers = { startUpdates, checkUpdates };', context);
+  vm.runInContext(section + '\nthis.handlers = { startUpdates, checkUpdates, newestVersion };', context);
   return { ...deps, ...context.handlers };
 }
 
@@ -28,6 +28,20 @@ describe('updates require the Settings action', () => {
     expect(app.showToast).not.toHaveBeenCalled();
     expect(app.setInterval).not.toHaveBeenCalled();
     expect(app.document.addEventListener).not.toHaveBeenCalled();
+  });
+  // قرار المالك (1 يناير 2027): علامة «!» تقول إن تحديثًا نزل. سؤال واحد صامت بعد الإقلاع، بلا نافذة ولا تنزيل
+  it('one quiet question after boot names the new version and touches nothing else', async () => {
+    const web = { version: '1.0.1' }, app = handlers({ findUpdate: vi.fn(async () => ({ web, apk: null, device: {} })) });
+    await app.startUpdates();
+    expect(app.setTimeout).toHaveBeenCalledTimes(1);
+    app.setTimeout.mock.calls[0][0]();
+    expect(await app.askQuietly.mock.calls[0][0]()).toBe('1.0.1');
+    for (const f of ['showToast', 'stageWeb', 'activateStaged', 'noteUpdate']) expect(app[f]).not.toHaveBeenCalled();
+  });
+  it('no connection is unknown, not «up to date»; a browser updates itself', async () => {
+    expect(await handlers({ findUpdate: vi.fn(async () => { throw new Error('offline'); }) }).newestVersion()).toBeUndefined();
+    expect(await handlers({ findUpdate: vi.fn(async () => ({ web: null, apk: null })) }).newestVersion()).toBeNull();
+    expect(await handlers({ supports: (n) => n === 'webUpdate' }).newestVersion()).toBeUndefined();
   });
   it('a background caller cannot query or install updates', async () => {
     const app = handlers();

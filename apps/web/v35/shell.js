@@ -121,6 +121,7 @@ import { createTune } from './shell/tune.js';
 import { mountExtras } from './extras/index.js';
 import { tuneIndex, tuneLine } from './settings/tune.js';
 import { pointTo, renderSettingsHome } from './settings/overview.js';
+import { onUpdateMark, paintUpdateMark, unseenUpdate } from '../lib/update-mark.js';
 import { ownArt, ownWorks } from './settings/own-art.js';
 import { discordAvailable, readDiscord, writeDiscord } from '../lib/discord-presence.js';
 import { imdbBackdrop } from '../lib/official-art.js';
@@ -4641,6 +4642,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     roomStatus: (code) => together.status(code),
     joinRoom: (row) => together.joinByCode(row.code, row),
     describeNotice: notificationCopy,
+    openUpdate: () => void updateCheck()?.run(),
     noticeIcon: (kind) => notificationsSection().KIND_ICON[kind] ?? 'bell',
     noticesVisible: () => notificationsVisible(),
     get invite() { return iAmOwner() ? () => openSettingsPane('serverManage') : null; },
@@ -4898,6 +4900,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const shelfTurns = (on) => root.toggleAttribute('data-shelf-turn', on === true);
   shelfTurns(pref('look.shelfTurns'));
   teardown.push(onPref('look.shelfTurns', shelfTurns));
+  teardown.push(onUpdateMark(() => { q('drawerContent')?.querySelectorAll('.drawer-item[data-key="settings"]').forEach(paintUpdateMark); paintNotifyDots(); if (unseenUpdate() && notificationsVisible()) renderNotifications(); }));
   setCardMarks(cardFacts.mark);
   const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, mode: () => dwellOf(pref('look.cardWindow'), pref('look.cardWait')), bounds: () => root.querySelector('.app').getBoundingClientRect() });
   const cardPaths = installCardPaths(root, { el, glyph, life: cardLife, back: () => handleBack() });

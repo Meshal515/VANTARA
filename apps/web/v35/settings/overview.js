@@ -2,6 +2,8 @@
  * الإعدادات الرئيسية (المالك، 31 ديسمبر 2026): البحث، ثم حسابك، ثم «إدارة الخادم» لمالكه، ثم أسماء الصفحات. لا بطاقات مصورة ولا
  * شرح تحت الأسماء. على الكمبيوتر هذه القائمة عمود ثابت والصفحة بجانبها.
  */
+import { pendingUpdate, updateMark } from '../../lib/update-mark.js';
+
 const image = (src) => Object.assign(new Image(), { src, alt: '', decoding: 'async' });
 
 /**
@@ -60,6 +62,7 @@ export function renderSettingsHome(body, o) {
     if (o.warn[c.id]) text.append(el('small', 'is-warn', o.warn[c.id]));
     b.append(text);
     if (o.values?.[c.id]) b.append(el('span', 'sg-value', o.values[c.id]));
+    if (c.id === 'about' && pendingUpdate()) b.append(updateMark());
     b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
     b.onclick = () => o.open(c.id);
     return b;

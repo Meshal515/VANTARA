@@ -482,6 +482,9 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .nt-title { font-size: var(--fs-body-lg); font-weight: var(--fw-title); line-height: 22px; color: var(--text-1); text-align: right; overflow-wrap: anywhere; }
 .v35 .nt.is-new .nt-line { color: var(--text-1); font-weight: var(--fw-label); }
 .v35 .nt.is-new .nt-face::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; z-index: 1; width: 13px; height: 13px; border-radius: 50%; background: var(--paint); box-shadow: 0 0 0 3px var(--bg); }
+.v35 .nt--update .nt-face { display: grid; place-items: center; border-radius: var(--r-lg); background: var(--surface-2); }
+.v35 .nt--update .up-mark { width: 30px; height: 30px; font-size: var(--fs-title); }
+.v35 .nt--update.is-new .nt-face::before { content: none; }
 .v35 .nt-cover { flex: none; width: 44px; height: 64px; overflow: hidden; border-radius: var(--r-sm); background: var(--surface-2); }
 .v35 .nt-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .v35 .nt-room { display: flex; align-items: center; gap: var(--sp-8); }

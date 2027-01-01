@@ -14,7 +14,7 @@ export function createRows({ el, glyph, body, openSheet = null, closeSheet = nul
     return d;
   };
   /** @param {{ value?: string|Node|null, run?: Function|null, tone?: 'ok'|'warn', danger?: boolean, about?: string }} [o] */
-  function row(title, { value = null, run = null, tone = null, danger = false, about = '' } = {}) {
+  function row(title, { value = null, run = null, tone = null, danger = false, about = '', mark = null } = {}) {
     const d = base(run ? 'button' : 'div', title, { about, danger });
     if (run) { d.type = 'button'; d.onclick = run; d._run = run; }
     if (value != null && value !== '') {
@@ -22,6 +22,7 @@ export function createRows({ el, glyph, body, openSheet = null, closeSheet = nul
       if (typeof value === 'string') v.dir = 'auto';
       d.append(v);
     }
+    if (mark) d.append(mark);
     if (run) d.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev', size: 16 }));
     return d;
   }

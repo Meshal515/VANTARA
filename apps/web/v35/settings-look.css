@@ -579,6 +579,10 @@
 /* عمودان حين يتسع المكان نفسه لا الشاشة: ما تبقى للصفحة بجانب قائمة الإعدادات قد يضيق عنهما */
 @media (min-width: 900px) { .v35 .st-group[data-group="services"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); column-gap: var(--sp-40); } .v35 .st-group[data-group="services"] > :is(h2, .rg-fonts) { grid-column: 1 / -1; } }
 .v35 .sg-value { margin-inline-start: auto; font-size: var(--fs-body-lg); font-weight: var(--fw-text); color: var(--text-3); }
+/* «فيه تحديث» (lib/update-mark.js): العلامة نفسها على «الإعدادات» و«المساعدة» وسطر التحديث */
+.v35 .up-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--paint); color: var(--on-paint); font-size: var(--fs-meta); font-weight: var(--fw-title); line-height: 1; }
+.v35 :is(.drawer-item, .sg-row) > .up-mark { margin-inline-start: auto; }
+.v35 .setting > .up-mark { margin-inline-start: var(--sp-8); }
 /* ───── «رئيسيتي»: صورة البلاطة، وإضافة كتالوج ───── */
 .v35 .hc-edit { display: grid; gap: var(--sp-16); margin-top: var(--sp-16); }
 .v35 .hc-tile--demo { width: 100%; max-width: none; aspect-ratio: 16 / 9; cursor: default; }

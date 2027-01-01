@@ -648,6 +648,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js
 - `update-decision.js` ~60L — عقل قرار «آخر التحديثات» المشترك (المرحلة 1 من docs/plans/2026-11-26-local-latest-updates.ar.md): الخادم — exports: JUMP, eventId, isAbove, decide — tests: latest-engine-rootcause.test.js, latest-engine.test.js, update-decision.test.js
 - `update-engine.js` ~350L — مجسّات Update Engine على الجهاز. — exports: legacyUpdatesAllowed, setLegacyUpdateMode, updateReportStatus, connectUpdates, flush, report, noteListed, connectLocalMangaObserver +4 — tests: great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-sweep.test.js, source-policy-feed.test.js +7
+- `update-mark.js` ~80L — «فيه تحديث» بعلامة، بلا نافذة (المالك، 1 يناير 2027): علامة «!» على «الإعدادات»، ثم على «المساعدة»، ثم على … — exports: pendingUpdate, noteUpdate, unseenUpdate, sawUpdate, onUpdateMark, askQuietly, updateMark, paintUpdateMark — tests: update-mark.test.js
 - `update-panel.js` ~150L — بانل التحديث الواحد: أندرويد والويب وويندوز (المالك، 30 ديسمبر: «بانل احترافي فيه التحديث وش فيه، فيه زر تح… — exports: speedMeter, progressFacts, noteParts, backFromUpdatePanel, openUpdatePanel — tests: back-exit.test.js, update-panel.test.js
 - `updater.js` ~200L — تحديث Android: فحص وتنزيل من الإعدادات، مع التحقق من البصمة والتوافق. — exports: MANIFEST_URL, DEBUG_MANIFEST_URL, manifestForChannel, isNewer, decideUpdate, dismissedRecently, dismiss, deviceInfo +9 — tests: update-panel.test.js, updater.test.js
 - `usage-meter.js` ~50L — وقت الاستخدام: يُجمع هنا ويُرسل عملية واحدة كل عشر دقائق وعند مغادرة التطبيق. — exports: USAGE_FLUSH_MS, createUsageMeter — tests: usage-meter.test.js
@@ -995,7 +996,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `hub.js` ~400L — الأصدقاء: المحادثات كلها في مكان واحد. — exports: createMessages — tests: hub.test.js, long-group.test.js, voice-send.test.js
 - `info.js` ~100L — معلومات المحادثة: بانر الصديق ووجهه يطل منه، وما يتابعه، وما بينكما. عمود على الكمبيوتر وورقة على الجوال. — exports: createInfo
 - `local-store.js` ~150L — بديل محلي كامل لطبقة المحادثات: للعرض وللاختبار، ومرجع لما يبنيه الخادم (العقد في store.js وMESSAGES-UI.md). — exports: createLocalStore — tests: hub.test.js, messages.test.js
-- `notices.js` ~80L — الإشعارات: من، وماذا، ومتى، وغلاف العمل في الطرف. غير المقروء نقطة بيضاء لا مستطيل. وكل فعل بكلمته وأيقونته: — exports: createNotices
+- `notices.js` ~90L — الإشعارات: من، وماذا، ومتى، وغلاف العمل في الطرف. غير المقروء نقطة بيضاء لا مستطيل. وكل فعل بكلمته وأيقونته: — exports: createNotices — tests: update-mark.test.js
 - `receipts.js` ~20L — «وصلت» و«رآها» للترشيحات والفريمات: مرة لكل حالة، والخادم يتجاهل المكرر. رؤيتها تقرأ إشعارها أيضًا. — exports: createReceipts
 - `sealed-store.js` ~200L — الخاص والمجموعات فوق مجموعة الخادم: يجمعهما في العقد نفسه (store.js)، فلا تعرف الشاشة أيهما مشفر. — exports: SEALED_REASON, createSealedStore
 - `sealed-ui.js` ~150L — ما يراه صاحب الحساب من التشفير: سطر يقوله، وتذكير بالرقم السري بعد أن يصير عنده ما يستحق أن يبقى، وفتح رسائ… — exports: SEALED_LINE, refusal, createSealedUi
@@ -1034,13 +1035,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `home-studio.js` ~450L — «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شك… — exports: renderHomeStudio, offerCatalogs — tests: home-studio.test.js
 - `kit.js` ~60L — ما يشترك فيه «المظهر» و«رئيسيتي»: أسماء الأقسام، والمعاينة الحية، وما تقرؤه من اختيارات هذا الجهاز. — exports: SECTIONS, SECTION_LABEL, openSection, setOpenSection, sectionTabs, previewState, stage
 - `language-picker.js` ~40L — اختيار اللغات: بحث في القائمة كلها، والضغطة تضيف أو تحذف وتبقى القائمة مفتوحة لأكثر من لغة. — exports: languageList
-- `overview.js` ~150L — الإعدادات الرئيسية (المالك، 31 ديسمبر 2026): البحث، ثم حسابك، ثم «إدارة الخادم» لمالكه، ثم أسماء الصفحات. ل… — exports: renderSettingsHome, pointTo, friendMirror — tests: pages.test.js
+- `overview.js` ~150L — الإعدادات الرئيسية (المالك، 31 ديسمبر 2026): البحث، ثم حسابك، ثم «إدارة الخادم» لمالكه، ثم أسماء الصفحات. ل… — exports: renderSettingsHome, pointTo, friendMirror — tests: pages.test.js, update-mark.test.js
 - `own-art.js` ~40L — أعمال المستخدم في الإعدادات: «رئيسيتي» وأبوابها ورؤوس الفئات تعرض ما في رئيسيته وحسابه هو، لا أعمالًا تجريبية. — exports: ownWorks, ownArt, mirrorOf — tests: own-art.test.js
-- `pages.js` ~200L — صفحات الإعدادات: ما فيها، وأين. كل فعل في صفحة واحدة (pages.test.js يمر على الصفحات كلها ويفشل إن تكرر)، وك… — exports: createSettingsPages — tests: pages.test.js
+- `pages.js` ~200L — صفحات الإعدادات: ما فيها، وأين. كل فعل في صفحة واحدة (pages.test.js يمر على الصفحات كلها ويفشل إن تكرر)، وك… — exports: createSettingsPages — tests: pages.test.js, update-mark.test.js
 - `previews.js` ~200L — معاينات الضبط: ما سيعمل فعلًا، بالدوال التي يختار بها المشغّل نفسها. صورة من أعمال الشخص، والقيمة فوقها. — exports: fontOf, faceOf, subtitlePx, createPreview — tests: tune.test.js
 - `rights-marks.js` ~10L — شعارات الخدمات بلون واحد من Simple Icons 16.42 (CC0-1.0). الشعارات نفسها علامات أصحابها، وتُعرض للدلالة علي… — exports: MARKS — tests: credits.test.js
 - `rights-page.js` ~40L — «الحقوق والتراخيص» في «المساعدة»: كل خدمة بشعارها وفيم نستعملها، ثم المكتبات والخطوط والرسوم برخصها. البيان… — exports: renderRights
-- `rows.js` ~80L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows — tests: links.test.js
+- `rows.js` ~90L — لغة الإعدادات الواحدة (المالك، 31 ديسمبر 2026: «منطقي وسهل ومب زحمة أبدًا»): الصفحة أسماء بقيمها الآن، سطر … — exports: createRows — tests: links.test.js, update-mark.test.js
 - `scope.js` ~20L — نطاق كل مجموعة إعدادات: أين يُحفظ ما فيها فعلًا. «هذا الحساب» يتبعك لكل جهاز (settings.patch أو سجل الحساب … — exports: SCOPES, scopeOf, scopeTag — tests: scope.test.js
 - `server-page.js` ~150L — «إدارة الخادم»: كل ما للمالك في صفحة واحدة. من هو الخادم، ثم ما ينتظر المالك، ثم من فيه، وما يعمل عليه، ثم … — exports: renderServer
 - `set-editor.js` ~250L — محرر مجموعة الكتالوجات (المالك، 31 ديسمبر 2026): اسمها، وتحته مجلدات؛ لكل مجلد اسم وصورة من الجهاز أو رابط … — exports: draftOf, openSetEditor

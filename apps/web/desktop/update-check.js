@@ -203,5 +203,7 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
     }).finally(()=>{checking=null;});
     return checking;
   };
-  return {check,download,installed:()=>describeInstalled(bridge),close(){disposed=true;offProgress?.();remove();}};
+  /** الجديد إن وُجد، بلا بطاقة ولا تنزيل: لعلامة «فيه تحديث». */
+  const peek=()=>checkDesktopUpdate(bridge).then(update=>update?.version??null,()=>undefined);
+  return {check,peek,download,installed:()=>describeInstalled(bridge),close(){disposed=true;offProgress?.();remove();}};
 }

@@ -9,6 +9,7 @@ import { mirrorOf } from './own-art.js';
 import { renderServer } from './server-page.js';
 import { renderRights } from './rights-page.js';
 import { renderTrust } from './trust-page.js';
+import { pendingUpdate, updateMark } from '../../lib/update-mark.js';
 
 /** ما يراه الأصدقاء: كل واحد مفتاحه في إعدادات الحساب وافتراضيه. */
 const SHARES = Object.freeze([
@@ -146,10 +147,11 @@ export function createSettingsPages(ctx) {
     // ───── المساعدة ─────
     about(body, { group, row }) {
       body.append(aboutHead({ el, version: ctx.version(), channel: ctx.debugBuild() ? 'Debug' : null, pic: ctx.art()('cinema', 'wide') }));
-      const up = ctx.updateCheck();
+      const up = ctx.updateCheck(), fresh = up && pendingUpdate();
       group(null, [
         row('أبلغ عن مشكلة', { run: ctx.openReport }),
         row('ما الجديد', { run: ctx.openWhatsNew }),
+        fresh ? row('حدّث فانتارا', { value: fresh, run: up.run, mark: updateMark(), about: 'تحديث التطبيق الإصدار' }) : null,
         up ? row('ابحث عن تحديث', { value: up.value, run: up.run, about: 'تحديث التطبيق الإصدار' }) : row('الإصدار', { value: ctx.version() }),
         ctx.hasAdvanced() ? row('المتقدم', { run: () => ctx.openSettingsPane('advanced'), about: 'أدوات الفحص Debug' }) : null,
       ]);

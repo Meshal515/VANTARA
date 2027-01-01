@@ -1735,6 +1735,29 @@ await journey('قراءة معًا (1 يناير): المضيف يظهر لأص�
   } finally { await page.evaluate(unmountRoom).catch(() => {}); }
 });
 
+await journey('فيه تحديث (1 يناير): علامة «!» ظاهرة على «الإعدادات» ثم «المساعدة» ثم سطر التحديث برقمه، وتختفي وحدها بعده', async () => {
+  const page = await homePage(), steps = {}, wait = (ms) => page.waitForTimeout(ms);
+  const seen = (sel) => page.evaluate(({ sel, src }) => { const visible = eval(src), n = [...document.querySelectorAll(sel)].find((x) => x.checkVisibility()); return n ? { on: Boolean(visible(n)), text: n.parentElement.innerText.replace(/\s+/g, ' ').slice(0, 60) } : null; }, { sel, src: `(${VISIBLE_FN})` });
+  const press = (sel) => page.evaluate((sel) => { const n = [...document.querySelectorAll(sel)].find((x) => x.checkVisibility()); n?.scrollIntoView({ block: 'center' }); n?.click(); }, sel);
+  try {
+    steps.known = await page.evaluate(async () => { const m = window.__mark = await import('/lib/update-mark.js'); m.noteUpdate('99.0.0'); return m.pendingUpdate(); });
+    await press('.page.active [data-act="openDrawer"]'); await wait(1200);
+    steps.drawer = await seen('.drawer-item[data-key="settings"] .up-mark');
+    await page.screenshot({ path: join(OUT, 'update-drawer.png') }).catch(() => {});
+    await press('.drawer-item[data-key="settings"]'); await wait(1500);
+    await page.evaluate(() => document.querySelector('.sg-row[data-cat="about"]')?.scrollIntoView({ block: 'center' })); await wait(400);
+    steps.settings = await seen('.sg-row[data-cat="about"] .up-mark');
+    await press('.sg-row[data-cat="about"]'); await wait(1500);
+    steps.row = await seen('.setting .up-mark');
+    await page.screenshot({ path: join(OUT, 'update-row.png') }).catch(() => {});
+    if (![steps.drawer, steps.settings, steps.row].every((x) => x?.on) || !/99\.0\.0/.test(steps.row.text)) throw new Error('العلامة لا تُرى في طريقها: ' + JSON.stringify(steps));
+    await page.evaluate(() => window.__mark.noteUpdate(null)); await wait(300);
+    steps.left = await page.evaluate(() => document.querySelectorAll('.drawer-item .up-mark').length);
+    if (steps.left) throw new Error('العلامة باقية بعد التحديث: ' + JSON.stringify(steps));
+    return steps;
+  } finally { await page.evaluate(() => window.__mark?.noteUpdate(null)).catch(() => {}); }
+});
+
 await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {
   const at = async () => { const page = await appPage(device, PKG, 60_000); await page.waitForFunction(() => document.readyState === 'complete' && document.querySelector('#root')?.firstElementChild, null, { timeout: 45_000 }); await new Promise((r) => setTimeout(r, 2500)); return page; };
   // ما يراه الشخص وما يحمله الجهاز: الشاشة، وأثر تركته أنا في التخزين، وهوية الجهاز عند أندرويد، وملف أصلي خارج المتصفح

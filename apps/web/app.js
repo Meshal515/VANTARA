@@ -95,6 +95,7 @@ import {
   resetWeb,
   stageWeb,
 } from './lib/updater.js';
+import { askQuietly, noteUpdate } from './lib/update-mark.js';
 import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
 import { createExitGuard } from './lib/back-exit.js';
@@ -1713,8 +1714,18 @@ let updatesStarted = false;
 async function startUpdates() {
   if (updatesStarted) return;
   updatesStarted = true;
-  // اعتماد صحة الواجهة يحافظ على الرجوع الآمن، بلا فحص أو تنبيه تلقائي.
+  // اعتماد صحة الواجهة يحافظ على الرجوع الآمن، بلا نافذة ولا تنزيل تلقائي.
   await reportHealthy();
+  // بعد أن تهدأ الشاشة: هل نزل جديد؟ علامة «!» فقط (lib/update-mark.js)
+  setTimeout(() => void askQuietly(newestVersion), 8_000);
+}
+
+/** رقم الجديد لهذه المنصة، أو null إن لا جديد، أو undefined إن لم يُعرف. المتصفح يحدّث نفسه. */
+async function newestVersion() {
+  if (supports('webUpdate')) return undefined;
+  if (globalThis.VantaraDesktopUpdates) return globalThis.VantaraDesktopUpdates.peek?.();
+  const found = await findUpdate({ force: true }).catch(() => undefined);
+  return found === undefined || found === null ? undefined : found.apk?.version ?? found.web?.version ?? null;
 }
 
 /** `force`: من «تحديث التطبيق» في الإعدادات — الواجهة الجديدة تُطبَّق فورًا. */
@@ -1739,10 +1750,12 @@ async function checkUpdates({ force = false } = {}) {
   if (globalThis.VantaraDesktopUpdates) {
     // التحديث المتاح يظهر في بطاقة update-check (تنزيل بموافقة)؛ «محدثة» يعرضها زر الإعدادات.
     const result = await globalThis.VantaraDesktopUpdates.check({ force });
+    noteUpdate(result.update?.version ?? null);
     return result.update ? { desktop: result.update } : null;
   }
   const found = await findUpdate({ force });
   if (!found) return null;
+  noteUpdate(found.apk?.version ?? found.web?.version ?? null);
   if (found.web) {
     const staged = await stageWeb(found.web);
     if (force && !(staged && await activateStaged())) showToast({ title: 'تعذّر تنزيل تحديث الواجهة', body: 'لم يتغيّر شيء. تأكد من الاتصال والمساحة ثم أعد المحاولة' });
