@@ -1,6 +1,6 @@
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dwellOf, cardOf, artOf, cardWork, installCardLife, markCard, pointerAt, setCardMarks, springStep, takesPress, tiltPose, tiltTransform, workOf } from './card-life.js';
+import { CARDS, dwellOf, cardOf, artOf, cardWork, installCardLife, markCard, pointerAt, setCardMarks, springStep, takesPress, tiltPose, tiltTransform, workOf } from './card-life.js';
 import { OVER_SCENE, sceneReady, windowPlace } from './card-window.js';
 import { boxTransform, pose } from './shared-element.js';
 
@@ -248,5 +248,27 @@ describe('الشعار فوق المشهد', () => {
   it('الأحمر الغامق والكحلي لا يُقرآن على مشهد مظلّل، والأحمر الصريح والأبيض والأصفر يبقون بلونهم', () => {
     for (const ink of [[120, 20, 15], [150, 24, 20], [20, 30, 110], [60, 60, 60]]) expect(OVER_SCENE.bright(...ink), ink.join()).toBe(false);
     for (const ink of [[225, 30, 40], [255, 255, 255], [240, 190, 40], [40, 140, 220]]) expect(OVER_SCENE.bright(...ink), ink.join()).toBe(true);
+  });
+});
+
+// المالك (1 يناير 2027): «البطاقة ثقيلة… هل في نظامين يتحاربون؟». انتقال CSS من ورقة القسم كان يعيد تنعيم كل إطار يكتبه النابض
+describe('صاحب واحد لحركة البطاقة بالفأرة', () => {
+  const names = [...new Set(CARDS.flat().filter((x) => x.startsWith('.')).map((x) => /^\.[\w-]+/.exec(x)[0]))];
+  const rules = async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const dir = new URL('.', import.meta.url);
+    return readdirSync(dir).filter((f) => f.endsWith('.css')).flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ f, sel: m[1].trim(), body: m[2] })));
+  };
+  const last = (one) => one.trim().split(/[\s>+~]+(?![^()]*\))/).at(-1);
+  const split = (sel) => sel.split(/,(?![^()]*\))/);
+
+  it('لا ورقة ترفع بطاقة أو صورتها حين تقف عليها الفأرة: هذا لـcard-life.js وحده', async () => {
+    const found = (await rules()).filter(({ sel, body }) => /:hover/.test(sel) && /(^|[;\s])(transform|translate|scale)\s*:/.test(body))
+      .flatMap(({ f, sel }) => split(sel).filter((one) => !last(one).includes('::') && names.some((n) => new RegExp(`\\${n}(?![\\w-])`).test(last(one)))).map((one) => `${f}: ${one.trim()}`));
+    expect(found).toEqual([]);
+  });
+  it('وكل نوع في CARDS بلا انتقال من ورقته بالفأرة: نوع جديد يُضاف إلى القاعدة نفسها', async () => {
+    const owner = (await rules()).filter(({ f, sel, body }) => f === 'card-life.css' && sel.includes('#cl #cl') && /transition:\s*none/.test(body)).map((r) => r.sel).join(' ');
+    expect(names.filter((n) => !new RegExp(`\\${n}(?![\\w-])`).test(owner))).toEqual([]);
   });
 });

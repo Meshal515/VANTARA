@@ -183,7 +183,10 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
 
     // ── الصفحة (شكل الكتاب) أو ستار المشهد ──
     const sheet = el('div', at.shape === 'scene' ? 'cl-veil' : 'cl-page');
-    if (at.shape === 'page') place(at.copy)(sheet);
+    // الصفحة تدخل تحت حافة غلافها ببكسل: لا شق بينهما يُرى منه ما خلف النافذة وهي تكبر
+    const shade = at.shape === 'page' ? el('i', 'cl-shade') : null, rim = el('i', 'cl-edge');
+    if (shade) { const leaf = { ...at.copy, x: at.side === 'right' ? at.copy.x - 1 : at.copy.x, w: at.copy.w + 1 }; place(leaf)(sheet); place(leaf)(shade); air.prepend(shade); }
+    place(at.box)(rim);
     if (at.shape === 'page' && more.scene) { const p = el('img', 'cl-back'); p.alt = ''; p.decoding = 'async'; p.referrerPolicy = 'no-referrer'; p.draggable = false; p.src = more.scene.src; sheet.append(p); }
     if (at.shape === 'page') sheet.append(el('i', 'cl-fold'));
     const act = (fn) => { me.close({ quick: true }); fn?.(); };
@@ -191,7 +194,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
     place(at.copy)(copy);
     // ستار المشهد داخل النافذة نفسها فيكبر معها: كان بمقاسه الأخير من أول لحظة، فيُرى ظله خارج صورة لم تصل بعد
     if (at.shape === 'page') air.append(sheet);
-    air.append(copy);
+    air.append(copy, rim);
     air.setAttribute('role', 'dialog');
     air.setAttribute('aria-label', info.title);
     air.addEventListener('click', (e) => { e.stopPropagation(); if (!e.target.closest('button')) act(info.open); });
@@ -207,8 +210,8 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
      */
     const page = (show) => (path) => {
       const C = at.cover, edge = (q) => (at.side === 'right' ? q.x + q.w : q.x), o = seen(sheet);
-      sheet.style.opacity = show ? '1' : '0';
-      return path ? [[sheet, path((q, t) => ({ transform: `translate3d(${(edge(q) - edge(C)).toFixed(2)}px, ${(q.y + q.h / 2 - C.y - C.h / 2).toFixed(2)}px, 0px) scale(${(q.h / C.h).toFixed(4)})`, opacity: show ? clamp((t - 0.1) / 0.5, 0, 1) : o * (1 - clamp(t / 0.6, 0, 1)) }))]] : [];
+      sheet.style.opacity = shade.style.opacity = show ? '1' : '0';
+      return path ? [sheet, shade].map((n) => [n, path((q, t) => ({ transform: `translate3d(${(edge(q) - edge(C)).toFixed(2)}px, ${(q.y + q.h / 2 - C.y - C.h / 2).toFixed(2)}px, 0px) scale(${(q.h / C.h).toFixed(4)})`, opacity: show ? clamp((t - 0.1) / 0.5, 0, 1) : o * (1 - clamp(t / 0.6, 0, 1)) }))]) : [];
     };
 
     function enter() {
@@ -221,6 +224,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
       joint.go(goal, { from: { ...local(from), r: radius }, ms: DUR.big, easing: EASE.enter, link: at.shape === 'page' ? page(true) : undefined });
       if (at.shape === 'scene') fade(sheet, 1, DUR.enter, calm ? 0 : 90);
       items().forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: (calm ? 0 : 130) + i * SHIFT.stagger, easing: EASE.enter, fill: 'backwards' }));
+      fade(rim, 1, DUR.small, calm ? 0 : DUR.big);
       air.classList.add('is-open');
     }
     function finish() {
@@ -228,7 +232,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
       over = true;
       all.delete(me);
       joint.destroy();
-      for (const n of [sheet, copy, ...items()]) cancel(n);
+      for (const n of [sheet, shade, rim, copy, ...items()]) if (n) cancel(n);
       air.remove();
       onClosed();
     }
@@ -261,6 +265,7 @@ export function createCardWindow({ root, doc, el, glyph, bounds, isReduced = red
           return;
         }
         fade(copy, 0, 100);
+        fade(rim, 0, 60);
         if (at.shape === 'scene') fade(sheet, 0, DUR.small);
         joint.go({ ...start, place: place(home), rest: { r: radius } }, { ms: DUR.exit + 40, easing: EASE.move, onEnd: finish, link: at.shape === 'page' ? page(false) : undefined });
       },

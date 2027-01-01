@@ -604,7 +604,6 @@
   .v35 .dw-pick { min-height: 640px; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .v35 .dw .dw-po:hover .dw-art2 { transform: scale(1.03); }
   .v35 .dw .dw-door:hover .dw-door-art { transform: scale(1.05); }
   .v35 .dw .dw-n:hover, .v35 .dw .dw-more:hover, .v35 .dw .dw-rest-b:hover { color: var(--text-1); }
   .v35 .dw .dw-frame:hover .dw-img { opacity: 1; }

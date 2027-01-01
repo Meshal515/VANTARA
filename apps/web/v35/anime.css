@@ -3703,14 +3703,11 @@ html[data-motion='off'] .v35 .aw-scrim { transition: none; }
   .v35 .ah-more { margin-inline: var(--sp-48); }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .v35 .ah-cover-img, .v35 .ah-cw-img, .v35 .ah-row-th { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1); }
-  .v35 .ah-cover:hover .ah-cover-img,
-  .v35 .ah-cw:hover .ah-cw-img,
-  .v35 .ah-row:hover .ah-row-th { transform: translateY(-6px); box-shadow: var(--shadow-2); }
+  /* بطاقات الأعمال (.ah-cw، .ah-row) لا تُرفع من هنا: card-life.js وحده */
+  .v35 .ah-cover-img { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .v35 .ah-cover:hover .ah-cover-img { transform: translateY(-6px); box-shadow: var(--shadow-2); }
 }
-html[data-motion='off'] .v35 .ah-cover-img,
-html[data-motion='off'] .v35 .ah-cw-img,
-html[data-motion='off'] .v35 .ah-row-th { transition: none !important; }
+html[data-motion='off'] .v35 .ah-cover-img { transition: none !important; }
 /* هيدر الكمبيوتر (wide.css ≥1024) أطول: 76px، فالبنر يبدأ من أعلى الشاشة تحته أيضًا */
 @media (min-width: 1024px) {
   .v35 #animeHome .ah-hero { margin-top: calc(-76px - var(--safe-top)); }

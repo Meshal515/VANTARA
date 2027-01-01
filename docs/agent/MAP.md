@@ -776,7 +776,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-episodes.css` ~10L — All work layouts reuse the core episode header and text tabs from anime.css.
 - `anime-episodes.js` ~150L — exports: isSingleMovie, stillUpgrade, episodeCount, episodePage, normalizeEpisodeRange, resumeEpisode — tests: anime-episode-controls.test.js, anime-episodes.test.js, watch-position.test.js
 - `anime-today.js` ~600L — exports: airingStatus, whenSaid, lineupOrder, LINEUP_MIN, withUpcoming, todayRow, defaultPick, TODAY_KEY +4 — tests: anime-today.test.js, home-banners.test.js, home-rows.test.js, owner-5issues-20261207.test.js
-- `anime.css` ~4.0kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
+- `anime.css` ~3.9kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +17
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +26 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
 - `arrival.js` ~150L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, awayFrom, pageBack, whenStill, whenSeen +6 — tests: arrival.test.js, list-at-rest.test.js

@@ -312,6 +312,14 @@
   /* صف القائمة صورته بحجم إصبع: كلامه يقول حاله */
   .v35 :is(.card-strip--chart, .card-strip--grid, .card-strip--resume, .card-strip--lead, .cn-chart-grid, .hs-resume, .ah-list) .cl-mark { display: none; }
 
+  /* ───── صاحب واحد للحركة بالفأرة ─────
+   * ميل البطاقة ورفعها وضغطتها من card-life.js وحده، يكتبها مع كل إطار. انتقال من ورقة القسم على البطاقة نفسها يعيد تنعيم كل كتابة،
+   * فتصل بطاقة المانجا و«تابع» بعد ضعفي وقت الأنمي وتُحس ثقيلة (المالك، 1 يناير 2027: «نظامان يتحاربان؟»). ضغطة اللمس تبقى لأقسامها. */
+  @media (hover: hover) and (pointer: fine) {
+    :is(.v35, #cl #cl) :is([data-card], [data-card-art], .work-card, .an-card, .ah-cw, .ah-row, .an-hc, .cn-poster, .cn-wide, .cn-chart-row, .uv-po, .uv-rv, .uv-slot, .ul-card, .ul-recent, .up-card, .us-po, .dw-po, .hr-wide, .pf-card, .mg-src__cover),
+    :is(.v35, #cl #cl) :is(.poster, .an-poster, .ah-cw-img, .ah-row-th, .an-hc-stage, .cn-poster-art, .cn-wide-art, .cn-chart-art, .uv-art, .uv-rv-art, .uv-slot-art, .ul-art, .ul-recent-art, .up-art, .us-art, .dw-art2, .hr-wide-art, .pf-card-frame) { transition: none; }
+    :is(.v35, #cl #cl) :is(.uv-po, .uv-rv, .up-card):is(:active, .pressing) { transform: none; }
+  }
   /* ───── الميل: الصورة وضوؤها وظلها، للبطاقة الحية وحدها ───── */
   .v35 .cl-on { z-index: 3; isolation: isolate; }
   .v35.v35 .cl-art { transition: none; backface-visibility: hidden; }
@@ -328,7 +336,14 @@
 .cl-air.is-closing { pointer-events: none; }
 .cl-air .jt { cursor: pointer; transform-origin: 50% 50%; }
 .cl-air .jt-clip { background: var(--surface-2); }
-.cl-air .jt-shadow { box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong); }
+/* ظل النافذة ناعم وحده. الخط الأبيض كان جزءًا منه على صندوق يتمدد عرضًا أكثر من طوله، فينشد معه وتخرج زواياه عن الصورة (المالك، 1 يناير
+   2027: «فجأة يجي خط أبيض»). حدّها الآن خيط خافت داخلها، يظهر بعد أن تستقر ويغيب قبل أن تصغر */
+.cl-air .jt-shadow { box-shadow: var(--shadow-3); }
+.cl-edge { pointer-events: none; opacity: 0; border-radius: var(--cl-r); box-shadow: inset 0 0 0 1px var(--line); }
+/* ظل صفحة الكتاب تحت الغلاف لا فوقه: جسم واحد وظل واحد */
+.cl-shade { pointer-events: none; opacity: 0; box-shadow: var(--shadow-3); }
+.cl-air[data-side='left'] > .cl-shade { transform-origin: 100% 50%; border-radius: var(--cl-r) 0 0 var(--cl-r); }
+.cl-air[data-side='right'] > .cl-shade { transform-origin: 0 50%; border-radius: 0 var(--cl-r) var(--cl-r) 0; }
 .cl-air .cl-bare { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 .cl-veil {
   position: absolute;
@@ -343,7 +358,6 @@
   overflow: hidden;
   cursor: pointer;
   background: color-mix(in srgb, var(--cl-tone, var(--surface-3)) 20%, var(--bg-raised));
-  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--line-strong);
 }
 .cl-air[data-side='left'] > .cl-page { transform-origin: 100% 50%; border-radius: var(--cl-r) 0 0 var(--cl-r); }
 .cl-air[data-side='right'] > .cl-page { transform-origin: 0 50%; border-radius: 0 var(--cl-r) var(--cl-r) 0; }

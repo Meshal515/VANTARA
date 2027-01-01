@@ -1492,14 +1492,11 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 }
 /* ارتفاع تحت الماوس: للمؤشرات القادرة على التحويم فقط، ولا حركة مع «تقليل الحركة» */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .v35 #mangaHome .work-card .poster,
   .v35 #mangaHome .shortcut,
   .v35 #mangaHome .mg-pick {
     transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1);
   }
-  .v35 #mangaHome .work-card:hover .poster { transform: translateY(-6px); box-shadow: var(--shadow-2); }
-  .v35 #mangaHome .card-strip--resume .work-card:hover { transform: translateY(-4px); }
-  .v35 #mangaHome .card-strip--resume .work-card:hover .poster { transform: none; box-shadow: none; }
+  /* بطاقات الأعمال لا تُرفع من هنا: ميلها ورفعها من card-life.js وحده (نظامان على بطاقة واحدة أثقلاها) */
   .v35 #mangaHome .shortcut:hover,
   .v35 #mangaHome .mg-pick:hover { transform: translateY(-4px); box-shadow: var(--shadow-2); }
   .v35 .mg-cover:not([data-pos='0']):hover { opacity: 0.75; }
@@ -1508,7 +1505,6 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   .v35 .mg-amb-layer { transition: none; }
 }
 html[data-motion='off'] .v35 .mg-amb-layer,
-html[data-motion='off'] .v35 #mangaHome .work-card .poster,
 html[data-motion='off'] .v35 #mangaHome .shortcut,
 html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; }
 @media (min-width: 1024px) {

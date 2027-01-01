@@ -183,12 +183,14 @@ export function installCardLife(root, { describe, el, glyph, bounds, mode = () =
   }
   function enter(card) {
     if (at) { settleDown(at); at = null; }
-    if (card && !isReduced() && !opened?.covers(card)) at = lift(card);
+    // نافذته ما زالت تعود إليه: يرتفع بعد أن تستقر عليه. كان يرتفع تحتها، فتصغر النافذة ثم يظهر أكبر منها بـ11 بكسل في إطار واحد
+    if (card && !isReduced() && !opened?.covers(card) && !landing.has(card)) at = lift(card);
     if (at) wake();
   }
 
   // ───── النافذة ─────
   const windows = createCardWindow({ root, doc, el, glyph, bounds, isReduced });
+  const landing = new Set(); // بطاقات نوافذها تُغلق الآن
   let opened = null, timer = 0, primer = 0, anchor = null, since = 0, intent = null, muted = null;
 
   const settle = () => { clearTimeout(timer); clearTimeout(primer); timer = primer = 0; intent = null; };
@@ -237,7 +239,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, mode = () =
     const from = { ...(s?.rect ?? rectOf(art)), ...(s ? tiltPose(s.v, s.rect.w) : {}) };
     shut();
     const mine = windows.open(card, art, got.facts ? { ...info, facts: got.facts } : info, got.more ?? {}, from, {
-      onClosed() { if (opened === mine) opened = null; },
+      onClosed() { if (opened === mine) opened = null; landing.delete(card); if (point) { moved = true; wake(); } },
     });
     if (!mine) return false;
     // الغلاف الحقيقي يستقر تحت النافذة فورًا: هي الآن الغلاف
@@ -255,7 +257,7 @@ export function installCardLife(root, { describe, el, glyph, bounds, mode = () =
     if (back) card.focus?.({ preventScroll: true });
     settle();
   }
-  function shut(o) { const w = opened; opened = null; w?.close(o); }
+  function shut(o) { const w = opened; opened = null; if (w) { landing.add(w.card); w.close(o); } }
 
   // ───── المؤشر ─────
   const inWindow = (node) => Boolean(opened && node && opened.contains(node));
