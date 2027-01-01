@@ -132,16 +132,21 @@ globalThis.__vantaraPreview = {
     setTimeout(() => scrollTo({ top: 0, behavior }), 1900);
   },
   scroll: (y) => scrollTo({ top: y, behavior: 'instant' }),
-  /** ما طُلب رُسم: الصفحة وصلت وسكنت حركة دخولها، وكل صورة على الشاشة وصلت. وله حد: صورة لا تصل لا تحبس المعاينة. */
+  /**
+   * ما طُلب رُسم خلف الصورة الثابتة: الصفحة وصلت، وكل صورة على الشاشة وصلت. وله حد: صورة لا تصل لا تحبس المعاينة.
+   * حركات الدخول تجري ولا يراها أحد، فتُنهى في مكانها: انتظارها كان يؤخر الشكل الجديد ثانية كاملة عن الإصبع.
+   */
   calm: (max = 1400) => new Promise((done) => {
     const from = performance.now();
     let still = 0;
     const here = (n) => { const r = n.getBoundingClientRect(); return r.width > 8 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
     // حركة الأقسام النائمة والصفوف تحت الشاشة لا تؤخر شيئًا، وحركات التمرير (نهايتها نسبة) لا تنتهي أصلًا
-    const moving = (a) => a.playState === 'running' && !String(a.effect?.pseudoElement ?? '').startsWith('::view-transition') && Number.isFinite(a.effect?.getComputedTiming().endTime) && here(a.effect.target);
+    const moving = (a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && here(a.effect.target);
     const look = () => {
       const page = document.querySelector('.page.active')?.id, arrived = last.view === 'work' ? page !== 'home' : page === 'home';
-      const ready = arrived && ![...document.images].some((i) => i.getAttribute('src') && !i.complete && here(i)) && !document.getAnimations().some(moving);
+      const live = document.getAnimations().filter(moving);
+      for (const a of live) a.finish();
+      const ready = arrived && !live.length && ![...document.images].some((i) => i.getAttribute('src') && !i.complete && here(i));
       still = ready ? still + 1 : 0;
       if (still > 2 || performance.now() - from > max) done(); else requestAnimationFrame(look);
     };

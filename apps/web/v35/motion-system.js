@@ -47,14 +47,14 @@ const owners = new WeakMap();
  * حركة على عنصر بمالك واحد: تلغي ما قبلها على العنصر نفسه (لا تراكم ولا تنافس) وتبدأ من الحالة الظاهرة.
  * @returns {Animation|null}
  */
-export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, delay = 0, fill = 'both', pseudoElement, onDone } = {}) {
+export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, delay = 0, fill = 'both', onDone } = {}) {
   if (!el?.animate) { onDone?.(); return null; }
   const prev = owners.get(el);
   if (prev) { try { prev.cancel(); } catch { /* انتهت */ } }
   if (reduced()) { owners.delete(el); onDone?.(); return null; }
   // بلا تعبئة للخلف يعرض المتصفح الوضع النهائي إطارًا واحدًا حين يتأخر بدء الحركة عن الإطار (قيس في WebView على المحاكي،
   // 31 ديسمبر 2026: زر الشريط قفز إلى نهايته ثم رجع): وميض في أول الحركة. «none» هنا تعني لا تثبيت بعد النهاية فقط
-  const a = el.animate(frames, { duration, easing, delay, fill: fill === 'none' ? 'backwards' : fill, ...(pseudoElement ? { pseudoElement } : null) });
+  const a = el.animate(frames, { duration, easing, delay, fill: fill === 'none' ? 'backwards' : fill });
   if (!a) { onDone?.(); return null; }
   owners.set(el, a);
   a.onfinish = () => {
@@ -70,22 +70,50 @@ export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, del
 }
 
 /**
- * شكل مكان شكل: السابق يبقى صورةً أمام العين حتى يُرسم الجديد خلفه كاملًا (`calm`)، ثم يذوب عنه. كان الإطار يُطفأ إلى السواد ثم يُضاء مع
- * كل اختيار (بلاغ المالك، 1 يناير 2027: «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية»).
+ * صورة ثابتة مما في الصفحة الآن فوقها: نسخة من `root` بتمريرها وصورها ولوحاتها، لا تتحرك ولا تُلمس. تُبنى مخفية وتظهر حين تُفكّ صورها:
+ * صورة منسوخة تتأخر إطارًا أو اثنين ولو كانت في الذاكرة. ترجع وهي على الشاشة.
+ */
+async function stillOf(root) {
+  const doc = root.ownerDocument, view = doc.defaultView, still = doc.createElement('div'), copy = root.cloneNode(true);
+  still.className = 'motion-still';
+  still.inert = true;
+  still.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:hidden;contain:strict;visibility:hidden;background:var(--bg,#000)';
+  copy.style.position = 'absolute';
+  copy.style.insetInline = '0';
+  copy.style.top = `${-view.scrollY}px`;
+  for (const img of copy.querySelectorAll('img')) { img.decoding = 'sync'; img.loading = 'eager'; }
+  const from = root.querySelectorAll('*'), to = copy.querySelectorAll('*'), moved = [];
+  from.forEach((n, k) => {
+    if (n.scrollLeft || n.scrollTop) moved.push([to[k], n.scrollLeft, n.scrollTop]);
+    if (n.localName === 'canvas' && n.width && n.height) to[k].getContext('2d')?.drawImage(n, 0, 0);
+  });
+  still.append(copy);
+  doc.body.append(still);
+  for (const [n, x, y] of moved) { n.scrollLeft = x; n.scrollTop = y; }
+  const frame = () => new Promise((r) => view.requestAnimationFrame(r)), onScreen = (n) => { const r = n.getBoundingClientRect(); return r.width > 4 && r.bottom > 0 && r.top < view.innerHeight && r.right > 0 && r.left < view.innerWidth; };
+  const drawn = [...copy.querySelectorAll('img')].filter((n) => n.getAttribute('src') && onScreen(n)).map((n) => n.decode?.().catch(() => {}));
+  await Promise.race([Promise.all(drawn), new Promise((r) => setTimeout(r, DUR.exit))]);
+  still.style.visibility = '';
+  await frame(); await frame();
+  return still;
+}
+
+/**
+ * شكل مكان شكل: السابق يبقى ثابتًا أمام العين حتى يُرسم الجديد خلفه كاملًا (`calm`)، ثم يذوب عنه. كان يُطفأ إلى السواد ثم يُضاء مع كل
+ * اختيار (بلاغ المالك، 1 يناير 2027: «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية»). نسخة من الصفحة لا View Transitions: تلك تُسوّد
+ * إطار المعاينة نفسه في WebView 113 (محاكي أندرويد، في اليوم نفسه).
  */
 export function createSwap() {
   let held = null;
-  return (doc, paint, calm) => {
+  return async (root, paint, calm) => {
     // اختيار ثانٍ والسابق ما زال معروضًا: يُبنى خلفه نفسه
-    if (held) { held.again = true; return void paint(); }
-    const me = (held = { again: false }), free = () => { if (held === me) held = null; };
-    const turn = doc.startViewTransition(paint);
-    turn.ready.then(async () => {
-      do { me.again = false; await calm(); } while (me.again);
-      free();
-      // `run` يحرر حركته بعد نهايتها: لو بقيت على الصفر لوُلدت صورة الاختيار التالي شفافة، فيُبنى شكله أمام العين
-      run(doc.documentElement, [{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::view-transition-old(root)', duration: DUR.page, easing: EASE.move, onDone: () => turn.skipTransition() });
-    }).catch(free);
+    if (held) { held.again = true; if (held.up) paint(); return; }
+    const me = (held = { again: false, up: false }), still = await stillOf(root);
+    me.up = true;
+    try { paint(); do { me.again = false; await calm(); } while (me.again); } finally {
+      held = null;
+      run(still, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, easing: EASE.move, onDone: () => still.remove() });
+    }
   };
 }
 

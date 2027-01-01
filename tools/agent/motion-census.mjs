@@ -63,7 +63,7 @@ function js(file) {
     add(m.index, n, dockFile(file) && at === 'inside' ? 'section' : at, n === 'run');
   }
   for (const m of text.matchAll(/\.animate(?:\?\.)?\(/g)) add(m.index, '.animate', engine ? 'engine' : dockFile(file) ? 'section' : ADDONS.test(file) ? 'sheet' : LOOP_FILE.test(file) ? 'loop' : here);
-  for (const m of text.matchAll(/\bstartViewTransition\(/g)) add(m.index, 'View Transitions', engine ? 'engine' : 'sheet'); // في المحرك (createSwap) كبقية أدواته، وخارجه حركة مكتوبة بيد
+  for (const m of text.matchAll(/\bstartViewTransition\(/g)) add(m.index, 'View Transitions', 'sheet');
   for (const m of text.matchAll(/\b(?:createFlow|createJoint|createJoin)\(/g)) add(m.index, m[0].slice(0, -1), engine ? 'engine' : here === 'inside' ? 'touch' : here);
   for (const m of text.matchAll(/behavior:\s*[^,}]*'smooth'/g)) add(m.index, 'تمرير ناعم', here);
   return out;

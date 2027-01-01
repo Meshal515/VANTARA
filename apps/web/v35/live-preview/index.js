@@ -30,7 +30,7 @@ function writeDocument(frame, remoteArt) {
   const heads = [...document.querySelectorAll('link[rel="stylesheet"], head > style:not([id])')].map((n) => n.outerHTML).join('');
   doc.open();
   // لا اتصال ولا إطار داخل الإطار. «رئيسيتي» وحدها تعرض أغلفة المستخدم من روابطها: صور لا بيانات
-  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:;${remoteArt ? " img-src 'self' data: blob: https:;" : ''} style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>::view-transition-group(root){animation:none}::view-transition-image-pair(root){isolation:auto}::view-transition-old(root){z-index:1;mix-blend-mode:normal;animation:lp-hold 4s linear both}::view-transition-new(root){mix-blend-mode:normal;animation:none}@keyframes lp-hold{from,to{opacity:1}}.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
+  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:;${remoteArt ? " img-src 'self' data: blob: https:;" : ''} style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>.motion-still *{animation:none!important;transition:none!important}.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
   doc.close();
 }
 
@@ -103,11 +103,10 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
       queued = requestAnimationFrame(() => {
         queued = 0;
         if (dead) return;
-        const whole = swap, doc = frame.contentDocument;
+        const whole = swap;
         swap = false;
-        // WebView أقدم من 111 لا يعرف الصورة المعلّقة: يتبدل الشكل في مكانه
-        if (whole && doc.startViewTransition) return void replace(doc, () => api?.set(latest), () => api?.calm());
-        api.set(latest);
+        if (whole) void replace(frame.contentDocument.getElementById('root'), () => api?.set(latest), () => api?.calm());
+        else api.set(latest);
       });
     },
     focus: (id) => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.focus(id); })); },
