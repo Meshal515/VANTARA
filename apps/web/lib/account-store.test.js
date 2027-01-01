@@ -307,7 +307,7 @@ it('a database that never answers does not hold up the app, and Android keeps sa
   expect(await createAccountStore({ waitMs: 20 }).read('snapshot', 'hung')).toMatchObject({ cursor: 2 });
 });
 
-// ── النسخة تعبر الجسر أجزاء (1 يناير 2027): رسالة واحدة بالحساب كله كانت تُحلَّل على خيط اللمس فتقف الشاشة 150–250ms ──
+// ── النسخة تعبر الجسر أجزاء (1 يناير 2027): رسالة واحدة بالحساب كله كانت تُحلَّل على خيط اللمس فتقف الشاشة (45–211ms على المحاكي) ──
 /** الجهة الأصلية كما في AccountBackupPlugin.kt: الملف لا يتبدّل إلا بآخر جزء، وجزء خارج ترتيبه يلغي النسخة. */
 function partsBackup(slow = 0) {
   const files = new Map(), log = { parts: [], reads: 0, peeks: 0 };
