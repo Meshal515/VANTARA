@@ -6,7 +6,9 @@
 > اختبارات انحدار إلزامية في `services/translation-worker/tests/test_regression_pages.py`.
 > لا صفحة اصطناعية في القياس.
 
-![قبل / النظام القديم / بعد](assets/translation-before-after.jpg)
+![صفحتان قبل الترجمة وبعدها](assets/showcase/translation.webp)
+
+الصفحتان من [Pepper&Carrot](https://www.peppercarrot.com) لـDavid Revoy، بترخيص CC BY 4.0. أخرجهما `tools/translation/jvm/FinalBench.kt` بكود الجوال نفسه، ونصهما العربي كُتب للعرض.
 
 الصف الأول: الأصل، ثم ما كان النظام القديم يفعله (يلصق رقعةً من الرسم فوق
 الشخصية ويُبقي الإنجليزي)، ثم الخط الجديد. الصف الثاني صفحة كثيفة (16 فقاعة)،
