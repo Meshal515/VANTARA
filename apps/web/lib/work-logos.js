@@ -63,6 +63,9 @@ export function logoImage(src) {
   return entry.job;
 }
 
+const waits = new Set();
+/** الواجهة هُدمت (تبديل حساب): ما ينتظر شعارًا لها يتوقف. كان يمسكها كلها حتى دقيقة بعد الخروج. */
+export function dropLogoWaits() { for (const stop of [...waits]) stop(); }
 /**
  * @param {{ ref?: string|null, logo?: string|null, ask?: (() => Promise<string|null|undefined>)|null, on: (src: string) => void }} o
  *   `ask` يرجع الرابط، أو `null` إن لم يكن للعمل شعار (ينتهي السؤال)، أو `undefined` إن لم يُعرف بعد (يُعاد).
@@ -72,7 +75,8 @@ export function watchLogo({ ref = null, logo = null, ask = null, on }) {
   let live = true, wake = null;
   const online = () => wake?.();
   globalThis.addEventListener?.('online', online);
-  const stop = () => { live = false; globalThis.removeEventListener?.('online', online); wake?.(); };
+  const stop = () => { live = false; waits.delete(stop); globalThis.removeEventListener?.('online', online); wake?.(); };
+  waits.add(stop);
   void (async () => {
     for (let i = 0; live; i += 1) {
       const src = logo ?? savedLogo(ref) ?? (ask ? await Promise.resolve().then(ask).catch(() => undefined) : null);

@@ -396,6 +396,8 @@ export function createMessages(ctx) {
     openRoom: send.openRoom,
     activity, notices, icons: ACTION_ICON, workCard: bits.workCard,
     close,
+    /** الواجهة تُهدم (تبديل حساب): محرك المحادثات يقف معها، فلا يعمل اثنان على صندوق صادر واحد. */
+    destroy() { this.hide(); store.stop?.(); },
     isOpen: () => Boolean(thread && !wide()),
     wide,
     onChange(tables) {

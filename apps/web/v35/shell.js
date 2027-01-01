@@ -4,6 +4,7 @@ import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { freezeLog, phoneSide } from '../lib/freeze-log.js';
+import { dropLogoWaits } from '../lib/work-logos.js';
 import '../lib/perf-monitor.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
@@ -263,7 +264,9 @@ const initialOf = (text) => [...String(text || '؟').trim()][0]?.toUpperCase() ?
 export function mountV35(deps, { page = 'home' } = {}) {
   // Debug: كل حبسة للواجهة تُكتب باسم من سببها (الإعدادات › المتقدم › وقفات الواجهة)
   void visitorReady();
-  void diagnosticsUi.initialize().then(() => { if (diagnosticsUi.available()) freezeLog({ where: () => [root.dataset.section, currentPage()].filter(Boolean).join('/') }).start(); });
+  const whereIsUser = () => [root.dataset.section, currentPage()].filter(Boolean).join('/');
+  let gone = false;
+  void diagnosticsUi.initialize().then(() => { if (!gone && diagnosticsUi.available()) freezeLog({ where: whereIsUser }).start(); });
   const { sync } = deps;
   const sharedLatest = createSourceLatest(sync);
   let collectorMode = null, collectorBusy = false, collectorUpdatedAt = 0;
@@ -594,7 +597,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // «حذف العمل» من التطبيق كله: بصمات الأعمال المحذوفة (بلا أسماء) من المزامنة، تُخفي العمل في كل مكان
   setRemovedSource(() => sync.rows('removed_work_tokens', () => true), sync.localMode ? 'local' : sync.serverId);
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
-  teardown.push(installRemovedGate(root));
+  teardown.push(installRemovedGate(root), () => { gone = true; freezeLog.leave(whereIsUser); dropLogoWaits(); });
   teardown.push(installClip(root));
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above
 
@@ -5036,7 +5039,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       addonViewGeneration++;closeAddonSource();
       followTimeClosed = true;
       try { stopFollowTime(); } catch {}
-      room.hide();
+      room.destroy();
       clearInterval(state.heroTimer);
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();

@@ -68,5 +68,10 @@ export async function phoneSide(win = globalThis) {
   try { const { blocks } = await win.Capacitor.Plugins.SystemUi.mainThreadStalls(); return { engine, native: Array.isArray(blocks) ? blocks : null }; } catch { return { engine, native: null }; }
 }
 let one = null;
-/** المسجّل الواحد للتطبيق. `where`: أين المستخدم الآن. */
-export const freezeLog = (options) => (one ??= createFreezeLog(options));
+let whereNow = null;
+/**
+ * المسجّل الواحد للتطبيق. `where`: أين المستخدم الآن، من الواجهة الحالية وحدها. كان يبقى سؤال أول واجهة: بعد تبديل الحساب
+ * يكتب صفحتها القديمة، ويمسكها كلها في الذاكرة (لقطة المحاكي، 1 يناير 2027). `leave(where)` مع هدمها.
+ */
+export const freezeLog = ({ where = null, ...options } = {}) => { if (where) whereNow = where; return (one ??= createFreezeLog({ ...options, where: () => whereNow?.() ?? '' })); };
+freezeLog.leave = (where) => { if (whereNow === where) whereNow = null; };

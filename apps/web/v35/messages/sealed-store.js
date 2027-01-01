@@ -192,6 +192,7 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
       return (await fetch(publicUrl(m.media.key))).blob();
     },
     subscribe: (fn) => chat.subscribe(fn),
+    stop: () => chat.stop(),
     relevant: (names) => room.relevant(names) || names.some((t) => tables.includes(t)),
   };
   return store;

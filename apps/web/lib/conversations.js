@@ -52,8 +52,9 @@ export function createConversations({ sync, keys = createMessageKeys(), now = Da
 
   // ───────────── الدور: خطوة واحدة في كل وقت، وما يصل أثناءها يعيدها ─────────────
 
-  let running = null, again = false;
+  let running = null, again = false, stopped = false;
   function wake() {
+    if (stopped) return Promise.resolve();
     if (running) { again = true; return running; }
     running = (async () => {
       do { again = false; await step().catch((error) => { if (error?.message !== 'moved') console.warn('conversations', error?.code ?? error?.name ?? 'failed'); }); } while (again);
@@ -449,6 +450,6 @@ export function createConversations({ sync, keys = createMessageKeys(), now = Da
       await wake();
       emit();
     },
-    stop() { off?.(); clearTimeout(retry); listeners.clear(); epoch += 1; },
+    stop() { stopped = true; off?.(); clearTimeout(retry); listeners.clear(); epoch += 1; for (const f of files.values()) if (f.url) URL.revokeObjectURL?.(f.url); files.clear(); },
   };
 }

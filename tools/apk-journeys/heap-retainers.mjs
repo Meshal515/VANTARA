@@ -36,7 +36,7 @@ for (let i = 1; i < count; i += 1) {
   detached += 1;
   if (!pattern.test(name) && !pattern.test(`Detached ${name}`)) continue;
   const path = [];
-  for (let k = i, d = 0; k !== 0 && d < 40; k = parent[k], d += 1) path.push(`${edge(via[k])}→${label(k)}`);
+  for (let k = i, d = 0; k !== 0 && d < 40; k = parent[k], d += 1) path.push(`${edge(via[k])}→${nDetached >= 0 && nodes[k * N + nDetached] === 2 && !label(k).startsWith('Detached') ? 'Detached ' : ''}${label(k)}`);
   // الجزء الذي قبل أول عقدة مفصولة هو المُمسك
   const chain = path.reverse(); const cut = chain.findIndex((x) => x.includes('Detached'));
   const key = chain.slice(0, (cut < 0 ? chain.length : cut) + 1).map((x) => x.replace(/@\d+/g, '')).join('\n      ');

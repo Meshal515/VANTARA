@@ -1673,7 +1673,7 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
   return { full, moved, again };
 });
 
-await journey('الخاص المشفّر (1 يناير): رسالة بالإصبع تصل مقروءة للطرفين ولا نص على الخادم، والمفتاح باقٍ بعد إعادة الفتح، وجهاز جديد يستعيدها بالرقم السري', async (device) => {
+await journey('الخاص المشفّر (1 يناير): رسالة بالإصبع تصل مقروءة للطرفين ولا نص على الخادم، والمفتاح باقٍ بعد إعادة الفتح، وجهاز جديد يستعيدها بالرقم السري', async () => {
   const page = await appPage(device, PKG, 60_000);
   const steps = {}, fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), look = () => page.evaluate(readSealed);

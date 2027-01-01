@@ -189,6 +189,15 @@ describe('الرقم السري وجهاز جديد', () => {
   });
 });
 
+it('تبديل الحساب يهدم الواجهة ومحركها معها: المحرك الواقف لا يرسل شيئًا', async () => {
+  const { server, A, B, conv } = await pair();
+  A.store.stop();
+  A.store.send(conv, { type: 'text', body: 'من محرك واقف' });
+  for (let i = 0; i < 4; i += 1) { await new Promise((r) => { setTimeout(r, 60); }); await A.sync.pull(); await A.sync.push({ force: true }); }
+  await round(B);
+  expect(server.one('SELECT COUNT(*) n FROM conversation_messages').n).toBe(0);
+});
+
 describe('المجموعات', () => {
   it('عضو يدخل لاحقًا يقرأ ما بعد دخوله وحده، ومن خرج لا يقرأ ما بعد خروجه', async () => {
     const server = await realServer();

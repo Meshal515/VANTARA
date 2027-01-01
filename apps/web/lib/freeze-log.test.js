@@ -49,3 +49,15 @@ it('the report names the engine and what held the Android thread, which no tool 
   win.Capacitor.Plugins.SystemUi.mainThreadStalls = async () => { throw new Error('DEBUG_ONLY'); };
   expect(createFreezeLog({ win: world() }).text('0.0.1', await phoneSide(win))).not.toContain('خيط أندرويد');
 });
+
+it('بعد تبديل الحساب: الوقفة تُكتب بصفحة الواجهة الحالية، والقديمة لا يبقى لها سائل', async () => {
+  vi.resetModules();
+  const { freezeLog } = await import('./freeze-log.js');
+  const win = world(), old = vi.fn(() => 'manga/home'), next = vi.fn(() => 'anime/anime');
+  const log = freezeLog({ win, storage: win.localStorage, where: old }); log.start();
+  freezeLog.leave(old);
+  freezeLog({ where: next }); freezeLog.leave(old); // هدم متأخر للقديمة لا يمس الجديدة
+  beatAfter(4000);
+  expect(log.list().at(-1).page).toBe('anime/anime');
+  expect(old).not.toHaveBeenCalled();
+});

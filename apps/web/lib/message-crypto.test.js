@@ -49,10 +49,10 @@ describe('HPKE', () => {
 describe('الرسالة', () => {
   it('يقرؤها الطرف الآخر وكاتبها من جهاز ثانٍ، ولا يظهر منها شيء في ما يُرفع', async () => {
     const t = await pair();
-    const content = { type: 'work', body: 'لازم تشوفه 🔥', work: { ref: 'anime:1', title: 'عمل', at: { label: 'الحلقة 12', clock: '14:20' } }, replyTo: 'm0' };
+    const content = { type: 'work', body: 'لازم تشوفه 🔥', work: { ref: 'anime:1', title: 'عمل', at: { label: 'الحلقة 12', clock: '14:20' } }, replyTo: 'first-message-id' };
     const box = await say(t, content);
     const wire = JSON.stringify([box, t.sealed]);
-    for (const secret of ['anime:1', 'الحلقة', 'work', 'm0']) expect(wire).not.toContain(secret);
+    for (const secret of ['anime:1', 'الحلقة', '"work"', 'first-message-id']) expect(wire).not.toContain(secret);
     for (const identity of [t.b, t.a]) {
       const key = await openConversationKey({ conv: CONV, by: 'a', author: t.a.public, identity, sealed: JSON.parse(JSON.stringify(t.sealed)) });
       expect(await read(t, JSON.parse(JSON.stringify(box)), { key })).toEqual(content);
