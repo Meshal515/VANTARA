@@ -1364,3 +1364,50 @@ it('a pull awaited while another is in flight resolves only after a pull that st
   expect(requests).toBeGreaterThanOrEqual(2);
   expect(sync.rows('library').map((r) => r.series_ref)).toContain('after');
 });
+
+// قراءة الكود (1 يناير 2027): كل قلب وكل علامة كانا يمحوان كل الجداول المبنية ثلاث مرات، والسحب الفارغ كذلك
+describe('what changed is rebuilt, and nothing else', () => {
+  const base = {
+    accounts: [{ user_id: 'u1', username: 'dahmi', lifecycle: 'ACTIVE' }, { user_id: 'f', username: 'f', lifecycle: 'ACTIVE' }],
+    profiles: [{ user_id: 'u1' }, { user_id: 'f' }],
+    works: [{ series_ref: 'manga:1', title: 'One' }],
+  };
+  const seeded = async (changes = () => ({})) => {
+    let rev = 50, first = true;
+    const sync = await loadSync({ storage, fetchImpl: vi.fn(async (url) => {
+      if (!String(url).includes('/v1/sync')) return jsonResponse({ error: 'offline' }, 503);
+      const whole = first || new URL(url).searchParams.get('since') === '0';
+      first = false;
+      return jsonResponse({ cursor: whole ? rev : ++rev, more: false, changes: whole ? base : changes() });
+    }) });
+    await sync.pull();
+    for (const table of ['accounts', 'profiles', 'works', 'library']) sync.rows(table);
+    expect(sync.rows('works').map((r) => r.title)).toContain('One');
+    return sync;
+  };
+  it('a library add shows at once and leaves the other tables as they were built', async () => {
+    const sync = await seeded(), works = sync.snapshot().get('works');
+    expect(sync.rows('library').map((r) => r.series_ref)).not.toContain('manga:1');
+    await sync.enqueue('library.add', { seriesRef: 'manga:1' });
+    expect(sync.rows('library').map((r) => r.series_ref)).toContain('manga:1');
+    expect(sync.snapshot().get('works')).toBe(works);
+  });
+  it('an empty pull rebuilds nothing', async () => {
+    const sync = await seeded();
+    await sync.pull();
+    const built = sync.snapshot();
+    await sync.pull();
+    expect(sync.snapshot()).toBe(built);
+  });
+  it('a pull that changes a table shows it, and a deleted account takes its profile with it', async () => {
+    let now = {};
+    const sync = await seeded(() => now);
+    await sync.pull();
+    now = { works: [{ series_ref: 'manga:2', title: 'Two' }] };
+    await sync.pull();
+    expect(sync.rows('works').map((r) => r.title)).toEqual(expect.arrayContaining(['One', 'Two']));
+    now = { accounts: [{ user_id: 'f', username: 'f', lifecycle: 'PENDING_DELETE', deleted_at: 1 }] };
+    await sync.pull();
+    for (const table of ['accounts', 'profiles']) { const who = sync.rows(table).map((r) => r.user_id); expect(who).toContain('u1'); expect(who).not.toContain('f'); }
+  });
+});

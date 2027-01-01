@@ -15,6 +15,10 @@ import com.vantara.verification.ScopeSnapshot
 import com.vantara.verification.VantaraProfiles
 import eu.kanade.tachiyomi.network.interceptor.WebViewActivityHolder
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,6 +46,7 @@ class WebViewSniffer(
 
     private val main = Handler(Looper.getMainLooper())
     private val json = Json { ignoreUnknownKeys = true }
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** حلقة بستة سيرفرات لا تفتح ستة متصفحات معًا على جوال. */
     private val slots = Semaphore(2)
@@ -93,6 +98,7 @@ class WebViewSniffer(
             runCatching { view.destroy() }
             throw t
         }
+        com.vantara.web.SourcePages.calm(view)
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -102,7 +108,7 @@ class WebViewSniffer(
             userAgentString = ua
         }
         // آخر صفحة رئيسية فتحها المشغّل (يُحدَّث على خيط الواجهة؛ `view.url` لا يُقرأ من خيط الشبكة)
-        var mainUrl: String? = url
+        val mainUrl = java.util.concurrent.atomic.AtomicReference<String?>(url)
         fun take(u: String, pageUrl: String?) {
             if (found.isCompleted || !isMedia(u)) return
             val origin = pageUrl?.let { runCatching { java.net.URI(it) }.getOrNull() }?.let { "${it.scheme}://${it.host}" }
@@ -110,7 +116,7 @@ class WebViewSniffer(
                 put("User-Agent", ua)
                 origin?.let { put("Referer", pageUrl!!); put("Origin", it) }
             }
-            found.complete(Stream(u, headers, null, "sniffed", page = mainUrl ?: pageUrl))
+            found.complete(Stream(u, headers, null, "sniffed", page = mainUrl.get() ?: pageUrl))
         }
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean =
@@ -133,16 +139,20 @@ class WebViewSniffer(
             }
 
             override fun onPageStarted(v: WebView, u: String, favicon: android.graphics.Bitmap?) {
-                mainUrl = u
+                mainUrl.set(u)
             }
 
             override fun onPageFinished(v: WebView, u: String) {
-                mainUrl = u
+                mainUrl.set(u)
                 if (found.isCompleted) return
                 v.evaluateJavascript(PLAY_JS, null)
                 v.evaluateJavascript("document.documentElement.outerHTML") { raw ->
-                    val html = runCatching { json.parseToJsonElement(raw).jsonPrimitive.content }.getOrNull() ?: return@evaluateJavascript
-                    Generic.streams(html, u).firstOrNull()?.let { take(it, u) }
+                    // الرد يصل على خيط الواجهة، والصفحة قد تبلغ ميغابايت: فكّها وتحليلها خارجه، فلا يقف اللمس والتمرير لأجلها
+                    background.launch {
+                        if (found.isCompleted) return@launch
+                        val html = runCatching { json.parseToJsonElement(raw).jsonPrimitive.content }.getOrNull() ?: return@launch
+                        runCatching { Generic.streams(html, u).firstOrNull() }.getOrNull()?.let { take(it, u) }
+                    }
                 }
             }
         }

@@ -43,3 +43,26 @@ describe('depth: one table, one engine', () => {
     expect(rangeProgress(900, [36, 540])).toBe(1);
   });
 });
+
+it('محرك يحبس تمريره بالحركة المربوطة لا تُكتب له ورقتها أصلًا، وغيره تُكتب له', async () => {
+  const { parseHTML } = await import('linkedom');
+  const { vi } = await import('vitest');
+  const { mountDepth } = await import('./depth.js');
+  const sheetOn = (major) => {
+    const { document, window } = parseHTML('<html><head></head><body><section class="page active"><div class="hero"></div></section></body></html>');
+    vi.stubGlobal('document', document); vi.stubGlobal('window', { scrollY: 0, innerHeight: 800, addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (Linux; Android 16; wv) Chrome/${major}.0.0.0 Mobile` });
+    vi.stubGlobal('getComputedStyle', () => ({ animationName: 'none' })); vi.stubGlobal('requestAnimationFrame', () => 0);
+    try { mountDepth('home', 'manga-cinematic', { hero: document.querySelector('.hero'), scope: '.v35', styleId: 'd', spanOf: () => 400, active: () => true }); return document.getElementById('d').textContent; }
+    finally { vi.unstubAllGlobals(); void window; }
+  };
+  expect(sheetOn(160)).toContain('animation-timeline');
+  expect(sheetOn(155)).toBe('');
+  // ولا حركة مربوطة غيرها في الأوراق الثابتة إلا بشرطها
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('.', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.css'))) {
+    const css = readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of css.matchAll(/([^{}]*)\{[^{}]*animation-timeline\s*:[^{}]*\}/g)) expect(`${file} ${m[1].trim()}`).toMatch(/no-scroll-timeline|ss-written/);
+  }
+});

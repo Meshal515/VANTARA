@@ -17,7 +17,7 @@ import { parseRelease, swarmTier } from '../addons/release-info.js';
 import { isCloudStreamRoute, isTorrentRoute, ROUTE_ENGINES, routeEngine } from '../lib/route-family.js';
 import { engineMark } from '../lib/engine-marks.js';
 import { glyph } from './icons.js';
-import { flingHoldRisk } from './collapse-hero.js';
+import { scrollTimelineStalls } from './collapse-hero.js';
 import { rememberStart, startFeatures } from '../lib/start-memory.js';
 import { isChecking, isUnavailable, isValid, measuredSeeds, pieceScore, scoreRoute, validity, VALIDITY_AR } from '../lib/route-validity.js';
 
@@ -498,95 +498,48 @@ export function createServerSheet(body, o) {
   const still = mq('(prefers-reduced-motion: reduce)');
   let ticking = false;
   let lastSpan = -1;
+  // البطاقة والشعار بخط CSS مربوط بتمرير الورقة نفسها، فلا يكتب الكود قيمهما. محرك لا يدعمه أو يحبس به التمرير
+  // (collapse-hero.js: scrollTimelineStalls) تعمل فيه المتغيرات بالمعادلات نفسها، بلا حركة مربوطة أصلًا
+  const linked = !scrollTimelineStalls() && Boolean(globalThis.CSS?.supports?.('animation-timeline: scroll()'));
+  body.classList.toggle('ss-written', !linked);
+  // على من يقرؤها وحده: كانت على الورقة كلها، فكل إطار تمرير يعيد أسلوب كل صف سيرفر تحتها
+  const said = new Map();
+  const say = (node, name, value) => {
+    if (said.get(name) === value) return;
+    said.set(name, value);
+    node.style.setProperty(name, value);
+  };
+  const rest = (y, p, solid) => { say(art, '--ss-y', y); say(art, '--ss-p', p); say(bar, '--ss-bar', solid); };
+  // المقاس حين يتغير، لا مع كل إطار: قراءته بعد كتابة الإطار السابق تجبر تخطيط الورقة
+  let span = 1;
+  const measure = () => {
+    // المدى حتى نهاية بطاقة اللقطة تحت الترويسة (البطاقة لم تعد بارتفاع البانر كله)
+    span = Math.max(1, (art.offsetTop || 0) + (art.offsetHeight || 0) - (bar.offsetHeight || 0));
+    if (span !== lastSpan) { lastSpan = span; body.style.setProperty('--ss-span', `${span}px`); }
+  };
   const collapse = () => {
     ticking = false;
-    if (wide?.matches) {
-      body.style.setProperty('--ss-y', '0px');
-      body.style.setProperty('--ss-p', '0');
-      body.style.setProperty('--ss-bar', '0');
-      return;
-    }
+    if (wide?.matches) return rest('0px', '0', '0');
     const y = Math.max(0, scroll.scrollTop || 0);
-    // المدى حتى نهاية بطاقة اللقطة تحت الترويسة (البطاقة لم تعد بارتفاع البانر كله)
-    const span = Math.max(1, (art.offsetTop || 0) + (art.offsetHeight || 0) - (bar.offsetHeight || 0));
     const p = Math.min(1, y / span);
+    if (still?.matches) return rest('0px', '0', p >= 0.8 ? '1' : '0');
     // الشريط يمتلئ في آخر ثلث الانكماش، والشعار المضغوط يظهر معه
-    const solid = Math.min(1, Math.max(0, (p - 0.62) / 0.38));
-    if (still?.matches) {
-      body.style.setProperty('--ss-y', '0px');
-      body.style.setProperty('--ss-p', '0');
-      body.style.setProperty('--ss-bar', p >= 0.8 ? '1' : '0');
-      return;
-    }
-    // مدى الخط الزمني في CSS هو مدى هذا المسار نفسه: لا قفزة عند تسليم الانزلاق
-    if (span !== lastSpan) {
-      lastSpan = span;
-      body.style.setProperty('--ss-span', `${span}px`);
-    }
-    body.style.setProperty('--ss-y', `${Math.min(y, span).toFixed(1)}px`);
-    body.style.setProperty('--ss-p', p.toFixed(3));
-    body.style.setProperty('--ss-bar', solid.toFixed(3));
+    const solid = Math.min(1, Math.max(0, (p - 0.62) / 0.38)).toFixed(3);
+    return linked ? rest('0px', '0', solid) : rest(`${Math.min(y, span).toFixed(1)}px`, p.toFixed(3), solid);
   };
+  const resized = () => { measure(); collapse(); };
   listen(scroll, 'scroll', () => {
     if (ticking) return;
     ticking = true;
     frame(collapse);
   }, { passive: true });
-  listen(wide, 'change', collapse);
-  collapse();
-  // الصورة والشعار يتحركان بخط CSS مربوط بتمرير الورقة نفسها (كانت الكتابة بعد حدث scroll
-  // متأخرة إطارًا فتهتز). WebView 153–156 يحبس الانزلاق بعد رفع الإصبع ما دامت حركة مربوطة
-  // بالتمرير، فأثناء الانزلاق تُوقف حركة CSS وتعمل المتغيرات التي يكتبها collapse بنفس القيم.
-  // نفس قواعد collapse-hero.js (CLAUDE.md): في WebView وحده (flingHoldRisk)، والحكم بحركة الإصبع نفسها، والتسلّم عند حد
-  // الإطار التالي لا في حدث الرفع. كانت هذه النسخة تتسلّم في touchend وموضع التمرير فيه متأخر عن الشاشة بآخر حركة للإصبع،
-  // فتُكتب قيمة أقدم مما يرسمه CSS وترتد الصورة بقدرها مع كل رفعة؛ وتحكم بالحركة من حدث scroll وحده، والزحلقة السريعة
-  // يصل تمريرها بعد الرفع فتفوت التسليم فيُحبس الانزلاق ثم يُلقى دفعة واحدة (crbug 572898003).
-  let handed = false;
-  let moved = false;
-  let touching = false;
-  let startY = 0;
-  let settleTimer = null;
-  let takeover = null;
-  const holdRisk = flingHoldRisk();
-  const handBack = () => {
-    clearTimeout(settleTimer);
-    if (!handed) return;
-    handed = false;
-    body.classList.remove('ss-handed');
-  };
-  listen(scroll, 'touchstart', (e) => {
-    if (takeover != null) globalThis.cancelAnimationFrame?.(takeover);
-    takeover = null;
-    touching = true;
-    moved = false;
-    startY = e?.touches?.[0]?.clientY ?? 0;
-    handBack();
-  }, { passive: true });
-  listen(scroll, 'scroll', () => {
-    if (touching) moved = true;
-    if (handed) {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(handBack, 180);
-    }
-  }, { passive: true });
-  const fling = (e) => {
-    touching = false;
-    const endY = e?.changedTouches?.[0]?.clientY;
-    if (endY != null && Math.abs(endY - startY) > 6) moved = true;
-    if (!holdRisk || !moved || typeof requestAnimationFrame !== 'function') return;
-    takeover = requestAnimationFrame(() => {
-      takeover = null;
-      if (destroyed || touching) return;
-      handed = true;
-      collapse();
-      body.classList.add('ss-handed');
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(handBack, 180);
-    });
-  };
-  listen(scroll, 'touchend', fling, { passive: true });
-  listen(scroll, 'touchcancel', fling, { passive: true });
-  listen(scroll, 'scrollend', handBack, { passive: true });
+  listen(wide, 'change', resized);
+  if (typeof ResizeObserver === 'function') {
+    const sizes = new ResizeObserver(() => frame(resized));
+    sizes.observe(art); sizes.observe(bar);
+    subscriptions.push(() => sizes.disconnect());
+  }
+  resized();
   // لمسة خارج القائمة تغلقها
   listen(body, 'click', () => closeDrops());
 
@@ -1382,7 +1335,6 @@ export function createServerSheet(body, o) {
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
-    clearTimeout(settleTimer);
     clearTimeout(interactionTimer);
     clearTimeout(topTimer);
     clearTimeout(rowsTimer);
@@ -1391,7 +1343,6 @@ export function createServerSheet(body, o) {
     frames.clear();
     for (const unsubscribe of subscriptions) unsubscribe();
     subscriptions.length = 0;
-    body.classList.remove('ss-handed');
     for (const element of [...body.querySelectorAll('button, img'), ...rows.values()]) {
       element.onclick = null; element.onload = null; element.onerror = null;
     }

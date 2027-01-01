@@ -18,7 +18,7 @@ const body = (text, name) => {
 it('نسخة الحساب تُقرأ وتُكتب على خيطها الخاص بالترتيب، لا على خيط Capacitor', () => {
   const text = source('com/vantara/plugins/AccountBackupPlugin.kt');
   expect(text).toMatch(/newSingleThreadExecutor/);
-  for (const name of ['read', 'write']) expect(body(text, name)).toMatch(/^fun \w+\(call: PluginCall\) = io\.execute \{/);
+  for (const name of ['read', 'write', 'writePart', 'peek']) expect(body(text, name)).toMatch(/^fun \w+\(call: PluginCall\) = io\.execute \{/);
 });
 
 it('وقت المتابعة يُقرأ ويُؤكَّد على طابور كتابته نفسه بلا drain على الخيط المشترك', () => {

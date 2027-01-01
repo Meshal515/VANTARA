@@ -221,7 +221,9 @@
 /* ───── عمق مع التمرير: صورة المشهد أبطأ من الصفحة ───── */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .v35 .hs-art img { animation: hs-drift linear both; animation-timeline: view(); }
+    /* لا في WebView 153–156: يحبس تمرير الصفحة كلها (collapse-hero.js: scrollTimelineStalls). الصورة هناك في منتصف حركتها */
+    .v35:not(.no-scroll-timeline) .hs-art img { animation: hs-drift linear both; animation-timeline: view(); }
+    .v35.no-scroll-timeline .hs-art img { transform: scale(1.16); }
     @keyframes hs-drift { from { transform: translateY(-7%) scale(1.16); } to { transform: translateY(7%) scale(1.16); } }
   }
 }

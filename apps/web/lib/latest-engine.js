@@ -24,6 +24,8 @@ import { normalizeTitle } from './catalog.js';
 export const SLOW_HOST_MS = 1_500;
 /** كم دورة يُعاد فيها فصل جديد فشل فحصه قبل أن يُترك. */
 const MAX_DUE_TRIES = 5;
+/** مصدر ينتظر تحققًا: أقل مدة بين محاولتين عند فتح التطبيق. */
+const BLOCKED_RETRY_MS = 6 * 60 * 60_000;
 export const MAX_CARRY = 1_500;
 export const PLAN_600_DEFAULTS = Object.freeze({
   SOFT_TARGET_WORKS: 600,
@@ -1081,7 +1083,9 @@ export function createLatestEngine({
             emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
             return;
           }
-          if (mode === 'auto' && prof?.needsVerification) {
+          // عند فتح التطبيق: كل طرق لمصدر محجوب يفتح له متصفحًا مخفيًا حتى 20 ثانية، أول ما يمسك الشخص جواله. يُجرَّب مرة كل ساعات، فمصدر
+          // زال حجبه يرجع وحده. والطلب اليدوي والتحقق لا ينتظران
+          if (prof?.needsVerification && (mode === 'auto' || (mode === 'boot' && ts - (prof.lastAttemptAt ?? 0) < BLOCKED_RETRY_MS))) {
             completedSources++;
             emitSource({
               sourceId: p.key,

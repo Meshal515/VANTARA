@@ -20,6 +20,7 @@ import { recoverWatchJourney } from './watch-stage.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
+import { copyAccount, readHero, watchHero } from './account-copy-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { farRows, foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
@@ -1622,6 +1623,26 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
   if (again.skip !== 45 || again.last !== 'Journey 2499') throw new Error('لم يبقَ بعد إعادة التشغيل: ' + JSON.stringify(again));
   await page.evaluate(emptyStorage);
   return { full, moved, again };
+});
+
+await journey('نسخة الحساب (1 يناير): حساب كبير يُنسخ إلى ملف أندرويد ويُقرأ كما هو، ولا رسالة منه توقف خيط اللمس كما كانت توقفه رسالة واحدة', async () => {
+  const page = await homePage();
+  const r = await page.evaluate(copyAccount);
+  if (!r.same) throw new Error(`النسخة ليست السجل: ${JSON.stringify(r)}`);
+  if (r.whole.longest < 32) throw new Error(`الطريقة القديمة لم توقف الخيط هنا، فلا يثبت شيء: ${JSON.stringify(r)}`);
+  if (r.parts.longest > r.whole.longest / 3) throw new Error(`النسخة ما زالت توقف خيط اللمس: ${JSON.stringify(r)}`);
+  return r;
+});
+
+await journey('بنر الرئيسية والسحب (1 يناير): ست سحبات حقيقية ولا مرة تُفصل حركة البنر عن التمرير وتُعاد', async () => {
+  const page = await homePage();
+  await page.evaluate(watchHero);
+  const size = /(\d+)x(\d+)/.exec(await device.shell('wm size')), w = Number(size[1]), h = Number(size[2]);
+  for (const up of [true, true, true, false, false, true]) { await device.shell(`input swipe ${w * 0.5 | 0} ${h * (up ? 0.75 : 0.35) | 0} ${w * 0.5 | 0} ${h * (up ? 0.35 : 0.75) | 0} 160`); await new Promise((r) => setTimeout(r, 700)); }
+  const r = await page.evaluate(readHero);
+  if (r.lifts < 4 || r.far < 200) throw new Error(`السحبات لم تصل إلى الصفحة: ${JSON.stringify(r)}`);
+  if (r.cut) throw new Error(`حركة البنر فُصلت ${r.cut} مرة: ${JSON.stringify(r)}`);
+  return r;
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

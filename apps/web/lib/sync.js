@@ -408,9 +408,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let landing = [];
   /** قيم كل جدول (المرآة + الطبقة) محسوبة مرة حتى يتغير أحدهما: الشاشات تسأل مئات المرات. */
   let valuesCache = new Map();
-  const refreshOverlay = () => {
+  /**
+   * `changed`: الجداول التي تغيّرت في المرآة. يُعاد بناؤها هي وما دخل الطبقة أو خرج منها، ويبقى غيرها كما بُني: كان كل قلب وكل علامة
+   * يمحو الجداول كلها ثلاث مرات فتُبنى وتُفحص صفًا صفًا من جديد. وبلا قائمة: الكل.
+   */
+  const refreshOverlay = (changed = null) => {
+    const before = overlay;
     overlay = projectQueue(landing.length ? [...landing.map((l) => l.op), ...queue] : queue, mirror, user?.userId ?? null);
-    valuesCache = new Map();
+    if (!changed) { valuesCache = new Map(); return; }
+    const stale = new Set([...changed, ...Object.keys(before), ...Object.keys(overlay)]);
+    if (stale.has('accounts')) stale.add('profiles'); // ملف حساب محذوف يختفي معه
+    if (stale.size) valuesCache = new Map([...valuesCache].filter(([table]) => !stale.has(table)));
   };
   // Reopening offline must show durable queued edits before the first network pull.
   refreshOverlay();
@@ -545,10 +553,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
     return JSON.parse(JSON.stringify(value));
   };
+  /**
+   * المرآة كما هي الآن: جداولها نسخ وصفوفها هي نفسها. الصف في المرآة يُستبدل ولا يُعدَّل في مكانه، والتخزين ينسخها بنفسه. كانت كل كتابة
+   * صغيرة تنسخ الحساب كله صفًا صفًا على خيط الواجهة قبل أن ينسخه التخزين مرة ثانية.
+   */
+  const mirrorNow = (source) => Object.fromEntries(Object.entries(source ?? {}).map(([table, rows]) => [table, Array.isArray(rows) ? [...rows] : rows && typeof rows === 'object' ? { ...rows } : rows]));
   let storageWrites = Promise.resolve();
   const storeCopy = (kind, value, ownerId = dataOwner, { immutable = false } = {}) => {
     const storageOwner = storeKeyFor(ownerId);
-    const captured = immutable ? value : cloneSnapshot(value);
+    const captured = immutable ? value : kind === 'snapshot' ? { ...value, mirror: mirrorNow(value.mirror) } : cloneSnapshot(value);
     const result = storageWrites.then(() => accountStore.write(kind, storageOwner, captured));
     storageWrites = result.catch(() => false);
     return result;
@@ -582,7 +595,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const ownerId = dataOwner;
     if (!ownerId) return Promise.resolve();
     const storageOwner = storeKeyFor(ownerId);
-    const snapshot = { mirror: cloneSnapshot(mirror), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
+    const snapshot = { mirror: mirrorNow(mirror), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
     const ops = cloneSnapshot(queue);
     const isolated = cloneSnapshot(quarantine);
     const result = storageWrites.then(async () => {
@@ -733,9 +746,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // Storage pressure must never delete an account's offline mirror. The server
   // may be unavailable and a newer cursor does not prove history is recoverable.
   let queueSaveVersion = 0;
-  const persistQueue = (alreadySavedLocally = false) => {
+  const persistQueue = (alreadySavedLocally = false, changed = []) => {
     adoptOtherWindow();
-    refreshOverlay();
+    refreshOverlay(changed);
     const localSaved = alreadySavedLocally || writeDurableQueue(queue);
     durable = localSaved;
     const version = ++queueSaveVersion;
@@ -1230,6 +1243,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         const cached = mirror.accounts?.[checkedUserId];
         if (cached) {
           mirror.accounts[checkedUserId] = { ...cached, lifecycle: 'ACTIVE', deleted_at: null };
+          refreshOverlay(['accounts']);
           persistMirror();
         }
         emit(['accounts']);
@@ -1499,7 +1513,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         // جولة بلا صفوف لا تُعيد حفظ المرآة كاملة (SY1: ثلاث كتابات كاملة على الخيط الرئيسي كل 60 ث وبعد كل إرسال).
         // المؤشر يتقدم في الذاكرة فقط: لا شيء وصل ليضيع، وبعد إعادة الفتح يُسحب من المؤشر المحفوظ فيرجع الفراغ نفسه.
         // القاعدة باقية: ما وصل يُحفظ قبل أن يتقدم المؤشر المحفوظ، وفشل الحفظ يوقف السحب (mirror_storage_full).
-        if (touched.length && !await commitMirror(mirror, nextCursor)) throw new Error('mirror_storage_full');
+        if (touched.length && !await commitMirror(mirror, nextCursor)) { valuesCache = new Map(); throw new Error('mirror_storage_full'); }
         if (generation !== sessionGeneration || dataOwner !== pullUserId || pullUserId !== (user?.userId ?? null)) break;
         if (mirror !== asked) { pullAgain = true; break; }
         if (payload.more && nextCursor === 0) {
@@ -1511,8 +1525,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         cursor = nextCursor;
         // ما لم يُرسل بعد، وما أُقرّ ولم يصل بعد، يبقى ظاهرًا فوق ما وصل:
         // سحبٌ أسبق من الكتابة لا يُرجع القلب ولا نقطة الإشعار
-        if (landing.length) landing = landing.filter((l) => l.rev > cursor);
-        refreshOverlay();
+        const landed = landing.length;
+        if (landed) landing = landing.filter((l) => l.rev > cursor);
+        // سحب فارغ لم يبدّل شيئًا: ما بُني يبقى
+        if (touched.length || landing.length !== landed) refreshOverlay(touched);
         writeLocalCache(CURSOR_KEY, cursor);
         if (touched.length > 0) emit(touched);
         lastSyncAt = Date.now();
@@ -1668,7 +1684,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       mirror = next;
       queue = queue.filter((op) => !processedIds.has(op.opId));
       pruneAttempts();
-      persistQueue();
+      persistQueue(false, Object.keys(changes));
       if (Object.keys(changes).length) emit(Object.keys(changes));
       return true;
     })().finally(() => { localCommit = null; });

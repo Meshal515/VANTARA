@@ -3,6 +3,8 @@
  * Android also keeps an AtomicFile copy outside WebView storage. Neither copy
  * is deleted when the other fails, and records are always scoped to an account.
  */
+import { jsonParts } from './json-parts.js';
+
 // Capacitor 6 receives every JS→native call through WebMessageListener, which parses the whole
 // message (JSONTokener) on Android's main thread — the thread that drives WebView touch and fling.
 // A full account mirror is large, so writing it there mid-scroll stopped the reader for 150–250ms
@@ -10,10 +12,16 @@
 // a calm moment (see checkCalm), latest record per account+kind only, retried NATIVE_ATTEMPTS
 // times if the bridge write fails, and at once when the app is hidden. Without IndexedDB the
 // Android file is the only copy and is written immediately, as before.
+//
+// تأجيلها لم يكن علاجها: الوقفة نفسها كانت تقع بعد 1.5 ث من آخر لمسة، أي وهو يقرأ أو مع سحبته التالية، وعند فتح المشغّل. فالنسخة تعبر
+// الآن أجزاء صغيرة (json-parts.js)، كل جزء أقل من إطار، وتقف بين جزأين ما دام إصبعه على الشاشة. وعند فتح التطبيق لا تُقرأ كاملة إلا
+// إن كانت أحدث مما في قاعدة المتصفح: `peek` يسأل عن وقتها وحده.
 const NATIVE_CALM_MS = 1_500;
 const NATIVE_MAX_DEFER_MS = 60_000;
 const NATIVE_OVERDUE_CALM_MS = 300;
 const NATIVE_ATTEMPTS = 3;
+/** هدوء يكفي بين جزأين من النسخة. */
+const PART_CALM_MS = 300;
 const INTERACTIONS = ['scroll', 'touchstart', 'touchmove', 'wheel', 'pointerdown'];
 
 /** قاعدة المتصفح قد تعلق بلا رد ولا خطأ (ويندوز): بعد هذا تُعد فاشلة ويكمل التطبيق، وتُفتح من جديد في المحاولة التالية. */
@@ -62,7 +70,7 @@ export function createAccountStore({ page = globalThis.document, waitMs = DB_WAI
    */
   const unread = new Set();
   const plugin = () => globalThis.Capacitor?.Plugins?.AccountBackup;
-  async function native(kind, userId, value) {
+  async function native(kind, userId, value, { wanted = () => true, calmly = false } = {}) {
     const backup = plugin();
     if (!backup) return null;
     try {
@@ -71,9 +79,35 @@ export function createAccountStore({ page = globalThis.document, waitMs = DB_WAI
         const parsed = result?.value ? JSON.parse(result.value) : null;
         return parsed?.userId === userId ? parsed : null;
       }
-      await backup.write({ userId, kind, value: JSON.stringify(value) });
+      if (typeof backup.writePart !== 'function') await backup.write({ userId, kind, value: JSON.stringify(value) });
+      else if (!await writeParts(backup, kind, userId, value, wanted, calmly)) return null;
       return true;
     } catch { return value === undefined ? FAILED : null; }
+  }
+  let copying = Promise.resolve(), copies = 0, urgent = 0;
+  /** واحدة بعد واحدة: نسخة أحدث تنتظر الجزء الجاري وحده، فما لم تعد مطلوبة تقف عنده ولا يُبدَّل الملف السابق إلا بنسخة كاملة. */
+  function writeParts(backup, kind, userId, value, wanted, calmly) {
+    // القاعدة فشلت وهذه النسخة الوحيدة: لا تنتظر نسخة هادئة واقفة حتى يرفع إصبعه
+    if (!calmly) urgent += 1;
+    const job = copying.then(async () => {
+      const id = `${Date.now().toString(36)}-${++copies}`;
+      const parts = jsonParts(value);
+      for (let index = 0, now = parts.next(), next; !now.done; index += 1, now = next) {
+        if (!wanted()) return false;
+        while (calmly && !urgent && page?.visibilityState !== 'hidden' && !disposed && (touching || Date.now() - lastInteraction < PART_CALM_MS)) await new Promise((resolve) => { setTimeout(resolve, PART_CALM_MS); });
+        next = parts.next();
+        await backup.writePart({ userId, kind, id, index, text: now.value, ...(next.done && { last: true, savedAt: value?.savedAt ?? 0 }) });
+      }
+      return true;
+    }).finally(() => { if (!calmly) urgent -= 1; });
+    copying = job.catch(() => false);
+    return job;
+  }
+  /** وقت نسخة أندرويد دون قراءتها: `{ exists, savedAt }`، أو `null` إن لم يُعرف فتُقرأ كاملة. */
+  async function peek(kind, userId) {
+    const backup = plugin();
+    if (typeof backup?.peek !== 'function') return null;
+    try { const seen = await backup.peek({ userId, kind }); return typeof seen?.exists === 'boolean' ? seen : null; } catch { return null; }
   }
   let lastInteraction = 0;
   let touching = false;
@@ -86,7 +120,7 @@ export function createAccountStore({ page = globalThis.document, waitMs = DB_WAI
     const previous = sent.get(key) ?? 0;
     if (previous >= entry.seq) return true;
     sent.set(key, entry.seq);
-    const saved = await native(entry.kind, entry.userId, entry.record);
+    const saved = await native(entry.kind, entry.userId, entry.record, { wanted: () => sent.get(key) === entry.seq, calmly: entry.calmly });
     if (saved || sent.get(key) !== entry.seq) return saved;
     // Failed and nothing newer was sent: the record stays owed, retried at a later calm moment.
     sent.set(key, previous);
@@ -148,7 +182,10 @@ export function createAccountStore({ page = globalThis.document, waitMs = DB_WAI
     if (!userId) return null;
     // A record still owed to the Android file is already in memory: use it, do not send it now.
     const owed = deferred.get(`${kind}\n${userId}`)?.record ?? null;
-    const [primary, backup] = await Promise.all([idb(kind, userId), native(kind, userId)]);
+    const [primary, seen] = await Promise.all([idb(kind, userId), peek(kind, userId)]);
+    // القاعدة أجابت بسجل هذا الحساب، ونسخة أندرويد ليست أحدث منه: لا تعبر الجسر. كانت كل فتحة تقرؤها كاملة ثم ترميها
+    const enough = seen && (!seen.exists || (seen.savedAt > 0 && primary?.userId === userId && seen.savedAt <= (primary.savedAt ?? 0)));
+    const backup = enough ? null : await native(kind, userId);
     // نسخة أندرويد تُكتب مع كل نسخة في القاعدة: إن أجابت «لا شيء» فلا مكتبة يُخشى عليها، وتبقى هي المخزن حين تتعطل القاعدة
     if (primary === FAILED && !owed && (!plugin() || backup === FAILED)) unread.add(`${kind}\n${userId}`); else unread.delete(`${kind}\n${userId}`);
     // The most recently committed copy wins; failed writes leave older copies.
@@ -170,7 +207,7 @@ export function createAccountStore({ page = globalThis.document, waitMs = DB_WAI
     if (await idb(kind, userId, record)) {
       if (disposed) { void sendNative(key, { kind, userId, record, seq, attempts: NATIVE_ATTEMPTS }); return true; }
       if (!(deferred.get(key)?.seq > seq)) {
-        deferred.set(key, { kind, userId, record, seq, attempts: 0, since: deferred.get(key)?.since ?? Date.now() });
+        deferred.set(key, { kind, userId, record, seq, attempts: 0, calmly: true, since: deferred.get(key)?.since ?? Date.now() });
         scheduleCalm();
       }
       return true;

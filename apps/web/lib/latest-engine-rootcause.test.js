@@ -93,6 +93,23 @@ describe('latest engine root causes', () => {
     expect(s.unitCalls).toContain('C');
   });
 
+  // كل طرق لمصدر محجوب يفتح له متصفحًا مخفيًا: كان يقع مع كل فتح للتطبيق
+  it('opening the app leaves a blocked source alone for hours, then tries it once; a manual refresh never waits', async () => {
+    const store = fresh();
+    const blocked = source('blocked', { works: { X: [1] } }), open = source('open', { works: { Y: [1] } });
+    let clock = 100 * 3_600_000;
+    await store.setMeta('engine.profiles', { blocked: { ewmaMs: 700, failures: 0, needsVerification: true, verificationHost: 'b.example', lastStatus: 'verification_required', lastAttemptAt: clock - 3_600_000, backoffUntil: 0, nextDueAt: 0 } });
+    const asked = () => blocked.provider.latest.mock.calls.length;
+    await engineFor(store, [blocked, open], { now: () => clock }).runCycle({ mode: 'boot' });
+    expect(asked()).toBe(0);
+    expect(open.provider.latest).toHaveBeenCalledTimes(1);
+    clock += 6 * 3_600_000;
+    await engineFor(store, [blocked, open], { now: () => clock }).runCycle({ mode: 'boot' });
+    expect(asked()).toBe(1);
+    await engineFor(store, [blocked, open], { now: () => clock }).runCycle({ mode: 'manual' });
+    expect(asked()).toBe(2);
+  });
+
   it('a source refreshed during a running cycle keeps its new state when the cycle ends', async () => {
     const store = fresh();
     const v = source('v', { works: { X: [1] } });

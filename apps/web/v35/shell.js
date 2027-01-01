@@ -3,7 +3,7 @@ import { joinTabs } from './join.js';
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
-import { freezeLog } from '../lib/freeze-log.js';
+import { freezeLog, phoneSide } from '../lib/freeze-log.js';
 import '../lib/perf-monitor.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
@@ -36,6 +36,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { genreSpelled, chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
+import { scrollTimelineStalls } from './collapse-hero.js';
 import { peekListing } from './live-listing.js';
 import { CHECK_STEPS, available, browse, browseLive, checkAllSources, editionRows, loadWork, primeWork, startWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
@@ -388,6 +389,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const root = el('div', 'v35');
   bindTabMotion(root);
   if (globalThis.Capacitor?.getPlatform?.() === 'android') root.classList.add('native-android');
+  if (scrollTimelineStalls()) root.classList.add('no-scroll-timeline');
   root.innerHTML = SHELL_HTML;
   const sourceVerification = createSourceVerification();
   // SY2: تخزين الجهاز ممتلئ فلم يُحفظ سجل الدمج أو قرار غلاف: يُقال مرة في الجلسة بدل أن يضيع بصمت
@@ -2983,6 +2985,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       exitMarkMode();
     }
     if (from === 'anime' && id !== 'anime') anime.leaveDetail();
+    if (from === 'cinema' && id !== 'cinema') cinema.leaveDetail();
     if (from === 'downloads' && id !== 'downloads') downloadsUI.leave();
     // العودة للتحميلات (رجوع من صفحة عمل محلي): الاشتراك يعود قبل أول إطار، وإلا تجمّد التقدّم والحالة على آخر رسم
     else if (id === 'downloads' && from !== 'downloads') downloadsUI.resume();
@@ -3636,8 +3639,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     };
   }
-  function openFreezes() {
-    const log = freezeLog(), text = log.text(deps.version);
+  async function openFreezes() {
+    const log = freezeLog(), text = log.text(deps.version, await phoneSide());
     openSheet((body) => {
       const pre = el('pre', 'rd-stalls-report', text);
       pre.dir = 'auto';

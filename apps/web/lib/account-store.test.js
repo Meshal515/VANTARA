@@ -297,12 +297,96 @@ it('a failed read of a library that does not exist does not block saving once th
 it('a database that never answers does not hold up the app, and Android keeps saving to its own file', async () => {
   vi.stubGlobal('indexedDB', { open: () => ({}) });
   const store = createAccountStore({ waitMs: 20 });
-  expect(await store.read('snapshot', 'u1')).toBeNull();
-  expect(await store.write('snapshot', 'u1', { cursor: 1, mirror: {} })).toBe(false);
+  expect(await store.read('snapshot', 'hung')).toBeNull();
+  expect(await store.write('snapshot', 'hung', { cursor: 1, mirror: {} })).toBe(false);
   const files = new Map();
   vi.stubGlobal('Capacitor', { Plugins: { AccountBackup: { async write({ userId, value }) { files.set(userId, value); }, async read({ userId }) { return { value: files.get(userId) ?? null }; } } } });
   const phone = createAccountStore({ waitMs: 20 });
-  expect(await phone.read('snapshot', 'u1')).toBeNull();
-  expect(await phone.write('snapshot', 'u1', { cursor: 2, mirror: {} })).toBe(true);
-  expect(await createAccountStore({ waitMs: 20 }).read('snapshot', 'u1')).toMatchObject({ cursor: 2 });
+  expect(await phone.read('snapshot', 'hung')).toBeNull();
+  expect(await phone.write('snapshot', 'hung', { cursor: 2, mirror: {} })).toBe(true);
+  expect(await createAccountStore({ waitMs: 20 }).read('snapshot', 'hung')).toMatchObject({ cursor: 2 });
+});
+
+// ── النسخة تعبر الجسر أجزاء (1 يناير 2027): رسالة واحدة بالحساب كله كانت تُحلَّل على خيط اللمس فتقف الشاشة 150–250ms ──
+/** الجهة الأصلية كما في AccountBackupPlugin.kt: الملف لا يتبدّل إلا بآخر جزء، وجزء خارج ترتيبه يلغي النسخة. */
+function partsBackup(slow = 0) {
+  const files = new Map(), log = { parts: [], reads: 0, peeks: 0 };
+  let open = null;
+  vi.stubGlobal('Capacitor', { Plugins: { AccountBackup: {
+    async write() { throw new Error('الحساب كله في رسالة واحدة'); },
+    async writePart({ userId, kind, id, index, text, last, savedAt }) {
+      log.parts.push({ id, index, size: text.length, at: Date.now() });
+      if (slow) await new Promise((r) => { setTimeout(r, slow); });
+      if (index === 0) open = { id, next: 0, text: '' };
+      if (open?.id !== id || open.next !== index) { open = null; throw new Error('out of order'); }
+      open.text += text; open.next += 1;
+      if (last) { files.set(`${userId}/${kind}`, { value: open.text, savedAt }); open = null; }
+    },
+    async peek({ userId, kind }) { log.peeks += 1; const f = files.get(`${userId}/${kind}`); return { exists: Boolean(f), savedAt: f?.savedAt ?? 0 }; },
+    async read({ userId, kind }) { log.reads += 1; return { value: files.get(`${userId}/${kind}`)?.value ?? null }; },
+  } } });
+  return { files, log, saved: (key) => JSON.parse(files.get(key)?.value ?? 'null') };
+}
+const library = (n, mark = 'a') => ({ library: Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, { series_ref: `manga:${i}`, mark, title: 'عنوان طويل يملأ الصف '.repeat(4) }])) });
+const timed = async (run) => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); try { await run(); } finally { vi.useRealTimers(); } };
+
+it('حساب كبير يعبر إلى أندرويد أجزاء صغيرة، والملف هو السجل كاملًا', () => timed(async () => {
+  const { log, saved } = partsBackup(), store = createAccountStore({ page: fakePage() });
+  await store.write('snapshot', 'u1', { cursor: 3, mirror: library(3000) });
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(saved('u1/snapshot')).toMatchObject({ userId: 'u1', cursor: 3, mirror: library(3000) });
+  expect(log.parts.length).toBeGreaterThan(5);
+  expect(Math.max(...log.parts.map((p) => p.size))).toBeLessThan(60_000);
+}));
+it('إصبع على الشاشة يوقف النسخة بين جزأين، وتكمل بعد الهدوء', () => timed(async () => {
+  const page = fakePage(), { log, saved } = partsBackup(20), store = createAccountStore({ page });
+  await store.write('snapshot', 'u1', { cursor: 3, mirror: library(3000) });
+  await vi.advanceTimersByTimeAsync(160);
+  const sent = log.parts.length;
+  expect(sent).toBeGreaterThan(0);
+  page.dispatchEvent(new Event('touchstart'));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(log.parts.length).toBeLessThanOrEqual(sent + 1);
+  expect(saved('u1/snapshot')).toBeNull();
+  page.dispatchEvent(new Event('touchend'));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(saved('u1/snapshot')).toMatchObject({ cursor: 3 });
+}));
+it('نسخة أحدث تصل أثناء الكتابة: لا يختلط سجلّان في ملف، والأحدث هو الباقي', () => timed(async () => {
+  const page = fakePage(), { saved } = partsBackup(20), store = createAccountStore({ page });
+  await store.write('snapshot', 'u1', { cursor: 1, mirror: library(3000, 'old') });
+  await vi.advanceTimersByTimeAsync(160);
+  await store.write('snapshot', 'u1', { cursor: 2, mirror: library(3000, 'new') });
+  await vi.advanceTimersByTimeAsync(10_000);
+  const row = saved('u1/snapshot');
+  expect(row.cursor).toBe(2);
+  expect(new Set(Object.values(row.mirror.library).map((r) => r.mark))).toEqual(new Set(['new']));
+}));
+it('القاعدة تعطلت والنسخة الوحيدة هي أندرويد: لا تنتظر إصبعًا على الشاشة', async () => {
+  vi.stubGlobal('indexedDB', { open() { throw new DOMException('full', 'QuotaExceededError'); } });
+  const page = fakePage(), { saved } = partsBackup(), store = createAccountStore({ page });
+  page.dispatchEvent(new Event('touchstart'));
+  expect(await store.write('snapshot', 'u1', { cursor: 5, mirror: library(1500) })).toBe(true);
+  expect(saved('u1/snapshot').cursor).toBe(5);
+});
+it('فتح التطبيق لا يقرأ نسخة أندرويد كاملة ما دامت القاعدة أجابت بمثلها، ويقرؤها إن كانت أحدث أو لم يُعرف وقتها', async () => {
+  const factory = new IDBFactory();
+  vi.stubGlobal('indexedDB', factory);
+  const { files, log } = partsBackup();
+  expect(await createAccountStore().read('snapshot', 'u1')).toBeNull();
+  expect(log.reads).toBe(0);
+  const first = createAccountStore();
+  await first.write('snapshot', 'u1', { cursor: 1, mirror: library(4) });
+  await vi.waitFor(() => expect(files.size).toBe(1));
+  expect(await createAccountStore().read('snapshot', 'u1')).toMatchObject({ cursor: 1 });
+  expect(log.reads).toBe(0);
+  const newer = { userId: 'u1', cursor: 2, mirror: {}, savedAt: Date.now() + 1000 };
+  files.set('u1/snapshot', { value: JSON.stringify(newer), savedAt: newer.savedAt });
+  expect(await createAccountStore().read('snapshot', 'u1')).toMatchObject({ cursor: 2 });
+  files.set('u1/snapshot', { value: JSON.stringify({ ...newer, cursor: 3 }), savedAt: 0 });
+  expect(await createAccountStore().read('snapshot', 'u1')).toMatchObject({ cursor: 3 });
+  expect(log.reads).toBe(2);
+  // القاعدة ضاعت كلها: نسخة أندرويد تُرجع الحساب
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  expect(await createAccountStore().read('snapshot', 'u1')).toMatchObject({ cursor: 3 });
 });

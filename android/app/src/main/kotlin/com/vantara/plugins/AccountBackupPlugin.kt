@@ -60,6 +60,8 @@ class AccountBackupPlugin : Plugin() {
                 val value = call.getString("value") ?: error("missing backup")
                 require(JSONObject(value).optString("userId") == call.getString("userId")) { "backup account mismatch" }
                 backup = file(call)
+                abandon()
+                forgetStamp(call)
                 output = backup.startWrite()
                 output.write(value.toByteArray(Charsets.UTF_8))
                 backup.finishWrite(output)
@@ -69,6 +71,70 @@ class AccountBackupPlugin : Plugin() {
                 call.reject("account backup write failed", error)
             }
         }
+    }
+
+    /** نسخة تُكتب الآن جزءًا جزءًا: الملف السابق باقٍ حتى يصل آخر جزء. */
+    private class Copy(val id: String, val file: AtomicFile, val output: FileOutputStream) { var next = 0 }
+    private var copy: Copy? = null
+
+    /**
+     * جزء من نسخة الحساب. رسالة الجسر تُحلَّل كاملة على خيط الواجهة (`onPostMessage`)، فنسخة في رسالة واحدة كانت توقف اللمس والتمرير
+     * 150–250ms. والجزء الذي لا يلي ما قبله يلغي النسخة كلها، فلا يُبدَّل الملف إلا بنسخة كاملة بترتيبها.
+     */
+    @PluginMethod
+    fun writePart(call: PluginCall) = io.execute {
+        synchronized(lock) {
+            try {
+                val id = call.getString("id") ?: error("missing copy id")
+                val index = call.getInt("index") ?: error("missing part index")
+                val text = call.getString("text") ?: error("missing part")
+                if (index == 0) {
+                    abandon()
+                    val target = file(call)
+                    copy = Copy(id, target, target.startWrite())
+                }
+                val open = copy
+                check(open != null && open.id == id && open.next == index) { "backup part out of order" }
+                open.output.write(text.toByteArray(Charsets.UTF_8))
+                open.next += 1
+                if (call.getBoolean("last", false) == true) {
+                    // الوقت يُمحى قبل تبديل الملف ويُكتب بعده: موت بينهما يترك نسخة بلا وقت فتُقرأ كاملة، لا وقتًا أقدم منها
+                    forgetStamp(call)
+                    open.file.finishWrite(open.output)
+                    copy = null
+                    stamp(call).writeText("${call.getLong("savedAt") ?: 0L}\n")
+                }
+                call.resolve()
+            } catch (error: Exception) {
+                abandon()
+                call.reject("account backup part failed", error)
+            }
+        }
+    }
+
+    /** هل توجد نسخة، ومتى حُفظت (0 إن لم يُعرف)؟ بلا قراءتها. */
+    @PluginMethod
+    fun peek(call: PluginCall) = io.execute {
+        synchronized(lock) {
+            try {
+                val backup = file(call)
+                val result = JSObject()
+                result.put("exists", backup.baseFile.exists() || File(backup.baseFile.path + ".bak").exists())
+                result.put("savedAt", stamp(call).takeIf { it.exists() }?.readText()?.takeIf { it.endsWith("\n") }?.trim()?.toLongOrNull() ?: 0L)
+                call.resolve(result)
+            } catch (error: Exception) {
+                call.reject("account backup peek failed", error)
+            }
+        }
+    }
+
+    private fun stamp(call: PluginCall) = File(file(call).baseFile.path + ".at")
+
+    private fun forgetStamp(call: PluginCall) { val at = stamp(call); check(!at.exists() || at.delete()) { "backup stamp unavailable" } }
+
+    private fun abandon() {
+        copy?.let { it.file.failWrite(it.output) }
+        copy = null
     }
 
     companion object {

@@ -44,21 +44,25 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const rangeProgress = (y, [start, end]) => clamp((y - start) / Math.max(1, end - start));
 
 /**
- * هل يحبس هذا المحرك الانزلاق مع حركة مربوطة بالتمرير؟ الخلل في Android WebView وحده (crbug 572898003):
- * WebView يدمج تحديثات التمرير المحبوسة ويختمها بزمن الإطار الأحدث فلا تمر أبدًا. Chrome نفسه وبقية
- * المتصفحات لا تحتاج التسليم، فتبقى على CSS دائمًا: لا كتابة من JavaScript، ولا اهتزاز.
+ * هل تحبس حركةٌ مربوطة بالتمرير تمريرَ الصفحة كلها في هذا المحرك؟ Android WebView من 153 إلى 156 وحدها.
+ *
+ * ما دام على الصفحة `animation-timeline` يعمل على المؤلِّف، تؤجَّل تحديثات التمرير «طوال سحبة الإصبع كلها» ثم تُلقى دفعة واحدة (نص إصلاح
+ * Chromium نفسه: crbug 572898003، التغيير 8618458). أُصلح في 157.0.8103.24، وChrome نفسه سليم. كان الالتفاف القديم يفصل الحركة بعد
+ * رفع الإصبع ويعيدها مع كل لمسة، في كل نسخة: يفوته نصف الخلل حيث يوجد (الإصبع على الشاشة)، ويدفع أربع إعادات أسلوب لكل سحبة حيث لا
+ * خلل. فالآن: في النسخ المعطوبة لا حركة مربوطة أصلًا (القيم نفسها تُكتب من هنا مرة في الإطار)، وفيما سواها CSS وحده ولا يلمسه أحد.
  */
-export function flingHoldRisk(ua = globalThis.navigator?.userAgent ?? '', cap = globalThis.Capacitor) {
-  if (/; wv\)/.test(ua)) return true;
-  return Boolean(cap?.isNativePlatform?.() && cap?.getPlatform?.() === 'android');
+export function scrollTimelineStalls(ua = globalThis.navigator?.userAgent ?? '', cap = globalThis.Capacitor) {
+  const inApp = /; wv\)/.test(ua) || Boolean(cap?.isNativePlatform?.() && cap?.getPlatform?.() === 'android');
+  const engine = Number(/Chrome\/(\d+)/.exec(ua)?.[1] ?? 153);
+  return inApp && engine >= 153 && engine <= 156;
 }
 
 /**
  * `bar` اختياري: صفحة تملك طيّ شريطها بنفسها (المانجا) تمرّر null فلا يُلمس شريطها ولا يُطرح من المدى.
- * @param {{ hero: HTMLElement, bar?: HTMLElement|null, bg?: HTMLElement|null, head?: HTMLElement|null, layers?: DepthLayer[], active: () => boolean, flingHold?: boolean }} o
- * @returns {() => void} فكّ الربط
+ * @param {{ hero: HTMLElement, bar?: HTMLElement|null, bg?: HTMLElement|null, head?: HTMLElement|null, layers?: DepthLayer[], active: () => boolean }} o
+ * @returns {(() => void) & { pose: (y: number) => void }} فكّ الربط، و`pose` يضع الطبقات كما تكون عند موضع معيّن
  */
-export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, layers = [], active, flingHold = flingHoldRisk() }) {
+export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, layers = [], active }) {
   let cachedHeroHeight = 0;
   let cachedBarHeight = 0;
   let cachedVh = globalThis.innerHeight || window.innerHeight || 800;
@@ -70,85 +74,55 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   let queued = false;
   let last = null;
   const still = reduced();
-  // عنصر يحرّكه CSS بخط زمني للتمرير (anime.css/cinema.css) لا يُكتب عليه transform: الكتابة
-  // من هنا متأخرة إطارًا عن التمرير وهي سبب الاهتزاز. يبقى هذا المسار للمحركات التي لا تدعمه.
+  // عنصر يحرّكه CSS بخط زمني للتمرير (depth.js) لا يُكتب عليه transform: الكتابة من هنا متأخرة إطارًا عن التمرير.
+  // يبقى هذا المسار لما لا يدعمه المحرك أو يعطبه (scrollTimelineStalls).
   const scrollDriven = (node) => !!node && (globalThis.getComputedStyle?.(node)?.animationName ?? 'none') !== 'none';
   const cssBg = scrollDriven(bg), cssHead = scrollDriven(head);
   // طبقة قد تكون دالة تُرجع العنصر الحالي: أنماط الصفحة تعيد رسم محتواها حين تصل البيانات
   const nodeOf = (l) => (typeof l.node === 'function' ? l.node() : l.node);
-  const cssLayers = layers.filter((l) => scrollDriven(nodeOf(l)));
-  const fixedCss = [cssBg ? bg : null, cssHead ? head : null].filter(Boolean);
-  const cssNodesNow = () => [...fixedCss, ...cssLayers.map(nodeOf)].filter(Boolean);
-  const cssNodes = cssNodesNow();
-  // WebView من 153 إلى 156 يحبس الانزلاق بعد رفع الإصبع ما دامت على الصفحة حركة مربوطة بالتمرير
-  // ثم يلقيه دفعة واحدة (crbug 572898003). فالسحب بالإصبع لـCSS، والانزلاق بعده لهذا المسار
-  // بنفس القيم حتى يتوقف، ثم يعود CSS. في غير WebView لا تسليم أصلًا (flingHoldRisk).
-  let handed = false;
-  let span = 0;
-  let touching = false;
-  let moved = false;
-  let idle = null;
-  const frame = () => {
-    queued = false;
-    if (!active() || !hero.isConnected) return;
+  const cssLayers = new Set(layers.filter((l) => scrollDriven(nodeOf(l))));
+  const linked = cssBg || cssHead || cssLayers.size > 0;
+  // ما كُتب على كل عنصر: فوق مدى الطبقة أو تحته لا يتغير شيء، فلا تُبنى قيمة ولا تُكتب
+  const wrote = new Map();
+  const write = (node, key, style) => {
+    if (wrote.get(node) === key) return;
+    wrote.set(node, key);
+    Object.assign(node.style, style());
+  };
+  const pose = (y) => {
     if (cachedHeroHeight <= 0) measure();
-    const y = window.scrollY;
-    const next = Math.max(1, cachedHeroHeight - cachedBarHeight);
-    // مدى CSS هو مدى هذا المسار نفسه: لا قفزة عند التسليم بينهما
-    if (cssNodes.length && next !== span) hero.style.setProperty?.('--hero-span', `${next}px`);
-    span = next;
+    const span = Math.max(1, cachedHeroHeight - cachedBarHeight);
     const p = collapseProgress(y, cachedHeroHeight, cachedBarHeight);
-    // CSS يثبت عند نهاية المدى، فالمسار حين يتسلّم منه يثبت مثله
-    const f = heroFrame(handed ? Math.min(y, span) : y, p, { still });
-    if (bg && f.bg && (!cssBg || handed)) bg.style.transform = f.bg;
-    if (head && (!cssHead || handed)) {
-      if (f.head) head.style.transform = f.head;
-      head.style.opacity = String(f.headOpacity);
-    }
-    const vh = cachedVh;
+    const f = heroFrame(y, p, { still });
+    if (bg && f.bg && !cssBg) write(bg, f.bg, () => ({ transform: f.bg }));
+    if (head && !cssHead) write(head, `${f.head}|${f.headOpacity}`, () => ({ ...(f.head && { transform: f.head }), opacity: String(f.headOpacity) }));
     for (const l of layers) {
-      if (still || (cssLayers.includes(l) && !handed)) continue;
+      if (still || cssLayers.has(l)) continue;
       const node = nodeOf(l);
       if (!node) continue;
-      const v = l.at(rangeProgress(y, l.range(span, vh)), span);
-      node.style.transform = v.transform;
-      if (l.fades !== false) node.style.opacity = String(v.opacity);
+      const t = rangeProgress(y, l.range(span, cachedVh));
+      write(node, `${t}|${span}|${cachedVh}`, () => { const v = l.at(t, span); return { transform: v.transform, ...(l.fades !== false && { opacity: String(v.opacity) }) }; });
     }
-    if (f.collapsed !== last) {
-      last = f.collapsed;
-      bar?.classList.toggle('collapsed', f.collapsed);
+    return f;
+  };
+  const frame = () => {
+    queued = false;
+    // تبديل الأقسام يعيد الصفحة إلى أعلاها والقسم المغادر ما زال يُرى: بنره يبقى كما هو
+    if (!active() || !hero.isConnected || hero.closest?.('.layering')) return;
+    const { collapsed } = pose(window.scrollY);
+    if (collapsed !== last) {
+      last = collapsed;
+      bar?.classList.toggle('collapsed', collapsed);
     }
   };
-  const handBack = () => {
-    clearTimeout(idle);
-    idle = null;
-    if (!handed) return;
-    handed = false;
-    for (const n of cssNodesNow()) n.style.animation = '';
-    // حركة CSS العائدة تبدأ معلّقة إطارًا تُرسم فيه بلا قيمها (البنر في أعلاه لحظة)؛ القيم
-    // المكتوبة تبقى تحتها حتى تعمل، فهي تغطيها ما دامت فاعلة
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (handed) return;
-      for (const n of cssNodesNow()) {
-        n.style.transform = '';
-        n.style.opacity = '';
-      }
-    }));
-  };
-  const settle = (ms) => {
-    clearTimeout(idle);
-    idle = setTimeout(handBack, ms);
-  };
-  const onScroll = () => {
-    if (touching) moved = true;
-    if (handed) settle(180);
+  const soon = () => {
     if (queued) return;
     queued = true;
     requestAnimationFrame(frame);
   };
   const onResize = () => {
     measure();
-    if (!queued) { queued = true; requestAnimationFrame(frame); }
+    soon();
   };
   let ro = null;
   if (typeof globalThis.ResizeObserver === 'function') {
@@ -158,56 +132,21 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
       if (bar) ro.observe(bar);
     } catch { ro = null; }
   }
-  let startY = 0;
-  let takeover = null;
-  const onTouchStart = (e) => {
-    if (takeover != null) globalThis.cancelAnimationFrame?.(takeover);
-    takeover = null;
-    touching = true;
-    moved = false;
-    startY = e?.touches?.[0]?.clientY ?? 0;
-    handBack();
-  };
-  const onTouchEnd = (e) => {
-    touching = false;
-    // الزحلقة السريعة: الـWebView يمرّر على خيط آخر وحدث scroll يصل الصفحة بعد رفع الإصبع،
-    // فالحكم بحركة الإصبع نفسها (كانت تفوت زحلقة من كل خمس تقريبًا فيتجمّد الانزلاق)
-    const endY = e?.changedTouches?.[0]?.clientY;
-    if (endY != null && Math.abs(endY - startY) > 6) moved = true;
-    if (!moved || !cssNodes.length || !active() || !hero.isConnected) return;
-    // التسلّم عند حد الإطار التالي لا في حدث الرفع نفسه: الرفع يصل الخيط الرئيسي بين إطارين وscrollY فيه
-    // متأخر عن موضع المؤلِّف بآخر حركة للإصبع، فكانت القيمة المكتوبة أقدم مما يرسمه CSS فيرتد الغلاف بقدرها
-    // (0.35 من آخر خطوة في «ويبتوني»: ~15px في زحلقة سريعة) مع كل رفع. في بداية الإطار يكون الموضع قد
-    // تزامن، والانزلاق نفسه محبوس ما دامت الحركة مربوطة (الخلل)، فتُكتب القيمة المرسومة نفسها ثم تُفصل.
-    takeover = requestAnimationFrame(() => {
-      takeover = null;
-      if (touching || !active() || !hero.isConnected) return;
-      handed = true;
-      frame();
-      for (const n of cssNodesNow()) n.style.animation = 'none';
-      settle(180);
-    });
-  };
-  const touch = { passive: true };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onResize, { passive: true });
-  if (cssNodes.length && flingHold) {
-    window.addEventListener('touchstart', onTouchStart, touch);
-    window.addEventListener('touchend', onTouchEnd, touch);
-    window.addEventListener('touchcancel', onTouchEnd, touch);
-    window.addEventListener('scrollend', handBack, touch);
+  // بنر عاد إلى الشاشة بلا حدث تمرير (صفحته رجعت في موضع آخر)
+  let eye = null;
+  if (!linked && layers.length && typeof globalThis.IntersectionObserver === 'function') {
+    try { eye = new globalThis.IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) soon(); }); eye.observe(hero); } catch { eye = null; }
   }
+  window.addEventListener('scroll', soon, { passive: true });
+  window.addEventListener('resize', onResize, { passive: true });
   measure();
   frame();
-  return () => {
-    window.removeEventListener('scroll', onScroll);
+  const off = () => {
+    window.removeEventListener('scroll', soon);
     window.removeEventListener('resize', onResize);
     ro?.disconnect?.();
-    window.removeEventListener('touchstart', onTouchStart);
-    window.removeEventListener('touchend', onTouchEnd);
-    window.removeEventListener('touchcancel', onTouchEnd);
-    window.removeEventListener('scrollend', handBack);
-    if (takeover != null) globalThis.cancelAnimationFrame?.(takeover);
-    handBack();
+    eye?.disconnect?.();
   };
+  off.pose = (y) => { if (!linked) pose(Math.max(0, y)); };
+  return off;
 }

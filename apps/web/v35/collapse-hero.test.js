@@ -53,136 +53,80 @@ describe('العمق المربوط بالتمرير في CSS', () => {
       expect(bg2.style.transform).toContain('translate3d(0, 200.0px, 0)');
     } finally { Object.assign(g, saved); }
   });
-
-  it('بعد رفع الإصبع يتسلّم المسار الانزلاق بنفس قيم CSS ثم يعيده (WebView يحبس الانزلاق مع حركة مربوطة بالتمرير)', async () => {
-    const { bindCollapsingHero } = await import('./collapse-hero.js');
-    const g = globalThis;
-    const saved = { window: g.window, getComputedStyle: g.getComputedStyle, requestAnimationFrame: g.requestAnimationFrame };
-    const props = {};
-    const node = (anim, h = 460) => ({ style: { setProperty: (k, v) => (props[k] = v) }, isConnected: true, offsetHeight: h, classList: { toggle() {} }, anim });
-    const bg = node('aw-bg-depth'), head = node('aw-head-depth'), hero = node('none'), bar = node('none', 60);
-    const on = {};
-    g.window = { scrollY: 0, addEventListener: (k, f) => (on[k] = f), removeEventListener: (k) => delete on[k] };
-    g.getComputedStyle = (n) => ({ animationName: n.anim });
-    g.requestAnimationFrame = (f) => f();
-    try {
-      const unbind = bindCollapsingHero({ hero, bar, bg, head, active: () => true, flingHold: true });
-      expect(props['--hero-span']).toBe('400px');
-      // لمسة بلا تمرير: لا تسليم
-      on.touchstart(); on.touchend();
-      expect(bg.style.animation).toBeUndefined();
-      on.touchstart();
-      g.window.scrollY = 500; on.scroll();
-      expect(bg.style.transform).toBeUndefined();
-      on.touchend();
-      expect(bg.style.animation).toBe('none');
-      expect(head.style.animation).toBe('none');
-      // يثبت عند نهاية المدى كما يثبت CSS
-      expect(bg.style.transform).toContain('translate3d(0, 200.0px, 0) scale(1.1200)');
-      expect(head.style.opacity).toBe('0');
-      on.scrollend();
-      expect(bg.style.animation).toBe('');
-      expect(bg.style.transform).toBe('');
-      expect(head.style.opacity).toBe('');
-      unbind();
-      expect(Object.keys(on)).toEqual([]);
-      // زحلقة سريعة: حدث scroll يصل بعد رفع الإصبع، والتسليم يحدث بحركة الإصبع وحدها
-      const bg3 = node('aw-bg-depth');
-      bindCollapsingHero({ hero, bar, bg: bg3, head: null, active: () => true, flingHold: true });
-      on.touchstart({ touches: [{ clientY: 700 }] });
-      on.touchend({ changedTouches: [{ clientY: 520 }] });
-      expect(bg3.style.animation).toBe('none');
-    } finally { Object.assign(g, saved); }
-  });
 });
 
-describe('طبقات العمق الإضافية (الغلاف واللوقو) تدخل التسليم نفسه', () => {
-  it('لا تُكتب مع الإصبع، وبعد رفعه تُكتب بقيم معادلتها ثم تعود لـCSS', async () => {
+/** شاشة بلا متصفح: تمرير وإطارات باليد، وكل كتابة على عنصر تُعدّ. */
+const stage = () => {
+  const g = globalThis;
+  const saved = { window: g.window, getComputedStyle: g.getComputedStyle, requestAnimationFrame: g.requestAnimationFrame, innerHeight: g.innerHeight, IntersectionObserver: g.IntersectionObserver };
+  const on = {}, frames = [], eyes = [];
+  const node = (anim = 'none', h = 460) => {
+    const own = { setProperty() {} }; let writes = 0;
+    return { style: new Proxy(own, { set: (t, k, v) => { writes += 1; t[k] = v; return true; } }), get writes() { return writes; }, isConnected: true, offsetHeight: h, classList: { toggle() {} }, anim };
+  };
+  g.window = { scrollY: 0, addEventListener: (k, f) => (on[k] = f), removeEventListener: (k) => delete on[k] };
+  g.innerHeight = 1000;
+  g.getComputedStyle = (n) => ({ animationName: n.anim });
+  g.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
+  g.IntersectionObserver = class { constructor(f) { eyes.push(f); } observe() {} disconnect() {} };
+  const flush = () => { while (frames.length) frames.shift()(); };
+  return { on, node, eyes, flush, to: (y) => { g.window.scrollY = y; on.scroll(); flush(); }, end: () => Object.assign(g, saved) };
+};
+const WV = (major) => `Mozilla/5.0 (Linux; Android 16; SM-S938B Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${major}.0.8000.10 Mobile Safari/537.36`;
+
+describe('حركة مربوطة بالتمرير تحبس تمرير الصفحة في WebView 153–156 (crbug 572898003)', () => {
+  it('النسخ المعطوبة وحدها: لا ما قبلها، ولا ما أُصلح (157.0.8103.24)، ولا Chrome، ولا ويندوز', async () => {
+    const { scrollTimelineStalls } = await import('./collapse-hero.js');
+    const android = { isNativePlatform: () => true, getPlatform: () => 'android' }, windows = { isNativePlatform: () => true, getPlatform: () => 'electron' };
+    expect([113, 124, 152, 153, 154, 155, 156, 157, 160].filter((n) => scrollTimelineStalls(WV(n), null))).toEqual([153, 154, 155, 156]);
+    expect(scrollTimelineStalls(WV(155).replace('; wv', ''), null)).toBe(false);
+    expect(scrollTimelineStalls(WV(155).replace('; wv', ''), android)).toBe(true);
+    expect(scrollTimelineStalls('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/155.0', windows)).toBe(false);
+  });
+  it('حيث يحرّكها CSS: لا مستمع لمس، ولا كتابة واحدة على الطبقة مهما سُحبت الشاشة ورُفع الإصبع', async () => {
     const { bindCollapsingHero } = await import('./collapse-hero.js');
-    const g = globalThis;
-    const saved = { window: g.window, getComputedStyle: g.getComputedStyle, requestAnimationFrame: g.requestAnimationFrame, innerHeight: g.innerHeight };
-    const node = (anim, h = 460) => ({ style: { setProperty() {} }, isConnected: true, offsetHeight: h, classList: { toggle() {} }, anim });
-    const hero = node('none'), bar = node('none', 60), cover = node('aw-cover-out');
-    const on = {};
-    g.window = { scrollY: 0, addEventListener: (k, f) => (on[k] = f), removeEventListener: (k) => delete on[k] };
-    g.innerHeight = 1000;
-    g.getComputedStyle = (n) => ({ animationName: n.anim });
-    g.requestAnimationFrame = (f) => f();
+    const s = stage();
     try {
-      const layer = { node: cover, range: (_, vh) => [0, vh * 0.5], at: (t) => ({ transform: `t=${t}`, opacity: 1 - t }) };
-      const unbind = bindCollapsingHero({ hero, bar, layers: [layer], active: () => true, flingHold: true });
-      on.touchstart();
-      g.window.scrollY = 250; on.scroll();
-      expect(cover.style.transform).toBeUndefined();
-      on.touchend();
-      expect(cover.style.animation).toBe('none');
+      const cover = s.node('mw-webtoon-0');
+      bindCollapsingHero({ hero: s.node(), layers: [{ node: cover, range: () => [0, 500], at: (t) => ({ transform: `t=${t}`, opacity: 1 }) }], active: () => true });
+      s.flush();
+      expect(Object.keys(s.on).sort()).toEqual(['resize', 'scroll']);
+      for (const y of [120, 300, 80, 900, 0]) s.to(y);
+      expect(cover.writes).toBe(0);
+    } finally { s.end(); }
+  });
+  it('حيث لا حركة مربوطة: تُكتب بمعادلتها مرة في الإطار، ولا كتابة والبنر خارج مداه', async () => {
+    const { bindCollapsingHero } = await import('./collapse-hero.js');
+    const s = stage();
+    try {
+      const cover = s.node(), hero = s.node();
+      const off = bindCollapsingHero({ hero, layers: [{ node: cover, range: (_, vh) => [0, vh / 2], at: (t) => ({ transform: `t=${t}`, opacity: 1 - t }) }], active: () => true });
+      s.to(250);
       expect(cover.style.transform).toBe('t=0.5');
       expect(cover.style.opacity).toBe('0.5');
-      unbind();
-      expect(cover.style.animation).toBe('');
-    } finally { Object.assign(g, saved); }
+      s.to(600);
+      expect(cover.style.transform).toBe('t=1');
+      const there = cover.writes;
+      for (let y = 700; y < 9000; y += 90) s.to(y);
+      expect(cover.writes).toBe(there);
+      s.to(100);
+      expect(cover.style.transform).toBe('t=0.2');
+      off();
+      expect(Object.keys(s.on)).toEqual([]);
+    } finally { s.end(); }
   });
-});
-
-describe('التسليم لـJavaScript في WebView وحده، وعند حد الإطار', () => {
-  const setup = () => {
-    const g = globalThis;
-    const saved = { window: g.window, getComputedStyle: g.getComputedStyle, requestAnimationFrame: g.requestAnimationFrame, innerHeight: g.innerHeight };
-    const node = (anim, h = 460) => ({ style: { setProperty() {} }, isConnected: true, offsetHeight: h, classList: { toggle() {} }, anim });
-    const on = {};
-    const frames = [];
-    g.window = { scrollY: 0, addEventListener: (k, f) => (on[k] = f), removeEventListener: (k) => delete on[k] };
-    g.innerHeight = 1000;
-    g.getComputedStyle = (n) => ({ animationName: n.anim });
-    g.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
-    const flush = () => { while (frames.length) frames.shift()(); };
-    return { g, saved, node, on, flush };
-  };
-  it('يعرف WebView من علامته، وتطبيق أندرويد الأصلي، ولا يعدّ Chrome نفسه منها', async () => {
-    const { flingHoldRisk } = await import('./collapse-hero.js');
-    expect(flingHoldRisk('Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.8000.10 Mobile Safari/537.36', null)).toBe(true);
-    expect(flingHoldRisk('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.8000.10 Mobile Safari/537.36', null)).toBe(false);
-    expect(flingHoldRisk('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/155.0', { isNativePlatform: () => true, getPlatform: () => 'android' })).toBe(true);
-    expect(flingHoldRisk('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/155.0', { isNativePlatform: () => true, getPlatform: () => 'electron' })).toBe(false);
-  });
-  it('خارج WebView لا يُسجَّل مستمع لمس ولا يُكتب شيء على طبقة يحرّكها CSS مهما مرّر المستخدم', async () => {
+  it('قسم يدخل بموضعه هو: بنره بحاله من أول إطار، والقسم المغادر يبقى كما هو', async () => {
     const { bindCollapsingHero } = await import('./collapse-hero.js');
-    const { g, saved, node, on, flush } = setup();
+    const s = stage();
     try {
-      const cover = node('mw-webtoon-0');
-      const layer = { node: cover, range: () => [0, 500], at: (t) => ({ transform: `t=${t}`, opacity: 1 }) };
-      bindCollapsingHero({ hero: node('none'), layers: [layer], active: () => true, flingHold: false });
-      flush();
-      expect(on.touchstart).toBeUndefined();
-      expect(on.touchend).toBeUndefined();
-      for (const y of [120, 300, 80]) { g.window.scrollY = y; on.scroll(); flush(); }
-      expect(cover.style.transform).toBeUndefined();
-      expect(cover.style.animation).toBeUndefined();
-    } finally { Object.assign(g, saved); }
-  });
-  it('في WebView: القيمة المكتوبة عند التسلّم هي موضع الإطار التالي لا موضع حدث الرفع المتأخر', async () => {
-    const { bindCollapsingHero } = await import('./collapse-hero.js');
-    const { g, saved, node, on, flush } = setup();
-    try {
-      const cover = node('mw-webtoon-0');
-      const layer = { node: cover, range: () => [0, 500], at: (t) => ({ transform: `t=${t}`, opacity: 1 }) };
-      bindCollapsingHero({ hero: node('none'), layers: [layer], active: () => true, flingHold: true });
-      flush();
-      on.touchstart({ touches: [{ clientY: 700 }] });
-      g.window.scrollY = 200; // ما يعرفه الخيط الرئيسي لحظة الرفع
-      on.touchend({ changedTouches: [{ clientY: 300 }] });
-      expect(cover.style.animation).toBeUndefined(); // لا فصل قبل حد الإطار
-      g.window.scrollY = 250; // تزامن مع المؤلِّف في بداية الإطار
-      flush();
-      expect(cover.style.animation).toBe('none');
+      let here = true;
+      const cover = s.node(), hero = s.node();
+      const off = bindCollapsingHero({ hero, layers: [{ node: cover, range: () => [0, 500], at: (t) => ({ transform: `t=${t}`, opacity: 1 }) }], active: () => here });
+      s.to(250);
+      here = false; s.to(0);
       expect(cover.style.transform).toBe('t=0.5');
-      // لمسة جديدة قبل الإطار تلغي التسلّم المعلّق
-      on.scrollend(); flush();
-      on.touchstart({ touches: [{ clientY: 700 }] });
-      on.touchend({ changedTouches: [{ clientY: 300 }] });
-      on.touchstart({ touches: [{ clientY: 300 }] });
-      flush();
-      expect(cover.style.animation).toBe('');
-    } finally { Object.assign(g, saved); }
+      off.pose(100);
+      expect(cover.style.transform).toBe('t=0.2');
+    } finally { s.end(); }
   });
 });

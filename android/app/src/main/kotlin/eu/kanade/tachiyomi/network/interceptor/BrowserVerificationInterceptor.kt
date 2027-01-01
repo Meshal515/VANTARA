@@ -305,6 +305,7 @@ class BrowserVerificationInterceptor(
                     return@post
                 }
 
+                com.vantara.web.SourcePages.calm(view)
                 webView.set(view)
                 if (!active.get() || call.isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
                     destroyOnMain(webView.getAndSet(null))

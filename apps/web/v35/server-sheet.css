@@ -1281,19 +1281,19 @@
   overflow-wrap: anywhere;
 }
 
-/* الصورة والشعار مع تمرير الورقة على خيط الرسم (بنفس معادلات --ss-y/--ss-p أعلاه)؛ أثناء
-   الانزلاق بعد رفع الإصبع (.ss-handed) تتوقف لتعمل المتغيرات فلا يُحبس الانزلاق في WebView */
+/* الصورة والشعار مع تمرير الورقة على خيط الرسم (بنفس معادلات --ss-y/--ss-p أعلاه). ومحرك لا يدعمها أو
+   يحبس بها التمرير (.ss-written) تعمل فيه المتغيرات وحدها */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) and (max-width: 899px) {
     .v35 .an-pick-scroll {
       scroll-timeline: --ss-scroll block;
     }
-    .v35 .an-pick:not(.ss-handed) .ss-art-img {
+    .v35 .an-pick:not(.ss-written) .ss-art-img {
       animation: ss-art-depth linear both;
       animation-timeline: --ss-scroll;
       animation-range: 0 var(--ss-span, 300px);
     }
-    .v35 .an-pick:not(.ss-handed) .ss-brand {
+    .v35 .an-pick:not(.ss-written) .ss-brand {
       animation: ss-brand-depth linear both;
       animation-timeline: --ss-scroll;
       animation-range: 0 var(--ss-span, 300px);
@@ -1498,22 +1498,22 @@
 }
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) and (max-width: 899px) {
-    .v35 .an-pick:not(.ss-handed) .ss-art-img {
+    .v35 .an-pick:not(.ss-written) .ss-art-img {
       animation: none;
     }
-    .v35 .an-pick:not(.ss-handed) .ss-card {
+    .v35 .an-pick:not(.ss-written) .ss-card {
       animation: ss-card-depth linear both;
       animation-timeline: --ss-scroll;
       animation-range: 0 var(--ss-span, 300px);
     }
-    .v35 .an-pick:not(.ss-handed) .ss-brand {
+    .v35 .an-pick:not(.ss-written) .ss-brand {
       animation: ss-brand-tilt linear both;
       animation-timeline: --ss-scroll;
       animation-range: 0 var(--ss-span, 300px);
     }
   }
 }
-/* نفس معادلتي .ss-card و.ss-brand أعلاه عند p=1 (y=المدى): لا قفزة عند تسليم الانزلاق */
+/* نفس معادلتي .ss-card و.ss-brand أعلاه عند p=1 (y=المدى) */
 @keyframes ss-card-depth {
   from { transform: perspective(900px) translate3d(0, 0px, 0) rotateX(0deg) scale(1); opacity: 1; }
   to { transform: perspective(900px) translate3d(0, calc(var(--ss-span, 300px) * -0.1), 0) rotateX(30deg) scale(0.88); opacity: 0.1; }

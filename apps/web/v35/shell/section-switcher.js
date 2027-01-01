@@ -3,6 +3,7 @@
 import { SECTIONS } from '../sections.js';
 import { createCrossfade, createDock, createLayers } from '../dock.js';
 import { pref } from '../../lib/prefs.js';
+import { poseHome } from '../home-look.js';
 
 export function createSectionSwitcher(ctx) {
   const { applySection, homeSection, navTo, refreshFriendsHero, renderAllHome, renderHome, restartHero, selectSection } = ctx;
@@ -18,6 +19,7 @@ export function createSectionSwitcher(ctx) {
       label: createCrossfade(ctx.q('brandSection')),
       wordOf: (id) => SECTIONS[id]?.word ?? id.toUpperCase(),
       style: () => pref('look.sections'),
+      onEnter: poseHome,
       onStandby: (view, y) => quiet(() => warmFirstScreen(view, y)),
       onSettle: (shown, from) => {
         // سحب أُلغي: الهوية ترجع للقسم الظاهر

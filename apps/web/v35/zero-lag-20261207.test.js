@@ -159,7 +159,7 @@ describe('VANTARA ZERO-LAG (2026-12-07)', () => {
     const bar = { classList: { toggle: vi.fn() }, get offsetHeight() { reads++; return 64; } };
     const bg = { style: {} };
     const head = { style: {} };
-    const unbind = bindCollapsingHero({ hero, bar, bg, head, active: () => true, flingHold: false });
+    const unbind = bindCollapsingHero({ hero, bar, bg, head, active: () => true });
     reads = 0;
     for (let i = 0; i < 20; i++) {
       globalThis.window.scrollY = i * 25;

@@ -310,7 +310,7 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
  * طبقات الأقسام فوق رئيسياتها. `views` رئيسية كل قسم، و`host` الصفحة التي تحويها،
  * و`label` خانة اسم القسم تحت الشعار (يتبدّل مع الحركة)، و`wordOf(id)` نصه. و`onStandby(view, y)`: قسم جُهّز خارج الشاشة.
  */
-export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, wide = isWide, style = () => 'slide', timing = {} }) {
+export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, wide = isWide, style = () => 'slide', onEnter = null, timing = {} }) {
   let section = current;
   let cover = null; // null = لا انتقال جارٍ
   let start = null, goal = null, motion = null, words = null;
@@ -518,6 +518,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     if (to !== section) {
       // القسم يدخل بموضع قارئه من أول إطار، ضغطًا كان أو سحبًا (السحب كان يدخله من أعلاه ثم يقفز عند نهايته)
       mount(to, scrolls[to]);
+      onEnter?.(to, scrolls[to] ?? 0);
       if (scrolls[to] != null) viewOf(to).scrollTop = scrolls[to];
     }
     order();

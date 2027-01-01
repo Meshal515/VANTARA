@@ -1554,6 +1554,16 @@ export function createCinema(deps) {
     } };
   };
   /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
-  const returned = () => { const paint = state.whenBack; state.whenBack = null; paint?.(); };
-  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, forget: (id) => cinemaCardsSection().removeWatch({ id }), openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  const returned = () => {
+    const paint = state.whenBack; state.whenBack = null; paint?.();
+    const m = state.detail;
+    if (!m || state.warm || state.local?.ref === refOf(m.id) || !deps.whenArrived) return;
+    deps.whenArrived(q('cinema'), () => { if (state.detail === m && !state.warm && deps.currentPage() === 'cinema') startWarm(m); }, { calm: true });
+  };
+  /**
+   * غادر صفحة العمل. تجهيز سيرفراتها ما زال يبحث ويستخرج، وقد يفتح متصفحات مخفية بحجم الشاشة تشغّل فيديو: كان يكمل حتى 90 ثانية والشخص
+   * في الرئيسية يمرّر فوقه. وما اكتمل لا يعمل، فيبقى جاهزًا. وما تعرضه ورقة مفتوحة أو صار للمشغّل لا يُمس.
+   */
+  const leaveDetail = () => { const w = state.warm; if (w && !w.done && !w.launched && !w.listeners.size) dropWarm(); };
+  return { show, back, returned, leaveDetail, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, forget: (id) => cinemaCardsSection().removeWatch({ id }), openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

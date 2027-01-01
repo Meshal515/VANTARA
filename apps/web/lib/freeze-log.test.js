@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createFreezeLog } from './freeze-log.js';
+import { createFreezeLog, phoneSide } from './freeze-log.js';
 
 let clock, tick, observe, listeners, data, hidden;
 const world = () => ({
@@ -39,4 +39,13 @@ it('stays after a restart, and never grows past its limit', () => {
   vi.advanceTimersByTime(2000);
   const again = createFreezeLog({ win: world() });
   expect(again.list()).toHaveLength(40); expect(again.list().at(-1).ms).toBe(289);
+});
+it('the report names the engine and what held the Android thread, which no tool in the page can see', async () => {
+  const blocks = [{ agoMs: 12_000, ms: 183, what: 'Handler', stack: ['JSONTokener.nextValue:94', 'MessageHandler.postMessage:61'] }];
+  const win = { navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 16; wv) Chrome/158.0.8127.125 Mobile' }, Capacitor: { Plugins: { SystemUi: { mainThreadStalls: async () => ({ blocks }) } } } };
+  const text = createFreezeLog({ win: world() }).text('0.0.1', await phoneSide(win));
+  for (const part of ['158.0.8127.125', 'خيط أندرويد: 1 وقفة', 'قبل 12s  183ms  JSONTokener.nextValue:94 < MessageHandler.postMessage:61']) expect(text).toContain(part);
+  // التشخيص مطفأ أو Stable: التقرير كما كان
+  win.Capacitor.Plugins.SystemUi.mainThreadStalls = async () => { throw new Error('DEBUG_ONLY'); };
+  expect(createFreezeLog({ win: world() }).text('0.0.1', await phoneSide(win))).not.toContain('خيط أندرويد');
 });

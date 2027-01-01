@@ -61,6 +61,9 @@ export function refreshHomeLooks() {
   }
 }
 
+/** ضع بنر قسم كما يكون عند موضعه الذي سيدخل به: يدخل من أول إطار بحاله هو، لا بحال آخر مرة رُئي فيها. */
+export function poseHome(section, y) { mounted.get(section)?.off?.pose?.(y); }
+
 export function releaseHomeLooks() {
   for (const section of [...mounted.keys()]) unmount(section);
 }

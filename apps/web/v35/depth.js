@@ -5,14 +5,15 @@
  * محرك واحد يولّد منها:
  *  - CSS بخط زمني للتمرير (animation-timeline: scroll(root)) يجري على المؤلِّف مع الإصبع، لا متأخرًا
  *    إطارًا كما يحدث بجافاسكربت في WebView أندرويد (التمرير على خيط مستقل).
- *  - طبقات collapse-hero لما بعد رفع الإصبع (الانزلاق)، بالأرقام نفسها حرفيًا.
+ *  - طبقات collapse-hero بالأرقام نفسها حرفيًا، لمحرك لا يدعمه أو يحبس به التمرير (scrollTimelineStalls: WebView 153–156). فيه لا
+ *    تُكتب ورقة CSS أصلًا.
  * الدخول والخروج والتبديل ليست هنا: page-motion.js. والصفحة المغادرة تتجمّد حركاتها هناك، فلا يحتاج
  * أي نمط استثناءً.
  *
  * طبقة العمق لا تشارك عنصرها حركة دخول: خاصية animation واحدة للعنصر، فحركة الدخول على العنصر نفسه
  * تُسقط العمق أو يُسقطها. لذلك عمق «المعرض» على حاوية الغلاف (.mw-lift) ودخوله على الغلاف نفسه.
  */
-import { bindCollapsingHero } from './collapse-hero.js';
+import { bindCollapsingHero, scrollTimelineStalls } from './collapse-hero.js';
 import { arriving, whenArrived } from './arrival.js';
 
 /**
@@ -178,18 +179,18 @@ export const lookMotion = (look, { hero, dims }) => depthMotion('anime', look, {
 
 /**
  * يركّب عمق نمط على صفحته: يحقن CSS الخط الزمني في <style id> واحدة للقسم، يعيد توليدها حين يتغيّر ارتفاع
- * البطل أو الشاشة، ويربط تسليم الانزلاق (collapse-hero). نمط بلا صف في الجدول لا يحرّك شيئًا ولا يسجّل
+ * البطل أو الشاشة، ويربط الطبقات المكتوبة والشريط (collapse-hero). نمط بلا صف في الجدول لا يحرّك شيئًا ولا يسجّل
  * مستمعًا. الأقسام الثلاثة تمر من هنا: لا نسخة ربط لكل قسم.
  * @param {{ hero: HTMLElement, bar?: HTMLElement|null, scope: string, styleId: string, spanOf: () => number, active: () => boolean, hostOf?: Function, prefix?: string }} o
  * @returns {() => void} فكّ الربط
  */
-/** تسليم الانزلاق والشريط المنطوي لصفحة في طريقها: يُربطان حين تصل. ربطهما يقيس الصفحة ويكتب فيها، ولا تمرير قبل وصولها. */
+/** الطبقات المكتوبة والشريط المنطوي لصفحة في طريقها: تُربط حين تصل. ربطها يقيس الصفحة ويكتب فيها، ولا تمرير قبل وصولها. */
 function bindSettled(o) {
   const page = o.hero?.closest?.('.page');
   if (!arriving(page)) return bindCollapsingHero(o);
   let off = null, gone = false;
   whenArrived(page, () => { if (!gone) off = bindCollapsingHero(o); });
-  return () => { gone = true; off?.(); };
+  return Object.assign(() => { gone = true; off?.(); }, { pose: (y) => off?.pose(y) });
 }
 
 /**
@@ -216,16 +217,17 @@ export function mountDepth(section, look, { hero, bar = null, scope, styleId, sp
   const key = `${section}|${look}|${globalThis.innerWidth || 0}`;
   const dims = { span: spans.get(key) || (arriving(hero.closest?.('.page')) ? 0 : spanOf()) || 300, vh: globalThis.innerHeight || 800 };
   const motion = depthMotion(section, look, { hero, dims, scope, spec, ...(hostOf ? { hostOf } : {}), ...(prefix ? { prefix } : {}) });
-  write(tag, motion.css());
+  const linked = !scrollTimelineStalls();
+  write(tag, linked ? motion.css() : '');
   // عند رأس الصفحة لا يُرى فرق بين مدى ومدى، فصفحة في طريقها لا تُكتب ورقتها: كتابتها تعيد حساب الأسلوب بين الضغطة والحركة
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => whenArrived(hero.closest?.('.page'), () => {
     const next = { span: spanOf() || dims.span, vh: globalThis.innerHeight || dims.vh };
     if (next.span === dims.span && next.vh === dims.vh) return;
     Object.assign(dims, next);
     spans.set(key, dims.span);
-    write(tag, motion.css());
+    if (linked) write(tag, motion.css());
   })) : null;
   ro?.observe(hero);
   const unbind = bindSettled({ hero, bar, layers: motion.layers, active });
-  return () => { ro?.disconnect(); unbind(); };
+  return Object.assign(() => { ro?.disconnect(); unbind(); }, { pose: (y) => unbind.pose?.(y) });
 }

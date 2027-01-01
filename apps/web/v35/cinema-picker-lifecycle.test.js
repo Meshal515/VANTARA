@@ -220,3 +220,31 @@ it('the details arrive while the page is still moving in: what was opened to be 
   expect(body.childElementCount).toBeGreaterThan(0);
   expect(engine.prepare).toHaveBeenCalledTimes(1);
 });
+
+// قراءة الكود (1 يناير 2027): التجهيز كان يكمل بعد الخروج من الصفحة، ومعه متصفحات مخفية بحجم الشاشة تشغّل فيديو فوق الرئيسية
+it('مغادرة صفحة العمل توقف تجهيزًا لم يكتمل، والرجوع إليها يبدؤه من جديد', async () => {
+  const { cinema, deps } = screen();
+  deps.whenArrived = (_page, fn) => fn();
+  await cinema.openWork(title); await vi.advanceTimersByTimeAsync(1);
+  expect(engine.prepare).toHaveBeenCalledTimes(1);
+  const { session } = engine.prepare.mock.calls[0][0];
+  expect(engine.close).not.toHaveBeenCalled();
+  cinema.leaveDetail(); await vi.advanceTimersByTimeAsync(1);
+  expect(engine.close).toHaveBeenCalledWith(session);
+  cinema.returned(); await vi.advanceTimersByTimeAsync(1);
+  expect(engine.prepare).toHaveBeenCalledTimes(2);
+});
+it('تجهيز اكتمل يبقى جاهزًا بعد المغادرة: لا متصفح يعمل فيه، والرجوع لا يعيده', async () => {
+  engine.prepare.mockImplementation(async options => ({ session: options.session, routes: [ready('usable')], done: true }));
+  const { cinema, deps } = screen();
+  deps.whenArrived = (_page, fn) => fn();
+  await cinema.openWork(title); await vi.advanceTimersByTimeAsync(1);
+  cinema.leaveDetail(); cinema.returned(); await vi.advanceTimersByTimeAsync(1);
+  expect(engine.close).not.toHaveBeenCalled(); expect(engine.prepare).toHaveBeenCalledTimes(1);
+});
+it('ورقة سيرفرات مفتوحة لا تُقطع جلستها', async () => {
+  const { cinema } = screen();
+  await cinema.openWork(title, { autoplay: true }); await vi.advanceTimersByTimeAsync(1);
+  cinema.leaveDetail(); await vi.advanceTimersByTimeAsync(1);
+  expect(engine.close).not.toHaveBeenCalled();
+});

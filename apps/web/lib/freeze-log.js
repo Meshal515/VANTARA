@@ -51,12 +51,21 @@ export function createFreezeLog({ win = globalThis, storage = win.localStorage, 
     list: () => list.slice(),
     clear() { list = []; save(); },
     /** نص يُنسخ: الأحدث أولًا، والأطول ظاهر. */
-    text(version = '') {
+    text(version = '', { engine = '', native = null } = {}) {
       const clock = (t) => new Date(t).toLocaleTimeString('en-GB');
       const rows = [...list].reverse().map((f) => `${clock(f.at)}  ${f.ms}ms  ${f.page}${f.tap && f.tap.ago < 20_000 ? `  بعد لمس «${f.tap.what}» بـ${(f.tap.ago / 1000).toFixed(1)}s` : ''}\n${f.by.length ? f.by.map((b) => `    ${b}`).join('\n') : '    لا كود من صفحتنا (صفحة متصفح أخرى، أو النظام)'}`);
-      return [`وقفات VANTARA ${version}`.trim(), `${list.length} وقفة، أطولها ${Math.max(0, ...list.map((f) => f.ms))}ms`, ...rows].join('\n');
+      const phone = (native ?? []).map((b) => `قبل ${Math.round(b.agoMs / 1000)}s  ${b.ms}ms  ${(b.stack ?? []).slice(0, 4).join(' < ') || b.what}`);
+      return [`وقفات VANTARA ${version}${engine ? ` · متصفح ${engine}` : ''}`.trim(), `${list.length} وقفة، أطولها ${Math.max(0, ...list.map((f) => f.ms))}ms`, ...rows, ...(native ? [`خيط أندرويد: ${phone.length} وقفة`, ...phone] : [])].join('\n');
     },
   };
+}
+/**
+ * خيط أندرويد نفسه: هو الذي يمرر اللمس ويعرض الإطارات، ولا ترى وقفته أي أداة في الصفحة. ما طال عليه ومن كان ينفّذه (MainThreadWatch، مع «أظهر
+ * التشخيصات» في Debug)، ونسخة المتصفح: خلل تمرير في نسخ بعينها لا يُعرف إلا بها.
+ */
+export async function phoneSide(win = globalThis) {
+  const engine = /Chrome\/([\d.]+)/.exec(win.navigator?.userAgent ?? '')?.[1] ?? '';
+  try { const { blocks } = await win.Capacitor.Plugins.SystemUi.mainThreadStalls(); return { engine, native: Array.isArray(blocks) ? blocks : null }; } catch { return { engine, native: null }; }
 }
 let one = null;
 /** المسجّل الواحد للتطبيق. `where`: أين المستخدم الآن. */
