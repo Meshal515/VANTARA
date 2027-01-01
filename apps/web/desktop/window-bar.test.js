@@ -42,4 +42,14 @@ describe('أزرار نافذة ويندوز داخل فانتارا (1 يناي
     expect(document.body.firstElementChild.className).toBe('win-grip');
     expect([...css.matchAll(/app-region: drag/g)].length).toBe(1);
   });
+  it('النافذة تُسحب من أعلى أي صفحة ولو حجزت بطاقة نائمة مكان السحب الأصلي، وما يُضغط يبقى للضغط', async () => {
+    mountWindowBar({ bridge: bridge(), doc: document }); await flush(); asked.length = 0;
+    document.getElementById('root').innerHTML = '<div id="art"></div><button id="go"></button><div id="back" data-act="sheetBackdrop"></div>';
+    const fire = (id, type, clientY) => { const e = new document.defaultView.Event(type, { bubbles: true }); Object.assign(e, { clientY, button: 0 }); document.getElementById(id).dispatchEvent(e); };
+    fire('art', 'pointerdown', 12); fire('art', 'pointerup', 90); expect(asked).toEqual(['drag-start', 'drag-end']);
+    asked.length = 0; fire('back', 'pointerdown', 12); fire('back', 'pointerup', 12); expect(asked).toEqual(['drag-start', 'drag-end']);
+    asked.length = 0; fire('go', 'pointerdown', 12); fire('art', 'pointerdown', 60); fire('go', 'dblclick', 12); expect(asked).toEqual([]);
+    fire('art', 'dblclick', 12); expect(asked).toEqual(['maximize']);
+    asked.length = 0; document.documentElement.classList.add('win-full'); fire('art', 'pointerdown', 12); expect(asked).toEqual([]);
+  });
 });

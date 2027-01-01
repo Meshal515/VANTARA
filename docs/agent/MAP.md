@@ -490,7 +490,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `together-player.js` ~200L — exports: createDesktopTogetherPlayer — tests: together-player.test.js
 - `update-check.js` ~200L — exports: MANIFEST_URLS, MANIFEST_URL, manifestUrlFor, newerVersion, desktopUpdateFromManifest, checkDesktopUpdate, describeInstalled, startDesktopUpdateWatch — tests: force-update.test.js, update-check.test.js
 - `video-smoke.html` ~40L
-- `window-bar.js` ~30L — أزرار نافذة ويندوز داخل فانتارا (اختيار المالك، 1 يناير 2027: «أعتمد بلا حافة… وما تغطي على أي شيء»). — exports: windowButtons, mountWindowBar — tests: window-bar.test.js
+- `window-bar.js` ~50L — أزرار نافذة ويندوز داخل فانتارا (اختيار المالك، 1 يناير 2027: «أعتمد بلا حافة… وما تغطي على أي شيء»). — exports: windowButtons, GRIP_HEIGHT, dragWindow, mountWindowBar — tests: window-bar.test.js
 
 ## apps/web/lib/
 - `account-prefs.js` ~20L — ضبط الحساب في إعداداته المتزامنة (`settings.patch`): حقل لكل ضبط، فجهازان يغيّران ضبطين لا يمسح أحدهما الآخر. — exports: accountPrefs — tests: tune.test.js
