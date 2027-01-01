@@ -758,6 +758,28 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   return seen;
 });
 
+// بلاغ المالك من جواله (1 يناير 2027): «أول ما أضغط الشاشة وألف تبدي الصورة اللي يسار ثم ترجع الصورة اللي أنا فيها». الشفافية
+// المحسوبة سليمة في كروميوم، فالدليل ما رسمته الشاشة نفسها: يُسجَّل فيديو، وtools/ui-qa/watch-swipe.py يقرؤه. تشخيص: تعمل حين تُطلب
+if (ONLY?.test('تسجيل سحب البنر')) await journey('تسجيل سحب البنر: ما ترسمه الشاشة من أول لمسة', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountDiscover), px = (v) => Math.round(v * at.dpr), y = px(at.y);
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const marks = [], t0 = Date.now();
+  const film = device.shell('screenrecord --time-limit 24 --bit-rate 16000000 /sdcard/motion-switch.mp4').catch(() => null);
+  await pause(1500);
+  const sweep = async (name, from, to, ms) => { marks.push([name, Date.now() - t0, (await page.evaluate(readDiscover)).on]); await device.shell(`input swipe ${px(at.x + from)} ${y} ${px(at.x + to)} ${y} ${ms}`); marks.push([`${name}:رُفع`, Date.now() - t0]); };
+  await sweep('يسارًا ببطء', 120, -60, 900); await pause(1600);
+  await sweep('يسارًا سريعة', 120, -60, 160); await pause(1600);
+  await sweep('يمينًا ببطء', -60, 120, 900); await pause(1600);
+  await sweep('يمينًا سريعة', -60, 120, 160); await pause(120);
+  await sweep('يمينًا فوق حركة', -60, 120, 300); await pause(1600);
+  await sweep('يسارًا ولا يكفي', 60, 34, 400); await pause(1600);
+  await film;
+  const web = await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0]);
+  await page.evaluate(closeDiscover);
+  return { web, marks };
+});
+
 await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في الأقسام الثلاثة، و«أسود صافٍ» مطفأً أو مشغّلًا سطح واحد', async () => {
   const page = await appPage(device, PKG, 60_000);
   const was = await page.evaluate(setBlack, true); const out = {};
