@@ -4,6 +4,7 @@ import { glyph } from '../icons.js';
 import { pop, reduced } from '../motion.js';
 import { createWorkFlow } from '../flow.js';
 import { DUR } from '../motion-system.js';
+import { arriving, dwell } from '../arrival.js';
 import { createExpandBanner } from '../hero-expand.js';
 import { expandingHero, heroDots, mountHomeDepth, portraitHero } from '../home-look.js';
 
@@ -77,9 +78,8 @@ export function createCinemaHero(ctx) {
     const lift = el('div', 'cn-bill-lift');
     lift.append(lines);
     box.append(stage, lift, dots.node);
-    let timer = null;
     // tween: ما يوقفه من يعيد رسم الرئيسية (cinema/home.js)
-    ctx.state.hero = { index: 0, tween: { kill: () => clearTimeout(timer) }, items };
+    ctx.state.hero = { index: 0, tween: { kill: () => count.stop() }, items };
 
     const coverOf = (m) => (portraitHero('cinema') && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null);
     box.classList.toggle('is-cover', items.some(coverOf));
@@ -101,15 +101,14 @@ export function createCinemaHero(ctx) {
       return { art, root, copy: [top, kinds], steady: [actions], shown: painted(img) };
     };
     const at = (i) => (i + items.length) % items.length;
-    const hold = () => clearTimeout(timer);
-    const wait = () => { hold(); if (items.length > 1 && !reduced()) timer = setTimeout(auto, HERO_SECONDS * 1000); };
-    const auto = () => {
-      if (!box.isConnected) return;
+    const count = dwell(HERO_SECONDS, { seen: () => {
+      if (!box.isConnected) return null;
       // ومن نزل تحت البنر يقرأ ما تحته: لا تتبدل الصورة فوقه وهو يتحرك (قرار المالك، 30 ديسمبر 2026)
-      // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، نعيد المحاولة لاحقًا
-      if (document.hidden || globalThis.scrollY > 40 || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) return wait();
-      flow.go(at(flow.at + 1), 1, { duration: DUR.expand });
-    };
+      // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، والعدّ من أوله حين يرجع
+      return !(document.hidden || globalThis.scrollY > 40 || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering') || arriving(q('home')));
+    }, turn: () => flow.go(at(flow.at + 1), 1, { duration: DUR.expand }) });
+    const hold = count.stop;
+    const wait = () => { hold(); if (items.length > 1 && !reduced()) count.start(); };
     // التالي يدخل من اليسار (اتجاه القراءة العربي)، والسابق من اليمين
     const flow = createWorkFlow({
       // السحب على البنر كله: على الصورة وعلى الكلام والأزرار

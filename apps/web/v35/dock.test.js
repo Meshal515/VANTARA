@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { DIM, ORDER, SHIFT, T, adjacent, sampleAt, springPath, stretchOf, admit, createDock, createLayers, easeInOut, easeOut, easeSwap, glideFrame, layerFrame, layerPlan, settledSection, targetCover } from './dock.js';
+import { DIM, ORDER, SHIFT, T, adjacent, sampleAt, springPath, stretchOf, admit, createDock, createLayers, easeInOut, easeOut, easeSwap, fadeFrame, glideFrame, layerFrame, layerPlan, settledSection, targetCover } from './dock.js';
 
 // ساعة يدوية لـ rAF والمؤقتات: كل إطار تقدّمه الاختبارات بنفسها
 let clock, frames, timers;
@@ -73,6 +73,27 @@ describe('layer model', () => {
     layers.drag('cinema', 0.5); // لوح عريض بإصبع: الطبقة تتبعه
     expect(xOf(v.cinema)).toBeCloseTo(-50);
     layers.finish();
+  });
+
+  // «خل خيار التلاشي فيه… وأهم شيء بلا أي قفزة، في التلاشي وفي الدرج» (المالك، 1 يناير 2027)
+  it('the fade is a choice: both homes change together in place, never through black; the finger still drags the layer', () => {
+    for (let c = 0; c <= 1.0001; c += 0.05) { const f = fadeFrame({ manga: 1, anime: c }); expect([f.manga.x, f.anime.x]).toEqual([0, 0]); expect(f.anime.opacity + (1 - f.anime.opacity) * (1 - f.manga.dim)).toBeGreaterThan(0.74); }
+    for (const wide of [false, true]) {
+      const v = views(); for (const id of ORDER) v[id].hidden = id !== 'manga';
+      const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga', wide: () => wide, style: () => 'fade' });
+      layers.go('anime'); tick(200);
+      const before = Number(v.anime.style.opacity);
+      expect([xOf(v.anime), xOf(v.manga)]).toEqual([0, 0]);
+      expect(before).toBeGreaterThan(0.1); expect(before).toBeLessThan(0.9);
+      layers.go('manga'); tick(16); // غيّر رأيه في منتصفها: يكمل من حيث هو
+      expect(Math.abs(Number(v.anime.style.opacity) - before)).toBeLessThan(0.06);
+      tick(900);
+      expect(layers.section).toBe('manga');
+      layers.drag('anime', 0.5);
+      expect(xOf(v.anime)).toBeCloseTo(-50);
+      layers.finish();
+      document.querySelectorAll('.layer-dim').forEach((n) => n.remove());
+    }
   });
 
   it('dragging up: the new layer enters from the left, the current one shifts a little right and dims lightly', () => {

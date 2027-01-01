@@ -687,7 +687,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `index.js` ~90L — صفحات الضبط: مجموعات قصيرة، وكل سطر اسم وقيمته الآن يفتح ضبطه وحده. القيم من prefs، وصفحة جديدة تُضاف هنا. — exports: TUNE_PAGES, isTune, tuneGroups, withUnit, valueText, rowValue — tests: pages.test.js, tune.test.js
 - `languages.js` ~30L — اللغات: ما يُسمع وما يُقرأ، بترتيب الشخص. الافتراضي ما ذكره المالك (30 ديسمبر 2026)، ويتغير بضغطة. — exports: ORIGINAL, FILE, LANGUAGE_PREFS — tests: track-choice.test.js
 - `lettering.js` ~40L — «القراءة» › خط الترجمة: خط الحوار، وخط كل نبرة وحجمها وثقلها. الأساس كما يختاره المترجم لكل عمل. التغيير يع… — exports: LETTER_FACES, VOICES, LETTER_PREFS, basePack, voicesNow, voicedPack, customized — tests: lettering.test.js
-- `look.js` ~10L — ضبط الشكل العام الذي ليس في المظهر المحفوظ (v35/appearance.js): صفوف البطاقات على الشاشة العريضة.
+- `look.js` ~20L — ضبط الشكل العام الذي ليس في المظهر المحفوظ (v35/appearance.js): حركة تبديل الأقسام، وصفوف البطاقات على الشا…
 - `player.js` ~80L — ما يستلمه المشغّل من الضبط مع كل تشغيل، وما يرجع منه حين يختار الشخص من داخله. على أندرويد وويندوز الشكل نفسه. — exports: spokenIn, workOf, playerTune, freshTune, heardFromPlayer — tests: track-choice.test.js, tune.integration.test.mjs, tune.test.js, watching.test.js
 - `reading.js` ~70L — «القراءة»: كيف تُقلَّب الصفحات، وكيف تظهر، وماذا يفعل اللمس. لكل جهاز ضبطه (الجوال غير الكمبيوتر)، ولكل عمل… — exports: READ_BACKGROUNDS, READ_PREFS, WORK_READ, READER_IDS, readerSettings, setReader, moveOldReader, systemReader — tests: reader-settings.test.js
 - `torrent.js` ~60L — «المشاهدة» › التورنت: أيُستعمل، وعلى أي شبكة، وكم يأخذ. لكل جهاز ضبطه. الحدود الآمنة يقصّها المحرك نفسه (To… — exports: TORRENT_PREFS, torrentRules, torrentBlock, allowedStreams, installTorrentRules — tests: torrent.test.js
@@ -778,7 +778,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime.css` ~3.9kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +17
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +26 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
-- `arrival.js` ~150L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, awayFrom, pageBack, whenStill, whenSeen +5 — tests: arrival.test.js, list-at-rest.test.js
+- `arrival.js` ~150L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, awayFrom, pageBack, whenStill, whenSeen +6 — tests: arrival.test.js, list-at-rest.test.js
 - `card-life.css` ~450L — ═════════════ البطاقات على الكمبيوتر والآيباد (card-life.js، card-window.js، card-paths.js) ═════════════ — tests: card-paths.test.js
 - `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +8 — tests: card-facts.test.js, card-life.test.js, profile-page.test.js
 - `card-paths.js` ~250L — التنقل بين البطاقات على الكمبيوتر والآيباد: صفوف تتقلب صفحةً صفحة بسهمين يظهران عند المرور، والأسهم في لوحة… — exports: SHELVES, neighbour, pageStep, installCardPaths — tests: card-paths.test.js
@@ -795,7 +795,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `desktop-browse.css` ~200L — التصفح على الكمبيوتر (ويندوز والمتصفح بالفأرة).
 - `desktop-work.css` ~1.0kL — قانون الكمبيوتر لصفحات العمل: لا لف أفقي لتصفح المجموعات.
 - `discover-world.css` ~600L — «اكتشف» الواحد: صفحة العالم، والتصنيف، والاختيار، والبحث (v35/discover/).
-- `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, GLIDE, SCRIM, bezier, easeOut +19 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, page-motion.test.js +1
+- `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, GLIDE, SCRIM, bezier, easeOut +20 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, page-motion.test.js +1
 - `downloads.css` ~250L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
 - `downloads.js` ~700L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads-page.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS

@@ -71,7 +71,7 @@
 .v35 .ls-caption { margin: var(--sp-16) var(--sp-2) 0; font-size: var(--fs-body); font-weight: var(--fw-text); line-height: var(--lh-body); color: var(--text-3); }
 
 .v35 .ls-choice { display: grid; gap: var(--sp-12); padding-block: var(--sp-12); }
-.v35 .ls-choice > .hs-scope-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.v35 .ls-choice > .hs-scope-row { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
 .v35 .ls-choice .hs-scope-opt { padding: var(--sp-12) var(--sp-8); text-align: center; }
 .v35 .ls-opts, .v35 .ls-colors { display: flex; gap: var(--sp-12); overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; }
 .v35 .ls-opts::-webkit-scrollbar, .v35 .ls-colors::-webkit-scrollbar { display: none; }

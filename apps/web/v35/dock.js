@@ -95,20 +95,24 @@ export function layerFrame(cover) {
   return out;
 }
 
-/**
- * اللقطة على شاشة عريضة: الجهة نفسها والترتيب نفسه، بإزاحة قصيرة يتبادل فيها القسمان الظهور معًا. الانزلاق بعرض الشاشة كله يقطع في
- * الإطار الواحد على 60Hz نحو 105 بكسل على شاشة 1440 و150 على 1920 (وعلى الجوال 19): كل إطار يصل في وقته والعين ترى قفزات،
- * فلا يكشفها عدّاد إطارات (المالك، 1 يناير 2027: «في البي سي قفزات حتى ممكن القياسات ما تجيبها»). وهنا 5 إلى 7 بكسل.
- */
-export function glideFrame(cover) {
+/** القسمان يتبادلان الظهور معًا (كصفحتين في page-motion.js)، بإزاحة `travel` من العرض. لا لحظة معتمة بينهما. */
+const blendFrame = (travel) => (cover) => {
   const ids = ORDER.filter((id) => id in cover);
   const out = {};
   ids.forEach((id, i) => {
     const c = clamp(cover[id]), above = ids.slice(i + 1).reduce((m, a) => Math.max(m, clamp(cover[a])), 0);
-    out[id] = { x: GLIDE * (above - (1 - c)), opacity: i ? c : 1, dim: above, z: i + 1 };
+    out[id] = { x: travel * (above - (1 - c)) || 0, opacity: i ? c : 1, dim: above, z: i + 1 };
   });
   return out;
-}
+};
+/** «تلاشٍ» (look.sections): في المكان، بلا إزاحة. */
+export const fadeFrame = blendFrame(0);
+/**
+ * «انزلاق» على شاشة عريضة: الجهة نفسها والترتيب نفسه، بإزاحة قصيرة يتبادل فيها القسمان الظهور معًا. الانزلاق بعرض الشاشة كله يقطع في
+ * الإطار الواحد على 60Hz نحو 105 بكسل على شاشة 1440 و150 على 1920 (وعلى الجوال 19): كل إطار يصل في وقته والعين ترى قفزات،
+ * فلا يكشفها عدّاد إطارات (المالك، 1 يناير 2027: «في البي سي قفزات حتى ممكن القياسات ما تجيبها»). وهنا 5 إلى 7 بكسل.
+ */
+export const glideFrame = blendFrame(GLIDE);
 
 /** التغطية التي ينتهي إليها الانتقال إلى `to` من الطبقات الظاهرة الآن. */
 export function targetCover(cover, to) {
@@ -306,13 +310,13 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
  * طبقات الأقسام فوق رئيسياتها. `views` رئيسية كل قسم، و`host` الصفحة التي تحويها،
  * و`label` خانة اسم القسم تحت الشعار (يتبدّل مع الحركة)، و`wordOf(id)` نصه. و`onStandby(view, y)`: قسم جُهّز خارج الشاشة.
  */
-export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, wide = isWide, timing = {} }) {
+export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, wide = isWide, style = () => 'slide', timing = {} }) {
   let section = current;
   let cover = null; // null = لا انتقال جارٍ
   let start = null, goal = null, motion = null, words = null;
   let offsets = {};
-  let glide = false; // شاشة عريضة بلا إصبع يمسك الطبقات. يُحسم عند أول الانتقال ولا يتبدّل في وسطه
-  const frameOf = (cover) => (glide ? glideFrame : layerFrame)(cover);
+  let kind = 'slide'; // slide الطبقة بعرضها (الجوال، وكل سحب) · glide الشاشة العريضة · fade اختيار المستخدم. يُحسم عند أول الانتقال ولا يتبدّل في وسطه
+  const frameOf = (cover) => ({ slide: layerFrame, glide: glideFrame, fade: fadeFrame })[kind](cover);
   let standby = false;
   let pageViews = null, restorePage = null, queued = null, pageDrag = null;
   const viewOf = (id) => (pageViews ?? views)[id];
@@ -360,7 +364,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       out.set(header, { transform: `translate3d(${x.toFixed(3)}%,0,0)`, opacity: Math.max(gone, come).toFixed(3) });
     } else if (header) out.set(header, { transform: 'translate3d(0,0,0)', opacity: (headerFrom + (1 - headerFrom) * Math.min(1, Math.max(0, e))).toFixed(3) });
     const word = owner === 'both' || !words ? null : wordOf(owner ?? words.to);
-    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e, rank(words.to) > rank(words.from) ? 1 : -1)) out.set(el, s);
+    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e, kind === 'fade' ? 0 : rank(words.to) > rank(words.from) ? 1 : -1)) out.set(el, s);
     return out;
   };
   const coverAt = (e) => {
@@ -472,7 +476,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const from = section;
     section = shown;
     cover = start = goal = motion = words = null;
-    glide = false;
+    kind = 'slide';
     offsets = {};
     veil = {};
     fade?.rest(wordOf(shown));
@@ -607,13 +611,13 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       }
       if (!cover && to === section) return dropStandby();
       if (pageViews) mount(section, Math.max(0, scrollY));
-      if (!cover) glide = wide();
+      if (!cover) kind = style() === 'fade' ? 'fade' : wide() ? 'glide' : 'slide';
       const topBefore = cover ? Math.max(...Object.keys(cover).map(rank)) : rank(section);
       aim(to, dim);
       const up = rank(to) > topBefore || (rank(to) === topBefore && start[to] < 1);
       const delta = Math.max(...Object.keys(goal).map((id) => Math.abs(goal[id] - start[id])));
-      // العريضة تبديلٌ كتبديل الصفحات: بمدتها ومنحناها
-      if (glide) run(T.glide * Math.max(delta, 0.35), easeInOut, cssEase.inOut);
+      // التبادل كتبديل الصفحات: بمدتها ومنحناها
+      if (kind !== 'slide') run(T.glide * Math.max(delta, 0.35), easeInOut, cssEase.inOut);
       else run((up ? timing.enter ?? T.enter : timing.exit ?? T.exit) * Math.max(delta, 0.35), easeSwap, cssEase.swap);
       dropStandby();
     },
@@ -670,7 +674,7 @@ export function createCrossfade(slot) {
   b.style.opacity = '0';
   slot.append(b);
   return {
-    /** خصائص الكلمتين عند e (للحركة المركّبة). `dir`: 1 طبقة أعلى تدخل من اليسار، و-1 الحالية تخرج إليه. */
+    /** خصائص الكلمتين عند e (للحركة المركّبة). `dir`: 1 طبقة أعلى تدخل من اليسار، و-1 الحالية تخرج إليه، و0 في مكانهما. */
     frame(fromText, toText, e, dir = 1) {
       if (a.textContent !== fromText) a.textContent = fromText;
       if (b.textContent !== toText) b.textContent = toText;

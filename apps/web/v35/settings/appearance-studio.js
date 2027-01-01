@@ -70,6 +70,7 @@ export function renderAppearanceStudio(body, ctx) {
     text.append(el('strong', null, d.title), el('small', null, d.note));
     row.setAttribute('role', 'radiogroup');
     row.setAttribute('aria-label', d.title);
+    row.style.setProperty('--n', String(Math.min(3, d.options.length)));
     row.append(...d.options.map((o) => { const b = el('button', `hs-scope-opt${o.id === now ? ' is-on' : ''}`); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(o.id === now)); b.append(el('strong', null, o.name)); b.onclick = () => { if (o.id !== now) change(o.id); }; return b; }));
     box.append(text, row);
     return box;
@@ -135,6 +136,8 @@ export function renderAppearanceStudio(body, ctx) {
         : toggle('التأثير الزجاجي', 'قيد التطوير. يتوفر في تحديث قادم.', false, () => {}, { disabled: true }),
     ],
     motion: () => [toggle('الحركة الكاملة', 'الصور تغوص وأنت تنزل، والصفحات تدخل بعمق. أطفئها ليصير كل شيء فوريًا وأهدأ.', look().motion !== false, (on) => { saveLook(() => ({ motion: on })); view.live?.demo(); }),
+      // بلا حركة كل تبديل فوري: لا معنى للاختيار
+      ...(look().motion === false ? [] : prefDefs('look.motion').map((d) => choice(d, pref(d.id), (v) => { if (!setPref(d.id, v)) ctx.toast('الجهاز رفض الحفظ. التغيير لهذه المرة فقط.'); after(); view.live?.demo({ sections: v }); }))),
       // للكمبيوتر وحده: على الآيباد والجوال الإصبع يسحب الصف
       ...(wide && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ? prefDefs('look.rows').map((d) => (d.type === 'choice' ? choice : (x, now, fn) => toggle(x.title, x.note, now, fn))(d, pref(d.id), (v) => { if (!setPref(d.id, v)) ctx.toast('الجهاز رفض الحفظ. التغيير لهذه المرة فقط.'); after(); })) : [])],
     unify: () => [

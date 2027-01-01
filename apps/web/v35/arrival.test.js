@@ -6,7 +6,7 @@ vi.mock('./page-motion.js', () => ({
   motionActive: (page) => engine.moving.has(page),
   afterMotion: (page, fn) => (engine.moving.has(page) ? engine.waiting.push(fn) : fn()),
 }));
-import { arriving, expectArrival, settling, warmOnPress, whenArrived, whenSeen, whenStill } from './arrival.js';
+import { arriving, dwell, expectArrival, settling, warmOnPress, whenArrived, whenSeen, whenStill } from './arrival.js';
 import { createCinemaBits } from './cinema/bits.js';
 
 const pageOf = (...cls) => ({ cls: new Set(cls), classList: { contains(c) { return this.set.has(c); }, set: new Set(cls) } });
@@ -121,5 +121,20 @@ it('صورة العمل تُطلب والإصبع على بطاقته، وتمر
     on.pointerenter({ pointerType: 'mouse' }); await vi.advanceTimersByTimeAsync(140);
     on.pointerdown({}); await vi.advanceTimersByTimeAsync(40); // طُلبت من قبل
     expect(asked).toEqual(['https://x/1', 'https://x/2']);
+  } finally { vi.useRealTimers(); }
+});
+
+it('بنر يتبدّل وحده: المدة من لحظة رجوعك إليه، لا من مهلة كانت تجري وأنت في قسم آخر', async () => {
+  vi.useFakeTimers();
+  try {
+    let here = true; const turn = vi.fn(), count = dwell(8, { seen: () => here, turn });
+    count.start();
+    await vi.advanceTimersByTimeAsync(7500); here = false; await vi.advanceTimersByTimeAsync(60_000); // غادر قبل أن يتبدّل بنصف ثانية
+    here = true; await vi.advanceTimersByTimeAsync(6900);
+    expect(turn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(turn).toHaveBeenCalledOnce();
+    here = null; await vi.advanceTimersByTimeAsync(60_000); // زال البنر: لا عدّ بعده
+    expect([turn.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0]);
   } finally { vi.useRealTimers(); }
 });

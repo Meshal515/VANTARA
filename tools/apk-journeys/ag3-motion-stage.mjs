@@ -72,6 +72,15 @@ export async function oneMotion({ page, pressBack }) {
   let slide = null;
   await moment('تبديل القسم', async () => { slide = await page.evaluate(pickSection); });
   if (!slide.still && (slide.from < 90 || slide.fades)) bad.push(`تبديل القسم: لا ينزلق بعرض الشاشة كما يسحبه الإصبع: ${JSON.stringify(slide)}`);
+  // و«تلاشٍ» خيار في المظهر: يتبادلان الظهور في مكانهما، ولا شيء آخر يتحرك معهما
+  const choose = (v) => page.evaluate(async (x) => { const { setPref } = await import('/lib/prefs.js'); setPref('look.sections', x); }, v);
+  await choose('fade');
+  try {
+    await tap(page, '#sectionSwitch'); await wait(900);
+    let fade = null;
+    await moment('تبديل القسم بالتلاشي', async () => { fade = await page.evaluate(pickSection); });
+    if (!fade.still && (fade.from > 1 || !fade.fades)) bad.push(`تبديل القسم بالتلاشي: ${JSON.stringify(fade)}`);
+  } finally { await choose('slide'); }
   await tap(page, '.page.active [data-act="openDrawer"]'); await wait(900);
   await moment('التحميلات من القائمة الجانبية', () => tap(page, '.drawer-item', 'التحميلات'));
   await moment('الرجوع منها', pressBack);

@@ -105,7 +105,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
     },
     focus: (id) => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.focus(id); })); },
     scroll: (y) => api?.scroll(y),
-    demo: () => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.demo(); })); },
+    demo: (what) => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.demo(what); })); },
     get ready() { return Boolean(api); },
     get state() { return latest; },
     destroy() {

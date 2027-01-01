@@ -4943,7 +4943,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     recommend: recommendWork,
     openProfile,
     /** المعاينة الحية (live-preview): المظهر على القائم، ورئيسية القسم بترتيب «رئيسيتي» الجديد. */
-    look: { apply: () => applySection(root.dataset.section), home: refreshHomeRows },
+    look: { apply: () => applySection(root.dataset.section), home: refreshHomeRows, section: selectSection },
     /** «على جهازي»: صفحة التحميلات مباشرة (الدخول بلا إنترنت من البوابة). */
     openDownloads: (tab) => downloadsUI.open(tab),
     handleBack,

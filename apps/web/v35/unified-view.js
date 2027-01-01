@@ -27,6 +27,7 @@ import { createAddonRowsHome } from './cinema/addon-rows-view.js';
 import { createHomeCatalogs } from './home-catalogs.js';
 import { mangaWork } from '../lib/discover-feed.js';
 import { healImage } from '../lib/image-heal.js';
+import { arriving, dwell } from './arrival.js';
 
 export const UNIFIED_FILTERS = Object.freeze([['all', 'الكل'], ['manga', 'المانجا'], ['anime', 'الأنمي'], ['cinema', 'السينما']]);
 const FILTER_KEY = 'vantara.unified.filter.v1';
@@ -80,7 +81,7 @@ export function dayLineup(week, offset, now = Date.now()) {
 export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, reducedMotion = () => false, now = () => Date.now() }) {
   const gen = (list) => (list ?? []).slice(0, 2).map(genreAr).join('، ');
   const st = { filter: readFilter(), hero: 0, day: 0, sub: null, subTab: 'all', upd: 'all', airDay: null, airScrolled: false };
-  let host = null, silk = null, silkWrap = null, timer = 0, held = null, overlay = null, suspended = false, suspendedScroll = 0;
+  let host = null, silk = null, silkWrap = null, turning = null, held = null, overlay = null, suspended = false, suspendedScroll = 0;
   const savedBodies = new Map();
   /** «رئيسيتي» للموحدة: الترتيب والأسماء والأشكال ومصدر البنر، وكتالوجات الإضافات المختارة لها. */
   const DESIGNED = homePlan('unified', null, { getItem: () => null });
@@ -230,7 +231,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       rtl: () => isRtl(reel),
       // الإصبع على البنر يوقف التقليب التلقائي، والمهلة تبدأ من جديد بعد الرفع: كان يقلب تحت الإصبع فتقفز السحبة عملين
       start: () => { held = reel; slop = 0; flow.take(); },
-      rest: () => { held = null; if (!flow.moving) flow.back(); if (timer) start(); },
+      rest: () => { held = null; if (!flow.moving) flow.back(); if (turning) start(); },
       move: (dx) => {
         if (cards.length < 2) return;
         slop ||= Math.sign(dx) * SWIPE.slop;
@@ -909,12 +910,16 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
 
   function start() {
     stop();
-    timer = setInterval(() => {
-      const d = host?.ownerDocument; if (!host?.isConnected || held?.isConnected || d?.hidden || overlay || (d?.defaultView?.scrollY ?? 0) > 200) return;
-      setHero(st.hero + 1, 1);
-    }, 7000);
+    turning = dwell(7, {
+      seen: () => {
+        const d = host?.ownerDocument, page = host?.closest?.('.page');
+        return !(!host?.isConnected || held?.isConnected || d?.hidden || overlay || (d?.defaultView?.scrollY ?? 0) > 200 || (page && (!page.classList.contains('active') || arriving(page))));
+      },
+      turn: () => setHero(st.hero + 1, 1),
+    });
+    turning.start();
   }
-  function stop() { clearInterval(timer); timer = 0; }
+  function stop() { turning?.stop(); turning = null; }
 
   return {
     mount(node) { host = node; render(); start(); },

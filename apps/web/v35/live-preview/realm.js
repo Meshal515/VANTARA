@@ -48,6 +48,7 @@ const { mountV35 } = await import('/v35/shell.js');
 const { layoutKey } = await import('/lib/home-layout.js');
 const { addonRowsKey } = await import('/lib/addon-rows.js');
 const { adoptArtUrls } = await import('/lib/catalog-art.js');
+const { setPref } = await import('/lib/prefs.js');
 
 /** ما لا يتغير إلا بإعادة تركيب القشرة: القسم، والبنية (موحد أو لا)، وإطفاء العمق. والباقي يُطبَّق على القائم. */
 const bootKey = (s) => JSON.stringify([s.section, Boolean(s.unified), s.motion === false]);
@@ -82,6 +83,7 @@ const openWork = (section) => {
 
 let last = {};
 let seen = innerHeight;
+let returning = 0;
 /** الحالة كاملة في كل نداء؛ يُعاد رسم ما اختلف وحده. */
 globalThis.__vantaraPreview = {
   set(s) {
@@ -113,8 +115,17 @@ globalThis.__vantaraPreview = {
   },
   /** كم يظهر من ارتفاع الإطار: الباقي مخفي تحت حافة المعاينة، فآخر الصفحة يُرفع بقدره. */
   frame(height) { seen = Math.min(height, innerHeight); document.getElementById('root').style.paddingBottom = `${Math.max(0, innerHeight - seen)}px`; },
-  /** جولة قصيرة: ينزل ويرجع، فتُرى الحركة التي اختيرت. */
-  demo() {
+  /** جولة قصيرة: ينزل ويرجع، فتُرى الحركة التي اختيرت. `sections`: يبدّل القسم ويرجع بالحركة المختارة. */
+  demo({ sections = null } = {}) {
+    if (sections) {
+      const home = last.section, next = { manga: 'anime', anime: 'cinema', cinema: 'anime' }[home];
+      setPref('look.sections', sections);
+      if (last.unified || last.view !== 'home') return;
+      shell.look.section(next);
+      clearTimeout(returning);
+      returning = setTimeout(() => shell?.look.section(home), 1500);
+      return;
+    }
     const behavior = document.documentElement.dataset.motion === 'off' ? 'instant' : 'smooth';
     scrollTo({ top: 0, behavior: 'instant' });
     setTimeout(() => scrollTo({ top: innerHeight * 0.7, behavior }), 420);

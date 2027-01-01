@@ -64,6 +64,24 @@ export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) :
 export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);
 
 /**
+ * بنر يتبدّل وحده بعد أن يراه المستخدم `seconds` متصلة. العدّ لما يُرى وحده: كانت المهلة تجري وهو في قسم آخر أو داخل عمل، فيرجع وقد بقي منها
+ * نصف ثانية ويتبدّل البنر أمامه كأنه قفزة من الانتقال (فحص اللحام، 1 يناير 2027). `seen` يعيد null متى زال البنر، فينتهي العدّ.
+ */
+export function dwell(seconds, { seen, turn }) {
+  let timer = 0, looked = 0;
+  const stop = () => clearTimeout(timer);
+  const start = () => { stop(); looked = 0; timer = setTimeout(tick, 1000); };
+  function tick() {
+    const now = seen();
+    if (now === null) return;
+    looked = now ? looked + 1 : 0;
+    timer = setTimeout(tick, 1000);
+    if (looked >= seconds) { looked = 0; turn(); }
+  }
+  return { start, stop };
+}
+
+/**
  * صورة صفحة العمل تُطلب مع الإصبع لا مع الصفحة: بين نزوله وأول إطار من الدخول نحو 200ms، وبالفأرة أكثر (تقف على البطاقة قبل أن تضغط)، فتدخل
  * مع صفحتها بدل أن تلحقها. `srcOf` يُسأل بعد لحظة: تمرير بدأ من فوق بطاقة يُلغى قبلها فلا يُنزّل شيئًا. وما لم يلحق تطلبه الصفحة كعادتها.
  */
