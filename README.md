@@ -1,120 +1,108 @@
 <div align="center">
 
-<img src="docs/brand/logo/vantara-F-white/vantara-F-white-icon.svg" width="120" alt="VANTARA">
-
-<br>
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/vantara-wordmark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/logo/vantara-wordmark-black.svg">
-  <img src="docs/brand/logo/vantara-wordmark-black.svg" width="320" alt="VANTARA — فانتارا">
+  <img src="docs/brand/logo/vantara-wordmark-black.svg" width="300" alt="VANTARA — فانتارا">
 </picture>
 
-<h3>Personal. Connected. Open.</h3>
+<h3>مانجا وأنمي وسينما، بالعربية</h3>
 
-<img src="https://img.shields.io/badge/BETA-3F3F46?style=for-the-badge" alt="Beta">
-<img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
-<img src="https://img.shields.io/badge/Windows-0078D4?style=for-the-badge" alt="Windows">
-<img src="https://img.shields.io/badge/AGPL--3.0-0F766E?style=for-the-badge" alt="Open source — AGPL-3.0">
+<p dir="ltr">An Arabic-first manga, anime and cinema app for Android and Windows.</p>
 
-[الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md) · [حالة الميزات](docs/FEATURE_STATUS.md) · [المساهمة](CONTRIBUTING.md)
+<a href="https://github.com/Meshal515/VANTARA/releases/latest/download/VANTARA-stable.apk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-android-dark.png"><img src="docs/assets/showcase/get-android-light.png" height="52" alt="حمّل لأندرويد"></picture></a>
+&nbsp;
+<a href="https://github.com/Meshal515/VANTARA/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-windows-dark.png"><img src="docs/assets/showcase/get-windows-light.png" height="52" alt="حمّل لويندوز"></picture></a>
 
-[![Latest release](https://img.shields.io/github/v/release/Meshal515/VANTARA?style=flat-square&color=2563EB)](https://github.com/Meshal515/VANTARA/releases) [![Contributors](https://img.shields.io/github/contributors/Meshal515/VANTARA?style=flat-square&color=0D9488)](https://github.com/Meshal515/VANTARA/graphs/contributors) [![Stars](https://img.shields.io/github/stars/Meshal515/VANTARA?style=flat-square&color=DAA520)](https://github.com/Meshal515/VANTARA/stargazers)
+مجاني ومفتوح المصدر · [كل الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md)
 
 </div>
 
 <div dir="rtl">
 
-![فانتارا على ويندوز وأندرويد](docs/assets/showcase/hero.webp)
+![فانتارا على ويندوز وأندرويد: المانجا ثم الأنمي ثم السينما](docs/assets/showcase/hero.webp)
 
-## تعرّف على فانتارا
+تقرأ فيه المانجا وتشاهد الأنمي والأفلام. واجهته عربية من الأصل، ومكتبتك وموضعك محفوظان على جهازك، ولا تحتاج حسابًا لتبدأ.
 
-**فانتارا** مكان واحد للمانجا والأنمي والأفلام والمسلسلات، على **أندرويد** و**ويندوز**. واجهة عربية من اليمين إلى اليسار من أصلها، وكل ما تقرؤه وتشاهده محفوظ على جهازك أولًا، وخادمك الشخصي يجمع أجهزتك وأصدقاءك إن أردت.
+> هذه نسخة تجريبية وفيها أخطاء. إن وجدت واحدًا [فاكتب لي](https://github.com/Meshal515/VANTARA/issues).
 
-> **Beta:** ما زلت أطوّره كل يوم، وقد تواجه أخطاء. [أخبرني بها](https://github.com/Meshal515/VANTARA/issues).
+## هذه الصفحة كانت بالإنجليزية
 
-## ثلاثة عوالم في تطبيق واحد
+![صفحة قصة مصورة تتحول فقاعاتها ولافتتها من الإنجليزية إلى العربية](docs/assets/showcase/translate.webp)
 
-![السينما والأنمي والمانجا والمكتبة على الجوال](docs/assets/showcase/homes.webp)
+تضغط «ترجم» وأنت تقرأ على **أندرويد**، فتصير الفقاعات عربية في مكانها. لاحظ اللافتة المائلة: كانت مرسومة داخل اللوحة.
 
-لكل قسم رئيسيته وشكله، ومكتبة واحدة تجمعها. تترك الحلقة أو الفصل على جهاز وتكمله من الموضع نفسه على جهاز آخر.
+- قراءة النص ومسحه وكتابته كلها على جوالك. الترجمة نفسها من نموذج ذكاء اصطناعي بمفتاحك أنت، والميزة مغلقة حتى تضعه.
+- الصراخ يُكتب بخط غير خط الكلام العادي.
+- الجملة التي قُطعت بين صورتين تُقرأ وتُكتب جملة واحدة.
+- إن كان للعمل فصول عربية سابقة، أُخذت منها أسماء الشخصيات كما كتبها فريقها.
 
-## المانجا بالعربية، وأنت تقرأ
+## شاهد واقرأ مع أصحابك
 
-![صفحة قبل الترجمة وبعدها](docs/assets/showcase/translation.webp)
+![ثلاثة أصدقاء يشاهدون فيلمًا معًا على ويندوز](docs/assets/showcase/watch-together.webp)
 
-اضغط «ترجم» داخل القارئ على **أندرويد**، وتصير الفقاعات عربية في مكانها:
+افتح غرفة وادعُ من تريد، فيبدأ الفيلم عندكم معًا. لا يلزم أن تكونوا على المصدر نفسه ولا الجودة نفسها. ومن تأخر قليلًا يسرع عنده الفيديو حتى يلحق، بدل أن يقفز.
 
-- يقرأ النص من الصفحة، ويمسحه من الرسم، ويكتب العربية داخل الفقاعة نفسها، حتى اللافتة المائلة.
-- يختار الخط بحسب الكلام: للصراخ خط، وللحديث خط.
-- الصفحة التي أمامك أولًا، وما بعدها يُجهَّز وأنت تقرأ.
-- القراءة والمسح والرسم على جهازك. نص الترجمة من مزوّد ذكاء اصطناعي بمفتاحك أنت، وهي مغلقة حتى تفعّلها.
+![دخول صديقين إلى غرفة القراءة، ولوحة الغرفة، والمحادثة](docs/assets/showcase/together.webp)
 
-ترجمة صفحات المانجا لأندرويد وحده حاليًا، ولم تصل ويندوز بعد.
+في المانجا تتحرك الصفحة عندكم مع من فتح الغرفة.
 
-## مشغّل تضبطه على ذوقك
+- أعجبك مشهد؟ قُصّ منه حتى 20 ثانية وأرسله من داخل المشغّل. يُرسل مكان المشهد لا ملفه، ويشغّله صديقك من مصدره.
+- المحادثات الخاصة مشفّرة بين أطرافها. لا يقرؤها الخادم، ولا صاحب الخادم.
 
-![المشغّل على ويندوز، وضبط الترجمة](docs/assets/showcase/player.webp)
+## خادم لك، إن احتجته
 
-- مشغّل أصلي على كل منصة: Media3 على أندرويد، وmpv على ويندوز.
-- الترجمة بخط عربي تختاره، وتضبط حجمها ولونها وارتفاعها وتوقيتها.
-- التورنت من داخل التطبيق، ويبدأ قبل أن يكتمل التنزيل.
+القراءة والمشاهدة والمكتبة تعمل بلا خادم. أما الغرف والمحادثات والمزامنة بين أجهزتك فتحتاج واحدًا، وتنشئه من داخل التطبيق على حسابك في Cloudflare.
 
-## أصدقاؤك معك
+يتسع لعشرة حسابات، ولا يدخله أحد قبل موافقتك. صمّمته ليبقى ضمن الخطة المجانية.
 
-![الخاص المشفّر والإحصائيات](docs/assets/showcase/friends.webp)
+## أرقام قستها
 
-- محادثات خاصة ومجموعات **مشفّرة بين أطرافها**. الخادم يحفظها مقفلة ولا يقرؤها.
-- رقم سري اختياري يعيد رسائلك على جهازك الجديد.
-- غرف تشاهدون فيها معًا في اللحظة نفسها، وترشيحات، وإحصائيات لكل عضو.
-
-## أرقام قستها على أجهزتي
-
-| ماذا | النتيجة | كيف قستها |
-| --- | --- | --- |
-| تورنت على الجوال، من أول الحلقة | **0.8 ث** حتى أول صورة | 1080p على جوالي، من شاشة «الشبكة» داخل المشغّل |
-| تورنت على الجوال، إكمال من منتصف الحلقة | **2.5 ث** | 1080p على جوالي، من الشاشة نفسها |
-| أسرع ما وصلت إليه على الجوال | **0.5 ث**، و**0.1 ث** أكثر من مرة متتالية | من تجاربي السابقة |
-| تورنت على ويندوز | من **0.5 ث**، وأسوأ حالة 15 ث | تجربتي على جهازي، وليست قياسًا رسميًا |
-| ترجمة فصل مانجا كامل | نص **74 صفحة في 62.7 ث** | على جوالي Galaxy S23، من تقرير التطبيق |
-| الفحص الآلي مع كل نسخة | **73 رحلة** على محاكي أندرويد، وأكثر من **5000 اختبار** | [سير العمل في المستودع](https://github.com/Meshal515/VANTARA/actions) |
-
-زمن التورنت يُحسب من فتح المصدر حتى أول صورة، بعد استخراج الرابط وتجهيزه. **يعتمد على سرعة اتصالك وعدد المشاركين وجودتهم**، فقد تكون نتيجتك أسرع من نتيجتي أو أبطأ.
-
-## وأيضًا
-
-| الميزة | ماذا تعطيك |
+| على جوالي وجهازي | الزمن |
 | --- | --- |
-| **المصادر** | إضافات Mihon وAniyomi وCloudStream وStremio، بحسب المنصة |
-| **آخر التحديثات** | الفصول والحلقات الجديدة من مصادرك في صفحة واحدة، بإشعار |
-| **التحميلات** | اقرأ وشاهد بلا اتصال، بطابور تتحكم به |
-| **المظهر** | أشكال لكل رئيسية وبنر وبطاقة، والمعاينة حيّة قبل أن تختار |
-| **Passport** | نسخة من بياناتك تنقلها وتستعيدها، ومشفّرة إن أردت |
-| **بلا خادم** | كل شيء يعمل محليًا لمن لا يريد حسابًا |
+| تورنت 1080p على الجوال، من أول الحلقة | **0.8 ثانية** |
+| تورنت 1080p على الجوال، من منتصف الحلقة | **2.5 ثانية** |
+| أسرع ما وصلت إليه على الجوال | **0.5**، و**0.1** أكثر من مرة متتالية |
+| تورنت على ويندوز، بالتجربة لا بقياس رسمي | من **0.5** إلى **15 ثانية** في أسوأ الحالات |
+| ترجمة نص 74 صفحة من فصل طويل | **62.7 ثانية**، قبل كتابتها على الصفحات |
 
-## خادمك أنت
+أزمنة التورنت من فتح المصدر إلى أول صورة، وقبلها تجهيز الرابط. **تعتمد على نتك وعلى عدد المشاركين وجودتهم**، فقد تكون عندك أسرع أو أبطأ.
 
-أنشئ خادمك الشخصي من داخل التطبيق على Cloudflare، أو ادخل خادم صديقك برابطه. حتى عشرة حسابات لكل خادم، وأنت من يقبل الأعضاء. صمّمته ليبقى ضمن حدود الخطة المجانية.
+## ماذا يعمل على كل جهاز
+
+| الميزة | أندرويد | ويندوز |
+| --- | :---: | :---: |
+| المانجا والأنمي والسينما | ✓ | ✓ |
+| إضافات Mihon وStremio | ✓ | ✓ |
+| إضافات Aniyomi وCloudStream | ✓ | — |
+| التورنت داخل المشغّل | ✓ | ✓ |
+| الغرف والمحادثات | ✓ | ✓ |
+| ترجمة صفحات المانجا | ✓ | ليس بعد |
+
+## لمن يهمه ما تحت الغطاء
+
+- **التورنت:** عدّلت libtorrent نفسها. إن علقت قطعة عند مشارك بطيء، طلبها المحرك من غيره بدل أن يقف الفيديو. [التعديلات](tools/libtorrent-patches)
+- **إضافات Mihon على ويندوز:** بعضها يتعطل حين يُحوَّل من أندرويد، فيصلح فانتارا كوده قبل التحويل. [كيف](apps/desktop/engine-tools/VantaraExtensionJar.java)
+- **الفحص:** لا تصدر نسخة مستقرة قبل أن تنجح أكثر من 70 رحلة على محاكي أندرويد، تفتح التطبيق وتلمسه كما يفعل المستخدم. [الرحلات](tools/apk-journeys)
 
 ## المساهمة
 
-أرحب بالمطورين والمصممين والمختبرين، وبكل من يساهم في التوثيق. تختلف إتاحة بعض المزايا بحسب الإصدار والمنصة.
+أكثر ما ينفع المشروع الآن تجربة على جهاز مختلف، وبلاغ فيه رقم النسخة وما حدث.
 
-[دليل المساهمة](CONTRIBUTING.md) · [المقترحات والمشكلات](https://github.com/Meshal515/VANTARA/issues) · [جميع المساهمين](https://github.com/Meshal515/VANTARA/graphs/contributors)
+[دليل المساهمة](CONTRIBUTING.md) · [البلاغات والاقتراحات](https://github.com/Meshal515/VANTARA/issues)
 
 ## الاعتمادات
 
-بنيت فانتارا على عمل مجتمع البرمجيات مفتوحة المصدر، وهذا حقهم:
+فانتارا مبني على هذه المشاريع:
 
-[Mihon](https://github.com/mihonapp/mihon) · [Keiyoushi](https://github.com/keiyoushi/extensions) · [Aniyomi](https://github.com/aniyomiorg/aniyomi) · [CloudStream](https://github.com/recloudstream/cloudstream) · [Stremio](https://github.com/Stremio) · [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server)
+الإضافات: [Mihon](https://github.com/mihonapp/mihon) · [Keiyoushi](https://github.com/keiyoushi/extensions) · [Aniyomi](https://github.com/aniyomiorg/aniyomi) · [CloudStream](https://github.com/recloudstream/cloudstream) · [Stremio](https://github.com/Stremio) · [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server)
 
-[Media3](https://github.com/androidx/media) · [mpv](https://github.com/mpv-player/mpv) · [libtorrent](https://github.com/arvidn/libtorrent) · [rqbit](https://github.com/ikatson/rqbit) · [Electron](https://github.com/electron/electron) · [Capacitor](https://github.com/ionic-team/capacitor)
+التشغيل والمنصات: [Media3](https://github.com/androidx/media) · [mpv](https://github.com/mpv-player/mpv) · [libtorrent](https://github.com/arvidn/libtorrent) · [rqbit](https://github.com/ikatson/rqbit) · [Electron](https://github.com/electron/electron) · [Capacitor](https://github.com/ionic-team/capacitor)
 
 [الاعتمادات وإشعارات التراخيص الكاملة](NOTICE.md)
 
 ### صور هذه الصفحة
 
-اللقطات من التطبيق نفسه ببيانات تجريبية، والأعمال الظاهرة فيها مفتوحة الرخصة: أفلام [Blender Studio](https://studio.blender.org/films/)، و[Pepper&Carrot](https://www.peppercarrot.com) لـDavid Revoy، بترخيص [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)، وقُصّت للعرض. صفحتا الترجمة أخرجهما محرك التطبيق (القراءة والمسح والخط والرسم)، ونصهما العربي كُتب لهذا العرض.
+اللقطات من التطبيق نفسه ببيانات تجريبية. الأعمال فيها مفتوحة الرخصة: أفلام [Blender Studio](https://studio.blender.org/films/)، و[Pepper&Carrot](https://www.peppercarrot.com) لـDavid Revoy، بترخيص [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)، وقُصّت للعرض. صفحة الترجمة مسحها وكتبها محرك التطبيق، ونصها العربي كُتب لهذا العرض.
 
 ## السياسات والترخيص
 

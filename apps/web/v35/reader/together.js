@@ -3,6 +3,7 @@
 import { chapterLabel } from '../reader-core.js';
 import { readerBridge } from '../together.js';
 import { readingPosition, readingTop } from '../reader-scroll.js';
+import { displayName } from '../works.js';
 
 export function createReaderTogether($ctx) {
   const { enterSegment, jumpTo, openChapter, ref, sequence, settings, toast } = $ctx;
@@ -103,7 +104,7 @@ export function createReaderTogether($ctx) {
     // تمرير. لكن السكوت عنها يجمّد الضيف حتى تُحمَّل ثم يقفز: نبلّغ بداية الصفحة بالضبط
     // (لا تختلف بين جهازين)، والكسر يعود حين تكتمل الصورة.
     if (settings.mode !== 'paged' && !seg.slots[Math.floor(position)]?.loaded) position = Math.floor(position);
-    $ctx.tg?.page({ chapter: Number(seg.row.number), label: chapterLabel(seg.row), index: position, pages: seg.slots.length, source: seg.row.sourceId ?? null });
+    $ctx.tg?.page({ chapter: Number(seg.row.number), label: chapterLabel(seg.row), index: position, pages: seg.slots.length, source: seg.row.label || seg.row.sourceId ? displayName(seg.row.label, seg.row.sourceId) : null });
   }
 
   /**

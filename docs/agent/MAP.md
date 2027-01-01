@@ -897,7 +897,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `tap-gesture.js` ~150L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer, createScrollIntent — tests: tap-gesture.test.js
 - `text-actions.js` ~20L — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة
-- `together.js` ~850L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, ROOM_LIFE_MS +3 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
+- `together.js` ~850L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, sourceName, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople +4 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
 - `tokens.css` ~150L — لغة فانتارا: كل رمز شكل في التطبيق من هنا وحده (أمر المالك، 31 ديسمبر 2026: «لغة خاصة فينا، ما هي متشتتة»). — tests: appearance.test.js, section-continuity.test.js
 - `unified-discover.css` ~40L — «اكتشف» الموحد: بلا حاويات حول الأقسام، حافة يمنى واحدة 20px، وإيقاع 28px بين الأقسام
 - `unified-discover.js` ~350L — «اكتشف» الموحد (توحيد المحتوى): كان شريط «اكتشف» يفتح اكتشاف المانجا وحده، و«التصنيفات» و«كل الأعمال» — exports: DISCOVER_TYPES, createCinemaPager, createUnifiedDiscover — tests: unified-view.test.js

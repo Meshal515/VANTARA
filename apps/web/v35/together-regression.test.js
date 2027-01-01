@@ -260,3 +260,15 @@ it('two friends entering together get one line each, not one on top of the other
   vi.advanceTimersByTime(2000); room.emit('joined',{userId:'c',name:'فهد'});
   expect(lines()).toEqual([['خالد دخل','1'],['فهد دخل','0']]); hub.leave();
 });
+const RAW = 'eu.kanade.tachiyomi.extension.ar.mangaswat#7657007209499352344';
+it('friends read the name of the source I read from, never its internal id', async () => {
+  const { createReaderTogether } = await import('./reader/together.js'); const page = vi.fn();
+  const section = createReaderTogether({ settings: { mode: 'paged' }, scroll: { getBoundingClientRect: () => ({ top: 0 }) }, tg: { page } });
+  const say = (row) => { section.tgPage({ row: { number: 1, chapter: { name: 'الفصل 1' }, ...row }, slots: [1, 2] }, 0); return page.mock.calls.at(-1)[0].source; };
+  expect(say({ sourceId: RAW, label: 'مانجا سوات' })).toBe('مانجا سوات');
+  expect(say({ sourceId: RAW })).not.toMatch(/eu\.|#|\d{6}/); expect(say({})).toBeNull();
+});
+it('a friend on an older build who sends the id is still shown by name; video server names stay as they are', async () => {
+  const { sourceName } = await import('./together.js');
+  expect(sourceName(RAW)).not.toMatch(/eu\.|#|\d{6}/); expect(sourceName('KWM')).toBe('KWM'); expect(sourceName(null)).toBeNull();
+});

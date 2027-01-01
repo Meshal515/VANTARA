@@ -20,6 +20,7 @@ import { ACTION_ICON, shortTitle, toPeople } from './messages/bits.js';
 import { countLabel } from './plural.js';
 import { mediaKind, resolveArt } from '../lib/together/art.js';
 import { tagWork } from '../lib/removed-works.js';
+import { displayName } from './works.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -53,6 +54,9 @@ export function mediaFromRoom(info) {
   return { kind: m.kind, key: m.key, label: m.label, seriesRef: prefix, title, episode: Number.isFinite(n) ? n : null, ...(season ? { season, format: 'series' } : {}) };
 }
 
+/** اسم مصدر الصديق كما يُقرأ: نسخة أقدم ترسل معرّف الإضافة الداخلي. اسم سيرفر الفيديو يبقى كما هو. */
+export const sourceName = (source) => (source ? displayName(source, null) : null);
+
 export function kindLabel(media, mode) {
   const reading = media?.kind === 'manga';
   const verb = reading ? 'قراءة معًا' : 'مشاهدة معًا';
@@ -80,7 +84,7 @@ export const LEFT_GRACE_MS = 8000;
 export function statusToast(msg, kind = 'anime') {
   const name = msg?.name || 'صديق';
   if (msg?.state === 'playing') return kind === 'manga' ? `${name} بدأ القراءة` : `اشتغل الفيديو عند ${name}`;
-  if (msg?.state === 'failed') return `تعذّر تشغيل السيرفر عند ${name}${msg.source ? ` (${msg.source})` : ''}`;
+  if (msg?.state === 'failed') return `تعذّر تشغيل السيرفر عند ${name}${msg.source ? ` (${sourceName(msg.source)})` : ''}`;
   if (msg?.state === 'ready') return `${name} جاهز`;
   return null;
 }
@@ -594,7 +598,7 @@ export function createTogether(deps) {
           who.append(face);
           const names = el('div', 'tg-row-names');
           names.append(el('b', null, r.userId === s.room.me ? 'أنت' : r.name));
-          const line = [stateLabel(r.state, media?.kind), r.source].filter(Boolean).join(' · ');
+          const line = [stateLabel(r.state, media?.kind), sourceName(r.source)].filter(Boolean).join(' · ');
           names.append(el('span', `tg-row-state is-${r.state}`, line));
           who.append(names);
           const where = el('div', 'tg-row-where');
