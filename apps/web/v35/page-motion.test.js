@@ -557,3 +557,25 @@ it('تُقرأ حالة حركات الصفحة المغادرة دفعة واح
   finishPageMotion();
   expect(events).toEqual(['read', 'read', 1, 2]);
 });
+
+it('لا تزاحم بيانات العمل آخر إطار للدخول وتبقى المقاطعة فورية', async () => {
+  vi.useFakeTimers();
+  try {
+    for (const interrupt of [false, true]) {
+      const p = page(), paint = vi.fn();
+      pageIn(p, { doc: doc() });
+      afterMotion(p, paint);
+      p.anims[0].onfinish({ type: 'finish' });
+      await Promise.resolve();
+      expect(paint).not.toHaveBeenCalled();
+      if (interrupt) {
+        finishPageMotion();
+        await Promise.resolve();
+        expect(paint).toHaveBeenCalledOnce();
+      }
+      await vi.runAllTimersAsync();
+      expect(paint).toHaveBeenCalledOnce();
+      expect(p.classes.has('page-in')).toBe(false);
+    }
+  } finally { vi.useRealTimers(); }
+});

@@ -114,7 +114,13 @@ function track(page, animations, restore, gate = null, later = null, begin = nul
     guard = setTimeout(stop, animations.length ? MS + 150 : MS);
     if (!animations.length) return;
     // لا `finished`: WebView 113 وأقدم يُبقي للأبد كل حركة أُلغيت بعد طلبه، ومعها صفحتها والقشرة كلها
-    animations[0].onfinish = stop;
+    animations[0].onfinish = (event) => {
+      // finish يصل قبل تسليم آخر إطار للرسم. فكّ الطابور هنا كان يرسم الفصول والحلقات
+      // ويقيس الصفحة كلها داخل هذا الإطار. نبقيها على قيمتها النهائية حتى المهمة التالية.
+      if (event?.type !== 'finish' || !page.classList.contains('page-in') || !waiters.has(page)) return stop();
+      clearTimeout(guard);
+      guard = setTimeout(stop, 0);
+    };
     animations[0].oncancel = stop;
   };
   const quiet = whenQuiet(gate, limit);
