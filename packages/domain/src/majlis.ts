@@ -1,10 +1,9 @@
 /**
  * المجلس: من يرى ما يُرسَل بين الأصدقاء.
  *
- * لا رسائل خاصة في VANTARA. الفريم أو التوصية لشخص تصله هو (إشعارًا)، وتظهر
- * في المجلس لبقية الأصدقاء: «مشعل أرسل إلى عبد الرحمن». والمرسل يختار من
- * يُخفيها عنه، فلا يراها المُخفى عنه أبدًا — ولا حتى في سجل الفروقات، لأن
- * الإخفاء يُطبَّق عند السحب لا في الواجهة.
+ * الفريم أو التوصية لشخص له ولمرسله وحدهما (قرار المالك، 30 ديسمبر 2026)، وما بلا مستلم للمجلس كله. والمرسل
+ * يختار من يُخفيه عنه، فلا يراه المُخفى عنه أبدًا — ولا حتى في سجل الفروقات، لأن الإخفاء يُطبَّق عند السحب لا
+ * في الواجهة. والمحادثات الخاصة والمجموعات في services/sync-worker/src/conversations.ts.
  *
  * و«الجميع» يعني كل الأصدقاء إلا المرسل ومن أُخفيت عنه.
  */
@@ -62,7 +61,7 @@ export function hiddenToken(userId: string): string {
  */
 export const MAJLIS_REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👏'] as const;
 export type MajlisReaction = string;
-export const MAJLIS_TARGETS = ['frame', 'rec', 'activity'] as const;
+export const MAJLIS_TARGETS = ['msg', 'frame', 'rec', 'activity'] as const;
 export type MajlisTarget = (typeof MAJLIS_TARGETS)[number];
 
 const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\p{Emoji_Modifier}|\u200D(?:\p{Extended_Pictographic})\uFE0F?|\u20E3)*$/u;

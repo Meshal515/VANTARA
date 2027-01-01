@@ -162,7 +162,8 @@ type Kind = 'public' | 'self' | 'secret' | 'owner' | 'gone' | 'prefix';
 const CLASS: Record<Kind, string[]> = {
   public: Object.keys(PUBLIC),
   self: [
-    '/v1/accounts/delete/commit', '/v1/accounts/restore', '/v1/cinema/overviews', '/v1/collections', '/v1/device/logout', '/v1/devices',
+    '/v1/accounts/delete/commit', '/v1/accounts/restore', '/v1/cinema/overviews', '/v1/collections', '/v1/conversations/media', '/v1/conversations/media/',
+    '/v1/conversations/vault', '/v1/conversations/vault/pair', '/v1/conversations/vault/pair/open', '/v1/conversations/vault/pin', '/v1/conversations/vault/pin/open', '/v1/device/logout', '/v1/devices',
     '/v1/diag/sources', '/v1/insights/', '/v1/insights/hide', '/v1/latest/backup', '/v1/latest/backup/events', '/v1/latest/collector-policy',
     '/v1/latest/signals', '/v1/media', '/v1/ops', '/v1/presence', '/v1/privacy/capabilities', '/v1/progress/pending', '/v1/pulse',
     '/v1/ratings/avg', '/v1/server/adopt', '/v1/source-latest', '/v1/source-latest/claim', '/v1/stats/',
@@ -184,6 +185,7 @@ const METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
 const PROVES_ITSELF = '/v1/admin/prove-owner';
 const ASKS_ITSELF = '/v1/account/password';
 const SECRET_TEXT = 'علامة-خاصة-بالعضو-الآخر';
+const MATRIX_MEDIA = '00000000-0000-4000-8000-00000000abcd';
 
 /** كل نص مسار في كود الخادم، بأي صيغة كُتب (مقارنة، قائمة، ثابت)، لا المقارنات المباشرة وحدها. */
 function pathsInSource(): string[] {
@@ -243,6 +245,14 @@ async function matrixWorld() {
   seed('INSERT INTO rafiq_conversations (id, user_id, summary, created_at, updated_at) VALUES (?, ?, ?, 1, 1)', 'conv-1', otherId, SECRET_TEXT);
   seed("INSERT INTO rafiq_messages (id, conversation_id, user_id, role, content, created_at) VALUES ('msg-1', 'conv-1', ?, 'user', ?, 1)", otherId, SECRET_TEXT);
   seed('INSERT INTO notifications (id, user_id, kind, body, created_at, rev) VALUES (?, ?, ?, ?, ?, 1)', 'note-1', otherId, 'MESSAGE', SECRET_TEXT, Date.now());
+  // محادثة خاصة بين العضو الآخر وثالث، وخزنة مفتاحه: لا يراهما عضو ولا مالك من أي مسار
+  const third = await person('third_mx');
+  seed("INSERT INTO conversations (id, kind, created_at, members_rev, rev) VALUES ('dm:mx', 'direct', 1, 1, 1)");
+  for (const who of [otherId, third]) seed("INSERT INTO conversation_members (conv_id, user_id, joined_at, since_rev, rev) VALUES ('dm:mx', ?, 1, 1, 1)", who);
+  seed("INSERT INTO conversation_messages (id, conv_id, sender_id, kind, box, media_id, created_at, born_rev, rev) VALUES ('mx-private-message', 'dm:mx', ?, 'sealed', ?, ?, 1, 1, 1)", otherId, SECRET_TEXT, MATRIX_MEDIA);
+  seed("INSERT INTO conversation_media (id, conv_id, owner_id, size, data, created_at) VALUES (?, 'dm:mx', ?, 3, ?, 1)", MATRIX_MEDIA, otherId, btoa('mx-private-file'));
+  seed("INSERT INTO conversation_keys (conv_id, key_id, by_user, sealed, born_rev, rev) VALUES ('dm:mx', 'k', ?, ?, 1, 1)", otherId, SECRET_TEXT);
+  for (const kind of ['pin', 'pair']) seed('INSERT INTO message_vaults (user_id, kind, salt, rounds, vault, proof, created_at) VALUES (?, ?, ?, 600000, ?, ?, 1)', otherId, kind, SECRET_TEXT, SECRET_TEXT, SECRET_TEXT);
   const heal = db.prepare("UPDATE trusted_devices SET revoked_at = CASE WHEN device_id = 'revoked-device-0001' THEN 1 ELSE NULL END, owner_proof_due = CASE WHEN device_id = 'owner-second-00001' THEN 1 END");
   // المالك عليه كلمة مرور لم يثبتها جهازه الثاني
   const password = db.prepare("INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at) VALUES (?, 'x', 'x', 1, 0, 0, 1)");
@@ -261,7 +271,7 @@ async function matrixWorld() {
     return out.sort().join('\n');
   };
   const body = { userId: otherId, ownerUserId: otherId, trustedUserId: otherId, targetUserId: otherId, to: otherId, user: otherId, id: 'conv-1', conversationId: 'conv-1', action: 'set', pin: '1357', password: 'matrix-password-1', mode: 'manga-local', name: 'اسم', ids: ['note-1'], invite: '*', ref: 'x', eventId: 'x', requestId: 'x', decision: 'approve' };
-  const target = (path: string) => (path === '/v1/stats/' || path === '/v1/insights/' ? `${path}${otherId}` : path === '/v1/media/' ? `${path}${'a'.repeat(64)}` : `${path}?user=${otherId}&userId=${otherId}&id=conv-1&conversation=conv-1&cursor=0`);
+  const target = (path: string) => (path === '/v1/stats/' || path === '/v1/insights/' ? `${path}${otherId}` : path === '/v1/media/' ? `${path}${'a'.repeat(64)}` : path === '/v1/conversations/media/' ? `${path}${MATRIX_MEDIA}` : path === '/v1/conversations/media' ? `${path}?conv=dm:mx` : `${path}?user=${otherId}&userId=${otherId}&id=conv-1&conversation=conv-1&cursor=0`);
   return { env, db, send, tokens, reset, othersRows, body, target };
 }
 
@@ -292,7 +302,7 @@ describe('المصفوفة: كل مسار مصنّف، وكل دور يأخذ ح
           };
           const say = (who: string, out: { status: number; text: string }) => wrong.push(`${method} ${path} (${kind}، ${who}) → ${out.status} ${out.text.slice(0, 80)}`);
           const member = await as('member');
-          if (member.text.includes(SECRET_TEXT)) say('عضو يرى بيانات غيره', member);
+          if (member.text.includes(SECRET_TEXT) || member.text.includes('mx-private')) say('عضو يرى بيانات غيره', member);
           if (member.status >= 500 && member.status !== 503) say('عضو: انهيار', member);
           if (kind === 'owner' && ok(member.status)) say('عضو', member);
           if (kind === 'gone' && ok(member.status)) say('متقاعد', member);
@@ -305,7 +315,7 @@ describe('المصفوفة: كل مسار مصنّف، وكل دور يأخذ ح
           if ((path === PROVES_ITSELF || path === ASKS_ITSELF) && ok(limited.status)) say('مالك، جهاز لم يثبت', limited);
           const admin = await as('ownerAdmin');
           if (kind === 'owner' && (admin.status === 401 || admin.status === 403) && path !== PROVES_ITSELF) say('مالك إداري', admin);
-          if (admin.text.includes(SECRET_TEXT)) say('مالك يرى بيانات عضو الخاصة', admin);
+          if (admin.text.includes(SECRET_TEXT) || admin.text.includes('mx-private')) say('مالك يرى بيانات عضو الخاصة', admin);
           const old = await as('member', { 'x-vantara-version': '0.0.100', 'x-vantara-platform': 'android', 'x-vantara-channel': 'stable' });
           // /v1/device/ مفتوح للنسخ القديمة: خروج من الأجهزة يُنقص الصلاحية ولا يزيدها
           if ((kind === 'owner' || kind === 'secret') && !path.startsWith('/v1/device/') && ok(old.status)) say('عميل قديم', old);

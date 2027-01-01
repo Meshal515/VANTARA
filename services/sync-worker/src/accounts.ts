@@ -17,6 +17,7 @@
  *               وصف الهوية نفسه (نفس الـUUID) يبقى شاهد قبر يصل كل جهاز.
  */
 
+import { CONVERSATION_PERSONAL, CONVERSATION_WIPE, PROMOTE_OWNER } from './conversations.ts';
 import { commitAtNextRevision } from './index.ts';
 import type { D1PreparedStatement, Env } from './types.ts';
 
@@ -315,6 +316,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['view_privacy', 'user_id'], ['privacy_state', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['account_claims', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'], ['security_events', 'user_id'],
   ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_backup_counts', 'user_id'], ['latest_signals', 'sender_id'],
   ['membership_requests', 'user_id'],
+  ...CONVERSATION_PERSONAL,
 ];
 
 /**
@@ -332,7 +334,9 @@ const DEPENDENT: ReadonlyArray<string> = [
   "DELETE FROM majlis_receipts WHERE target_kind = 'frame' AND target_id IN (SELECT id FROM frames WHERE from_id = ?)",
   "DELETE FROM majlis_receipts WHERE target_kind = 'rec' AND target_id IN (SELECT id FROM recommendations WHERE from_id = ?)",
   "DELETE FROM majlis_receipts WHERE target_kind = 'activity' AND target_id IN (SELECT id FROM activity WHERE actor_id = ?)",
+  "DELETE FROM majlis_reactions WHERE target_kind = 'msg' AND target_id IN (SELECT id FROM majlis_messages WHERE sender_id = ?)",
   "DELETE FROM majlis_message_receipts WHERE message_id IN (SELECT id FROM majlis_messages WHERE sender_id = ?)",
+  ...CONVERSATION_WIPE,
 ];
 
 /** إشارات بلا ملكية: تُفرّغ ولا يُمسح صاحبها (رسالة غيره حذفها هو، اسم المجلس، صفحة ترجمة مشتركة). */
@@ -365,6 +369,7 @@ export async function purgeAccount(env: Env, now: number, userId: string): Promi
         WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after <= ?`,
     ).bind(now, now + DELETED_RESWEEP_AFTER_MS, rev, userId, now),
     ...wipeStatements(env, userId, gone),
+    env.DB.prepare(PROMOTE_OWNER).bind(rev),
   ]);
   return (await lifecycleOf(env, userId))?.lifecycle === 'DELETED';
 }
