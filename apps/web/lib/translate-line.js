@@ -898,8 +898,10 @@ export function createPageLine({
     const unread = waiting('quick');
     const nearUnread = unread.filter((w) => paceOf(w) === null);
     if (nearUnread.some((w) => nearest(w) <= REFILL)) filling = true;
-    else if (!nearUnread.length && ![...pages.values()].some((p) => p.step !== 'work' && !shownSaved(p) && aheadOf(p) <= AHEAD)) filling = false;
-    const mayRead = (w) => { const pace = paceOf(w); return pace === null ? filling || nearest(w) <= REFILL : rested(pace) && !(pace === 'job' && warm && busy.quick); };
+    // صفحة قرب القارئ صورتها في الطريق: المجهَّزة في الخلفية لا تسبقها إلى القراءة بفارق لحظة بين صورتين
+    const coming = [...pages.values()].some((p) => p.step !== 'work' && !shownSaved(p) && aheadOf(p) <= AHEAD);
+    if (!nearUnread.length && !coming) filling = false;
+    const mayRead = (w) => { const pace = paceOf(w); return pace === null ? filling || nearest(w) <= REFILL : rested(pace) && !(pace === 'job' && (coming || (warm && busy.quick))); };
     while (busy.quick < quickParallel) {
       const work = best(waiting('quick').filter(mayRead), penalty);
       if (!work) break;

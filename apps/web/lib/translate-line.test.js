@@ -181,6 +181,17 @@ describe('the order follows the reader', () => {
     expect(line.size().pages).toBe(0);
   });
 
+  it('a page prepared ahead whose picture arrives first still lets the page in front of you be read first', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    device.quick = () => tick(10);
+    const slow = (i) => async () => { await tick(60); return `${FILE}/c1/${i}.jpg`; };
+    const job = [0, 1].map((i) => page(line, i, { chapter: 'c9', via: 'job' }));
+    const mine = [0, 1].map((i) => page(line, i, { load: slow(i) }));
+    expect(await until(() => [...job, ...mine].every((s) => s.final || s.text), 5000)).toBe(true);
+    expect(calls.quick.map((p) => p.match(/\/(c\d)\//)[1])).toEqual(['c1', 'c1', 'c9', 'c9']);
+  });
+
   it('pages prepared ahead wait for the reader, and the same page wanted by both is translated once', async () => {
     const line = newLine();
     line.focus('c1', 0);
