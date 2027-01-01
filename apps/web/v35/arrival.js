@@ -136,9 +136,18 @@ function pump(page, q) {
   if (coming.has(page) || (arriving(page) && !motionActive(page))) return void frame(() => pump(page, q));
   if (motionActive(page)) return void afterMotion(page, () => pump(page, q));
   for (const fn of q.now.splice(0)) attempt(fn);
-  spare(function next() {
+  // requestIdleCallback قد يأتي أثناء التمرير بمهلة أقل من مللي ثانية. نتركها للإصبع
+  // ونحاول في الشريحة التالية، دون تجويع الطابور إن بقي الجهاز مشغولًا.
+  let skipped = 0;
+  spare(function next(deadline) {
     if (arriving(page)) return pump(page, q);
     for (const fn of q.now.splice(0)) attempt(fn);
+    // وما انتهت مهلته (400ms والجهاز مشغول) يُنفَّذ الآن: تأجيله ثلاثًا كان يضيف 1.2 ثانية لكل قطعة
+    if (q.calm.length && !deadline?.didTimeout && deadline?.timeRemaining?.() < 5 && skipped < 3) {
+      skipped++;
+      return spare(next);
+    }
+    skipped = 0;
     const fn = q.calm.shift();
     if (fn) attempt(fn);
     if (q.calm.length || q.now.length) spare(next); else queues.delete(page);

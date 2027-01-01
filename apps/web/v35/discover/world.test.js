@@ -42,6 +42,25 @@ beforeEach(() => {
 });
 
 describe('«اكتشف» الواحد', () => {
+  it('شريط الصور للكمبيوتر فقط حتى بعد تدوير الجوال، ويزول مستمعه مع الصفحة', async () => {
+    const mq = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal('matchMedia', () => mq);
+    try {
+      const { world, root } = setup();
+      world.show();
+      const film = () => root.querySelectorAll('.dw-film img').length;
+      await vi.waitFor(() => expect(root.querySelector('.dw-text')).toBeTruthy());
+      expect(film()).toBe(0);
+      const change = mq.addEventListener.mock.calls.find(([name]) => name === 'change')[1];
+      mq.matches = true; change();
+      expect(film()).toBeGreaterThan(0);
+      mq.matches = false; change();
+      expect(film()).toBe(0);
+      world.destroy();
+      expect(mq.removeEventListener).toHaveBeenCalledWith('change', change);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('المحفوظ يرسم الصفحة فورًا، وتبديل العالم يبدّل المشهد والمقاطع في الصفحة نفسها', async () => {
     const { world, root, page } = setup();
     world.show();
@@ -399,4 +418,72 @@ it('قائمة تعذّرت صفحتها الأولى: الإعادة تطلب �
     await vi.waitFor(() => expect(page.querySelectorAll('.dw-grid [data-ref]').length).toBeGreaterThan(3));
     expect(asked).toEqual([1, 1]);
   } finally { net.browse = async () => ({ items: [], hasNext: false }); s.world.destroy(); }
+});
+
+it('أول عمل في كل عالم آخر صورته مطلوبة قبل أن يُضغط عالمه، على الجوال كذلك', async () => {
+  const asked = new Set(), Real = globalThis.Image;
+  globalThis.Image = class extends Real { set src(v) { asked.add(v); super.src = v; } get src() { return super.src; } };
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  // روابط لم يطلبها اختبار قبله: المطلوب مرة لا يُطلب ثانية
+  const feed = JSON.parse(localStorage.getItem('vantara.discover.feed.v1'));
+  for (const items of Object.values(feed)) if (Array.isArray(items)) for (const x of items) { if (x.wide) x.wide = `https://img.test/w/${x.ref}`; x.cover = `https://img.test/c/${x.ref}`; }
+  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify(feed));
+  try {
+    localStorage.setItem('vantara.discover.world.v1', 'manga'); // عالم وحده: «الكل» يخلط الأنواع فيحمّلها أصلًا
+    const { world, root } = setup();
+    world.show();
+    await vi.waitFor(() => expect(root.querySelector('.dw-text')).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 60));
+    const before = new Set(asked);
+    for (const k of ['cinema', 'anime']) {
+      root.querySelector(`.dw-worlds [data-v=${k}]`).click();
+      const scene = root.querySelector('.dw-scene');
+      await vi.waitFor(() => expect(scene.dataset.kind).toBe(k));
+      const ref = [...scene.querySelectorAll('.dw-text')].find((n) => !n.inert)?.dataset.ref;
+      const srcs = [...scene.querySelectorAll('.dw-shot img')].map((n) => n.getAttribute('src'));
+      expect(ref, k).toBeTruthy();
+      expect(srcs.some((src) => before.has(src)), `${k}: ${srcs.join()}`).toBe(true);
+    }
+    world.destroy();
+  } finally { globalThis.Image = Real; vi.unstubAllGlobals(); }
+});
+
+it('صورة لم تصل بعد: طبقتها منتظرة لا سوداء، وتزول العلامة حين تصل', async () => {
+  const { world, root } = setup();
+  world.show();
+  const scene = root.querySelector('.dw-scene');
+  await vi.waitFor(() => expect(scene.querySelectorAll('.dw-shot').length).toBeGreaterThan(0));
+  const shot = scene.querySelector('.dw-shot'), pic = shot.querySelector('.dw-full, .dw-book');
+  expect(shot.classList.contains('is-waiting')).toBe(true);
+  Object.defineProperty(pic, 'naturalWidth', { value: 320 });
+  pic.dispatchEvent(new Event('load'));
+  await vi.waitFor(() => expect(shot.classList.contains('is-waiting')).toBe(false));
+  world.destroy();
+});
+
+it('لا يُسلّم أزرار اكتشف للعمل التالي قبل فك صورته ولا تبقى طبقة زائدة بعد تبديل العالم', async () => {
+  const feed = JSON.parse(localStorage.getItem('vantara.discover.feed.v1'));
+  for (const items of [feed.aTrend, feed.mTrend, feed.movies]) for (const x of items) x.wide = 'data:,' + x.kind;
+  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify(feed));
+  const { world, root } = setup();
+  world.show();
+  const scene = root.querySelector('.dw-scene');
+  await vi.waitFor(() => expect(scene.querySelectorAll('.dw-shot')).toHaveLength(3));
+  const before = scene.dataset.kind;
+  const pics = [...scene.querySelectorAll('.dw-shot img.dw-book, .dw-shot img.dw-full')];
+  const key = new Event('keydown');
+  key.key = 'ArrowLeft';
+  scene.dispatchEvent(key);
+  await Promise.resolve();
+  expect(scene.dataset.kind).toBe(before);
+  for (const pic of pics) {
+    Object.defineProperty(pic, 'naturalWidth', { value: 320 });
+    pic.dispatchEvent(new Event('load'));
+  }
+  await vi.waitFor(() => expect(scene.dataset.kind).not.toBe(before));
+  root.querySelector('.dw-worlds [data-v=manga]').click();
+  await vi.waitFor(() => expect(scene.dataset.kind).toBe('manga'));
+  expect(scene.querySelector('.dw-btn--go').getAttribute('aria-label')).toBe('اقرأ');
+  expect(scene.querySelectorAll('.dw-shot').length).toBeLessThanOrEqual(3);
+  world.destroy();
 });

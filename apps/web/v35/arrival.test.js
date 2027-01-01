@@ -138,3 +138,16 @@ it('بنر يتبدّل وحده: المدة من لحظة رجوعك إليه،
     expect([turn.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0]);
   } finally { vi.useRealTimers(); }
 });
+
+it('لا تُبنى صفوف إضافية في مهلة فراغ لا تكفي أثناء التمرير، ولا تتعطل بلا نهاية', () => {
+  const page = pageOf('active'), log = [];
+  whenArrived(page, () => log.push('صف'), { calm: true });
+  idles.shift()({ timeRemaining: () => 1, didTimeout: false });
+  expect(log).toEqual([]);
+  idles.shift()({ timeRemaining: () => 12, didTimeout: false });
+  expect(log).toEqual(['صف']);
+  whenArrived(page, () => log.push('آخر'), { calm: true });
+  // مهلته انتهت والجهاز مشغول: يُنفَّذ من أول مرة
+  idles.shift()({ timeRemaining: () => 0, didTimeout: true });
+  expect(log).toEqual(['صف', 'آخر']);
+});

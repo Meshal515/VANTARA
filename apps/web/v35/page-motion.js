@@ -52,6 +52,7 @@ export function afterMotion(page, fn) {
   waiters.set(page, list);
 }
 export function finishPageMotion() {
+  settling?.cancel();
   settling = null; // ما يبدأ بعد المقاطعة ينتظر هدوءه هو
   for (const stop of [...running]) stop();
 }
@@ -113,7 +114,13 @@ function track(page, animations, restore, gate = null, later = null, begin = nul
     guard = setTimeout(stop, animations.length ? MS + 150 : MS);
     if (!animations.length) return;
     // لا `finished`: WebView 113 وأقدم يُبقي للأبد كل حركة أُلغيت بعد طلبه، ومعها صفحتها والقشرة كلها
-    animations[0].onfinish = stop;
+    animations[0].onfinish = (event) => {
+      // finish يصل قبل تسليم آخر إطار للرسم. فكّ الطابور هنا كان يرسم الفصول والحلقات
+      // ويقيس الصفحة كلها داخل هذا الإطار. نبقيها على قيمتها النهائية حتى المهمة التالية.
+      if (event?.type !== 'finish' || !page.classList.contains('page-in') || !waiters.has(page)) return stop();
+      clearTimeout(guard);
+      guard = setTimeout(stop, 0);
+    };
     animations[0].oncancel = stop;
   };
   const quiet = whenQuiet(gate, limit);
@@ -137,21 +144,33 @@ let settling = null;
 function whenQuiet(gate, limit = SETTLE_MS) {
   const raf = globalThis.requestAnimationFrame;
   if (typeof raf !== 'function' || globalThis.document?.hidden) return gate;
-  if (settling) return settling;
+  if (settling) return settling.promise;
+  // رجوع فوري أو انتقال آخر يلغي فحص الإطارات السابق، حتى لو لم تفتح البوابة بعد.
+  let cancelled = false, finish;
+  const wait = { cancel() { cancelled = true; finish?.(); } };
   const quiet = () => new Promise((done) => {
-    let last = 0, n = 0;
-    const late = setTimeout(done, limit), t0 = performance.now();
-    const tick = (now) => {
-      const on = last && now - last <= ON_TIME;
-      last = now; n += 1;
-      if ((n > 2 && on) || performance.now() - t0 > limit) { clearTimeout(late); return done(); }
-      raf(tick);
+    if (cancelled) return done();
+    let last = null, frame;
+    const t0 = performance.now();
+    finish = () => {
+      clearTimeout(late);
+      globalThis.cancelAnimationFrame?.(frame);
+      finish = null;
+      done();
     };
-    raf(tick);
+    const late = setTimeout(finish, limit);
+    const tick = (now) => {
+      if (!finish) return;
+      if ((last !== null && now > last && now - last <= ON_TIME) || performance.now() - t0 > limit) return finish();
+      last = now;
+      frame = raf(tick);
+    };
+    frame = raf(tick);
   });
   const mine = Promise.resolve(gate).then(quiet, quiet);
-  settling = mine;
-  void mine.then(() => { if (settling === mine) settling = null; });
+  wait.promise = mine;
+  settling = wait;
+  void mine.then(() => { if (settling === wait) settling = null; });
   return mine;
 }
 
@@ -342,7 +361,7 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
   // الصفحة المغادرة تبقى بموضعها المرئي: نافذة ثابتة بحجم الشاشة يُعوَّض فيها تمرير الجذر الذي يعود للداخلة.
   // بلا transform ولا contain عليها، فأشرطتها الثابتة تبقى على الشاشة كما هي دون أي تثبيت يدوي.
   Object.assign(page.style, { position:'fixed', top: `${finalTop}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${boxHeight}px`, minHeight: '0', overflow: 'hidden' });
-  page.scrollTop = targetScroll;
+  if (offset) page.scrollTop = targetScroll;
   // الفتح: ستاره بدأ مع اللمسة، أو يبدأ الآن والجديدة تُبنى (لا مع انتهاء بنائها). وبلا انتظار (لا إطارات) يبدآن معًا كما كانا
   const ahead = back || still ? null : takeLead(page) ?? (typeof globalThis.requestAnimationFrame === 'function' && !doc?.hidden ? startLead(page, r, visual?.cover ?? 0) && takeLead(page) : null);
   const veil = ahead?.veil ?? curtain(page, r);
@@ -358,12 +377,17 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
     a.onfinish = () => stop?.();
   } : null;
   track(page, animations, () => {
-    veil?.remove();
-    page.classList.remove('page-out', 'page-over'); restore(); page.scrollTop = previousScroll;
-    baked();
     // ما أوقفناه وما زال متوقفًا وحده يكمل: حركة ألغاها CSS أثناء المغادرة (هيكل انتهى انتظاره) تصير idle، وتشغيلها من جديد
     // كان يحييها بلا نهاية على عنصر يُحذف، فتبقى صفحة العمل كلها في الذاكرة
-    for (const a of frozen) if (a.playState === 'paused' && a.effect?.target?.isConnected) a.play();
+    // قراءة playState لحركة CSS بعد إخفاء الصفحة أو تشغيل جارتها قد تفرض حساب الأسلوب مجددًا.
+    const resume = frozen.filter((a) => a.effect?.target?.isConnected && a.playState === 'paused');
+    // لا نُجبر المتصفح على تخطيط الصفحة بعد إخفائها. نستعيد التمرير وهي لا تزال ثابتة.
+    if (offset) page.scrollTop = previousScroll;
+    // تُشغَّل قبل الإخفاء: ما يلغيه CSS بعده يبقى ملغى. تشغيلها بعده يحييها على صفحة تُحذف إن قرأ أحد التخطيط بينهما
+    for (const a of resume) a.play();
+    veil?.remove();
+    page.classList.remove('page-out', 'page-over'); restore();
+    baked();
   }, gate, null, finish, back ? BACK_MS : SETTLE_MS);
 }
 /**

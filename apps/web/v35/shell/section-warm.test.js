@@ -37,3 +37,41 @@ it('والإصبع يمرر لا يُجهَّز شيء: ينتظر حتى يهد
   expect(fn).toHaveBeenCalledOnce();
   vi.useRealTimers();
 });
+
+it('لا يوقظ الصورة بعد أن نام قسمها، ولا يعيد قياس الصفوف أثناء التبديل', () => {
+  const measure = vi.fn(() => ({ top: 0 }));
+  const view = { isConnected: true, hidden: true, children: [], classList: { contains: () => false }, getBoundingClientRect: measure };
+  const ctx = { layers: { moving: false } };
+  const switcher = createSectionSwitcher(ctx);
+  switcher.warmFirstScreen(view);
+  ctx.layers.moving = true;
+  view.hidden = false;
+  switcher.warmFirstScreen(view);
+  expect(measure).not.toHaveBeenCalled();
+});
+
+it('الغلاف الكسول المنتظر يُقاس مرة واحدة وتصل صورته', () => {
+  vi.stubGlobal('innerWidth', 390); vi.stubGlobal('innerHeight', 800);
+  const asked = [], first = row(0, asked);
+  const view = { children: [first], getBoundingClientRect: () => ({ top: 0, left: 0 }) };
+  const go = vi.fn();
+  createSectionSwitcher({ nearWaiters: new Map([[first.img, go]]) }).warmFirstScreen(view);
+  expect(first.img.loading).toBe('eager');
+  expect(go).toHaveBeenCalledOnce();
+  expect(asked).toEqual([0]);
+});
+
+it('لا يبني أقسامًا خلف شاشة مقفلة ويستأنف مرة واحدة عند العودة', () => {
+  const doc = new EventTarget();
+  doc.hidden = true;
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('requestIdleCallback', (fn) => fn());
+  const start = vi.fn();
+  const { idle } = createSectionSwitcher({ listen: (target, type, fn, options) => target.addEventListener?.(type, fn, options) });
+  idle(start);
+  expect(start).not.toHaveBeenCalled();
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  doc.dispatchEvent(new Event('visibilitychange'));
+  expect(start).toHaveBeenCalledOnce();
+});

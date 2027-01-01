@@ -232,13 +232,17 @@ export function createDiscoverWorld(ctx) {
   }
 
   // ───── الرسم ─────
+  /** قسم لم تصل قائمته: بنره من بقية أعماله، ولا يبقى فيه عمل القسم الذي قبله (المالك: فيلم في بنر «مانجا»). */
+  function heroOf(w) {
+    const shows = (list) => oncePerShow(list.filter((x) => x.kind === 'manga' || x.wide)).slice(0, 7), top = shows(w.hero);
+    return top.length ? top : shows(w.pool);
+  }
   function paintBody({ turning = false, dir = 1 } = {}) {
-    const w = worldOf(feed, world);
-    // قسم لم تصل قائمته: بنره من بقية أعماله، ولا يبقى فيه عمل القسم الذي قبله (المالك: فيلم في بنر «مانجا»)
-    const shows = (list) => oncePerShow(list.filter((x) => x.kind === 'manga' || x.wide)).slice(0, 7);
-    const hero = shows(w.hero).length ? shows(w.hero) : shows(w.pool);
+    const w = worldOf(feed, world), hero = heroOf(w);
     scene.host.hidden = !hero.length;
     if (hero.length) scene.set(hero, dir);
+    // أول عمل في كل عالم آخر: صورته تُطلب الآن، فلا يدخل اسمه قبلها على شبكة بطيئة (كان شريط الكمبيوتر يحمّلها على الجوال كذلك)
+    whenStill(q('discover'), () => { for (const [k] of WORLDS) if (k !== world) scene.warm(heroOf(worldOf(feed, k))[0]); });
     // تحديثات الجهاز تدخل في التوقيع: وصلت بعد الرسم الأول فتُرسم في مكانها (refreshNews)، لا تغيب حتى فتح آخر
     const own = ctx.updates(world);
     const sig = `${world}|${feed?.at ?? 0}|${own.map((x) => `${x.ref}#${x.unit}`).join()}`;
@@ -375,6 +379,6 @@ export function createDiscoverWorld(ctx) {
     pick: (w) => pick.open(w ?? world, { now: true }),
     open,
     state: () => ({ world }),
-    destroy() { offDepth?.(); browse.destroy(); summit.destroy(); },
+    destroy() { offDepth?.(); scene.destroy(); browse.destroy(); summit.destroy(); },
   };
 }

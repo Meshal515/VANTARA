@@ -303,3 +303,15 @@ describe('الوصل لا يُظهر ما أخفاه أسلوبه', () => {
     expect(of(dim)[0].keys.map((k) => k.opacity)).toEqual([0, 0.5]);
   });
 });
+
+it('وصول بيانات البطاقة لا يوقظ حركات الأقسام النائمة لقراءة شفافيتها', () => {
+  host().append(...html(card('a')));
+  const b = host().firstElementChild;
+  b._opacity = 0.4;
+  host().getAnimations = vi.fn(() => [{ effect: { target: b } }]);
+  document.getAnimations = vi.fn(() => []);
+  weave(host(), () => b.replaceWith(...html(card('a'))));
+  expect(document.getAnimations).not.toHaveBeenCalled();
+  expect(host().getAnimations).toHaveBeenCalledWith({ subtree: true });
+  expect(of(host().firstElementChild)[0].keys[0]).toEqual({ opacity: 0.4 });
+});

@@ -20,6 +20,7 @@ export async function mountDiscover() {
   const list = [work(1, 'cinema'), work(2, 'manga'), work(3, 'cinema')];
   const parts = createParts({ el, glyph, genreAr: (g) => g });
   const scene = createScene({ el, glyph, parts, dice: '', open: () => { seen.opened += 1; }, inList: () => false, toggleList() {}, openPick() {} });
+  seen.destroy = scene.destroy;
   page.append(scene.host);
   scene.set(list);
   const watch = () => {
@@ -47,10 +48,15 @@ export function armDiscover() {
 export function readDiscover() {
   const root = document.querySelector('#discoverStage'), shown = [...root.querySelectorAll('.dw-shot:not(.flow-off)')], texts = [...root.querySelectorAll('.dw-text')].filter((n) => !n.inert);
   const pic = shown[0]?.querySelector('.dw-book, .dw-full'), b = pic?.getBoundingClientRect(), { opened, others, moved, layers } = window.__discover;
-  return { on: texts[0]?.dataset.ref ?? null, opened, others, moved: Number((moved ?? 0).toFixed(3)), layers, shots: shown.length, texts: texts.length, book: Boolean(shown[0]?.classList.contains('is-book')), width: b ? Math.round((b.width / innerWidth) * 100) : 0,
+  const action = root.querySelector('.dw-btn--go'), rect = action?.getBoundingClientRect();
+  const top = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  const face = [...action.querySelectorAll('.dw-face')].filter((n) => Number(getComputedStyle(n).opacity) > 0.95);
+  const label = face.length === 1 && action.contains(top) ? face[0].textContent.trim() : null;
+  return { label, film: root.querySelectorAll('.dw-film img').length, phone: innerWidth < 700,
+    on: texts[0]?.dataset.ref ?? null, opened, others, moved: Number((moved ?? 0).toFixed(3)), layers, shots: shown.length, texts: texts.length, book: Boolean(shown[0]?.classList.contains('is-book')), width: b ? Math.round((b.width / innerWidth) * 100) : 0,
     drawn: Boolean(pic?.naturalWidth), rest: !root.querySelector('.dw-texts').classList.contains('flowing') };
 }
-export function closeDiscover() { document.querySelector('#discoverStage')?.remove(); delete window.__discover; }
+export function closeDiscover() { window.__discover?.destroy(); document.querySelector('#discoverStage')?.remove(); delete window.__discover; }
 
 /** البحث بلا إنترنت: تقول «ما وصلنا» وزرها يُلمس، لا «ما لقينا» كأن العمل غير موجود. الشبكة تعود بعدها كما كانت. */
 export async function searchWithoutNet() {

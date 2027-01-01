@@ -71,7 +71,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     cachedBarHeight = bar?.offsetHeight ?? 0;
     cachedVh = globalThis.innerHeight || window.innerHeight || 800;
   };
-  let queued = false;
+  let queued = false, disposed = false;
   let last = null;
   const still = reduced();
   // عنصر يحرّكه CSS بخط زمني للتمرير (depth.js) لا يُكتب عليه transform: الكتابة من هنا متأخرة إطارًا عن التمرير.
@@ -82,6 +82,8 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   const nodeOf = (l) => (typeof l.node === 'function' ? l.node() : l.node);
   const cssLayers = new Set(layers.filter((l) => scrollDriven(nodeOf(l))));
   const linked = cssBg || cssHead || cssLayers.size > 0;
+  /** CSS يملك العمق كله: لا قيمة تُبنى هنا، وبلا شريط لا عمل مع التمرير أصلًا. */
+  const whole = linked && (!bg || cssBg) && (!head || cssHead) && cssLayers.size === layers.length;
   // ما كُتب على كل عنصر: فوق مدى الطبقة أو تحته لا يتغير شيء، فلا تُبنى قيمة ولا تُكتب
   const wrote = new Map();
   const write = (node, key, style) => {
@@ -93,7 +95,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     if (cachedHeroHeight <= 0) measure();
     const span = Math.max(1, cachedHeroHeight - cachedBarHeight);
     const p = collapseProgress(y, cachedHeroHeight, cachedBarHeight);
-    const f = heroFrame(y, p, { still });
+    const f = heroFrame(y, p, { still: still || whole });
     if (bg && f.bg && !cssBg) write(bg, f.bg, () => ({ transform: f.bg }));
     if (head && !cssHead) write(head, `${f.head}|${f.headOpacity}`, () => ({ ...(f.head && { transform: f.head }), opacity: String(f.headOpacity) }));
     for (const l of layers) {
@@ -108,7 +110,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   const frame = () => {
     queued = false;
     // تبديل الأقسام يعيد الصفحة إلى أعلاها والقسم المغادر ما زال يُرى: بنره يبقى كما هو
-    if (!active() || !hero.isConnected || hero.closest?.('.layering')) return;
+    if (disposed || !hero.isConnected || !active() || hero.closest?.('.layering')) return;
     const { collapsed } = pose(window.scrollY);
     if (collapsed !== last) {
       last = collapsed;
@@ -120,7 +122,11 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     queued = true;
     requestAnimationFrame(frame);
   };
+  /** صفحة مخفية لا يُطلب لها إطار مع كل تمرير، ولا تُقاس حين يتغير حجمها: تُقاس حين تظهر. */
+  const shown = () => !disposed && hero.isConnected && active();
+  const onScroll = () => { if (!(whole && !bar) && shown()) soon(); };
   const onResize = () => {
+    if (!shown()) { cachedHeroHeight = 0; return; }
     measure();
     soon();
   };
@@ -137,12 +143,12 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   if (!linked && layers.length && typeof globalThis.IntersectionObserver === 'function') {
     try { eye = new globalThis.IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) soon(); }); eye.observe(hero); } catch { eye = null; }
   }
-  window.addEventListener('scroll', soon, { passive: true });
+  window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onResize, { passive: true });
-  measure();
   frame();
   const off = () => {
-    window.removeEventListener('scroll', soon);
+    disposed = true;
+    window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onResize);
     ro?.disconnect?.();
     eye?.disconnect?.();

@@ -41,3 +41,16 @@ it('العربي والقصير لا يُمسان', () => {
   const short = box('One Piece');
   expect([clipAll([short]), short.textContent, uncut(short)]).toEqual([0, 'One Piece', null]);
 });
+
+it('عند دوران الشاشة تُستعاد النصوص كلها قبل قياسها مجددًا، فلا يُحسب تخطيط لكل بطاقة', () => {
+  const list = Array.from({ length: 20 }, () => box('Welcome to the Rose Mansion'));
+  clipAll(list);
+  const counts = [];
+  for (const el of list) el.getBoundingClientRect = () => {
+    counts.push(list.filter((n) => n.textContent.endsWith('…')).length);
+    return { top: 0, width: 110 };
+  };
+  expect(clipAll(list)).toBe(20);
+  expect([...new Set(counts)]).toEqual([20, 0]);
+  expect(list.every((n) => n.textContent.endsWith('…'))).toBe(true);
+});

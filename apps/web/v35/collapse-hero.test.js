@@ -115,6 +115,25 @@ describe('حركة مربوطة بالتمرير تحبس تمرير الصفح�
       expect(Object.keys(s.on)).toEqual([]);
     } finally { s.end(); }
   });
+  it('الصفحة المخفية لا تُقاس عند تغيّر الحجم ولا يُطلب لها إطار لكل تمرير', async () => {
+    const { bindCollapsingHero } = await import('./collapse-hero.js');
+    const s = stage();
+    try {
+      let active = true, reads = 0, requests = 0;
+      const hero = s.node(), raf = globalThis.requestAnimationFrame;
+      Object.defineProperty(hero, 'offsetHeight', { get() { reads += 1; return 450; } });
+      globalThis.requestAnimationFrame = (fn) => { requests += 1; return raf(fn); };
+      const off = bindCollapsingHero({ hero, bar: s.node('none', 50), active: () => active });
+      active = false;
+      const start = reads;
+      s.on.resize(); s.on.scroll(); s.flush();
+      expect([reads, requests]).toEqual([start, 0]);
+      active = true;
+      s.to(40);
+      expect(reads).toBeGreaterThan(start);
+      off();
+    } finally { s.end(); }
+  });
   it('قسم يدخل بموضعه هو: بنره بحاله من أول إطار، والقسم المغادر يبقى كما هو', async () => {
     const { bindCollapsingHero } = await import('./collapse-hero.js');
     const s = stage();
