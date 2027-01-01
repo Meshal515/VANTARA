@@ -249,7 +249,7 @@ jobs:
           prev=$(git describe --tags --abbrev=0 --match 'stable-*' "${HEAD_SHA}^" 2>/dev/null || true)
           node tools/update-manifest.mjs --out dist/vantara-update.json \
             --version "$VERSION_NAME" --code "$VERSION_CODE" --native "$NATIVE" \
-            --base "https://github.com/${REPO}/releases/download/${tag}" \
+            --base "https://github.com/Meshal515/VANTARA/releases/download/${tag}" \
             --apk dist/VANTARA-stable.apk --web dist/VANTARA-web.zip ${prev:+--since "$prev"}
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 

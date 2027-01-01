@@ -24,7 +24,7 @@ jobs:
   # Deterministic failures are checked before deployment and without Gradle.
   # Android keeps every existing device/signing/upgrade gate unchanged.
   fast-checks:
-    if: github.repository == 'Meshal515/VANTARA' && github.ref == 'refs/heads/feat/addons-v7-native-manager-20261027'
+    if: github.repository_id == '1373433965' && github.ref == 'refs/heads/feat/addons-v7-native-manager-20261027'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -128,7 +128,7 @@ jobs:
   stop-blocked-debug-build:
     needs: [fast-checks, deploy]
     if: >-
-      always() && github.repository == 'Meshal515/VANTARA' &&
+      always() && github.repository_id == '1373433965' &&
       github.ref == 'refs/heads/feat/addons-v7-native-manager-20261027' &&
       (needs.fast-checks.result == 'failure' || needs.deploy.outputs.workspace_build == 'failure' || needs.deploy.outputs.web_tests == 'failure')
     runs-on: ubuntu-latest

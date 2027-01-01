@@ -260,7 +260,7 @@ jobs:
             --input "$dir/vantara-update.json" \
             --output "$dir/vantara-update.next.json" \
             --installer "$installer" --version "$version" \
-            --base "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+            --base "https://github.com/Meshal515/VANTARA/releases/download/$TAG"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$installer" "$archive" "$dir/SHA256SUMS.txt" --clobber
           # Verify the uploaded files themselves before the manifest advertises them.
           mkdir -p "$dir/published"

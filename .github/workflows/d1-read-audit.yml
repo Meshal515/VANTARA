@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   audit:
-    if: github.repository == 'Meshal515/VANTARA'
+    if: github.repository_id == '1373433965'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
