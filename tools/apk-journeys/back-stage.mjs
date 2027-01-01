@@ -45,6 +45,19 @@ export function whyRebuilt() {
   if (lost) for (const n of now) { const a = lost[1], b = n.outerHTML; if (n.dataset.ref !== lost[0].dataset.ref) continue; let i = 0; while (i < a.length && a[i] === b[i]) i += 1; change = i === a.length ? 'البديل مطابق لها حرفًا بحرف' : `«${a.slice(Math.max(0, i - 60), i + 90)}» صار «${b.slice(Math.max(0, i - 60), i + 90)}»`; break; }
   return `${change} | ${(window.__rebuilt ?? []).slice(-4).join(' ؛ ')}`.slice(0, 1800);
 }
+/** عملان معروفان للجهاز (known-details.js)، الثاني بين «إذا عجبك هذا» في الأول: تُفتح صفحتاهما بلا شبكة. */
+export async function seedDetails() {
+  const { createStore } = await import('/lib/idb-store.js');
+  const store = createStore({ name: 'vantara-anime-works', spaces: { detail: { ttlMs: 30 * 86_400_000, maxBytes: 24 * 1024 * 1024 } } });
+  const art = (i) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${i * 23} 50% 40%)"/></svg>`)}`;
+  const work = (i) => ({ id: 900000 + i, idMal: null, title: `عمل الرحلة ${i}`, romaji: `R${i}`, native: `N${i}`, poster: art(i), posterSmall: art(i), banner: null, color: '#886655', genres: ['Action'], country: 'JP', score: 8, popularity: 10, episodes: 24, aired: 24, duration: 24, format: 'TV', status: 'FINISHED', season: 'FALL', year: 2020, next: null, studio: 'S', description: 'قصة الرحلة. '.repeat(30) });
+  for (const i of [1, 2]) await store.set('detail', 900000 + i, { ...work(i), relations: [], world: [], characters: [], thumbs: {}, recommendations: [3 - i, 4, 5, 6].map(work) });
+}
+/** موضع الصفحة واسم عملها في كل إطار من الضغطة. `go`: ما يُضغط في الصفحة، أو لا شيء (زر الرجوع من الجهاز). */
+export function watchPlace() {
+  const log = (window.__place = []), from = performance.now();
+  (function frame() { log.push([Math.round(scrollY), document.querySelector('.page.active h1')?.textContent ?? '', document.documentElement.scrollHeight]); if (performance.now() - from < 2500) requestAnimationFrame(frame); })();
+}
 const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
   const n = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().width && (!t || x.textContent.trim().startsWith(t)));
   if (!n) throw new Error(`لا يوجد ${s} ${t ?? ''}`);
@@ -121,6 +134,40 @@ export async function backJourney({ page, pressBack }) {
   await openWork();
   done.push(await back('قائمة المزيد في صفحة العمل', async () => { await click(page, '.page.active .aw-tools [aria-haspopup]'); await wait(700); }));
   await pressBack(); await wait(1200);
+
+  // من عمل إلى عمل يشبهه ثم رجوع (المالك، 1 يناير 2027: «فيها قفزة، ليش ما تحفظ الموضع؟»): الأول كامل في موضعه من أول إطار يُرى فيه
+  await page.evaluate(seedDetails);
+  await page.evaluate(() => document.querySelector('#animeLibrary [data-ref="anime:900001"]').click()); await wait(3000);
+  const left = await page.evaluate(() => { const c = [...document.querySelectorAll('#anime .an-rail .an-card')].find((n) => n.textContent.includes('عمل الرحلة 2')); if (!c) return null; c.scrollIntoView({ block: 'center', behavior: 'instant' }); return Math.round(scrollY); });
+  if (!(left > 300)) throw new Error(`عمل الرحلة 2 ليس بين المشابه: ${left}`);
+  await wait(500); await page.evaluate(() => [...document.querySelectorAll('#anime .an-rail .an-card')].find((n) => n.textContent.includes('عمل الرحلة 2')).click()); await wait(3000);
+  await page.evaluate(watchPlace); await pressBack(); await wait(2600);
+  const way = await page.evaluate(() => window.__place), home1 = way.filter(([, title]) => title.endsWith(' 1'));
+  if (!home1.length || home1.some(([y]) => Math.abs(y - left) > 4)) throw new Error(`رجع إلى العمل الأول بقفزة: تركه عند ${left} ورُئي عند ${[...new Set(home1.map(([y]) => y))].join('، ')}`);
+  done.push({ name: 'من عمل إلى عمل ثم رجوع', y: left });
+  // استعادة الموضع تبقى ثلاث ثوانٍ وتقف مع أول لمسة إصبع. الرحلة تضغط بلا لمس، فتنتظرها كي لا تُحسب حركتها على الحذف
+  await pressBack(); await wait(3400);
+
+  // الحذف من «آخر المشاهدات» من المكتبة ومن الرئيسية: البطاقة تخفت وتذهب، والموضع لا يتحرك، وما حولها عُقده نفسها
+  const forget = async (name, box) => {
+    const was = await page.evaluate(async (sel) => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms)), host = document.querySelector(sel), card = [...host.querySelectorAll('[data-ref]')].find((n) => n.getBoundingClientRect().top > 60 && n.checkVisibility());
+      card.scrollIntoView({ block: 'center', behavior: 'instant' }); await pause(300);
+      window.__near = [...document.querySelectorAll('.page.active .an-rail, .page.active .library-tab')].filter((n) => !host.contains(n) && !n.contains(host));
+      window.__mostY = 0; const y = scrollY; (function frame() { window.__mostY = Math.max(window.__mostY, Math.abs(scrollY - y)); window.__forgetFrame = requestAnimationFrame(frame); })();
+      card.querySelector('[aria-label^="خيارات"], .cw-more').click(); await pause(700);
+      document.querySelector('#sheetBody .sheet-item[data-key="remove"]').click();
+      return card.dataset.ref;
+    }, box);
+    await wait(1500);
+    const now = await page.evaluate(([sel, ref]) => { cancelAnimationFrame(window.__forgetFrame); return { moved: window.__mostY, still: Boolean(document.querySelector(`${sel} [data-ref="${ref}"]`)), rebuilt: window.__near.filter((n) => n.matches('.an-rail') && !n.isConnected).length }; }, [box, was]);
+    if (now.moved > 4 || now.still || now.rebuilt) throw new Error(`${name}: ${JSON.stringify(now)}`);
+    done.push({ name, y: 0 });
+  };
+  await forget('حذف من آخر المشاهدات في المكتبة', '#animeLibrary [data-history]');
+  await click(page, '#bottomNav [data-arg="home"]'); await wait(1500);
+  if (await page.evaluate(() => Boolean(document.querySelector('#animeHome [data-history] [data-ref]')))) await forget('حذف من تابع المشاهدة في الرئيسية', '#animeHome [data-history]');
+  await click(page, '#bottomNav [data-arg="library"]'); await wait(1500);
 
   // رفوف الملف: ثلاثة أعمال إلى المفضلة والقائمة من ⋮ البطاقة، كما يضيفها المستخدم
   await page.evaluate(async () => {

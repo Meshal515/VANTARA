@@ -12,6 +12,7 @@ import { heroSideButtons, mountHomeDepth } from '../home-look.js';
 import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
+import { swapRow } from '../motion-system.js';
 import { createAddonRowsHome } from '../cinema/addon-rows-view.js';
 import { createHomeCatalogs } from '../home-catalogs.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
@@ -104,6 +105,7 @@ export function createAnimeHome($ctx) {
   // صف المتابعة ظاهر، وما يقوله، والبيانات التي رُسمت منها الرئيسية
   let contRow = null, contSays = '', painted = null;
   const continueRow = (cont, plan) => (cont.length && plan.shows('continue') ? withLead(cont[0], rail(plan.title('continue', 'تابع المشاهدة'), { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') })) : null);
+  const ownRow = (row) => { if (row) row.dataset.history = ''; return row; };
   /**
    * عادت الرئيسية إلى عين المستخدم: صف المتابعة يُستبدل وحده إن تغيّر، والرئيسية كاملة فقط إن وصلت بيانات بعد رسمها. كانت تبقى
    * على الحلقة القديمة والتقدّم القديم حتى يُقفل التطبيق (31 ديسمبر 2026).
@@ -113,11 +115,13 @@ export function createAnimeHome($ctx) {
     const cont = watching(), says = JSON.stringify(cont);
     if (data === painted && says === contSays) return;
     if (data !== painted || !contRow?.isConnected) return void renderHome(data);
-    const next = continueRow(cont, homePlan('anime', deps.sync?.user?.userId ?? null));
-    if (next) contRow.replaceWith(next); else contRow.remove();
-    contRow = next;
+    const next = ownRow(continueRow(cont, homePlan('anime', deps.sync?.user?.userId ?? null)));
+    contRow = swapRow(contRow, next);
     contSays = says;
   }
+
+  /** تغيّر السجل والرئيسية مرسومة: صف المتابعة وحده. وإن لم تُرسم بعد فترسمه حين تُفتح. */
+  const refreshRow = () => { if (painted && contRow?.isConnected) refreshHome(painted); };
 
   function renderHome(data) {
     const blocks = el('div', 'an-home');
@@ -136,7 +140,7 @@ export function createAnimeHome($ctx) {
     if (noWeek) list('now', 'رائج الآن', data.trending?.slice(0, 12), { more: () => $ctx.openCollection({ kind: 'trending' }) });
     const cont = watching();
     contSays = JSON.stringify(cont);
-    contRow = continueRow(cont, plan);
+    contRow = ownRow(continueRow(cont, plan));
     painted = data;
     if (contRow) rows.push(['continue', contRow]);
     if (air) rows.push(['schedule', air]);
@@ -199,5 +203,5 @@ export function createAnimeHome($ctx) {
     }
   }
 
-  return { stopAddonRows: addonRows.stop, refreshHome, renderError, renderHome, renderSkeleton, senseAnime, today, watching };
+  return { stopAddonRows: addonRows.stop, refreshHome, refreshRow, renderError, renderHome, renderSkeleton, senseAnime, today, watching };
 }

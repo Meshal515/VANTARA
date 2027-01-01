@@ -113,6 +113,18 @@ def grip():
     return unary_union([bar(5.0, 8.8, 19.0, 2.8), bar(5.0, 15.2, 19.0, 2.8)])
 
 
+def window_max():
+    """تكبير نافذة ويندوز: إطار واحد بسمك خطوط العائلة."""
+    return rect(3.6, 3.6, 20.4, 20.4, 4.6, 4.6, 4.6, 4.6).difference(rect(6.6, 6.6, 17.4, 17.4, 1.8, 1.8, 1.8, 1.8))
+
+
+def window_restore():
+    """استعادة حجمها: إطاران، الأمامي يقصّ ما خلفه بفراغ العائلة."""
+    front = rect(2.8, 7.4, 16.6, 21.2, 4.2, 4.2, 4.2, 4.2)
+    back = rect(8.0, 2.8, 21.2, 16.0, 4.2, 4.2, 4.2, 4.2).difference(rect(11.0, 5.8, 18.2, 13.0, 1.6, 1.6, 1.6, 1.6))
+    return unary_union([front.difference(rect(5.8, 10.4, 13.6, 18.2, 1.6, 1.6, 1.6, 1.6)), back.difference(front.buffer(GAP))])
+
+
 def file_():
     page = rpoly([(4.4, 2.0, R), (13.4, 2.0, .6), (19.6, 8.2, .6), (19.6, 22.0, R), (4.4, 22.0, R)])
     fold = rpoly([(13.4, 2.0, .2), (19.6, 8.2, .2), (13.4, 8.2, 1.0)])
@@ -155,7 +167,7 @@ ICONS = {
     'minus': ('أقل', minus), 'arrowUp': ('لأعلى', arrow_up), 'arrowDown': ('لأسفل', arrow_down), 'link': ('رابط', link), 'key': ('مفتاح', key),
     'external': ('يفتح خارج التطبيق', external), 'pin': ('تثبيت', F.pin), 'unlock': ('مفتوح', unlock), 'device': ('هذا الجهاز', device), 'shuffle': ('اختر لي', shuffle), 'backspace': ('احذف رقمًا', backspace),
     'volumeLow': ('صوت منخفض', volume_low), 'announce': ('للمجموعة كلها', announce), 'room': ('غرفة حية', room), 'message': ('رسالة', message), 'skip': ('تخطَّ', skip), 'fullExit': ('خروج من ملء الشاشة', full_exit), 'pip': ('نافذة عائمة', B.pip),
-    'grip': ('اسحب للترتيب', grip), 'file': ('ملف', file_), 'repo': ('مستودع', repo), 'keyboard': ('لوحة المفاتيح', keyboard), 'spin': ('جارٍ', spin),
+    'grip': ('اسحب للترتيب', grip), 'windowMax': ('تكبير النافذة', window_max), 'windowRestore': ('استعادة حجم النافذة', window_restore), 'file': ('ملف', file_), 'repo': ('مستودع', repo), 'keyboard': ('لوحة المفاتيح', keyboard), 'spin': ('جارٍ', spin),
 }
 
 def slim(d, tol=.003):

@@ -305,6 +305,27 @@ export function weave(host, change, options) {
   try { change(); } finally { joining -= 1; }
   release?.();
 }
+/**
+ * ما يُحذف من شريط أو قائمة: يخفت في مكانه، ثم `change` (يحذفه من بياناته ويرسم) فينزلق ما بعده إلى مكانه. طريق واحد لكل الأقسام:
+ * كان الأنمي يبني رئيسيته كلها من جديد فتنزل الصفحة، والمانجا تنتظر زر «أعمال جديدة» (المالك، 1 يناير 2027).
+ */
+export function leave(nodes, change) {
+  const seen = [...nodes].filter((n) => n.isConnected && n.getBoundingClientRect?.().width);
+  if (!seen.length || reduced()) return void change();
+  let waiting = true;
+  const go = () => { if (waiting) { waiting = false; change(); } };
+  for (const n of seen) { n.inert = true; n.style.opacity = '0'; run(n, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.94)' }], { duration: DUR.small, easing: EASE.move, onDone: go }); }
+  // شاشة أُخفيت في منتصفها تُوقف حركتها: الحذف يتم على كل حال
+  setTimeout(go, DUR.small + 120);
+}
+/** صف تغيّر ما فيه: يبقى في مكانه وبموضع سحبه، وبطاقاته الباقية عقدها نفسها، ولا يُلمس شيء حوله. يعيد الصف الظاهر، أو null إن فرغ. */
+export function swapRow(row, next) {
+  if (!next) { weave(row.parentElement, () => row.remove()); return null; }
+  const at = [...row.querySelectorAll('[data-shelf]')].map((s) => s.scrollLeft);
+  weave(row, () => redraw(row, () => { row.className = next.className; row.replaceChildren(...next.childNodes); }));
+  row.querySelectorAll('[data-shelf]').forEach((s, i) => { if (at[i]) s.scrollLeft = at[i]; });
+  return row;
+}
 /** هل يُكتب المحتوى الآن داخل وصل؟ الوصل يُظهر الجديد بنفسه، فظهور ثانٍ من صاحبه حركتان على العنصر نفسه. */
 export const woven = () => joining > 0;
 const said = new WeakMap();

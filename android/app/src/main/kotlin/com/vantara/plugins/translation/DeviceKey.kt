@@ -72,7 +72,7 @@ internal class DeviceKey(private val file: File, private val sealer: Sealer) {
 
 /** AES-256-GCM داخل Keystore. IV يولّده Keystore لكل حفظ ويُكتب قبل النص المشفّر. */
 internal object KeystoreSealer : DeviceKey.Sealer {
-    private const val ALIAS = "vantara.translation.key"
+    private val ALIAS get() = com.vantara.visitor.VisitorMode.key("vantara.translation.key")
     private const val STORE = "AndroidKeyStore"
     private const val IV = 12
     private val aad = "vantara:translation-key:v1".toByteArray()

@@ -193,6 +193,7 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
       head.append(more);
       // صف يُسحب: ثلاثة أغلفة وطرف الرابع على الجوال، ويملأ السطر على الكمبيوتر
       const peek = el('div', 'ul-peek');
+      peek.dataset.history = '';
       peek.dataset.shelf = 'cover';
       peek.append(...data.recent.slice(0, 12).map(recentCard));
       sec.append(head, peek);
@@ -202,6 +203,7 @@ export function createUnifiedLibrary({ el, glyph, shelves, open, discover, cover
       if (!list.length) page.append(empty('recent'));
       else {
         const grid = el('div', 'ul-recent-grid');
+        grid.dataset.history = '';
         grid.append(...list.map(recentCard));
         page.append(grid);
       }

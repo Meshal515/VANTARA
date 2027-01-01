@@ -9,21 +9,14 @@ export function createCinemaCards(ctx) {
   const { GENRES, chartLines, continuing, currentUser, deps, el, genreCovers, image, inList, me, opener, posterCard, refOf, renderLibrary, text, toast, toggleList, userKey, watchAll, writeJson } = ctx;
   // live: readJson, button, genreAr, state, sync
 
-  /** حذف عمل من «آخر المشاهدات»: من الجهاز والحساب، ومن كل بطاقة ظاهرة له. */
+  /** سجل السينما بلا هذا العمل: الجهاز والحساب، ثم ما يعرضه. يُنادى من forgetWork (shell/saved-works.js) بعد أن تخفت بطاقته. */
   function removeWatch(w) {
     const all = watchAll();
     delete all[w.id];
     writeJson(userKey('watch', currentUser()), all);
     if (me()) ctx.sync?.enqueue('view.remove', { seriesRef: refOf(w.id) });
-    for (const node of deps.root?.querySelectorAll?.('.cn-wide') ?? []) {
-      if (node.dataset.ref !== refOf(w.id)) continue;
-      const strip = node.closest('.cn-rail');
-      node.remove();
-      // كان آخر بطاقة في الشريط: لا شريط فارغًا بعنوانه
-      if (strip && !strip.querySelector('.cn-wide')) strip.remove();
-    }
-    if (ctx.state.libraryTab === 'continue' && !continuing().length) renderLibrary();
-    toast('حُذف من آخر المشاهدات');
+    ctx.refreshRow();
+    if (ctx.state.libraryTab === 'continue') renderLibrary();
   }
 
   /** ورقة ⋮ لبطاقة «آخر المشاهدات»: نفس زرّي صفحة العمل (قائمتي، المفضلة) والحذف. */
@@ -39,7 +32,7 @@ export function createCinemaCards(ctx) {
       actions: {
         favorite: () => toast(toggleList('fav', w) ? `أُضيف إلى المفضلة: ${title}` : 'أُزيل من المفضلة'),
         list: () => toast(toggleList('later', w) ? `أُضيف إلى قائمتي: ${title}` : 'أُزيل من قائمتي'),
-        remove: () => removeWatch(w),
+        remove: () => (deps.forgetWork ? deps.forgetWork(refOf(w.id)) : removeWatch(w)),
       },
     });
   }

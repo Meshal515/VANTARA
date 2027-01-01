@@ -33,3 +33,11 @@ test('native video focus sends F11 to the app instead of mpv fullscreen',()=>{
  assert.match(text,/^F11 script-message vantara-fullscreen$/m);
  assert.match(text,/^ESC script-message vantara-back$/m);
 });
+
+test('ويندوز يعلن الحدث قبل أن تتغير حالة النافذة: الواجهة تأخذ الحدث لا الحالة القديمة', () => {
+ const on={},told=[];let full=false;
+ const window={on:(n,f)=>{on[n]=f;},isFullScreen:()=>full,webContents:{on(){}},setFullScreen(v){on[v?'enter-full-screen':'leave-full-screen']();full=v;}};
+ const controller=createWindowFullscreen({window,onState:enabled=>told.push(enabled)});
+ controller.set(true);controller.set(false);
+ assert.deepEqual(told,[true,false]);
+});

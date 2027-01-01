@@ -204,6 +204,8 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const key = `${copy.sourceId}|${copy.id ?? copy.url}`;
       if (s.copies.has(key)) continue;
       s.copies.set(key, copy);
+      // محرك التورنت يستيقظ مع طلب الإضافات، لا مع الضغط على التشغيل (كـAnimeEngine.launchAddonRequest في أندرويد). لا تنزيل هنا
+      if (copy.sourceId.startsWith('addon|')) void Promise.resolve(bridge?.warmTorrent?.()).catch(() => {});
       const source = runtime.addons.sources.source(copy.sourceId), def = runtime.addons.sources.def(copy.sourceId);
       if (!source || def?.content === 'manga') continue;
       const code = copy.sourceId.startsWith('addon|') ? 'ADDON' : (def?.code ?? copy.sourceId.slice(0, 3).toUpperCase());

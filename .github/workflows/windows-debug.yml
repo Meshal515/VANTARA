@@ -338,6 +338,15 @@ jobs:
           Write-Host "Mihon extensions on Windows: working=$($r.working -join ', ') complete=$($r.complete)"
           foreach ($c in $r.chains) { $last = $c.steps[-1]; Write-Host "  $($c.pkg): ok=$($c.ok) at '$($last.name)' $($last.error) convert=$($c.conversion | ConvertTo-Json -Compress -Depth 4)" }
           if (-not $r.complete) { throw 'manga engine smoke incomplete' }
+      # المواقع خارج يدنا، أما محرك لا يقبل كود أي إضافة فعيب عندنا: يوقف النشر (1 يناير 2027: كل تثبيت جديد سقط ولم ينبّه أحد)
+      - name: Manga engine still accepts the extensions of today
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'candidate\manga-engine-smoke.json'
+          if (-not (Test-Path $report)) { Write-Host '::warning::no manga engine report'; exit 0 }
+          $r = Get-Content $report | ConvertFrom-Json
+          if ($r.unfit.Count) { Write-Host "::warning::extensions the engine refuses: $($r.unfit -join ', ')" }
+          if ($r.chains.Count -and $r.unfit.Count -eq $r.chains.Count) { throw 'the Windows manga engine accepts none of the current extensions' }
       - name: Real-swarm A/B (libtorrent vs rqbit) on legal CC-BY films — indicative
         if: needs.changes.outputs.engine == 'true'
         continue-on-error: true

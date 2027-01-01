@@ -122,7 +122,7 @@ describe('ضبط «المشاهدة» في مشغّل ويندوز', () => {
     p.view.open.subtitles(); await p.press('الضبط'); await p.press('داكنة');
     expect(p.commands.at(-1)).toEqual(['subtitle-style', expect.objectContaining({ box: 'dark' })]);
     expect(pref('subs.box')).toBe('dark');
-    expect([...p.sheet().querySelectorAll('.pp-chip.is-on')].map((n) => n.textContent)).toContain('داكنة');
+    expect([...p.sheet().querySelectorAll('.pp-words .is-on')].map((n) => n.textContent)).toContain('داكنة');
     p.dispose();
   });
   it('المقدمة: زر كما كانت، أو وحدها مرة، أو لا شيء. ومن رجع إليها يبقى له الزر', async () => {
@@ -158,12 +158,12 @@ describe('ضبط «المشاهدة» في مشغّل ويندوز', () => {
   it('الحلقة التالية: المدة من الإعدادات، وتغييرها هنا يغيّرها هناك', async () => {
     setPref('play.next', '3');
     const p = await player(); await at(p, 1000);
-    p.view.open.more(); expect(p.sheet().textContent).toContain('تعمل بعد 3 ثوانٍ');
-    await p.press('الحلقة التالية'); await p.press('تعمل بعد 30 ثانية'); p.view.closeSheet();
+    p.view.open.more(); expect(p.sheet().querySelector('.pp-words .is-on').textContent).toBe('3 ث');
+    await p.press('30 ث'); p.view.closeSheet();
     expect(pref('play.next')).toBe('30');
     await at(p, 1_439_500);
     p.emit({ type: 'playback/ended', ended: true }); await tick();
-    expect(p.view.root.querySelector('.pp-next').textContent).toContain('تبدأ خلال 30 ث');
+    expect(p.view.root.querySelector('.pp-next').textContent).toContain('الحلقة التالية خلال 30');
     p.dispose();
   });
 });

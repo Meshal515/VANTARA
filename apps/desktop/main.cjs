@@ -8,6 +8,7 @@ const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PAR
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
 const { createWindowFullscreen } = require('./fullscreen.cjs');
+const windowFrame = require('./window-frame.cjs');
 const { createDiscordRpc } = require('./discord-rpc.cjs');
 const updater = require('./updater.cjs');
 const channelInfo = require('./channel.cjs').readChannel(__dirname);
@@ -20,13 +21,16 @@ protocol.registerSchemesAsPrivileged([
 // Debug: اسم ومعرّف مستقلان ⇒ userData وقفل نسخة واحدة ومجلد تثبيت منفصلة عن Stable.
 app.setName(channelInfo.productName);
 if (process.platform === 'win32') app.setAppUserModelId(channelInfo.appId);
+// «وضع أول زائر» (Debug): مجلد بيانات جديد قبل القفل وقبل أي جلسة، فلا يُقرأ ملف من نسخة صاحب الجهاز
+const visitorHome=require('./visitor.cjs').visitorProfile(channelInfo.channel);
+if(visitorHome)app.setPath('userData',visitorHome);
 if (!app.requestSingleInstanceLock()) app.exit(0);
 const previousProfile=app.getPath('userData');
 const executableFolder=path.dirname(app.getPath('exe'));
 const portable=process.platform==='win32'&&app.isPackaged&&!require('node:fs').existsSync(path.join(executableFolder,'Uninstall.exe'));
 const portableProfile=path.join(executableFolder,channelInfo.channel==='debug'?'VANTARA-Debug-data':'VANTARA-data');
 // يكتمل النقل قبل اختيار userData وقبل أول session/BrowserWindow.
-const profileReady=portable?migratePortableProfile(previousProfile,portableProfile)
+const profileReady=portable&&!visitorHome?migratePortableProfile(previousProfile,portableProfile)
   .then(()=>app.setPath('userData',portableProfile)):Promise.resolve();
 let window;
 let discord = null;
@@ -238,7 +242,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     browserFetch: sourceBrowser?.fetch ?? null,
     sourceUserAgent: sourceBrowser?.userAgent,
   });
-  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame'], ['moment-still', 'momentStill']]) register(name, args => services[method](args));
+  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['warm-torrent', 'warmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame'], ['moment-still', 'momentStill']]) register(name, args => services[method](args));
   // صفحة التحقق الظاهرة (طلب صريح من المستخدم بزر «تحقق»): مضيف عام فقط، ونجاحها يمرر طلباته بجلسة المتصفح
   register('verify-source', async ({ host } = {}) => {
     const name = String(host ?? '').toLowerCase();
@@ -264,7 +268,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     // التحديث الذاتي الآمن مرة كل يوم وقت عمل المحرك فقط (لا يُشغَّل من أجله)
     setInterval(() => { void mangaEngine.autoUpdate().catch(() => {}); }, 60 * 60_000).unref?.();
     // تسخين بعد أن تظهر الواجهة (لا يبطئ الإقلاع)، لمن عنده إضافات فقط؛ ثم فحص التحديث اليومي
-    if (!mangaEngineReportOption) setTimeout(() => { void mangaEngine.warmUp().then((on) => on && mangaEngine.autoUpdate()).catch(() => {}); }, 8000).unref?.();
+    if (!mangaEngineReportOption) setTimeout(() => { void mangaEngine.warmUp().then((on) => on && mangaEngine.autoUpdate()).catch(() => {}); }, 2500).unref?.();
   }
   discord = createDiscordRpc();
   register('discord-presence', (args) => discord.set(args?.clientId, args?.activity));
@@ -364,11 +368,12 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     if(args?.close===true)return overlay.close(args);
     return overlay.state(args);
   });
+  register('visitor',require('./visitor.cjs').createVisitorCommand({app,channel:channelInfo.channel}));
   register('player-fullscreen',({enabled}={})=>fullscreenController.set(enabled));
   window = new BrowserWindow({
     title: channelInfo.title, width: 1400, height: 950, minWidth: 760, minHeight: 560,
-    backgroundColor: '#08080a', show: false, icon: windowIcon, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: require('./channel.cjs').rendererArguments(channelInfo, appVersion), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+    backgroundColor: '#08080a', show: false, icon: windowIcon, autoHideMenuBar: true, ...windowFrame.frameOptions(),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [...require('./channel.cjs').rendererArguments(channelInfo, appVersion), ...windowFrame.frameArguments()], sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
   });
   // إغلاق النافذة الرئيسية ينهي التطبيق: صفحة تحقق مخفية (source-browser) كانت تُبقيه حيًا بلا نافذة ومحركاته تعمل
   window.on?.('closed',()=>app.quit());
@@ -377,6 +382,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
   window.on?.('minimize',()=>{videoHost?.hide();overlay?.place();});
   window.on?.('restore',()=>{videoHost?.show();overlay?.place();});
   fullscreenController=createWindowFullscreen({window,layout:()=>{videoHost?.resize();overlay?.place();},onState:enabled=>publish({type:'window/fullscreen',enabled})});
+  register('window-control',windowFrame.createWindowControl({window,screen,publish}));
   window.webContents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{
     if(isMainFrame){videoHost?.hide();overlay?.close();if(playbackSession)void services.stopPlayback({session:playbackSession});}
   });

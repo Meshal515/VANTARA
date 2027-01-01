@@ -731,6 +731,11 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   await new Promise((r) => setTimeout(r, 1200));
   seen.back = await page.evaluate(readDiscover);
   if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
+  // والإصبع ما زال عليه: الصورة على الشاشة نفسها، لا في الحساب وحده. كانت تنزل خلف خلفية البنر فتسودّ والشفافية المحسوبة 1 (1 يناير 2027)
+  await device.shell(`input motionevent DOWN ${px(at.x)} ${y} && input motionevent MOVE ${px(at.x + 20)} ${y} && input motionevent MOVE ${px(at.x + 40)} ${y}`);
+  seen.lit = await page.evaluate(async (png) => { const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(40, 20), g = c.getContext('2d'); g.drawImage(bmp, bmp.width * 0.2, bmp.height * 0.25, bmp.width * 0.6, bmp.height * 0.12, 0, 0, 40, 20); const d = g.getImageData(0, 0, 40, 20).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += Math.max(d[i], d[i + 1], d[i + 2]); return Math.round(sum / 800); }, (await device.screenshot()).toString('base64'));
+  await device.shell(`input motionevent MOVE ${px(at.x)} ${y} && input motionevent UP ${px(at.x)} ${y}`); await new Promise((r) => setTimeout(r, 900));
+  if (seen.lit < 25) fail('صورة البنر اختفت من الشاشة والإصبع يسحبها');
   // سحبة كاملة: يقلب إلى كتاب المانجا، ولا تبقى طبقة ولا كلام زائد. ثلاث طبقات على الأكثر في الذاكرة: العمل وجاراه (المالك: قطع
   // سوداء من نفاد ذاكرة الرسوم، 31 ديسمبر 2026)
   await page.evaluate(armDiscover);
@@ -756,6 +761,36 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (!last.rest || last.on !== 'manga:2' || !last.book || !last.drawn || last.label !== 'اقرأ' || last.shots !== 1 || last.texts !== 1 || last.layers > 3) fail('بعد المقاطعة بقيت صورة أو أزرار عمل آخر');
   await page.evaluate(closeDiscover);
   return seen;
+});
+
+// بلاغ المالك من جواله (1 يناير 2027): «أول ما أضغط الشاشة وألف تبدي الصورة اللي يسار ثم ترجع الصورة اللي أنا فيها». الشفافية
+// المحسوبة سليمة في كروميوم، فالدليل ما رسمته الشاشة نفسها: يُسجَّل فيديو، وtools/ui-qa/watch-swipe.py يقرؤه. تشخيص: تعمل حين تُطلب
+if (ONLY?.test('تسجيل سحب البنر')) await journey('تسجيل سحب البنر: ما ترسمه الشاشة من أول لمسة', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountDiscover), px = (v) => Math.round(v * at.dpr), y = px(at.y);
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const marks = [], t0 = Date.now();
+  const film = device.shell('screenrecord --time-limit 75 --bit-rate 16000000 /sdcard/motion-switch.mp4').catch(() => null);
+  await pause(1500);
+  const sweep = async (name, from, to, ms) => { marks.push([name, Date.now() - t0, (await page.evaluate(readDiscover)).on]); await device.shell(`input swipe ${px(at.x + from)} ${y} ${px(at.x + to)} ${y} ${ms}`); marks.push([`${name}:رُفع`, Date.now() - t0]); };
+  await sweep('يسارًا ببطء', 120, -60, 900); await pause(1600);
+  await sweep('يسارًا سريعة', 120, -60, 160); await pause(1600);
+  await sweep('يمينًا ببطء', -60, 120, 900); await pause(1600);
+  await sweep('يمينًا سريعة', -60, 120, 160); await pause(120);
+  await sweep('يمينًا فوق حركة', -60, 120, 300); await pause(1600);
+  await sweep('يسارًا ولا يكفي', 60, 34, 400); await pause(1600);
+  const web = await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0]);
+  await page.evaluate(closeDiscover);
+  // والرئيسيات الثلاث كما هي، بأعمال الشبكة
+  for (const section of ['anime', 'cinema', 'manga']) {
+    await boot(page, { section }).catch((e) => marks.push([`${section}: ${e.message}`.slice(0, 80)])); await pause(6500);
+    for (const [name, from, to, ms] of [['يسارًا', 120, -60, 700], ['يمينًا', -60, 120, 700], ['يمينًا سريعة', -60, 120, 160]]) {
+      marks.push([`${section} ${name}`, Date.now() - t0]); await device.shell(`input swipe ${px(at.x + from)} ${y} ${px(at.x + to)} ${y} ${ms}`); await pause(1300);
+    }
+  }
+  await device.shell('pkill -INT screenrecord').catch(() => {});
+  await film;
+  return { web, marks };
 });
 
 await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في الأقسام الثلاثة، و«أسود صافٍ» مطفأً أو مشغّلًا سطح واحد', async () => {
@@ -1635,6 +1670,33 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
   if (again.skip !== 45 || again.last !== 'Journey 2499') throw new Error('لم يبقَ بعد إعادة التشغيل: ' + JSON.stringify(again));
   await page.evaluate(emptyStorage);
   return { full, moved, again };
+});
+
+await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {
+  const at = async () => { const page = await appPage(device, PKG, 60_000); await page.waitForFunction(() => document.readyState === 'complete' && document.querySelector('#root')?.firstElementChild, null, { timeout: 45_000 }); await new Promise((r) => setTimeout(r, 2500)); return page; };
+  // ما يراه الشخص وما يحمله الجهاز: الشاشة، وأثر تركته أنا في التخزين، وهوية الجهاز عند أندرويد، وملف أصلي خارج المتصفح
+  const look = (page) => page.evaluate(async () => { const S = Capacitor.Plugins.SystemUi, mark = document.querySelector('.visitor-mark'), r = mark?.getBoundingClientRect(), id = await S.deviceId(); return { trace: localStorage.getItem('journey.visitor'), keys: Object.keys(localStorage).length, id: id.identifier, shared: Boolean(id.shared), active: (await S.visitor({})).active, mark: Boolean(r && r.width >= 44 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.visitor-mark')), home: Boolean(document.querySelector('#home.active')), welcome: /ادخل مع أصحابك/.test(document.body.innerText) }; });
+  let page = await at();
+  await page.evaluate(() => localStorage.setItem('journey.visitor', 'mine'));
+  const mine = await look(page);
+  // WebView يكتب التخزين حين يغيب التطبيق: كما يخرج المستخدم قبل أن يُعاد فتحه
+  await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`); page = await at();
+  await page.evaluate(() => { void Capacitor.Plugins.SystemUi.visitor({ on: true }); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));
+  // شاشة الترحيب تظهر حين يكتمل عالمها: يُنتظر ما يراه الشخص، لا عدد ثوانٍ
+  const greeted = (page) => page.waitForFunction(() => /ادخل مع أصحابك/.test(document.body.innerText), null, { timeout: 30_000 }).catch(() => {});
+  page = await at(); await greeted(page); const first = await look(page);
+  await page.evaluate(() => localStorage.setItem('journey.visitor', 'guest'));
+  await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am force-stop ${PKG}`); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  page = await at(); await greeted(page); const second = await look(page);
+  // الرجوع من العلامة نفسها: لمسة تفتحها، ولمسة ترجع
+  await page.evaluate(() => document.querySelector('.visitor-mark')?.click()); await new Promise((r) => setTimeout(r, 400));
+  await page.evaluate(() => { document.querySelector('.visitor-mark')?.click(); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));
+  page = await at(); const back = await look(page), all = JSON.stringify({ mine, first, second, back });
+  await page.evaluate(() => localStorage.removeItem('journey.visitor'));
+  if (!first.active || !first.mark || !first.welcome || first.trace !== null || first.id === mine.id || first.shared) throw new Error(`الزائر لم يبدأ من الصفر: ${all}`);
+  if (second.trace !== null || !second.welcome || second.id === first.id) throw new Error(`الفتح الثاني لم يبدأ من الصفر: ${all}`);
+  if (back.active || back.mark || back.trace !== 'mine' || back.id !== mine.id || back.home !== mine.home || back.keys < mine.keys) throw new Error(`نسخة صاحب الجهاز تغيّرت: ${all}`);
+  return { mine, first, second, back };
 });
 
 await journey('نسخة الحساب (1 يناير): حساب كبير يُنسخ إلى ملف أندرويد ويُقرأ كما هو، ولا رسالة منه توقف خيط اللمس كما كانت توقفه رسالة واحدة', async () => {

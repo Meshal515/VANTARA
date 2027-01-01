@@ -100,6 +100,8 @@ import kotlin.math.floor
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.vantara.visitor.VisitorMode.wrap(base))
+
 
     @Serializable
     data class Launch(
@@ -2716,21 +2718,35 @@ class PlayerActivity : Activity() {
 
         // الشكل نفسه الذي في الإعدادات › المشغّل: كل ضغطة تظهر على الفيديو، وتبقى
         val look = play.subs
+        // الحجم والارتفاع جنبًا إلى جنب كمشغّل الكمبيوتر: كانا سطرين كاملين، فتختفي الخطوط والألوان تحت الورقة على جوال أفقي
+        val pair = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun step(name: String, value: String, minus: () -> Unit, plus: () -> Unit) {
-            body.addView(sectionLabel(name))
+            val half = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            half.addView(sectionLabel(name))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(word("−", Color.WHITE, 24f, minus).apply { contentDescription = "$name: أقل" }, LinearLayout.LayoutParams(dp(56), dp(48)))
-            row.addView(label(value, 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
-            row.addView(word("+", Color.WHITE, 24f, plus).apply { contentDescription = "$name: أكثر" }, LinearLayout.LayoutParams(dp(56), dp(48)))
-            body.addView(row)
+            row.addView(word("−", Color.WHITE, 24f, minus).apply { contentDescription = "$name: أقل" }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            row.addView(label(value, 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(word("+", Color.WHITE, 24f, plus).apply { contentDescription = "$name: أكثر" }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            half.addView(row)
+            pair.addView(half, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (pair.childCount > 0) marginStart = dp(16) })
         }
         fun size(by: Int) { val v = (look.size + by).coerceIn(60, 200); setSubs("size", v) { it.copy(size = v) } }
         fun rise(by: Int) { val v = (look.pos + by).coerceIn(1, 61); setSubs("pos", v) { it.copy(pos = v) } }
         step("الحجم", "${look.size}%", { size(-10) }, { size(10) })
         step("الارتفاع", "${look.pos}%", { rise(-4) }, { rise(4) })
+        body.addView(pair, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // كل خط باسمه مكتوبًا به، وكل لون بنقطته، كمشغّل الكمبيوتر: تعرفه قبل أن تختاره
+        fun dress(id: String, view: TextView, value: String) {
+            if (id == "font") SubtitleView.face(this, value)?.let { view.typeface = it }
+            if (id == "color") runCatching { Color.parseColor("#$value") }.getOrNull()?.let { color ->
+                val dot = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color); setBounds(0, 0, dp(12), dp(12)) }
+                view.setCompoundDrawablesRelative(dot, null, null, null)
+                view.compoundDrawablePadding = dp(6)
+            }
+        }
         fun pick(name: String, id: String, on: String, options: List<Pair<String, String>>, change: (PlayerTune.SubStyle, String) -> PlayerTune.SubStyle) {
             body.addView(sectionLabel(name))
-            body.addView(segments(options.map { it.second }, options.indexOfFirst { it.first == on }) { i -> setSubs(id, options[i].first) { change(it, options[i].first) } })
+            body.addView(segments(options.map { it.second }, options.indexOfFirst { it.first == on }, look = { view, i -> dress(id, view, options[i].first) }) { i -> setSubs(id, options[i].first) { change(it, options[i].first) } })
         }
         pick("الخط", "font", look.font, listOf("device" to "الجهاز", "plex" to "واضح", "rubik" to "ناعم", "alexandria" to "هندسي", "zain" to "خفيف", "markazi" to "نسخ", "scheherazade" to "نسخ عريق", "lalezar" to "عريض")) { l, v -> l.copy(font = v) }
         pick("اللون", "color", look.color, listOf("ffffff" to "أبيض", "ffe45c" to "أصفر", "f3e9d2" to "قشدي", "c9ccd1" to "رمادي", "8fe3ff" to "سماوي", "a8f0b0" to "أخضر")) { l, v -> l.copy(color = v) }

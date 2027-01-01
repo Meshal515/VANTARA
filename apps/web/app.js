@@ -40,6 +40,7 @@ import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
 import { screenSafeExit } from './screens/safe-exit.js';
 import { holdWorld } from './screens/entry-world.js';
+import { mountVisitorMark } from './v35/visitor.js';
 import { finishPageMotion, swapStage } from './v35/page-motion.js';
 import { choiceDue, chooseLook, offerChoice, settleChoice } from './screens/choose-look.js';
 import {
@@ -2323,3 +2324,5 @@ async function boot() {
 }
 
 void boot();
+// «وضع أول زائر» (Debug): طريق الرجوع على كل شاشة، من الترحيب نفسه
+void mountVisitorMark();

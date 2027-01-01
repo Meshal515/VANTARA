@@ -553,6 +553,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   }
   function recentSection(list) {
     const s = el('section', 'uv-sec uv-sec--recent');
+    s.dataset.history = '';
     s.append(head(planOf().title('recent', 'آخر المشاهدات'), open.recent ? () => open.recent() : null, 'عرض الكل'));
     const g = el('div', 'uv-rv-grid');
     g.dataset.shelf = 'cover';

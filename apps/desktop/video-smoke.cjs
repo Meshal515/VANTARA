@@ -81,8 +81,19 @@ async function runEmbeddedVideoSmoke({window,videoHost,playerOverlay,native,fixt
     await fs.writeFile(reportPath+'.fullscreen.png',capture.thumbnail.toPNG());
     const key=async(target,keyCode)=>{target.focus();await until(()=>target.isFocused());target.webContents.sendInputEvent({type:'keyDown',keyCode});target.webContents.sendInputEvent({type:'keyUp',keyCode});};
     report.stage='overlay-escape';await key(overlayWindow,'Escape');await until(()=>!window.isFullScreen());await until(aligned);report.overlayEscapeRestores=true;
+    // نافذة بلا حافة: أزرارها في طبقة المشغّل، تختفي في ملء الشاشة وتعود، والنافذة ترجع إلى مكانها ومقاسها (طلب المالك، 1 يناير 2027)
+    const same2=(a,b)=>['x','y','width','height'].every(k=>Math.abs(a[k]-b[k])<=2);
+    const frameShown=()=>overlayWindow.webContents.executeJavaScript(`(()=>{const b=document.querySelector('.win-buttons [data-window="close"]');return !!b&&b.getBoundingClientRect().width>20;})()`);
+    const ownFrame=process.platform==='win32',placed=window.getBounds();
+    if(ownFrame){const inner=window.getContentBounds();assert(placed.height-inner.height<20,`Windows title bar still drawn: ${JSON.stringify({placed,inner})}`);}
+    if(ownFrame)await until(frameShown);
     report.stage='main-f11';await key(window,'F11');await until(()=>window.isFullScreen());await until(aligned);report.mainF11=true;
+    if(ownFrame)await until(async()=>!(await frameShown()));
     report.stage='overlay-f11';await key(overlayWindow,'F11');await until(()=>!window.isFullScreen());await until(aligned);report.overlayF11=true;
+    if(ownFrame){report.stage='f11-restores-window';report.placed=placed;await until(()=>{report.restored=window.getBounds();return same2(report.restored,placed);});await until(frameShown);report.f11RestoresWindow=true;
+      report.stage='maximize-button';await overlayWindow.webContents.executeJavaScript(`document.querySelector('.win-buttons [data-window="maximize"]').click()`);await until(()=>window.isMaximized());
+      await key(window,'F11');await until(()=>window.isFullScreen());await key(window,'F11');await until(()=>!window.isFullScreen()&&window.isMaximized());report.f11KeepsMaximized=true;
+      await overlayWindow.webContents.executeJavaScript(`document.querySelector('.win-buttons [data-window="maximize"]').click()`);await until(()=>!window.isMaximized()&&same2(window.getBounds(),placed));await until(aligned);report.maximizeRestores=true;}
     // Exercise mpv's own input.conf through its real IPC socket. Windows CI
     // synthetic OS injection could not focus the child HWND deterministically;
     // do NOT present this as a physical keyboard/hardware focus test.

@@ -389,6 +389,7 @@ class SystemUiPlugin : Plugin() {
     @PluginMethod
     fun deviceId(call: PluginCall) {
         val ctx = context ?: activity ?: return call.reject("no context")
+        if (com.vantara.visitor.VisitorMode.active(ctx)) return call.resolve(JSObject().put("identifier", com.vantara.visitor.VisitorMode.deviceId(ctx)))
         val identifier = Settings.Secure.getString(
             ctx.contentResolver,
             Settings.Secure.ANDROID_ID,
@@ -405,6 +406,14 @@ class SystemUiPlugin : Plugin() {
             ret.put("shared", identifier)
         }
         call.resolve(ret)
+    }
+
+    /** «وضع أول زائر» (Debug وحده): بلا `on` يقول حاله، ومعها يبدّله ويعيد فتح التطبيق. */
+    @PluginMethod
+    fun visitor(call: PluginCall) {
+        val at = activity ?: return call.reject("no activity")
+        val want = call.getBoolean("on") ?: return call.resolve(JSObject().put("available", com.vantara.app.BuildConfig.DEBUG).put("active", com.vantara.visitor.VisitorMode.active(at)))
+        at.runOnUiThread { try { com.vantara.visitor.VisitorMode.switch(at, want) } catch (error: Throwable) { call.reject(error.message ?: "visitor") } }
     }
 
     @PluginMethod

@@ -20,6 +20,8 @@ import androidx.core.content.ContextCompat
  * العملية حيّة وتعرض التقدّم، ولا تترجم شيئًا بنفسها.
  */
 class TranslationJobService : Service() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.vantara.visitor.VisitorMode.wrap(base))
+
     private var wakeLock: PowerManager.WakeLock? = null
     private var foreground = false
 

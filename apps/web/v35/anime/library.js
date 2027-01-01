@@ -7,23 +7,17 @@ import { stripIn } from '../motion.js';
 import * as engine from '../../lib/anime-engine.js';
 
 export function createAnimeLibrary(ctx) {
-  const { HOME_KEY, STALE_MS, button, deps, el, localWatch, q, renderHome, renderLibrary, saveWatch, signedIn, state, toast, today, verifySource, watching } = ctx;
+  const { HOME_KEY, STALE_MS, button, deps, el, localWatch, q, refreshRow, renderLibrary, saveWatch, signedIn, state, toast, today, verifySource, watching } = ctx;
 
-  /** حذف عمل من «آخر المشاهدات»: من الجهاز والحساب، ومن كل بطاقة ظاهرة له. */
+  /** سجل الأنمي بلا هذا العمل: الجهاز والحساب، ثم ما يعرضه. يُنادى من forgetWork (shell/saved-works.js) بعد أن تخفت بطاقته. */
   function removeWatch(w) {
     const all = localWatch();
     delete all[w.id];
     saveWatch(all);
     if (signedIn()) deps.sync.enqueue('view.remove', { seriesRef: `anime:${w.id}` });
-    const ref = `anime:${w.id}`;
-    for (const node of deps.root?.querySelectorAll?.('.an-hc') ?? []) {
-      if (node.dataset.ref !== ref) continue;
-      node.remove();
-    }
-    // الرئيسية تعرض آخر 10 أعمال: يأخذ التالي مكان المحذوف، ويختفي القسم إن فرغ السجل
-    if (state.home && q('animeHome')?.querySelector('.an-rail--history')) renderHome(state.home);
-    if (state.libraryTab === 'history' && !watching().length) renderLibrary();
-    toast('حُذف من آخر المشاهدات');
+    // صف المتابعة وحده، ويأخذ التالي مكان المحذوف: كانت الرئيسية كلها تُبنى من جديد فتنزل الصفحة بصاحبها
+    refreshRow();
+    if (state.libraryTab === 'history') renderLibrary();
   }
 
   // ‹2› stateful statements in between stay in anime.js

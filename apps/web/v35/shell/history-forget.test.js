@@ -4,8 +4,9 @@ vi.mock('../../lib/manga-alias-store.js', () => ({ canonicalRefOf: (r) => ({ 'ex
 const { createSavedWorksSection } = await import('./saved-works.js');
 
 let views, sent, said, redrawn, watch;
+/** القسم يحذف سجله بصمت، والرسالة من forgetWork وحدها: كانت كل شاشة تحذف بطريقتها وتقولها بنفسها (1 يناير 2027). */
 const section = () => {
-  const side = (kind) => ({ watchOf: (id) => watch[kind][id] ?? null, forget: vi.fn((id) => { delete watch[kind][id]; sync.enqueue('view.remove', { seriesRef: `${kind}:${id}` }); said.push('حُذف من آخر المشاهدات'); }) });
+  const side = (kind) => ({ watchOf: (id) => watch[kind][id] ?? null, forget: vi.fn((id) => { delete watch[kind][id]; sync.enqueue('view.remove', { seriesRef: `${kind}:${id}` }); }) });
   const sync = { rows: (table, ok) => (table === 'work_views' ? views : []).filter(ok), enqueue: (kind, d) => { sent.push([kind, d.seriesRef]); const v = views.find((x) => x.series_ref === d.seriesRef); if (v) v.removed = 1; } };
   return createSavedWorksSection({ sync, me: () => 'me', titleOf: (w) => w.title, workFromRef: (r) => ({ id: r }), anime: side('anime'), cinema: side('cinema'), toast: (t) => said.push(t), historyChanged: () => { redrawn += 1; }, savedWorks: {} });
 };

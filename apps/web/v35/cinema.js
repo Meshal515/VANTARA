@@ -425,6 +425,7 @@ export function createCinema(deps) {
   var cinemaCardsSection$;
   function cinemaCardsSection() {
     return (cinemaCardsSection$ ??= createCinemaCards({
+      refreshRow: () => cinemaHomeSection().refreshRow(),
       get watchAll() { return watchAll; },
       get userKey() { return userKey; },
       get currentUser() { return currentUser; },
@@ -1509,6 +1510,7 @@ export function createCinema(deps) {
         tabs.append(b);
       }
       const grid = el('div', history ? 'cn-wide-grid' : 'cn-grid');
+      if (history) grid.dataset.history = '';
       grid.append(...items.map((m) => (history ? continueCard(m, { record: true }) : posterCard(m))));
       const id = Object.entries(KEY).find(([, v]) => v === tab)?.[0] ?? 'following';
       const icon = { all: 'library', following: 'plus', recent: 'play', later: 'clock', favorite: 'heart', completed: 'check' }[id];
@@ -1565,5 +1567,5 @@ export function createCinema(deps) {
    * في الرئيسية يمرّر فوقه. وما اكتمل لا يعمل، فيبقى جاهزًا. وما تعرضه ورقة مفتوحة أو صار للمشغّل لا يُمس.
    */
   const leaveDetail = () => { const w = state.warm; if (w && !w.done && !w.launched && !w.listeners.size) dropWarm(); };
-  return { show, back, returned, leaveDetail, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, forget: (id) => cinemaCardsSection().removeWatch({ id }), openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, back, returned, leaveDetail, loadHome, refreshHome, refreshRow: () => cinemaHomeSection().refreshRow(), homeData: () => state.home, watchOf: (id) => watchAll()[id] ?? null, forget: (id) => cinemaCardsSection().removeWatch({ id }), openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

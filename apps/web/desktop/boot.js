@@ -1,5 +1,6 @@
 import { isDesktop, loadDesktopSources } from '../pwa/platform.js';
 import { createDesktopEngine } from './engine.js';
+import { mountWindowBar } from './window-bar.js';
 import { getRuntime as runtimeFor } from './runtime.js';
 import { startDesktopDefaultAddons } from './default-addons.js';
 import { installFirstPartyTransport } from './first-party.js';
@@ -99,6 +100,7 @@ export function installDesktopBridges(g = globalThis) {
   const getRuntime = () => runtimeFor(g);
   installFirstPartyTransport(g);
   const engine = createDesktopEngine({ bridge: g.VantaraDesktop, getRuntime });
+  mountWindowBar({bridge:g.VantaraDesktop,doc:g.document});
   installDesktopPlayer({g,bridge:g.VantaraDesktop,engine});
   let modules;
   // الجسر يعلن ما يملكه فقط: كان يرد «موجودة» على أي اسم، فظنت الواجهة أن ويندوز يدير مستودعات Mihon وإضافاتها
@@ -106,7 +108,7 @@ export function installDesktopBridges(g = globalThis) {
   // ويندوز اليوم يشغّل إضافات Mihon بمحرك Suwayomi المحلي (apps/desktop/suwayomi-engine.cjs) حين يعلنه التطبيق
   // (`VantaraDesktop.mangaEngine`): المستودعات والتثبيت عبره، ومصادره `pkg#id` (معرّفات الـAPK نفسها) تُوجَّه إليه.
   const WEB_METHODS=['sources','prepare','popular','latest','catalogue','search','genre','series','chapters','pages','image','cover','sites','addSite','removeSite','clearImageCache'];
-  const REPO_METHODS=['repos','addRepo','removeRepo','repoIndex','installExtension','uninstallExtension','enableExtension','updateState','rollbackExtension','engineState'];
+  const REPO_METHODS=['repos','addRepo','removeRepo','repoIndex','installExtension','uninstallExtension','enableExtension','updateState','rollbackExtension','engineState','wake'];
   const native=typeof g.VantaraDesktop?.mangaEngine==='function'?(method,args)=>g.VantaraDesktop.mangaEngine({method,args}):null;
   const MANGA_METHODS=new Set([...WEB_METHODS,...(native?REPO_METHODS:[])]);
   const engineSource=id=>/^[A-Za-z][\w]*(?:\.[\w]+)+#-?\d{1,20}$/.test(String(id??''));

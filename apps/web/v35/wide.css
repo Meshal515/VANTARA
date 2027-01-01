@@ -153,11 +153,14 @@
 
 /* ═══════════════════ ≥ 1024: كمبيوتر — شريط جانبي، لا شريط سفلي ═══════════════════ */
 
+/* عرض الشريط لمن يقيس به وحده، ولا يُورَّث: تغييره على الجذر كان يعيد حساب أنماط الصفحة كلها قبل أول إطار من الطي */
+@property --rail-w { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @media (min-width: 1024px) {
   .v35 {
-    --rail-w: 248px;
     --gutter: 40px;
   }
+  .v35 :is(.app, .drawer-backdrop, .toast, .aw-bar) { --rail-w: 292px; }
+  .v35.rail-collapsed :is(.app, .drawer-backdrop, .toast, .aw-bar) { --rail-w: 76px; }
   .v35 .app {
     width: auto;
     margin-inline-start: var(--rail-w);
@@ -250,7 +253,6 @@
     direction: ltr;
     text-align: right;
     white-space: nowrap;
-    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-wordmark b {
     font-size: var(--fs-body-lg);
@@ -340,9 +342,6 @@
     height: 21px;
     color: var(--text-3);
   }
-  .v35 .drawer-item > span:not(.badge):not(.drawer-room-pic) {
-    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
   @media (hover: hover) and (pointer: fine) {
     .v35 .drawer-item:hover {
       background: var(--surface-1);
@@ -359,7 +358,6 @@
   }
   .v35 .drawer-label {
     white-space: nowrap;
-    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-sections {
     padding: 0 0 var(--sp-12);
@@ -375,24 +373,27 @@
   }
 
   /* ── مطويّ ── */
-  .v35.rail-collapsed {
-    --rail-w: 76px;
-  }
   .v35.rail-collapsed .drawer {
     padding-inline: var(--sp-12);
   }
+  /* كل شيء مسند إلى اليمين كما في المفتوح: التوسيط كان يتحرك مع العرض فتعبر الأيقونات الشريط وهو يضيق */
   .v35.rail-collapsed .drawer-brand {
-    justify-content: center;
-    padding-inline: 0;
+    padding-inline: 10px 0;
   }
   .v35.rail-collapsed .drawer-wordmark,
-  .v35.rail-collapsed .rail-toggle,
-  .v35.rail-collapsed .drawer-label,
-  .v35.rail-collapsed .drawer-version,
   .v35.rail-collapsed .drawer-me > div,
   .v35.rail-collapsed .drawer-me > .icon,
   .v35.rail-collapsed .drawer-item > span:not(.badge):not(.drawer-room-pic) {
     opacity: 0;
+    pointer-events: none;
+  }
+  .v35.rail-collapsed .rail-toggle,
+  .v35.rail-collapsed .drawer-account-switch,
+  .v35.rail-collapsed .drawer-label,
+  .v35.rail-collapsed .drawer-version,
+  .v35.rail-collapsed .drawer-section b {
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     position: absolute;
   }
@@ -409,9 +410,8 @@
     opacity: 1;
     transform: none;
   }
-  .v35.rail-collapsed .drawer-item {
-    justify-content: center;
-    padding: 0;
+  .v35.rail-collapsed .drawer .drawer-item {
+    padding: 0 14px;
     min-height: 46px;
   }
   .v35.rail-collapsed .drawer-item.active::before {
@@ -426,9 +426,6 @@
     padding: 0 var(--sp-4);
     font-size: var(--fs-badge);
   }
-  .v35.rail-collapsed .drawer-group + .drawer-group {
-    margin-inline: var(--sp-8);
-  }
   .v35.rail-collapsed .drawer-group > .drawer-item {
     margin-inline: 0;
   }
@@ -442,9 +439,6 @@
     padding: 0;
     place-items: center;
   }
-  .v35.rail-collapsed .drawer-section > * {
-    display: none;
-  }
   .v35.rail-collapsed .drawer-section::before {
     content: attr(data-short);
     font-size: var(--fs-body);
@@ -454,9 +448,8 @@
   .v35.rail-collapsed .drawer-section[aria-checked='true']::before {
     color: color-mix(in srgb, var(--tone) 70%, var(--text-1));
   }
-  .v35.rail-collapsed .drawer-me {
-    justify-content: center;
-    padding: var(--sp-6) 0 !important;
+  .v35.rail-collapsed .drawer .drawer-me {
+    padding: var(--sp-6) !important;
   }
 
   /* ── المحتوى ── */
@@ -614,7 +607,6 @@
 }
 @media (min-width: 1440px) {
   .v35 {
-    --rail-w: 272px;
     --gutter: 48px;
   }
   .v35 .grid {
@@ -748,49 +740,14 @@
   }
 }
 
-/* طيّ الشريط وفتحه: انتقال عرض واحد ناعم (View Transitions) للصفحة كلها،
- * والشريط نفسه يتمدّد بشكله. بلا الواجهة: انتقالات العرض والهامش أعلاه. */
+/* طيّ الشريط وفتحه (rail-motion.js): عرض الشريط وهامش الصفحة بحركة واحدة ومنحنى واحد، والصفحة تتسع فعلًا. ما داخل
+ * الشريط لا ينتظر توسيطًا يتحرك مع العرض: كله مسند إلى اليمين في الحالين، فلا يعبر الشريطَ وهو يضيق. */
 @media (min-width: 1024px) {
-  .v35 .drawer-backdrop {
-    view-transition-name: vantara-rail;
-  }
-  /* والأسماء داخل الشريط معه: كانت تتلاشى 200ms بنفسها تحت انتقال العرض، 14 حركة فوق ثلاثته */
-  .v35.rail-moving :is(.drawer-wordmark, .drawer-label),
-  .v35.rail-moving .drawer-item > span:not(.badge):not(.drawer-room-pic),
-  .v35.rail-moving .app,
-  .v35.rail-moving .drawer-backdrop {
-    transition: none;
-  }
+  .v35 .drawer .drawer-item > span:not(.badge):not(.drawer-room-pic),
+  .v35 .drawer :is(.drawer-section > b, .drawer-me > div, .drawer-me > .icon, .drawer-wordmark, .drawer-label, .rail-toggle, .drawer-account-switch) { transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1) 80ms; }
+  .v35.rail-collapsed .drawer .drawer-item > span:not(.badge):not(.drawer-room-pic),
+  .v35.rail-collapsed .drawer :is(.drawer-section > b, .drawer-me > div, .drawer-me > .icon, .drawer-wordmark, .drawer-label, .rail-toggle, .drawer-account-switch) { transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 120ms; }
 }
-/* بلاغ المالك (30 ديسمبر 2026): «يوم أفتح السايد بار يتحرك يمين يسار بسرعة». كانت الصفحة القديمة والجديدة
- * تذوبان فوق بعضهما وبينهما عرض الشريط، فيُرى كل شيء مرتين. الآن الجديدة وحدها تنزلق من مكان القديمة، بحركة واحدة
- * في اتجاه واحد ملتصقةً بحافة الشريط (--rail-shift من toggleRail)، والقديمة ثابتة تحتها لا تُرى إلا حيث لم تصل بعد. */
-::view-transition-group(vantara-rail),
-::view-transition-group(root) {
-  animation-duration: 360ms;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-::view-transition-old(root),
-::view-transition-old(vantara-rail) { animation: none; opacity: 1; mix-blend-mode: normal; }
-::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation: rail-content 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-/* وهو يتسع يبقى من القديمة طرف أيسر حتى تصله الجديدة: يخفت فورًا فلا يظهر جرس وبحث مرتين */
-html[data-rail='opening']::view-transition-old(root) { animation: rail-gone 120ms linear both; }
-@keyframes rail-gone { to { opacity: 0; } }
-@keyframes rail-content { from { transform: translate3d(var(--rail-shift, 0px), 0, 0); } }
-::view-transition-group(vantara-rail) { overflow: hidden; overflow: clip; background: var(--bg); }
-::view-transition-old(vantara-rail),
-::view-transition-new(vantara-rail) {
-  height: 100%;
-  object-fit: none;
-  object-position: right top;
-}
-/* الأسماء تدخل مع اتساعه، وحين يضيق يبقى شكله حتى يكتمل ثم تحل الأيقونات */
-::view-transition-new(vantara-rail) { mix-blend-mode: normal; animation: rail-names 200ms cubic-bezier(0.4, 0, 0.2, 1) both; }
-html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 120ms; }
-@keyframes rail-names { from { opacity: 0; } }
 
 /* Reference rail: identical order in both layouts, controls pinned below the scroller. */
 @media (max-width: 1023px) {
@@ -798,7 +755,6 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
   .v35 .drawer .rail-logo { pointer-events: none; }
 }
 @media (min-width: 1024px) {
-  .v35:not(.rail-collapsed) { --rail-w: 292px; }
   .v35 .drawer .drawer-brand { order: 0; padding: var(--sp-2) var(--sp-4) var(--sp-8); }
   .v35 .drawer .drawer-brand .rail-toggle { display: grid; }
   .v35 .drawer .drawer-brand .drawer-mobile-close { display: none; }
@@ -809,14 +765,11 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
   .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: var(--veil-4); border-radius: var(--r-xs); }
   .v35 .drawer .drawer-footer { order: 2; }
   .v35 .drawer .drawer-head { order: 3; }
-  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: var(--sp-2); }
+  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding-inline-start: var(--sp-2); }
   .v35.rail-collapsed .drawer .drawer-section { width: 48px; min-height: 44px; justify-content: center; }
   .v35.rail-collapsed .drawer .drawer-section::before { content: none; }
   .v35.rail-collapsed .drawer .drawer-section svg { display: block; }
-  .v35.rail-collapsed .drawer .drawer-section b { display: none; }
-  .v35.rail-collapsed .drawer .drawer-account-switch { display: none; }
   .v35.rail-collapsed .drawer .rail-logo:hover .rail-panel { display: grid; }
-  .v35.rail-collapsed .drawer .drawer-brand .rail-toggle { display: none; }
   .v35.rail-collapsed .drawer .drawer-item .badge { min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
 }
 
@@ -835,3 +788,33 @@ html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 
 @media (min-width: 1024px) and (hover: hover) {
   :is(.v35, .gate--cards) .icon-btn[data-act="goBack"]:hover { background: var(--surface-3); }
 }
+
+/* ───────── نافذة بلا حافة (ويندوز، اختيار المالك 1 يناير 2027) ─────────
+   الأزرار الثلاثة في الركن الأعلى الأيسر على كبسولة داكنة تُقرأ فوق أي صورة، وكل شريط يفسح لها مكانها: لا شيء تحتها أبدًا.
+   السحب من أعلى النافذة، وما يُضغط فيها مستثنى منه. */
+.win-grip { position: fixed; z-index: 0; top: 0; left: 0; right: 0; height: 40px; pointer-events: none; -webkit-app-region: drag; }
+.win-buttons { display: flex; flex: none; align-items: center; }
+.win-bar { position: fixed; z-index: 2147482000; top: var(--sp-20); left: var(--sp-16); height: 44px; padding: 0 var(--sp-4); border-radius: var(--r-pill); background: var(--shade-2); -webkit-app-region: no-drag; }
+.win-button { display: grid; place-items: center; width: 38px; height: 36px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--text-1); cursor: pointer; transition: background-color 120ms ease; }
+.win-button svg { width: 14px; height: 14px; }
+.win-button:hover { background: var(--veil-3); }
+.win-button--close:hover { background: var(--danger); color: var(--on-paint); }
+.win-button:focus-visible { outline: 2px solid var(--paint); outline-offset: -2px; }
+.win-full :is(.win-bar, .win-grip) { display: none; }
+.win-own:not(.win-full) { --win-pad: 132px; }
+.win-own:not(.win-full) .v35 :is(.header-end, .page-top-left, .aw-tools, .lib-top > .dl-entry, .dw-find-open, .pf-banner-edit) { margin-left: var(--win-pad); }
+/* شريط عمل المانجا يبدأ عند حافة الصفحة نفسها، بلا هامش البقية */
+.win-own:not(.win-full) .v35 #detail .aw-tools { margin-left: calc(var(--win-pad) + var(--sp-40)); }
+/* ارتفاع واحد: كل شريط على خط الشعار والأزرار (42px)، فلا تقفز العين بين صفحة وأخرى */
+.win-own:not(.win-full) .v35 :is(.aw-bar, .cn-detail-bar) { --safe-top: 14px; }
+.win-own:not(.win-full) .v35 .pf-top { --safe-top: 8px; }
+.win-own:not(.win-full) .v35 .page-top { position: relative; top: 4px; }
+.win-own:not(.win-full) .v35 .header-end { translate: 0 -4px; }
+.win-own:not(.win-full) .v35 .dw-find-open { translate: 0 -8px; }
+/* المقبض وحده يسحب النافذة، وهو أول الشجرة؛ وكل ما يُضغط بعده يستثني مكانه منه. لا تُعطَ ترويسة صفة السحب: ترويسة صفحة نائمة
+   تبقى في الحساب، فتبتلع ضغطات الصفحة الظاهرة فوقها. */
+.win-own :is(button, a, input, textarea, select, [role='button'], [role='tab'], [data-act], [role='dialog']),
+.win-own :is(button, a, [role='button'], [role='tab'], [data-act])::before,
+.win-own :is(button, a, [role='button'], [role='tab'], [data-act])::after { -webkit-app-region: no-drag; }
+/* خلفية الورقة تملأ النافذة: لو استُثنيت لما سُحبت النافذة والورقة مفتوحة، ولا في القارئ وورقته نائمة */
+.win-own [data-act='sheetBackdrop'] { -webkit-app-region: initial; }

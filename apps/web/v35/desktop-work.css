@@ -972,7 +972,8 @@
   /* «الشريط العريض» شريط سينمائي لا بنر عملاق: 16:9 بعرض الصفحة صار 1118×629 (وأكبر في 1920). نسبة الشريط
    * 2.39:1 والصورة من أعلاها (الوجوه)، والقص من أسفلها الذي يتلاشى بالقناع أصلًا. الشعار والمعلومات في الثلث
    * الأسفل، والتشغيل تحت الشريط في أول شاشة. */
-  .v35 .cn-detail.cn-detail[data-style='marquee'] .cn-detail-art { aspect-ratio: 2.39 / 1; }
+  /* إلى أعلى النافذة كبقية الأنماط: النزول تحت الأزرار للجوال (صورة صغيرة كاملة)، وهنا كان حزامًا أسود بعرض الصفحة فوقها */
+  .v35 .cn-detail.cn-detail[data-style='marquee'] .cn-detail-art { aspect-ratio: 2.39 / 1; margin-top: 0; }
   .v35 .cn-detail[data-style='marquee'] .cn-detail-art > .cn-img { object-position: center 22%; }
   .v35 .cn-detail[data-style='marquee'] .cn-detail-body { margin-top: -170px; padding-top: 0; }
   .v35 .cn-detail[data-style='marquee'] .cn-detail-mark { height: 76px; }

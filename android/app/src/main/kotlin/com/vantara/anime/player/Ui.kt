@@ -533,7 +533,7 @@ fun Context.sheetRow(
 }
 
 /** أسماء بلا أيقونات ولا صناديق: المختار أكبر وأبيض، والباقي رمادي (قاعدة المجموعات في التصميم). */
-fun Context.segments(names: List<String>, selected: Int, big: Boolean = false, onPick: (Int) -> Unit): View {
+fun Context.segments(names: List<String>, selected: Int, big: Boolean = false, look: ((TextView, Int) -> Unit)? = null, onPick: (Int) -> Unit): View {
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
     names.forEachIndexed { i, name ->
         val on = i == selected
@@ -543,6 +543,7 @@ fun Context.segments(names: List<String>, selected: Int, big: Boolean = false, o
             gravity = Gravity.CENTER_VERTICAL
             isSelected = on
             background = pressable(Color.TRANSPARENT, dp(8).toFloat())
+            look?.invoke(this, i)
             setOnClickListener { onPick(i) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(if (big) 22 else 18) })
     }
