@@ -1626,7 +1626,7 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
 });
 
 await journey('نسخة الحساب (1 يناير): حساب كبير يُنسخ إلى ملف أندرويد ويُقرأ كما هو، ولا رسالة منه توقف خيط اللمس كما كانت توقفه رسالة واحدة', async () => {
-  const page = await homePage();
+  const page = await appPage(device, PKG, 60_000); // لا تحتاج حسابًا: تعمل وحدها من شاشة الترحيب كذلك
   const r = await page.evaluate(copyAccount);
   if (!r.same) throw new Error(`النسخة ليست السجل: ${JSON.stringify(r)}`);
   if (r.whole.longest < 32) throw new Error(`الطريقة القديمة لم توقف الخيط هنا، فلا يثبت شيء: ${JSON.stringify(r)}`);
