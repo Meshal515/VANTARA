@@ -733,7 +733,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
       if (need != null) body.append(metricRow('يحتاج الفيديو', mbps(need), 'soft'));
     }
     const at = (k) => (st[k] != null ? `+${secs(st[k])}` : '—');
-    const line = [`تجهيز ${secs(st['player-start'])}`, torrent ? `المحرك ${at('engine-ready')}` : null, torrent ? `تحميل ${at('downloading')}` : null, `المشغّل ${at('player-start')}`, `إطار ${at('ready')}`].filter(Boolean).join(' · ') + ' ث';
+    const line = [`تجهيز ${secs(st['player-load'] ?? st['player-start'])}`, torrent ? `المحرك ${at('engine-ready')}` : null, torrent ? `تحميل ${at('downloading')}` : null, `المشغّل ${at('player-start')}`, `إطار ${at('ready')}`].filter(Boolean).join(' · ') + ' ث';
     body.append(metricRow('تسلسل البدء', line, 'soft', true));
     // تشخيص كامل كالـAPK: من الضغط، ومُسخَّن أو بارد، ومراحل المحرك بزمنها؛ يُنسخ ويُرسل
     const text = diagnosticText(n);

@@ -344,6 +344,23 @@ async function kill(processChild) {
     processChild.kill();
   });
 }
+/**
+ * أول إجابة من خادم محلي يقوم الآن: محاولة كل 120ms فوق التي قبلها. ويندوز يبقى نحو ثانية على منفذ لم يُفتح بعد قبل أن يرفضه،
+ * فسؤال واحد بعد الآخر يضيّعها بعد أن يكون المحرك قد جهز.
+ */
+async function firstAnswer(ask, gone, parent, every = 120) {
+  const all=new AbortController(),stop=()=>all.abort();parent?.addEventListener('abort',stop,{once:true});
+  try {
+    const tries=[];
+    while(!gone()&&!all.signal.aborted&&tries.length<8) {
+      const one=ask(all.signal);one.catch(()=>{});tries.push(one);
+      const answer=await Promise.race([Promise.any(tries).catch(()=>null),sleep(every).then(()=>null)]);
+      if(answer)return answer;
+    }
+    return await Promise.any(tries);
+  } catch(error) { throw error?.errors?.at(-1)??error; }
+  finally { parent?.removeEventListener('abort',stop);all.abort(); }
+}
 async function connectIPC(state, path) {
   const deadline=Date.now()+15000;
   while (!state.stopped && Date.now()<deadline) {
@@ -834,7 +851,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         while(!exited){
           check();
           try{
-            const info=await localJSON(state.api,'/',{...options,timeout:1000});
+            const info=await firstAnswer(signal=>localJSON(state.api,'/',{...options,signal,timeout:1000}),()=>exited,options.signal);
             if(exited)break;
             // منفذ مأخوذ بخادم آخر لا يُعدّ محركنا: libtorrent يعلن نفسه صراحة
             if(kind==='libtorrent'&&info?.engine!=='libtorrent')throw new Error('ليس محرك libtorrent');
@@ -859,6 +876,14 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       }
     }
     throw new Error('لم يبدأ محرك التورنت'+(lastError?.message?`: ${lastError.message}`:''));
+  }
+  /**
+   * محرك التورنت وجدول DHT من لحظة فتح صفحة عمل، كـTorrentEngine.warmUp في أندرويد: لا يضيف تورنت ولا ينزّل شيئًا. كان على ويندوز
+   * يبدأ مع الضغط على التشغيل: عملية جديدة تُفحص وتُحمَّل، ثم بحث عن المشاركين من الصفر.
+   */
+  async function warmTorrent() {
+    if(closed||hub?.ready&&!hub.stopped)return {warm:Boolean(hub?.ready)};
+    try{const startupError=await startup;if(startupError||closed)return {warm:false};await ensureHub();return {warm:true};}catch{return {warm:false};}
   }
   /**
    * إضافة التنزيل الفعلية. rqbit لا يحتفظ بنتيجة list_only فيحل المغناطيس مرة ثانية؛ مع initial_peers
@@ -1024,9 +1049,13 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       state.socket.write(JSON.stringify({command,request_id})+'\n',error=>{if(error){clearTimeout(timer);state.pending.delete(request_id);reject(new Error('تعذر إرسال أمر المشغل'));}});
     });
   }
-  async function player(state,url,title,position,pause) {
+  /**
+   * `address`: وعد بالعنوان. عملية المشغّل وقناته تبدآن الآن والمحرك يجهز معهما، ويُحمَّل الملف حين يُعرف عنوانه. كان المشغّل ينتظر
+   * المحرك وبيانات التورنت كاملة ثم يبدأ من الصفر (المالك، 1 يناير 2027: 15 ثانية على ويندوز، وأقل من ثانيتين على جواله).
+   */
+  async function player(state,address,title,position,pause) {
     state.trace.record('player-start');
-    state.playUrl=url;state.thumbs=new Map();
+    state.thumbs=new Map();
     if(videoHost){state.videoSurface=await videoHost.acquire(state.session,state.controller.signal);assertSession(state);}
     if(state.videoSurface&&!/^\d{1,20}$/.test(state.videoSurface.windowId))throw new Error('مقبض نافذة الفيديو غير صالح');
     state.ipc=platform==='win32'?`\\\\.\\pipe\\vantara-${secret()}`:join(tmpdir(),`vantara-${secret()}.sock`);
@@ -1125,7 +1154,9 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     emit(state,{type:'playback/stage',stage:'player-ipc-ready'});
     // «اللحظة» وهي بطاقة: لا طبقة أدوات فوقها، فالضغطة على نافذة الفيديو نفسها تصل منها (تُرفع حين تكبر)
     if(state.clip)void ipcCommand(state,['keybind','MBTN_LEFT','script-message vantara-tap']).catch(()=>{});
+    const url=state.playUrl=await address;assertSession(state);
     await ipcCommand(state,['loadfile',url]);assertSession(state);
+    emit(state,{type:'playback/stage',stage:'player-load'});
     state.resolveCommands(true);
     // تمنع بقاء شاشة سوداء إلى الأبد عندما لا يُنتج المصدر إطارًا.
     // أعد فتح رابط الـproxy الداخلي *مرة واحدة*؛ يحتفظ rqbit بنفس الجلسة
@@ -1268,6 +1299,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       emit(state,{type:'playback/preparing',title:String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)});
       // لوحة المشغّل تفتح مع preparing: ما سُجّل قبله (التسخين كله، واختيار المصدر) كان يضيع فيظهر «البدء: غير معروف»
       for(const event of state.trace?.snapshot()??[])emit(state,event);
+      const address=(async()=>{
       let url;
       if(adopted){
         // التورنت جُهّز في الخلفية من صفحة العمل: المحرك والبيانات وأول الملف وفهرسه على القرص.
@@ -1288,7 +1320,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         else await state.engineTask;
         assertSession(state);url=await makeProxy(state,null,{},true);
       }else url=await makeProxy(state,candidate.url,candidate.headers);
-      assertSession(state);await player(state,url,title,position,pause);assertSession(state);
+      assertSession(state);return url;
+      })();
+      address.catch(()=>{}); // فشله يُقال من المشغّل الذي ينتظره، لا رفضًا بلا صاحب
+      await player(state,address,title,position,pause);assertSession(state);
       clearTimeout(state.subtitleGrace);state.subtitleGrace=setTimeout(()=>{state.subtitleGraceOver=true;autoSubtitle(state);},SUBTITLE_GRACE_MS);state.subtitleGrace.unref?.();
       const embedded=(Array.isArray(candidate.subtitles)?candidate.subtitles:[]).slice(0,100).sort((a,b)=>Number(subtitleLanguage(b?.lang)==='ar')-Number(subtitleLanguage(a?.lang)==='ar'));
       for(const subtitle of embedded)void loadSubtitle(state,subtitle).catch(()=>{});
@@ -1557,7 +1592,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const name=String(host??'').toLowerCase();
     if(browserFetch&&/^[a-z0-9.-]+\.[a-z]{2,}$/.test(name))browserHosts.set(name,Date.now()+BROWSER_HOST_MS);
   }
-  return {requestResource,prewarmTorrent,startPlayback,stopPlayback,playbackCommand,inspectPlayback,previewFrame,momentStill,smokeMpvBinding,trustBrowserHost,close};
+  return {requestResource,prewarmTorrent,warmTorrent,startPlayback,stopPlayback,playbackCommand,inspectPlayback,previewFrame,momentStill,smokeMpvBinding,trustBrowserHost,close};
 }
 
 export function validateTorrentStorage(file,availableBytes) {

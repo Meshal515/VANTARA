@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   playerFullscreen:call('player-fullscreen'),
   playerOverlay:call('player-overlay'),
   prewarmTorrent: call('prewarm-torrent'),
+  warmTorrent: call('warm-torrent'),
   startPlayback: call('start-playback'),
   stopPlayback: call('stop-playback'),
   playbackCommand: call('playback-command'),

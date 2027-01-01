@@ -238,7 +238,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     browserFetch: sourceBrowser?.fetch ?? null,
     sourceUserAgent: sourceBrowser?.userAgent,
   });
-  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame'], ['moment-still', 'momentStill']]) register(name, args => services[method](args));
+  for (const [name, method] of [['request-resource', 'requestResource'], ['prewarm-torrent', 'prewarmTorrent'], ['warm-torrent', 'warmTorrent'], ['start-playback', 'startPlayback'], ['stop-playback', 'stopPlayback'], ['playback-command', 'playbackCommand'], ['preview-frame', 'previewFrame'], ['moment-still', 'momentStill']]) register(name, args => services[method](args));
   // صفحة التحقق الظاهرة (طلب صريح من المستخدم بزر «تحقق»): مضيف عام فقط، ونجاحها يمرر طلباته بجلسة المتصفح
   register('verify-source', async ({ host } = {}) => {
     const name = String(host ?? '').toLowerCase();

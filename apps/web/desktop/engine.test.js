@@ -409,6 +409,16 @@ it('يجهّز أفضل تورنت في الخلفية قبل الضغط على 
   } finally { vi.useRealTimers(); }
 });
 
+it('محرك التورنت يستيقظ مع طلب الإضافات، لا مع الضغط على التشغيل، ومصدر من غير الإضافات لا يوقظه', async () => {
+  const f = fixture(); let woken = 0;
+  f.bridge.warmTorrent = async () => { woken += 1; return { warm: true }; };
+  await prepared(f);
+  expect([woken, f.starts.length]).toEqual([1, 0]);
+  await f.engine.extend({ session: 's', copies: [{ sourceId: 'mihon|site', id: 'x', title: 'x' }] });
+  expect(woken).toBe(1);
+  await f.engine.closeSession({ session: 's' });
+});
+
 it('التسخين الاحتياطي لا يتأجل ما دامت المرشحات تصل (مؤقته يُعدّ من أول مرشح جاهز)', async () => {
   vi.useFakeTimers();
   try {
