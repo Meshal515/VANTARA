@@ -2849,7 +2849,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** الضغطة على عمل تُجاب في إطارها ثم تُبنى صفحته. وعد بأن المستخدم ما زال في مكانه، أو null فيكمل الفتح في لحظته. */
   function answerTap(id, ready = null) {
     const from = currentPage();
-    if (from === id || reopening || unifiedReturn) return null;
+    // رجوع إلى عمل مرّ بهذه الصفحة: ما حُفظ منه يحضر قبل أن تُبنى، والذي أمامه باقٍ. كانت تُبنى هيكلًا قبله بجزء من الألف، فتدخل قصيرة في
+    // غير موضعها نصف ثانية ثم تقفز إليه حين تمتلئ (المالك، 1 يناير 2027)
+    if (reopening) {
+      const mine = reopening, kept = Promise.resolve(ready).catch(() => {});
+      return Promise.race([kept, new Promise((r) => { later(r, REOPEN_WAIT_MS); })]).then(() => reopening === mine && !destroyed);
+    }
+    if (from === id || unifiedReturn) return null;
     const painted = pressPage(q(from));
     // نزل الإصبع قبل إطارين فأكثر: انضغاط البطاقة رُسم، فإن حضر ما تُبنى به الصفحة (`ready`) لا يُنتظر إطار ثالث
     const held = performance.now() - touchedAt, quick = ready && held > 34 && held < 1500;
@@ -2871,7 +2877,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * إلى العمل نفسه لا إلى ما قبله ولا إلى آخر ما رُسم فيها. `openWorks`: المعروض الآن في كل صفحة ‎{ key, again }.
    */
   const openWorks = new Map(), trail = [];
-  let reopening = false;
+  /** العمل الذي يُرجَع إليه الآن: صفحته وموضعه فيها. من الضغطة حتى تُرسم. */
+  let reopening = null;
+  const REOPEN_WAIT_MS = 220;
   /** رئيسيتا الأنمي والسينما بما شوهد الآن، الظاهرة والتي خلف المبدّل: ما لم يتغيّر لا يُمس (anime/home.js: refreshHome). */
   const librariesBuilt = new Set();
   function homeBack() {
@@ -2889,15 +2897,30 @@ export function mountV35(deps, { page = 'home' } = {}) {
       else n.removeAttribute('aria-current');
     });
   }
+  /** محتوى الصفحة الآن في توأم لها يغادر بحركته، والصفحة فارغة لما سيُبنى. عُقده نفسها تنتقل: لا نسخ ولا صورة تُطلب. */
+  function departing(page) {
+    const twin = page.cloneNode(false);
+    twin.inert = true;
+    twin.dataset.twin = '';
+    twin.setAttribute('aria-hidden', 'true');
+    twin.append(...page.childNodes);
+    page.after(twin);
+    return twin;
+  }
   function showPage(id, { push = true, sectionSwitch = false, sourceScroll = null, work = null, built = false, under = false, root: fromBar = false } = {}) {
-    if (reopening) push = false;
+    // وجهة أخرى اختيرت قبل أن يكتمل الرجوع: هي المقصودة
+    if (reopening && !(work && reopening.id === id)) reopening = null;
+    const coming = reopening;
+    if (coming) push = false;
     // الإشعارات صارت قسمًا في «الاجتماع»
     if (id === 'notifications') {
       state.socialTab = 'notifications';
       id = 'majlis';
     }
     const from = currentPage();
-    const back = !push && from !== id && !sectionSwitch;
+    // عمل يفتح من صفحة عمل في القسم نفسه، أو يُرجَع منه إليه: الصفحة واحدة لهما، فيغادر الأول بتوأم يحمل محتواه كما هو
+    const twinned = from === id && Boolean(work) && WORK_PAGES.has(id) && openWorks.has(id) && openWorks.get(id).key !== work.key;
+    const back = !push && (from !== id || twinned) && !sectionSwitch;
     // An overlay owns the visual transition; do not animate Home beneath the old subpage.
     const unifiedHandoff = Boolean(unifiedReturn && WORK_PAGES.has(id) && from !== id);
     const unifiedRestore = Boolean(unifiedReturn && !push && id === unifiedReturn.page && WORK_PAGES.has(from));
@@ -2944,19 +2967,22 @@ export function mountV35(deps, { page = 'home' } = {}) {
     finishPageMotion();
     // اختيار من القائمة الجانبية: هي الشاشة المغادرة، وستارها يخفي الصفحة تحتها من أول إطار، فلا تغادر الصفحة أيضًا
     const underDrawer = from !== id && closeDrawer({ withPage: true });
-    const outgoing = from !== id && !sectionSwitch && !unifiedHandoff && !underDrawer ? q(from) : null;
+    for (const old of root.querySelectorAll('.page[data-twin]')) old.remove();
+    const outgoing = twinned ? departing(q(id)) : from !== id && !sectionSwitch && !unifiedHandoff && !underDrawer ? q(from) : null;
     // دخول صفحة عمل: الانتقال كله (خروج السابقة ودخولها) ينتظر جاهزية أساسها أو المهلة، فلا تُرى نصف مبنية
     state.workGate?.ready();
-    const gate = WORK_PAGES.has(id) && from !== id && push && !sectionSwitch && !unifiedRestore ? readyGate(under ? UNDER_MS : Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
+    const gate = WORK_PAGES.has(id) && (from !== id || twinned) && push && !sectionSwitch && !unifiedRestore ? readyGate(under ? UNDER_MS : Math.max(16, WORK_WAIT_MS - (performance.now() - tappedAt))) : null;
     state.workGate = gate;
     underneath = under && gate ? { id, gate } : null;
     // ما سيُفتح فوقها لم تحضر بياناته قريبًا: تدخل الصفحة كغيرها، ويفتح هو بعد أن تصل
     if (underneath) { const mine = underneath; later(() => { if (underneath === mine && !mine.taken) { underneath = null; gate.ready(); } }, UNDER_WAIT_MS); }
     // ما بقي من العمل السابق في الصفحة المخفية: كان يُحسب أسلوبه وتخطيطه كله (962 عنصرًا) لحظة ظهورها ثم يُستبدل
-    if (gate && work && !built) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
+    if (gate && work && !built && !twinned) q({ detail: 'chapterPanel', anime: 'animeBody', cinema: 'cinemaBody' }[id])?.replaceChildren();
     // رجوع إلى طبقة الموحد: العمل يغادر بالعقد نفسه (لا يُمسَك معتمًا)، والرئيسية تحت الطبقة محجوبة حتى تكتمل
     if (!outgoing) dropLead();
+    if (twinned) q(id).style.display = 'none'; // التوأم يُقاس في مكان الصفحة لا تحتها
     if (outgoing) pageOut(outgoing, { back, visual, scrollTop: sourceScroll, gate: gate?.promise, still: dockFirst });
+    if (twinned) { q(id).style.display = ''; afterMotion(outgoing, () => outgoing.remove()); }
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => { p.classList.toggle('active', p.id === id); p.classList.toggle('is-waiting', p.id !== id && state.stack.includes(p.id)); });
     if (from !== id) pageBack(q(id));
@@ -2977,7 +3003,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!leavingBar) markNav(id);
     // الدائرة تنتقل للوجهة الجديدة
     if (!dockFirst && !leavingBar) dockCtl?.activate(id);
-    q('detailTop').classList.remove('collapsed');
+    if (!twinned) q('detailTop').classList.remove('collapsed');
     if (id !== 'detail') {
       closeDetailMenu();
       exitMarkMode();
@@ -3072,7 +3098,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
     else { scrollRestore++; scrollRestoreCleanup?.(); window.scrollTo({ top: 0, behavior: 'instant' }); }
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
-    if (!sectionSwitch && !unifiedRestore && (from !== id || reopening || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
+    // تُرسم بعد هذا النداء في المهمة نفسها: الموضع ومقاس الغلاف معها في إطارها الأول
+    if (coming) queueMicrotask(() => {
+      if (reopening !== coming) return;
+      reopening = null;
+      if (coming.ratio) q('detailCover')?.style.setProperty('--art-ratio', coming.ratio);
+      restoreScroll(coming.top);
+    });
+    if (!sectionSwitch && !unifiedRestore && (from !== id || coming || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
       expectArrival(q(id), gate?.promise);
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
@@ -3199,6 +3232,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
   /** رجوع داخل الواجهة. يرجع `false` إن لم يبقَ شيء يُرجَع إليه. */
   function goBack() {
+    if (reopening) return true; // رجوع قبله لم يُرسم بعد
     // داخل الإضافات: الرجوع خطوة واحدة (صفحة إضافة ← المتجر، مصدر ← المتجر) قبل مغادرة الإضافات كلها
     if (currentPage() === 'utility') {
       if (addonHubView?.back?.()) return true;
@@ -3219,11 +3253,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       while (trail.at(-1)?.depth > state.stack.length + 1) trail.pop(); // خطوات قُصّت من الطريق (الإعدادات)
       const work = trail.at(-1)?.depth === state.stack.length + 1 ? trail.pop() : null;
       if (work && openWorks.get(prev)?.key !== work.key) {
-        reopening = true;
-        try { work.again(); } finally { reopening = false; }
-        // مقاس الغلاف كما كان من أول إطار: بلا هذا تقصر الصفحة فلا يعود الموضع نفسه
-        if (work.ratio) q('detailCover')?.style.setProperty('--art-ratio', work.ratio);
-        restoreScroll(work.top);
+        const mine = reopening = { id: prev, top: work.top, ratio: work.ratio };
+        work.again();
+        later(() => { if (reopening === mine) reopening = null; }, 1500); // لم يُفتح (حُذف من التطبيق)
         return true;
       }
       showPage(prev, { push: false });
