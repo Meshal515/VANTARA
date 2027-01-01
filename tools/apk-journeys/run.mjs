@@ -176,9 +176,12 @@ async function onScreen(text) {
   return false;
 }
 
-const [device] = await android.devices();
+/** المحاكي قد يقلع ولا يجيب (1 يناير 2027: 40 دقيقة صمت قبل أول رحلة). حدّ يقول أي خطوة وقفت، بدل أن تأكل المهلة كلها. */
+const within = (what, ms, work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what}: لا رد من المحاكي خلال ${ms / 1000} ث`)), ms); })]).finally(() => clearTimeout(t)); };
+console.log('تجهيز المحاكي');
+const [device] = await within('الاتصال', 60_000, android.devices());
 if (!device) throw new Error('لا محاكي متصل');
-if (process.env.APK) await device.installApk(process.env.APK);
+if (process.env.APK) await within('تثبيت النسخة', 240_000, device.installApk(process.env.APK));
 await device.shell(`pm clear ${PKG}`);
 // رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
 if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
