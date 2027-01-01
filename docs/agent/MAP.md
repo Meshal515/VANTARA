@@ -854,6 +854,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `profile.css` ~650L — الملف الشخصي: بانر صاحبه مشهد الصفحة ووجهه يطل منه، ثم أرقامه وأفضل خمسة وأعماله بأسماء أقسامها.
 - `profile.js` ~750L — الملف الشخصي — لك ولأصدقائك: صفحة شخص لا لوحة أرقام. — exports: createProfile — tests: account-switch-teardown.test.js, profile-page.test.js
 - `quick-switcher.js` ~10L — مبدّل الحسابات المحفوظة يستخدم الآن واجهة «من يتابع؟» نفسها (`screenSavedAccountsGate`). — exports: screenSavedAccountsGate
+- `rail-motion.js` ~70L — طيّ شريط الكمبيوتر وفتحه: حركة واحدة متصلة. — exports: moveRail, releaseGrids — tests: rail-motion.test.js
 - `reader-bubbles.js` ~150L — طبقة العربي فوق الصفحة: كل فقاعة في مكانها لحظة وصول عربيها، قبل أن تجهز الصورة النهائية (العقد 3). — exports: warmLetters, markText, unmark, layerOf, hiddenIn, removeLayer, paintLayer — tests: reader-bubbles.test.js
 - `reader-core.js` ~350L — منطق القارئ الذكي بلا DOM: ترتيب الفصول، طابور الصور بأولوياته، قرار — exports: chapterSequence, neighbors, chapterTitle, chapterLabel, chapterShort, readRatio, PRELOAD_FROM_RATIO, nextChapterPlan +12 — tests: active-time.test.js, manga-pipeline.test.js, reader-core.test.js, reader-hung-page.test.js +2
 - `reader-cover-worker.js` ~50L — غطاء الفقاعات خارج خيط الواجهة (`reader-cover.js`): `{ page, blob }` صورة صفحة، ثم `{ id, page, region, wid…
@@ -873,7 +874,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `settings-look.css` ~650L — الإعدادات و«المظهر» و«رئيسيتي» بلغة «مكتبتي» (قرار المالك، 30 ديسمبر 2026): عنوان كبير، وأسماء بلا حاويات و…
 - `shared-element.js` ~350L — الوصل داخل الصفحة: شيء واحد يتحوّل إلى التالي من موضعه، بأي مقاس وأي قص. لا يعبر بين صفحتين أبدًا (قرار الم… — exports: coverSize, pose, mixPose, cornerRadius, boxTransform, plateTransform, uprightTransform, foldPath +7 — tests: card-life.test.js, shared-element.test.js
 - `sheet-lifecycle.js` ~100L — Lifecycle of the single shared sheet overlay (server selection, episode tools, etc). — exports: createSheetController — tests: server-manage.test.js, sheet-lifecycle.test.js
-- `shell.js` ~5.1kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, createKeyboardDockController, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, final-stabilization.test.js +11
+- `shell.js` ~5.1kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, createKeyboardDockController, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, final-stabilization.test.js +10
 - `side-dock.js` ~50L — عمود جانبي للشاشة العريضة. — exports: sideDock — tests: side-dock.test.js
 - `social-kit.js` ~150L — قطع الأصدقاء المشتركة: الأشخاص والأوقات والضغط المطوّل، بيد واحدة في كل شاشاتها. — exports: el, parse, people, nameNode, shortAgo, clockTime, dayLabel, presenceState +2 — tests: friends.test.js
 - `source-identity.js` ~200L — هوية العمل الرسمية لبطاقة من داخل مصدر (طلب المالك 13 نوفمبر 2026): — exports: identityKind, resolveSourceIdentity, knownSourceIdentity, withOfficialIdentity — tests: source-identity.test.js, web-findings-rest.test.js
@@ -901,7 +902,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `usage-ledger.js` ~80L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger, usageLedgerOf — tests: web-findings-rest.test.js
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
 - `watch-menu.js` ~100L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
-- `wide.css` ~850L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js
+- `wide.css` ~800L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js
 - `work-dom.js` ~100L — Keyed updates retain image elements, focused controls and compositor animation nodes. — exports: patchWorkDom — tests: work-dom.test.js
 - `work-insights.js` ~50L — exports: timeText, paintWorkInsights — tests: work-page-tidy.test.js
 - `work-looks.js` ~400L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js, work-page-tidy.test.js

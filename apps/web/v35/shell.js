@@ -87,7 +87,8 @@ import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { closeOpenMenu, releaseMenu } from './watch-menu.js';
-import { DUR, SHIFT, releaseMotion, run, redraw, weave } from './motion-system.js';
+import { DUR, SHIFT, reduced, releaseMotion, run, redraw, weave } from './motion-system.js';
+import { moveRail, releaseGrids } from './rail-motion.js';
 import { arriving, expectArrival, pageBack, settling, whenArrived, whenStill } from './arrival.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
@@ -2536,21 +2537,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   })());
   function toggleRail() {
     const collapsed = !root.classList.contains('rail-collapsed');
-    // انتقال عرض واحد: الشريط يضيق والمحتوى (والفصول بعمودين) يتمدد معه بنعومة
     const swap = () => root.classList.toggle('rail-collapsed', collapsed);
-    const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (document.startViewTransition && !reduce) {
-      root.classList.add('rail-moving');
-      const html = document.documentElement, rail = q('drawerBackdrop');
-      const before = rail.getBoundingClientRect().width;
-      html.dataset.rail = collapsed ? 'closing' : 'opening';
-      const turn = () => {
-        swap();
-        // كم تحركت حافة المحتوى: الصفحة الجديدة تبدأ من مكان القديمة (الشريط يمين، فالاتساع يدفعها يسارًا)
-        html.style.setProperty('--rail-shift', `${Math.round(rail.getBoundingClientRect().width - before)}px`);
-      };
-      document.startViewTransition(turn).finished.finally(() => { root.classList.remove('rail-moving'); delete html.dataset.rail; html.style.removeProperty('--rail-shift'); });
-    } else swap();
+    if (reduced()) swap();
+    else moveRail({ root, rail: q('drawerBackdrop'), page: root.querySelector('.page.active'), swap });
     try {
       localStorage.setItem(drawerNavSection().RAIL_KEY, collapsed ? '1' : '0');
     } catch {
@@ -2566,6 +2555,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeDrawer();
     paintRail();
   });
+  listen(window, 'resize', releaseGrids);
   /** `withPage`: اختيار منها فتح صفحة. القائمة جزء من الشاشة المغادرة فتغيب معها بانتقالها، لا بانزلاقها فوقه: كانتا حركتين معًا. */
   function closeDrawer({ withPage = false } = {}) {
     const box = q('drawerBackdrop');

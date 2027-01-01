@@ -15,7 +15,7 @@ const count = (list, re) => Object.fromEntries(list.map((f) => [f, (source(f).ma
 const ANIMATE = { 'addons-hub.js': 14, 'card-life.js': 2, 'dock.js': 4, 'hero-expand.js': 1, 'logo-layer.js': 1, 'server-sheet.js': 1 };
 const KEYFRAMES = {
   'addons.css': 2, 'anime.css': 2, 'core.css': 5, 'downloads.css': 2, 'home-stage.css': 1, 'messages.css': 1,
-  'server-sheet.css': 6, 'together.css': 1, 'wide.css': 3,
+  'server-sheet.css': 6, 'together.css': 1,
 };
 
 describe('no file writes its own page transition', () => {
@@ -51,7 +51,7 @@ describe('no file writes its own page transition', () => {
 // كل موضع يشغّل حركة في الويب وويندوز وأندرويد له صنف من الستة، أو هو جواب لمسة أو حلقة. وما كُتبت حركته بيدها سقف ينقص ولا يزيد؛
 // واستدعاء مفتاح من المحرك هو الطريق الصحيح، فلا سقف له، ولا لجواب اللمسة على زر جديد.
 describe('six transitions, and nothing outside them', () => {
-  const CEILING = { inside: 191, loop: 29, open: 3, section: 37, sheet: 108, stage: 99 };
+  const CEILING = { inside: 192, loop: 29, open: 3, section: 37, sheet: 107, stage: 99 };
   const list = census();
   it('every place that starts a motion belongs to one of the six, answers a touch, or is a loop', () => {
     expect(list.filter((x) => !x.kind).map((x) => `${x.file}:${x.line} ${x.what}${x.sel ? ` ${x.sel}` : ''}`), 'which of the six is it? then use its engine (SYSTEM.ar.md)').toEqual([]);
