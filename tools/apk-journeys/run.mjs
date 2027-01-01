@@ -1293,7 +1293,9 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
 
 // بلاغ المالك (1 يناير 2027): «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية». ما يراه لا ما يُحسب: لقطات من أول الاختيار حتى يستقر
 await journey('المظهر (1 يناير): اختيار شكل آخر لصفحة العمل أو البنر يذوب من السابق إلى الجديد، ولا تسودّ المعاينة لحظة', async () => {
-  const page = await homePage();
+  // مسرح وحده كالرحلة التي قبلها: هذا الجزء قد يكون على شاشة الدخول، بلا رئيسية تُنتظر
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const at = await page.evaluate(mountPicks);
   if (!at.ready) throw new Error('المعاينة لم تفتح: ' + JSON.stringify(at));
   const lit = async () => page.evaluate(async (jpg) => {
