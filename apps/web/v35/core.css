@@ -2479,6 +2479,11 @@ html[data-motion='off'] .v35 .dock-scrim {
   flex: 1;
 }
 
+/* علامة «أول زائر» (Debug): صغيرة وهادئة في الركن، فوق الشاشات كلها حتى الترحيب */
+.visitor-mark { position: fixed; z-index: 2147483000; left: max(var(--sp-12), env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); display: flex; align-items: center; gap: var(--sp-8); min-width: 44px; height: 44px; padding: 0 var(--sp-12); border: 0; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-strong); opacity: .72; cursor: pointer; }
+.visitor-mark[aria-expanded='false'] > span { display: none; }
+.visitor-mark[aria-expanded='true'] { opacity: 1; background: var(--paint); color: var(--on-paint); }
+.visitor-mark:disabled { opacity: .5; }
 .v35 .toast {
   position: fixed;
   z-index: 1100;

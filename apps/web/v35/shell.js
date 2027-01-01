@@ -100,6 +100,7 @@ import { connectSourceReports } from '../lib/source-report.js';
 import { latestGroups, mountTimeline } from './updates-view.js';
 import { isEnrichOnlySource } from '../lib/source-policy.js';
 import { onChapters, wake as wakeMangaEngine } from '../lib/extension-engine.js';
+import { enterVisitor, visitorReady, visitorState } from './visitor.js';
 import { createInsights } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
 import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platform.js';
@@ -261,6 +262,7 @@ const initialOf = (text) => [...String(text || '؟').trim()][0]?.toUpperCase() ?
  */
 export function mountV35(deps, { page = 'home' } = {}) {
   // Debug: كل حبسة للواجهة تُكتب باسم من سببها (الإعدادات › المتقدم › وقفات الواجهة)
+  void visitorReady();
   void diagnosticsUi.initialize().then(() => { if (diagnosticsUi.available()) freezeLog({ where: () => [root.dataset.section, currentPage()].filter(Boolean).join('/') }).start(); });
   const { sync } = deps;
   const sharedLatest = createSourceLatest(sync);
@@ -3681,6 +3683,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(el('h3', null, 'وقفات الواجهة'), pre, copy, wipe);
     });
   }
+  function openVisitor() {
+    openSheet((body) => {
+      const go = el('button', 'btn btn-primary', 'ابدأ كأول زائر'), stay = el('button', 'btn btn-secondary', 'إلغاء'), actions = el('div', 'sheet-actions');
+      go.type = stay.type = 'button'; stay.onclick = () => closeSheet();
+      go.onclick = () => { go.disabled = true; void enterVisitor().catch(() => { go.disabled = false; toast('تعذّر بدء وضع الزائر'); }); };
+      actions.append(stay, go);
+      body.append(el('h3', null, 'وضع أول زائر'), el('p', null, 'يُفتح التطبيق من جديد كأنك حمّلته الآن: بلا حساب ولا مكتبة ولا إضافات. نسختك تبقى كما هي، وترجع إليها من العلامة الصغيرة في أي شاشة. كل فتح يبدأ من الصفر.'), actions);
+    });
+  }
   /** أدوات الفحص: لمن فعّلها، ولا شيء منها يحتاجه أحد كل يوم. */
   function renderAdvanced({ group, row, toggle }) {
     const api = deps.settings;
@@ -3692,6 +3703,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       diagnosticsUi.visible() && available() ? row('فحص المصادر', { run: openSourceCheck }) : null,
       anime.sourcesAvailable?.() ? row('صحة مصادر الأنمي', { run: () => anime.openSourcesHealth() }) : null,
       diagnosticsUi.available() ? row('وقفات الواجهة', { value: String(freezeLog().list().length || 'لا وقفات'), run: openFreezes, about: 'سجل التعليق والبطء واللاق' }) : null,
+      visitorState().available && !visitorState().active ? row('وضع أول زائر', { about: 'كأنك حمّلت التطبيق الآن، ونسختك تبقى', run: openVisitor }) : null,
       diagnosticsUi.available() ? row('شاشة التحديث الإجباري', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') }) : null,
     ], { scope: 'device' });
     // التحديثات تتراجع وحدها عن واجهة معطوبة؛ هذا للحالة التي لا يراها الكود

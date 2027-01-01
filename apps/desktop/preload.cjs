@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   // أسرار هذا الجهاز (رمز Cloudflare للمالك) مشفّرة بحساب ويندوز: أربع عمليات تُفحص في العملية الرئيسية
   secretStore: call('secret-store'),
   verifySource: call('verify-source'),
+  visitor: call('visitor'),
   // محرك إضافات المانجا (Suwayomi محليًا): دالة واحدة بأسماء معروفة فقط تُفحص في العملية الرئيسية
   mangaEngine: call('manga-engine'),
   // مخزن «آخر التحديثات» الدائم (SQLite): أسماء عمليات معروفة فقط تُفحص في العملية الرئيسية

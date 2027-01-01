@@ -20,13 +20,16 @@ protocol.registerSchemesAsPrivileged([
 // Debug: اسم ومعرّف مستقلان ⇒ userData وقفل نسخة واحدة ومجلد تثبيت منفصلة عن Stable.
 app.setName(channelInfo.productName);
 if (process.platform === 'win32') app.setAppUserModelId(channelInfo.appId);
+// «وضع أول زائر» (Debug): مجلد بيانات جديد قبل القفل وقبل أي جلسة، فلا يُقرأ ملف من نسخة صاحب الجهاز
+const visitorHome=require('./visitor.cjs').visitorProfile(channelInfo.channel);
+if(visitorHome)app.setPath('userData',visitorHome);
 if (!app.requestSingleInstanceLock()) app.exit(0);
 const previousProfile=app.getPath('userData');
 const executableFolder=path.dirname(app.getPath('exe'));
 const portable=process.platform==='win32'&&app.isPackaged&&!require('node:fs').existsSync(path.join(executableFolder,'Uninstall.exe'));
 const portableProfile=path.join(executableFolder,channelInfo.channel==='debug'?'VANTARA-Debug-data':'VANTARA-data');
 // يكتمل النقل قبل اختيار userData وقبل أول session/BrowserWindow.
-const profileReady=portable?migratePortableProfile(previousProfile,portableProfile)
+const profileReady=portable&&!visitorHome?migratePortableProfile(previousProfile,portableProfile)
   .then(()=>app.setPath('userData',portableProfile)):Promise.resolve();
 let window;
 let discord = null;
@@ -364,6 +367,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     if(args?.close===true)return overlay.close(args);
     return overlay.state(args);
   });
+  register('visitor',require('./visitor.cjs').createVisitorCommand({app,channel:channelInfo.channel}));
   register('player-fullscreen',({enabled}={})=>fullscreenController.set(enabled));
   window = new BrowserWindow({
     title: channelInfo.title, width: 1400, height: 950, minWidth: 760, minHeight: 560,

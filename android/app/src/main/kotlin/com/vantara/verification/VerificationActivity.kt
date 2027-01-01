@@ -36,6 +36,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Runs in single-process MULTI_PROFILE isolated profile; never touches Capacitor's "Default" profile. */
 class VerificationActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.vantara.visitor.VisitorMode.wrap(base))
+
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var browser: WebView? = null

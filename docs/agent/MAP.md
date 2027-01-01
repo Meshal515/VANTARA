@@ -271,6 +271,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
 - `VerificationTunnel.kt` ~150L — exports: VerificationTunnel
 
+## android/app/src/main/kotlin/com/vantara/visitor/
+- `VisitorMode.kt` ~100L — exports: VisitorMode, VantaraApplication, VisitorContext
+
 ## android/app/src/main/kotlin/com/vantara/web/
 - `IsolatedApk.kt` ~50L — exports: IsolatedApk
 - `PageRedirect.kt` ~150L — exports: PageRedirect
@@ -395,6 +398,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `updater.cjs` ~150L
 - `video-host.cjs` ~90L
 - `video-smoke.cjs` ~150L — Explicit local CLI smoke mode only. Real Electron HWND, compiled host, MPV,
+- `visitor.cjs` ~40L
 - `window-zoom.cjs` ~60L
 
 ## apps/desktop/engine-tools/
@@ -901,6 +905,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `unified-view.js` ~950L — الرئيسية الموحدة (التصميم المعتمد من المالك): بلا حاويات، بلا ألوان أنواع، كل قسم في مكانه. — exports: UNIFIED_FILTERS, readFilter, passes, heroOrder, until, ago, dayLineup, createUnifiedView — tests: home-banners.test.js, unified-view.test.js
 - `updates-view.js` ~550L — «آخر التحديثات» — الخط الزمني من ذاكرة VANTARA (`Update Engine`). — exports: mergeTimelineEvents, reconcileTimelineRefresh, paintWithScrollAnchor, agoAr, dayOf, canonicalEvent, groupEvents, unitLabel +5 — tests: adult-filter.test.js, batch8-engineering-loop.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +8
 - `usage-ledger.js` ~80L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger, usageLedgerOf — tests: web-findings-rest.test.js
+- `visitor.js` ~30L — «وضع أول زائر» (المالك، 1 يناير 2027): التطبيق كأنه حُمّل الآن، في Debug وحده، وعلى كل شاشة طريق الرجوع إلى… — exports: visitorReady, visitorState, enterVisitor, leaveVisitor, mountVisitorMark — tests: visitor.test.js
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
 - `watch-menu.js` ~100L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
 - `wide.css` ~800L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js

@@ -1672,6 +1672,31 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
   return { full, moved, again };
 });
 
+await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {
+  const at = async () => { const page = await appPage(device, PKG, 60_000); await page.waitForFunction(() => document.readyState === 'complete' && document.querySelector('#root')?.firstElementChild, null, { timeout: 45_000 }); await new Promise((r) => setTimeout(r, 2500)); return page; };
+  // ما يراه الشخص وما يحمله الجهاز: الشاشة، وأثر تركته أنا في التخزين، وهوية الجهاز عند أندرويد، وملف أصلي خارج المتصفح
+  const look = (page) => page.evaluate(async () => { const S = Capacitor.Plugins.SystemUi, mark = document.querySelector('.visitor-mark'), r = mark?.getBoundingClientRect(), id = await S.deviceId(); return { trace: localStorage.getItem('journey.visitor'), keys: Object.keys(localStorage).length, id: id.identifier, shared: Boolean(id.shared), active: (await S.visitor({})).active, mark: Boolean(r && r.width >= 44 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.visitor-mark')), home: Boolean(document.querySelector('#home.active')), welcome: /ادخل مع أصحابك/.test(document.body.innerText) }; });
+  let page = await at();
+  await page.evaluate(() => localStorage.setItem('journey.visitor', 'mine'));
+  const mine = await look(page);
+  // WebView يكتب التخزين حين يغيب التطبيق: كما يخرج المستخدم قبل أن يُعاد فتحه
+  await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`); page = await at();
+  await page.evaluate(() => { void Capacitor.Plugins.SystemUi.visitor({ on: true }); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));
+  page = await at(); const first = await look(page);
+  await page.evaluate(() => localStorage.setItem('journey.visitor', 'guest'));
+  await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am force-stop ${PKG}`); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  page = await at(); const second = await look(page);
+  // الرجوع من العلامة نفسها: لمسة تفتحها، ولمسة ترجع
+  await page.evaluate(() => document.querySelector('.visitor-mark')?.click()); await new Promise((r) => setTimeout(r, 400));
+  await page.evaluate(() => { document.querySelector('.visitor-mark')?.click(); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));
+  page = await at(); const back = await look(page), all = JSON.stringify({ mine, first, second, back });
+  await page.evaluate(() => localStorage.removeItem('journey.visitor'));
+  if (!first.active || !first.mark || !first.welcome || first.trace !== null || first.id === mine.id || first.shared) throw new Error(`الزائر لم يبدأ من الصفر: ${all}`);
+  if (second.trace !== null || !second.welcome || second.id === first.id) throw new Error(`الفتح الثاني لم يبدأ من الصفر: ${all}`);
+  if (back.active || back.mark || back.trace !== 'mine' || back.id !== mine.id || back.home !== mine.home || back.keys < mine.keys) throw new Error(`نسخة صاحب الجهاز تغيّرت: ${all}`);
+  return { mine, first, second, back };
+});
+
 await journey('نسخة الحساب (1 يناير): حساب كبير يُنسخ إلى ملف أندرويد ويُقرأ كما هو، ولا رسالة منه توقف خيط اللمس كما كانت توقفه رسالة واحدة', async () => {
   const page = await appPage(device, PKG, 60_000); // لا تحتاج حسابًا: تعمل وحدها من شاشة الترحيب كذلك
   const r = await page.evaluate(copyAccount);

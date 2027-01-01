@@ -16,6 +16,12 @@ import com.vantara.plugins.translation.TranslationPlugin;
 import eu.kanade.tachiyomi.network.interceptor.WebViewActivityHolder;
 
 public class MainActivity extends BridgeActivity {
+    /** «وضع أول زائر» في Debug: كل تخزين هذه الشاشة وإضافاتها في مكان آخر. */
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(com.vantara.visitor.VisitorMode.INSTANCE.wrap(base));
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // استعادة نطاق الحساب وملف Chromium قبل تهيئة أي إضافة أو طلب شبكة (يمنع سباق الإقلاع وفقدان كوكيز Cloudflare).

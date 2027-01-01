@@ -59,7 +59,7 @@ internal class SecretFiles(private val dir: File, private val box: Box) {
 }
 
 internal object KeystoreBox : SecretFiles.Box {
-    private const val ALIAS = "vantara.device.secrets"
+    private val ALIAS get() = com.vantara.visitor.VisitorMode.key("vantara.device.secrets")
     private const val STORE = "AndroidKeyStore"
     private const val IV = 12
 

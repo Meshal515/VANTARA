@@ -100,6 +100,8 @@ import kotlin.math.floor
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.vantara.visitor.VisitorMode.wrap(base))
+
 
     @Serializable
     data class Launch(

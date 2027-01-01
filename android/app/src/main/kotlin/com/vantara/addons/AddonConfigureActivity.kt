@@ -26,6 +26,8 @@ import android.widget.Toast
  * والكوكيز وتسجيل الدخول إن احتاجت).
  */
 class AddonConfigureActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.vantara.visitor.VisitorMode.wrap(base))
+
     companion object {
         const val EXTRA_URL = "url"
         const val EXTRA_MANIFEST = "manifest"
