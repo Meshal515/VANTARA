@@ -850,7 +850,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +2 — tests: media-encode.test.js, phase2-engines.test.js, web-findings-rest.test.js
 - `messages.css` ~650L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
-- `motion-system.js` ~550L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +20 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +5
+- `motion-system.js` ~550L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, createSwap, cancel +21 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +5
 - `motion.js` ~50L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion-with-page.test.js, motion.test.js
 - `page-motion.js` ~550L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, paintable, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS +21 — tests: glass.test.js, motion-guard.test.js, motion-weave.test.js, page-motion.test.js +1
 - `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel — tests: messages.test.js
@@ -987,7 +987,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/v35/live-preview/
 - `demo-works.js` ~250L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «Knuckle Weather» و«A Geometry of Sleep» و«Room Without Noon» ب… — exports: STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine, mangaWork +4 — tests: live-preview.test.js, own-art.test.js
-- `index.js` ~200L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, otherScreen, createLivePreview, openPreview, releaseLivePreview, livePreview — tests: live-preview.test.js
+- `index.js` ~150L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, otherScreen, createLivePreview, openPreview, releaseLivePreview, livePreview — tests: live-preview.test.js
 - `realm.js` ~150L — داخل إطار المعاينة الحية: التطبيق نفسه (mountV35) بأعمال تجريبية وتخزين في الذاكرة. الإطار معزول: لا شبكة، …
 
 ## apps/web/v35/messages/

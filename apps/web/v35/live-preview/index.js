@@ -4,7 +4,7 @@
  * تعمل في التطبيق. واحد حي في الشاشة دائمًا، ويُهدم حين يُغادَر مكانه، فلا يبقى في الذاكرة.
  */
 import { whenArrived } from '../arrival.js';
-import { DUR, EASE, run } from '../motion-system.js';
+import { DUR, createSwap, run } from '../motion-system.js';
 
 const PHONE_MAX = 700;
 let current = null;
@@ -37,30 +37,6 @@ function writeDocument(frame, remoteArt) {
 /** شاشة أخرى أو شكل آخر لها: قسم، أو صفحة، أو نمط صفحة العمل، أو بنر القسم (`homes`، وكان منسيًا فيُبنى أمام العين). */
 export const otherScreen = (a, b) => ['section', 'view', 'unified'].some((k) => a[k] !== b[k])
   || ['style', 'homes', 'home', 'unifiedLook'].some((k) => JSON.stringify(a.appearance?.[k]) !== JSON.stringify(b.appearance?.[k]));
-
-/**
- * شكل مكان شكل: السابق يبقى صورةً أمام العين حتى يُرسم الجديد خلفه كاملًا (`calm`)، ثم يذوب عنه. كان الإطار يُطفأ إلى السواد ثم يُضاء مع
- * كل اختيار (بلاغ المالك، 1 يناير 2027: «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية»).
- */
-function createSwap() {
-  let held = null;
-  return (doc, paint, calm) => {
-    // اختيار ثانٍ والسابق ما زال معروضًا: يُبنى خلفه نفسه
-    if (held) { held.again = true; return void paint(); }
-    const me = (held = { again: false }), free = () => { if (held === me) held = null; };
-    const turn = doc.startViewTransition(paint);
-    // حركة الذوبان تثبت على الصفر باسم الطبقة لا بالطبقة: لو بقيت لوُلدت صورة الاختيار التالي شفافة، فيُبنى شكله أمام العين
-    let fade = null;
-    const end = () => { free(); fade?.cancel(); };
-    turn.finished.then(end, end);
-    turn.ready.then(async () => {
-      do { me.again = false; await calm(); } while (me.again);
-      free();
-      fade = doc.documentElement.animate([{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::view-transition-old(root)', duration: DUR.page, easing: EASE.move, fill: 'forwards' });
-      fade.onfinish = () => turn.skipTransition();
-    }).catch(free);
-  };
-}
 
 /**
  * @param {HTMLElement} host عنصر المعاينة (له عرض وارتفاع من CSS)
@@ -129,9 +105,8 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
         if (dead) return;
         const whole = swap, doc = frame.contentDocument;
         swap = false;
+        // WebView أقدم من 111 لا يعرف الصورة المعلّقة: يتبدل الشكل في مكانه
         if (whole && doc.startViewTransition) return void replace(doc, () => api?.set(latest), () => api?.calm());
-        // WebView أقدم من 111 لا يعرف الصورة المعلّقة: يبقى تلاشيه
-        if (whole) run(frame, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, delay: DUR.tap, fill: 'backwards' });
         api.set(latest);
       });
     },

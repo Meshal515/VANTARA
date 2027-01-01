@@ -47,14 +47,14 @@ const owners = new WeakMap();
  * حركة على عنصر بمالك واحد: تلغي ما قبلها على العنصر نفسه (لا تراكم ولا تنافس) وتبدأ من الحالة الظاهرة.
  * @returns {Animation|null}
  */
-export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, delay = 0, fill = 'both', onDone } = {}) {
+export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, delay = 0, fill = 'both', pseudoElement, onDone } = {}) {
   if (!el?.animate) { onDone?.(); return null; }
   const prev = owners.get(el);
   if (prev) { try { prev.cancel(); } catch { /* انتهت */ } }
   if (reduced()) { owners.delete(el); onDone?.(); return null; }
   // بلا تعبئة للخلف يعرض المتصفح الوضع النهائي إطارًا واحدًا حين يتأخر بدء الحركة عن الإطار (قيس في WebView على المحاكي،
   // 31 ديسمبر 2026: زر الشريط قفز إلى نهايته ثم رجع): وميض في أول الحركة. «none» هنا تعني لا تثبيت بعد النهاية فقط
-  const a = el.animate(frames, { duration, easing, delay, fill: fill === 'none' ? 'backwards' : fill });
+  const a = el.animate(frames, { duration, easing, delay, fill: fill === 'none' ? 'backwards' : fill, ...(pseudoElement ? { pseudoElement } : null) });
   if (!a) { onDone?.(); return null; }
   owners.set(el, a);
   a.onfinish = () => {
@@ -67,6 +67,26 @@ export function run(el, frames, { duration = DUR.enter, easing = EASE.enter, del
   };
   a.oncancel = () => { if (owners.get(el) === a) owners.delete(el); };
   return a;
+}
+
+/**
+ * شكل مكان شكل: السابق يبقى صورةً أمام العين حتى يُرسم الجديد خلفه كاملًا (`calm`)، ثم يذوب عنه. كان الإطار يُطفأ إلى السواد ثم يُضاء مع
+ * كل اختيار (بلاغ المالك، 1 يناير 2027: «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية»).
+ */
+export function createSwap() {
+  let held = null;
+  return (doc, paint, calm) => {
+    // اختيار ثانٍ والسابق ما زال معروضًا: يُبنى خلفه نفسه
+    if (held) { held.again = true; return void paint(); }
+    const me = (held = { again: false }), free = () => { if (held === me) held = null; };
+    const turn = doc.startViewTransition(paint);
+    turn.ready.then(async () => {
+      do { me.again = false; await calm(); } while (me.again);
+      free();
+      // `run` يحرر حركته بعد نهايتها: لو بقيت على الصفر لوُلدت صورة الاختيار التالي شفافة، فيُبنى شكله أمام العين
+      run(doc.documentElement, [{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::view-transition-old(root)', duration: DUR.page, easing: EASE.move, onDone: () => turn.skipTransition() });
+    }).catch(free);
+  };
 }
 
 /** أوقف حركة العنصر حيث هي (تبديل سريع، أو مغادرة الشاشة). */
