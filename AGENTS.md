@@ -8,7 +8,7 @@ Read this first, then only what the task needs. All original rules stay binding 
 - Protect account/server isolation, permissions, local data and saved progress. No secrets or real user data in logs or commits.
 - Preserve installed extensions, media engines, platform contracts and AGPL/NOTICE obligations. Never weaken a safety gate or edit a test to hide a failure. No redesign or refactor outside the requested scope.
 - Stable, Android Debug and Windows Debug keep their own implementations. Apply the same organization to each channel from its own code; never copy one channel over another.
-- Latest explicit owner decisions supersede earlier plans or descriptions; code, tests and actual release artifacts establish what is implemented or deployed. Never mistake a new decision for a shipped feature. Verify branch and SHA before work; if policy and code conflict, say so. Historical documents must not override current scope. See [documentation precedence](docs/README.md).
+- Latest explicit owner decisions supersede earlier plans or descriptions; code, tests and actual release artifacts establish what is implemented or deployed. Never mistake a new decision for a shipped feature. Verify branch and SHA before work; if policy and code conflict, say so. Historical documents must not override current scope. See [documentation index](docs/README.md).
 - Documentation-only requests never change application code or runtime configuration.
 
 ## Owner-approved Debug exception — 4 December 2026
@@ -48,7 +48,7 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 | A local account silently loses its oldest data | Its only store was the sync queue (MAX_QUEUE 500, oldest trimmed); kinds without a projection were never applied | `commitLocal` folds projected ops into the saved mirror; projections for `progress.set`, `position.set`, `work.describe` |
 | Passport «saved» but no file in Files; restore «done» with writes pending | Export wrote a cache file and opened the share sheet; restore judged success by queue size | `lib/passport-file.js` (SAF / save dialog, read back + SHA-256), `sync.opState` per write, mandatory IndexedDB safety copy |
 | Restored items all dated «today» | Restore sent `viewedAt` where the server reads `at`; library/progress had no original-time field | `at` on every restored write, clamped by `pastOrNow` on the server and in `optimistic.js` |
-| Personal servers miss security fixes (open) | The bundle is deployed once at creation and never updated | In-app server update (planned) |
+| A personal server stays on the version it was created with | The bundle was deployed once at creation and never updated | In-app server update: `lib/server-update.js`, offered to the owner in settings |
 | Old Android WebView (Chromium ≤113) grows heavier with use | A detached lazy image never completes and keeps its whole card alive; a cancelled animation whose `.finished` was read does too; removed Capacitor listeners stay referenced | `lib/detached-images.js`, `whenDone`/`releaseMotion` in `motion-system.js`, `lib/native-listeners.js` |
 | A secret passed to a native plugin appears in the Debug device log | Capacitor prints every plugin call's arguments from Java, so switching off the JavaScript log is not enough | `loggingBehavior: 'none'` in `capacitor.config.ts` |
 | English left under the Arabic translation | Pages not finished at once went to a second, older native engine | One native path; the finished page is read again and no English word may remain |
@@ -92,4 +92,4 @@ One implementation per kind of motion; screens opt in by key and never write a d
 
 For cross-cutting security, migration or architecture audits, widen the scope as the evidence requires: saving tokens must never reduce coverage.
 
-Large-file and channel-parity rules: [docs/agent/LARGE-FILES-AUDIT.md](docs/agent/LARGE-FILES-AUDIT.md). Roadmap (not an authorization): [docs/agent/FOUNDATION.md](docs/agent/FOUNDATION.md).
+Finished plans, audits and session records live in the private archive, not here: a document in this repository describes what works now.

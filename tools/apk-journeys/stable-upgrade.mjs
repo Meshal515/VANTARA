@@ -114,7 +114,12 @@ if (kept.counts?.library !== COUNT || kept.latest !== 40 || kept.progress.length
 await device.installApk(process.env.APK);
 const newCode = await code();
 if (!(newCode > oldCode)) throw new Error(`النسخة لم ترتفع: ${oldCode} ← ${newCode}`);
-let bootMs = 0, face = null;
+let bootMs = 0, face = null, translation = null;
+/** ترجمة المانجا في Stable (قرار المالك، 1 يناير 2027): موجودة بمحركها، ومطفأة حتى يشغّلها صاحب الجوال. */
+const translationState = async () => {
+  const [{ supports }, { readTranslateSettings }] = await Promise.all([import('/lib/capabilities.js'), import('/lib/translate-settings.js')]);
+  return { offered: supports('translation'), on: readTranslateSettings().enabled, engine: Boolean(globalThis.Capacitor?.isPluginAvailable?.('Translation')) };
+};
 const after = await steady(async (page) => {
   const opened = Date.now();
   await page.waitForFunction(() => !document.querySelector('#root > .gate--boot'), null, { timeout: 60_000 });
@@ -122,16 +127,18 @@ const after = await steady(async (page) => {
   await wait(4000);
   face = await page.evaluate((src) => { const visible = eval(src); return { welcome: visible(document.querySelector('.vwel__eyebrow')), text: document.querySelector('#root').innerText.replace(/\s+/g, ' ').slice(0, 160), nodes: document.querySelectorAll('#root *').length }; }, `(${VISIBLE_FN})`);
   await device.screenshot({ path: join(OUT, 'stable-after.png') });
+  translation = await page.evaluate(translationState);
   return page.evaluate(account, mine);
 });
 await stop();
 // والجديدة بعد إغلاقها: الترقية انتهت ولا تتكرر
 const again = await steady((page) => page.evaluate(account, mine));
 const crash = await shell(`logcat -b crash -d | grep -c 'Process: ${PKG}'`).catch(() => '0');
-writeFileSync(join(OUT, 'stable-upgrade.json'), JSON.stringify({ oldCode, newCode, bootMs, face, kept, after, again, errors: app.errors, crash }, null, 2));
-console.log(JSON.stringify({ oldCode, newCode, bootMs, face, after }));
+writeFileSync(join(OUT, 'stable-upgrade.json'), JSON.stringify({ oldCode, newCode, bootMs, face, translation, kept, after, again, errors: app.errors, crash }, null, 2));
+console.log(JSON.stringify({ oldCode, newCode, bootMs, face, translation, after }));
 for (const [when, got] of [['بعد الترقية', after], ['بعد إعادة فتحها', again]]) if (!same(kept, got)) throw new Error(`بيانات تغيّرت ${when}: ${JSON.stringify({ kept, got })}`);
 if (face.welcome || face.nodes < 40) throw new Error('الجديدة لم تفتح على حسابه: ' + JSON.stringify(face));
+if (!translation.offered || !translation.engine || translation.on) throw new Error('ترجمة المانجا في Stable: ' + JSON.stringify(translation));
 if (app.errors.length || Number(crash)) throw new Error('أخطاء بعد الترقية: ' + JSON.stringify({ errors: app.errors, crash }));
 console.log(`✓ ترقية Stable من ${oldCode} إلى ${newCode}: ${after.counts.library} عملًا وكل بياناته كما كانت، وفتحت خلال ${bootMs}ms`);
 await device.close();

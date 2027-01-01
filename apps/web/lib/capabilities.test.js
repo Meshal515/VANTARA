@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RELEASE, releaseNotesFor, unseenRelease } from './release.js';
 import { supportedList, supports } from './capabilities.js';
+import { readTranslateSettings } from './translate-settings.js';
 
 const release = {
   ...RELEASE,
@@ -45,14 +46,18 @@ describe('capabilities', () => {
   });
 });
 
-describe('translation (paid key): Debug only (owner, 5 Dec 2026)', () => {
+// كانت Debug وحدها (5 ديسمبر 2026) حين كان المفتاح على خادم المالك. المالك، 1 يناير 2027: تُفتح في Stable، والمفتاح لكل شخص
+describe('translation: the same in Stable and Debug (owner, 1 Jan 2027)', () => {
   const release = { features: { translation: ['apk', 'pwa', 'desktop'] }, flags: {} };
-  it('never in Stable, on any server', () => {
-    expect(supports('translation', { platform: 'apk', release, debug: false })).toBe(false);
+  it('in Stable too, and off until the person turns it on', () => {
+    expect(supports('translation', { platform: 'apk', release })).toBe(true);
+    expect(supports('translation', { platform: 'apk' })).toBe(true);
+    expect(supports('translation', { platform: 'desktop' })).toBe(false);
+    expect(readTranslateSettings({ getItem: () => null, setItem() {} }).enabled).toBe(false);
   });
   // قرار أحدث (المالك، 30 ديسمبر 2026): المفتاح يضعه الشخص من التطبيق على جهازه أو خادمه، فلا خادم بعينه للترجمة
-  it('in Debug, translation on any server: the person brings the key', () => {
-    expect(supports('translation', { platform: 'apk', release, debug: true })).toBe(true);
+  it('no server of its own: the channel does not change the answer', () => {
+    for (const debug of [true, false]) expect(supports('translation', { platform: 'apk', release, debug })).toBe(true);
   });
 });
 
@@ -60,7 +65,11 @@ describe('«ما الجديد» لا يتكرر مع كل تحديث', () => {
   const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
   it('الإصدار الحالي عُرض من قبل: لا يظهر مرة أخرى مهما تكرر التحديث', () => {
     const storage = memory();
-    expect([1, 2, 3].map(() => unseenRelease(storage))).toEqual([false, false, false]);
+    expect([1, 2, 3].map(() => unseenRelease(storage, [{ version: '0.3.0', items: [] }]))).toEqual([false, false, false]);
+  });
+  it('ومن رأى 0.3.0 يرى الإصدار الحالي مرة واحدة', () => {
+    const storage = memory();
+    expect([1, 2, 3].map(() => unseenRelease(storage))).toEqual([true, false, false]);
   });
   it('إصدار جديد يظهر مرة واحدة فقط', () => {
     const storage = memory();

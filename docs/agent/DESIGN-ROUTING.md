@@ -18,6 +18,6 @@ Owner references: Anime overall screen/layout; Cinema work cards; Manga liveline
 | Global style | apps/web/index.html stylesheet order; v35/core.css, styles.css and v35.css |
 | Windows native/IPC/player | apps/desktop/main.cjs, src/services.mjs; apps/web/desktop/ for renderer bridges |
 | Android native/bridge/player | android/app/src/main/kotlin/com/vantara/; capacitor.config.ts |
-| Channel parity | android-debug.yml, android-stable.yml, apps/desktop/channel.cjs; LARGE-FILES-AUDIT.md |
+| Channel parity | android-debug.yml, android-stable.yml, apps/desktop/channel.cjs |
 
 Find the section with `rg -n "<keyword>" docs/agent/MAP.md`. Before editing, identify the component owner and exact selectors. Read UI motion/artwork and desktop rules in VANTARA-POLICY.md. Capture before/after visual and behavior evidence for the changed surfaces, responsive and RTL states. Use required motion/scroll/clip/safety tests; device verification remains necessary. Do not modify engines to implement a cosmetic change.

@@ -71,6 +71,17 @@ export const RELEASE = Object.freeze({
 
   releases: Object.freeze([
     {
+      version: '0.4.0', date: '2027-01-01',
+      items: [
+        { kind: 'new', platforms: ['apk'], icon: 'translate', title: 'ترجمة المانجا', text: 'صفحة الفصل تصير عربية في مكانها. شغّلها من الإعدادات، ثم «القراءة»، وضع مفتاحك' },
+        { kind: 'new', platforms: ['shared'], icon: 'lock', title: 'الخاص', text: 'محادثة لكل صديق ومجموعات، مشفّرة بين أطرافها. تعمل بعد أن يحدّث مالك الخادم خادمه من التطبيق' },
+        { kind: 'new', platforms: ['shared'], icon: 'moment', title: 'اللحظة', text: 'أرسل مشهدًا حتى 20 ثانية من داخل المشغّل، ويفتحه صديقك من مصدره' },
+        { kind: 'new', platforms: ['shared'], icon: 'palette', title: 'الشكل', text: 'خمسة أشكال لصفحة العمل في كل قسم، وتراها تتغير قبل أن تختار' },
+        { kind: 'improve', platforms: ['shared'], icon: 'refresh', title: 'آخر التحديثات', text: 'ما يجده جهاز واحد يصل كل من في الخادم، وسجلك يرجع على جهاز جديد' },
+        { kind: 'improve', platforms: ['shared'], icon: 'users', title: 'الغرف', text: 'أصدقاؤك يرونك من لحظة الدخول، ولكل داخل سطره، واسم المصدر بدل رمزه' },
+      ],
+    },
+    {
       version: '0.3.0', date: '2026-11-16',
       items: [
         { kind: 'new', platforms: ['shared'], icon: 'bell', title: 'الإشعارات', text: 'فصل جديد في مفضلتك ورسالة في المجلس توصلك، حتى والتطبيق مقفل على الجوال' },
