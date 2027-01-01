@@ -10,7 +10,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test && pnpm test:web && pnpm test:map",
-    "test:safety": "node --test tools/repository-safety.test.mjs",
+    "test:safety": "node --test tools/repository-safety.test.mjs tools/apk-journeys/parts.test.mjs tools/apk-journeys/tune-stage.test.mjs",
     "test:map": "node tools/agent/map.mjs --check",
     "lint": "pnpm -r --if-present lint",
     "test:web": "vitest run apps/web"

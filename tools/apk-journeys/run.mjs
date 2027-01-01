@@ -18,7 +18,8 @@ import { mountSealed, readSealed, saraSays, unmountSealed } from './sealed-stage
 import { mountRoom, readRoom, unmountRoom } from './room-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
-import { recoverWatchJourney } from './watch-stage.mjs';
+import { enterJourney, recoverWatchJourney } from './watch-stage.mjs';
+import { journeyNames, needsAccount, partOf } from './parts.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
 import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
@@ -95,9 +96,9 @@ const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
  * العدد يُقرأ من هذا الملف نفسه، فرحلة جديدة تدخل جزءًا بلا إعداد.
  */
 const [PART, PARTS] = /^\d+\/\d+$/.test(process.env.JOURNEY_PART ?? '') ? process.env.JOURNEY_PART.split('/').map(Number) : [1, 1];
-const ALL = (readFileSync(new URL(import.meta.url), 'utf8').match(/^await journey\('/gm) ?? []).length;
+const NAMES = journeyNames(readFileSync(new URL(import.meta.url), 'utf8'));
 let asked = 0;
-const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
+const mine = (n) => partOf(n, NAMES.length, PARTS) === PART;
 /**
  * القشرة تُركَّب بعد أن يرسم التطبيق نفسه أول شاشاته. على جهاز بطيء كان يرسم الترحيب بعدنا فوق ما ركّبناه، فتسقط الرحلة على زر
  * لم يعد موجودًا (المحاكي وخدمات جوجل تعيد تشغيل نفسها، 31 ديسمبر 2026).
@@ -203,6 +204,7 @@ if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
     }
   };
   await open();
+  if (needsAccount(NAMES, { part: PART, parts: PARTS, only: ONLY })) { await within('حساب الجزء', 120_000, enterJourney({ device, pkg: PKG })); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`); console.log('  الجزء يبدأ بحساب على الجهاز'); }
 }
 
 await journey('تثبيت جديد: شاشة الترحيب تظهر للمستخدم بلا أخطاء، والتطبيق بلا خادم مدمج', async () => {
