@@ -1803,7 +1803,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 }
 .v35 .cn-detail-mark:not(.has-logo) .cn-mark-text { font-size: var(--fs-title-lg); }
 .v35 .cn-detail-body > .cn-facts { min-height: 22px; }
-.v35 .cn-genre-line { min-height: 1.5em; line-height: var(--lh-body); }
+.v35 .cn-genre-line { min-height: calc(var(--fs-meta) * var(--lh-body)); line-height: var(--lh-body); }
 @media (min-width: 900px) {
   .v35 .cn-detail-mark { height: 96px; }
   .v35 .cn-detail-mark .cn-mark-logo { max-height: 96px; }

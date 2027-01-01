@@ -45,7 +45,7 @@
 .v35 .cn-detail.cn-sw.cn-sp-page > .cn-detail-body { margin-top: 0; padding-top: calc(var(--safe-top, 0px) + 76px); }
 .v35 .cn-detail.cn-sw .cn-sp-head { width: 100%; max-width: none; margin-inline: 0; }
 .v35 .cn-sp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-16); min-height: 64px; margin-bottom: var(--sp-16); }
-.v35 .cn-detail.cn-sw .cn-sp-head > .cn-detail-mark { flex: 1; min-width: 0; height: auto; min-height: 56px; display: flex; align-items: center; }
+.v35 .cn-detail.cn-sw .cn-sp-head > .cn-detail-mark { flex: 1; min-width: 0; height: auto; min-height: 60px; display: flex; align-items: center; }
 .v35 .cn-detail.cn-sw .cn-sp-head > .cn-detail-mark .cn-mark-logo { max-width: min(100%, 220px); max-height: 60px; object-position: right center; filter: none; }
 .v35 .cn-sp-facts { flex: none; font-size: var(--fs-meta); line-height: 18px; color: var(--text-2); }
 .v35 .cn-sp-line { display: grid; justify-items: end; gap: var(--sp-4); margin: 0; }

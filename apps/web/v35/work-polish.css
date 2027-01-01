@@ -210,7 +210,7 @@
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen[aria-pressed='true'] { background: var(--accent); }
 .v35 .cn-detail .cn-similar :is(.cn-poster-art, .cn-poster > span:first-child) { border-radius: var(--cn-r, var(--r-cinema)); }
 /* «العرض الأول»: الملصق يحمل اسم العمل، فلا شعار ثانٍ تحته */
-.v35 .cn-detail[data-style='premiere']:has(.cn-look-poster .loaded) .cn-detail-mark { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.v35 .cn-detail[data-style='premiere']:has(.cn-look-poster img:not(.failed)) .cn-detail-mark { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-facts { margin-top: var(--sp-20); }
 /* «الملصق»: الضوء ينتهي في الأسود قبل الزر بلا حد */
 .v35 .cn-detail[data-style='poster'] .cn-detail-art { -webkit-mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.7) 38%, transparent 96%); background: none; }
