@@ -838,7 +838,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +2 — tests: media-encode.test.js, phase2-engines.test.js, web-findings-rest.test.js
 - `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
-- `motion-system.js` ~500L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +18 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +5
+- `motion-system.js` ~550L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +20 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +5
 - `motion.js` ~50L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion-with-page.test.js, motion.test.js
 - `page-motion.js` ~550L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, paintable, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS +21 — tests: glass.test.js, motion-guard.test.js, motion-weave.test.js, page-motion.test.js +1
 - `plural.js` ~70L — العدد مع معدوده بالعربية الصحيحة. — exports: countLabel, freshLabel, wideCards, episodeUnit, releaseNote, leftLabel — tests: messages.test.js
@@ -915,7 +915,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `bits.js` ~70L — (section of anime.js createAnime) — exports: progress, rail, seasonNumber, swapWhenReady, tint — tests: anime-bits.test.js
 - `cards.js` ~80L — البطاقات (section of anime.js createAnime) — exports: genreRail, hideIfRemoved, posterCard, removedAnime
 - `episodes.js` ~350L — الحلقات (section of anime.js createAnime) — exports: EP_PAGE, markUpTo, openEpisodeTools, paintEpisodeList, patchStills, patchTitles, repaintRows, rowOf +2 — tests: unit2-engineering-loop.test.js
-- `home.js` ~200L — الرئيسية (section of anime.js createAnime) — exports: stopAddonRows: addonRows.stop, refreshHome, renderError, renderHome, renderSkeleton, senseAnime, today, watching
+- `home.js` ~200L — الرئيسية (section of anime.js createAnime) — exports: stopAddonRows: addonRows.stop, refreshHome, refreshRow, renderError, renderHome, renderSkeleton, senseAnime, today +1
 - `library.js` ~150L — (section of anime.js createAnime) — exports: removeWatch, renderSourcesHealth, warmToday
 - `my-list.js` ~30L — قائمتي (section of anime.js createAnime) — exports: inList, toggleList
 - `playback.js` ~150L — التشغيل: ورقة السيرفرات ثم المشغّل الأصلي (section of anime.js createAnime) — exports: watchRecovery, WORKING_SERVER_KEY, flushOutbox, flushWatch, preferredCode, rememberCode, unlisten, watchClock +1 — tests: deliver.test.js, watch-usage-pace.test.js
@@ -930,7 +930,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js, web-findings-rest.test.js
 - `header-tools.js` ~750L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
 - `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: hero-opens-work.test.js, home-banners.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js
-- `home.js` ~200L — الرئيسية (section of cinema.js createCinema) — exports: fetchHome, loadUpdates, refreshHome, renderHome, renderSkeleton, stopAddonRows: addonRows.stop — tests: addon-rows-view.test.js, batch-c-stabilization.test.js, web-findings-medium.test.js
+- `home.js` ~200L — الرئيسية (section of cinema.js createCinema) — exports: fetchHome, loadUpdates, refreshHome, refreshRow, renderHome, renderSkeleton, stopAddonRows: addonRows.stop — tests: addon-rows-view.test.js, batch-c-stabilization.test.js, web-findings-medium.test.js
 - `playback.js` ~40L — (section of cinema.js createCinema) — exports: clock, completeOnce, flushWatch — tests: watch-usage-pace.test.js
 - `prewarm.js` ~200L — (section of cinema.js createCinema) — exports: dropWarm, warmUp
 - `season-first.js` ~250L — نمط «الموسم أولًا» (المعرّف series): المواسم علب على رف (اختيار المالك من ثمانية تصورات، 31 ديسمبر 2026). — exports: seasonTitle, episodesAr, seasonArt, sceneArt, seasonNext, seasonSoon, pageCurve, spineFrames +1 — tests: season-first.test.js

@@ -531,6 +531,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var savedWorksSectionSection$;
   function savedWorksSectionSection() {
     return (savedWorksSectionSection$ ??= createSavedWorksSection({
+      get root() { return root; },
       get sync() { return sync; },
       get savedWorks() { return savedWorks; },
       get titleOf() { return titleOf; },
@@ -540,7 +541,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get cinema() { return cinema; },
       toast: (text) => toast(text),
       // كل شاشة تعرض السجل: الرئيسيات، والمكتبة المفتوحة (الأقسام والموحدة)
-      historyChanged: () => { renderAllHome({ ifChanged: true }); if (currentPage() === 'library') renderLibrary(); },
+      historyChanged: () => {
+        // الموحدة لمن يعرضها وحده: كانت تُركَّب مخفية كاملةً مع أول حذف لمن لم يفتحها قط
+        if (root.dataset.content === 'unified') renderAllHome({ ifChanged: true });
+        else if (currentPage() === 'home' && root.dataset.section === 'manga') renderHome({ ifChanged: true });
+        anime.refreshRow?.();
+        cinema.refreshRow?.();
+        if (currentPage() === 'library') renderActiveLibrary();
+      },
     }));
   }
   function descriptorOf() { return savedWorksSectionSection().descriptorOf.apply(this, arguments); }
@@ -2017,7 +2025,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get mountImage() { return mountImage; },
       get titleOf() { return titleOf; },
       get openWork() { return openWork; },
-      get removeView() { return removeView; },
+      forgetWork: (ref) => savedWorksSectionSection().forgetWork(ref),
       get sync() { return sync; },
       get unifiedLibrary() { return unifiedLibrary; },
       get q() { return q; },
@@ -4776,7 +4784,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
+    root, q, el, toast, openSheet, closeSheet, showPage, forgetWork: (ref) => savedWorksSectionSection().forgetWork(ref), workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), isReopening: () => reopening, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
@@ -4810,7 +4818,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const cinema = createCinema({
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps, addonRuntime: deps.addonRuntime,
-    root, q, el, toast, openSheet, closeSheet, showPage, workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
+    root, q, el, toast, openSheet, closeSheet, showPage, forgetWork: (ref) => savedWorksSectionSection().forgetWork(ref), workReady, answerTap, openOver, workShown, settleIn, motionActive, paintable, afterMotion, whenArrived, whenStill, expectArrival, arriving: (id) => arriving(q(id)), unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),

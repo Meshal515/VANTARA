@@ -205,7 +205,8 @@ export function createHome(ctx) {
     if (!homeSnapshots.has(kind)) homeSnapshots.set(kind, createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) }));
     // «آخر التحديثات» يتبع الجديد وحده: من فتح بعد أيام كان يرى القديم مجمّدًا وفوقه زر «أعمال جديدة». التجميد لمن
     // لمس القسم قبل قليل فقط، كي لا تتبدل بطاقة تحت إصبعه (الرسم نفسه ينتظر سكون اليد)
-    const follow = kind === 'recent' && Date.now() - (feedTouchedAt.get(kind) ?? 0) > FEED_HOLD_MS;
+    // وسجلك وقائمتك لك: ما حذفته يغيب الآن. كان حذفك يُعد «أعمالًا جديدة» تنتظر زرًا، والبطاقة باقية حتى تضغطه (المالك، 1 يناير 2027)
+    const follow = kind === 'history' || kind === 'libraryReading' || kind === 'recent' && Date.now() - (feedTouchedAt.get(kind) ?? 0) > FEED_HOLD_MS;
     return homeSnapshots.get(kind).accept(incoming, { refresh: follow });
   }
   const FEED_HOLD_MS = 10 * 60_000;

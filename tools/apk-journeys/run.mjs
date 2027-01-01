@@ -765,7 +765,7 @@ if (ONLY?.test('تسجيل سحب البنر')) await journey('تسجيل سحب
   const at = await page.evaluate(mountDiscover), px = (v) => Math.round(v * at.dpr), y = px(at.y);
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const marks = [], t0 = Date.now();
-  const film = device.shell('screenrecord --time-limit 24 --bit-rate 16000000 /sdcard/motion-switch.mp4').catch(() => null);
+  const film = device.shell('screenrecord --time-limit 75 --bit-rate 16000000 /sdcard/motion-switch.mp4').catch(() => null);
   await pause(1500);
   const sweep = async (name, from, to, ms) => { marks.push([name, Date.now() - t0, (await page.evaluate(readDiscover)).on]); await device.shell(`input swipe ${px(at.x + from)} ${y} ${px(at.x + to)} ${y} ${ms}`); marks.push([`${name}:رُفع`, Date.now() - t0]); };
   await sweep('يسارًا ببطء', 120, -60, 900); await pause(1600);
@@ -774,9 +774,17 @@ if (ONLY?.test('تسجيل سحب البنر')) await journey('تسجيل سحب
   await sweep('يمينًا سريعة', -60, 120, 160); await pause(120);
   await sweep('يمينًا فوق حركة', -60, 120, 300); await pause(1600);
   await sweep('يسارًا ولا يكفي', 60, 34, 400); await pause(1600);
-  await film;
   const web = await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0]);
   await page.evaluate(closeDiscover);
+  // والرئيسيات الثلاث كما هي، بأعمال الشبكة
+  for (const section of ['anime', 'cinema', 'manga']) {
+    await boot(page, { section }).catch((e) => marks.push([`${section}: ${e.message}`.slice(0, 80)])); await pause(6500);
+    for (const [name, from, to, ms] of [['يسارًا', 120, -60, 700], ['يمينًا', -60, 120, 700], ['يمينًا سريعة', -60, 120, 160]]) {
+      marks.push([`${section} ${name}`, Date.now() - t0]); await device.shell(`input swipe ${px(at.x + from)} ${y} ${px(at.x + to)} ${y} ${ms}`); await pause(1300);
+    }
+  }
+  await device.shell('pkill -INT screenrecord').catch(() => {});
+  await film;
   return { web, marks };
 });
 

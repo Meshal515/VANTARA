@@ -179,6 +179,9 @@ export const steadyLayers = (out, into) => (into ? [...out.map((node) => ({ node
  */
 export function createWorkFlow({ stage, pictures, lines, build, next, dots = null, ready = () => true, onAim = null, onRest = null, onGrab = null, onRelease = null, onLate = null, rtl = () => true }) {
   const works = new Map();
+  // الصور تُرتَّب بأرقام سالبة (layers)، فحاويتها طبقة وحدها دائمًا: بلا ذلك تنزل الصورة خلف خلفية الحاوية وتختفي مع أول سحبة. كانت
+  // كذلك صدفةً ما دامت حركة التمرير تعمل عليها، لا على جوال المالك ولا في أعلى الصفحة (فيديو شاشة المحاكي، 1 يناير 2027)
+  pictures.style.isolation = 'isolate';
   // عرض البنر يُقرأ مرة لكل عرض شاشة: قراءته مع كل حركة إصبع، بعد كتابة أوضاع الطبقات، تعيد تخطيط الصفحة في كل إطار
   let wide = 0, at = null;
   const width = () => { if (!wide || at !== globalThis.innerWidth) { at = globalThis.innerWidth; wide = stage.clientWidth; } return wide || 1; };

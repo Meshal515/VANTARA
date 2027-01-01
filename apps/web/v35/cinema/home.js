@@ -9,6 +9,7 @@ import { createHomeCatalogs } from '../home-catalogs.js';
 import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
+import { swapRow } from '../motion-system.js';
 import { episodeUnit, releaseNote, wideCards } from '../plural.js';
 
 export function createCinemaHome(ctx) {
@@ -77,6 +78,7 @@ export function createCinemaHome(ctx) {
   const continueRow = (cont, plan) => {
     if (!cont.length) return null;
     const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
+    resume.dataset.history = '';
     return stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) });
   };
   function refreshHome(data) {
@@ -87,10 +89,12 @@ export function createCinemaHome(ctx) {
     if (data === painted && says === contSays && !fresh) return;
     if (data !== painted || fresh || !contRow?.isConnected) return void renderHome(data);
     const next = continueRow(continuing().filter((w) => k === 'all' || k === w.type), homePlan('cinema', deps.sync?.user?.userId ?? null));
-    if (next) contRow.replaceWith(next); else contRow.remove();
-    contRow = next;
+    contRow = swapRow(contRow, next);
     contSays = says;
   }
+
+  /** تغيّر السجل والرئيسية مرسومة: صف المتابعة وحده. وإن لم تُرسم بعد فترسمه حين تُفتح. */
+  const refreshRow = () => { if (painted && contRow?.isConnected) refreshHome(painted); };
 
   function renderHome(data) {
     ctx.state.hero.tween?.kill?.();
@@ -213,5 +217,5 @@ export function createCinemaHome(ctx) {
     return c;
   }
 
-  return { fetchHome, loadUpdates, refreshHome, renderHome, renderSkeleton, stopAddonRows: addonRows.stop };
+  return { fetchHome, loadUpdates, refreshHome, refreshRow, renderHome, renderSkeleton, stopAddonRows: addonRows.stop };
 }

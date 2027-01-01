@@ -9,7 +9,7 @@ import { weave } from '../motion-system.js';
 import { paintSays } from '../arrival.js';
 
 export function createLibrary(ctx) {
-  const { AR_GENRE, GENRES, applySection, el, emptyState, libraryCards, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork, removeView, renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
+  const { AR_GENRE, GENRES, applySection, el, emptyState, libraryCards, libraryEntry, libraryWorks, mountImage, navTo, openAnimeRef, openCinemaRef, openWork,  renderGrid, sync, timeAgo, titleOf, uniqueById, viewRows, workFromRef } = ctx;
   // live: currentPage, genreArtUsed, genrePins, me, q, root, state, unifiedData, unifiedDiscover, unifiedLibrary, unifiedReturn, unifiedSearch, unifiedView, writeSection
 
   // ───────────────────────── المكتبة ─────────────────────────
@@ -46,11 +46,13 @@ export function createLibrary(ctx) {
       return;
     }
     const list = el('div', 'rv-list');
+    if (own) list.dataset.history = '';
     for (const v of rows.slice(0, limit)) {
       const at = v.viewed_at ?? Date.now();
       const d = dayOf(at);
       const work = workFromRef(v.series_ref, v.series_title, v.cover_url);
       const item = el('div', 'rv-row');
+      item.dataset.ref = v.series_ref;
       const open = el('button', 'rv-open');
       open.type = 'button';
       const cover = el('span', 'rv-cover');
@@ -91,10 +93,7 @@ export function createLibrary(ctx) {
         del.type = 'button';
         del.innerHTML = glyph('trash', { size: 22 });
         del.setAttribute('aria-label', `احذف ${titleOf(work)} من آخر المشاهدات`);
-        del.onclick = () => {
-          item.classList.add('rv-row--gone');
-          setTimeout(() => removeView(v.series_ref), 180);
-        };
+        del.onclick = () => ctx.forgetWork(v.series_ref);
         item.append(del);
       }
       list.append(item);

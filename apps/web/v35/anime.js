@@ -1741,7 +1741,7 @@ export function createAnime(deps) {
       get deps() { return deps; },
       get state() { return state; },
       get q() { return q; },
-      get renderHome() { return renderHome; },
+      refreshRow: () => animeHomeSection().refreshRow(),
       get watching() { return watching; },
       get renderLibrary() { return renderLibrary; },
       get toast() { return toast; },
@@ -1778,7 +1778,7 @@ export function createAnime(deps) {
           const on = toggleList(m);
           toast(on ? `أُضيف إلى ${listName}: ${w.title}` : `أُزيل من ${listName}`);
         },
-        remove: () => removeWatch(w),
+        remove: () => (deps.forgetWork ? deps.forgetWork(`anime:${w.id}`) : removeWatch(w)),
       },
     });
   }
@@ -1933,6 +1933,7 @@ export function createAnime(deps) {
             })),
           );
           const list = el('div', 'an-hc-list');
+          list.dataset.history = '';
           list.append(...items.map(historyCard));
           nodes.push(list);
         }
@@ -2021,5 +2022,5 @@ export function createAnime(deps) {
   };
   /** عاد إلى صفحة عمل غادرها وهي تُجلب. */
   const returned = () => { const fill = state.whenBack; state.whenBack = null; fill?.(); };
-  return { show, back, returned, loadHome, refreshHome, homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, forget: (id) => removeWatch({ id }), openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, back, returned, loadHome, refreshHome, refreshRow: () => animeHomeSection().refreshRow(), homeData: () => state.home, watchOf: (id) => localWatch()[id] ?? null, forget: (id) => removeWatch({ id }), openNow, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }
