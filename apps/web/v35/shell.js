@@ -3094,7 +3094,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id !== 'profile') profile?.hide();
     paintRail();
     // رجوع: إلى حيث كان. انتقال جديد: من الأعلى. والتبويبات الرئيسية (NV1) ترجع لموضعها أيضًا حين تعود إليها بالتبويب نفسه
-    if ((!push || accountSecuritySection().MAIN_PAGES.includes(id)) && from !== id && accountSecuritySection().scrollOf.has(id)) restoreScroll(accountSecuritySection().scrollOf.get(id));
+    if ((!push || accountSecuritySection().MAIN_PAGES.includes(id)) && from !== id && !sectionSwitch && accountSecuritySection().scrollOf.has(id)) restoreScroll(accountSecuritySection().scrollOf.get(id));
     else { scrollRestore++; scrollRestoreCleanup?.(); window.scrollTo({ top: 0, behavior: 'instant' }); }
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
@@ -4292,7 +4292,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const y = window.scrollY;
       setSectionsOpen(false);
       layers?.finish();
-      beginSection(id, (motion) => motion.go(id, { outgoing: leave, scrollY: y, dim }));
+      // موضع الرئيسية المحفوظ هو موضع رئيسية القسم الذي يغادره: يبقى له، ولا يُستعاد على القسم الداخل (كان يدخل ثم يقفز إليه)
+      const { scrollOf } = accountSecuritySection(), home = scrollOf.get('home') ?? 0;
+      scrollOf.delete('home');
+      beginSection(id, (motion) => motion.go(id, { outgoing: leave, scrollY: y, home, dim }));
       showHome(id);
       showPage('home', { sectionSwitch: true, sourceScroll: y });
       // Freeze the destination header/hero layout before the first rendered frame.

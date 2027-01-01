@@ -580,14 +580,15 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     },
     /** لم يُختر شيء: أعِد الأقسام المجهّزة لنومها. */
     unprepare: () => dropStandby(),
-    /** انتقل إلى قسم؛ مقاطعة الحركة الجارية تكمل من موضعها. `dim`: عتمة ستار المبدّل لحظة الاختيار (dock.takeScrim). */
-    go(to, { outgoing = null, scrollY = 0, dim = 0 } = {}) {
+    /** انتقل إلى قسم؛ مقاطعة الحركة الجارية تكمل من موضعها. `home`: أين تُركت رئيسية القسم الحالي حين غادرها إلى `outgoing`. `dim`: عتمة ستار المبدّل لحظة الاختيار (dock.takeScrim). */
+    go(to, { outgoing = null, scrollY = 0, home = null, dim = 0 } = {}) {
       if (!views[to]) return;
       pageDrag = null;
       // The same layer model owns this transition. Rapid choices keep only
       // the latest destination; never snap the outgoing document away.
       if (pageViews) { queued = to; return; }
       if (!outgoing) heal();
+      if (home !== null) scrolls[section] = home; // غادر رئيسية القسم إلى صفحة عمل، ومنها إلى قسم آخر
       if (outgoing && to !== section && !reduced()) {
         const previous = { style: outgoing.getAttribute('style'), home: outgoing.getAttribute('data-home'), scroll: outgoing.scrollTop };
         const css = globalThis.getComputedStyle?.(outgoing);
