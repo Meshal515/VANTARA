@@ -18,7 +18,7 @@ import { mountSealed, readSealed, saraSays, unmountSealed } from './sealed-stage
 import { mountRoom, readRoom, unmountRoom } from './room-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
-import { enterJourney, recoverWatchJourney } from './watch-stage.mjs';
+import { recoverWatchJourney } from './watch-stage.mjs';
 import { journeyNames, needsAccount, partOf } from './parts.mjs';
 import { backJourney } from './back-stage.mjs';
 import { closeCards, mountCards, readCards } from './cards-stage.mjs';
@@ -204,7 +204,8 @@ if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
     }
   };
   await open();
-  if (needsAccount(NAMES, { part: PART, parts: PARTS, only: ONLY })) { await within('حساب الجزء', 120_000, enterJourney({ device, pkg: PKG })); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`); console.log('  الجزء يبدأ بحساب على الجهاز'); }
+  // ما تتركه رحلة الحساب للبقية: حساب له سجل مشاهدة. التشخيص باسم رحلة يبدأ من الترحيب كما كان
+  if (!ONLY && needsAccount(NAMES, { part: PART, parts: PARTS })) { await within('حساب الجزء', 180_000, recoverWatchJourney({ device, pkg: PKG })); console.log('  الجزء يبدأ بالحساب الذي تتركه رحلة «مشاهدة ماتت»'); }
 }
 
 await journey('تثبيت جديد: شاشة الترحيب تظهر للمستخدم بلا أخطاء، والتطبيق بلا خادم مدمج', async () => {

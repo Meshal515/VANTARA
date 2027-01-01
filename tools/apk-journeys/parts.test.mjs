@@ -20,8 +20,3 @@ test('does not create one where the welcome screen itself is under test', () => 
   assert.equal(needsAccount(list(4, 4), { part: 1, parts: 3 }), false);
   assert.equal(needsAccount(list(4, 4), { part: 1, parts: 1 }), false);
 });
-test('a single later journey picked by name gets its account too', () => {
-  const names = [...list(3, 2), 'البنر المتوسّع'];
-  assert.equal(needsAccount(names, { only: /البنر/ }), true);
-  assert.equal(needsAccount(names, { only: /قبل/ }), false);
-});
