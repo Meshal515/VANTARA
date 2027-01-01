@@ -127,6 +127,7 @@ export function createAccountSecurity(ctx) {
   const scrollOf = new Map();
 
   // ‹6› stateful statements in between stay in shell.js
+  const HANDS = ['touchstart', 'pointerdown', 'wheel', 'keydown'];
   function restoreScroll(top) {
     ctx.scrollRestoreCleanup?.();
     const run = ++ctx.scrollRestore;
@@ -135,15 +136,14 @@ export function createAccountSecurity(ctx) {
     let touched = false;
     const timers = [];
     const cleanup = () => {
-      removeEventListener('touchstart', stop);
-      removeEventListener('wheel', stop);
+      for (const type of HANDS) removeEventListener(type, stop, true);
       for (const timer of timers) if (typeof timer?.disconnect === 'function') timer.disconnect(); else clearTimeout(timer);
       if (ctx.scrollRestoreCleanup === cleanup) ctx.scrollRestoreCleanup = null;
     };
     const stop = () => { touched = true; cleanup(); };
     ctx.scrollRestoreCleanup = cleanup;
-    addEventListener('touchstart', stop, { once: true, passive: true });
-    addEventListener('wheel', stop, { once: true, passive: true });
+    // ضغطة الماوس والمفاتيح يد أيضًا: كانت الاستعادة تكمل بعدها على الكمبيوتر، فيُدخل القسم المختار من نصفه (1 يناير 2027)
+    for (const type of HANDS) addEventListener(type, stop, { once: true, passive: true, capture: true });
     // NV2: الاستعادة حين يكتمل طول الصفحة لا بعد 400ms ثابتة: محتوى يصل متأخرًا (الشبكة، الصور) كان يتركك في الأعلى.
     // تتبع تغيّر الطول حتى تبلغ الموضع أو 3 ثوانٍ، وتتوقف فور لمسة أو عجلة من المستخدم
     // و`last`: الصفحة لن تطول أكثر. إن رجعت أقصر مما كانت (سطر اختفى) فأقرب موضع لها، لا حيث قصّها الطول الأول

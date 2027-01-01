@@ -65,7 +65,8 @@ export async function oneMotion({ page, pressBack }) {
   await page.evaluate(() => scrollTo({ top: 600, behavior: 'instant' })); await wait(900);
   await moment('فتح عمل', () => tap(page, '.page.active .work-card, .page.active .an-card, .page.active .cn-poster'));
   await moment('الرجوع منه', pressBack);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(900);
+  // بيد كما يصعد المستخدم: بلا يد تُكمل استعادة موضع الرجوع ثلاث ثوانٍ فتعيدها نازلة
+  await page.evaluate(() => { dispatchEvent(new WheelEvent('wheel')); scrollTo({ top: 0, behavior: 'instant' }); }); await wait(900);
   await moment('مكتبتي من الشريط', () => tap(page, '#bottomNav [data-arg="library"]'));
   await moment('الرئيسية من الشريط', () => tap(page, '#bottomNav [data-arg="home"]'));
   await tap(page, '#sectionSwitch'); await wait(900);

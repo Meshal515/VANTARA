@@ -88,6 +88,7 @@ export function createSectionSwitcher(ctx) {
 
   /** ادخل قسمًا: الحركة أولًا، ثم الهوية بعد الإطار الأول، والمحتوى إن لم يُرسم قط. */
   function beginSection(id, run) {
+    ctx.dropRestore?.(); // موضع الصفحة السابقة كان يُستعاد ثلاث ثوانٍ بعد الرجوع، فيُطبَّق على القسم الجديد
     const motion = sectionLayers(); // قبل تغيير القسم: الطبقات تبدأ مما كان ظاهرًا
     const fresh = !warmed.has(id);
     if (fresh) renderSection(id); // أول زيارة: المحتوى يجب أن يدخل مع طبقته

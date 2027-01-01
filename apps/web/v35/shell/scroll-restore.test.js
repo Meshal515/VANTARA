@@ -38,3 +38,15 @@ it('محتوى يصل على دفعات: لا قفز مع كل دفعة، ثم �
   vi.advanceTimersByTime(1000);
   expect(page.y).toBe(2400 - HIGH);
 });
+// الكمبيوتر: رجع من عمل وضغط قسمًا آخر بالماوس، فدخله من نصفه (لا لمس ولا عجلة توقف الاستعادة)
+it('أي يد توقف الاستعادة: لمس، أو ضغطة ماوس، أو عجلة، أو مفتاح', () => {
+  for (const type of ['touchstart', 'pointerdown', 'wheel', 'keydown']) {
+    const on = {}; vi.stubGlobal('addEventListener', (t, fn) => { on[t] = fn; });
+    page.height = 2006; page.y = 0;
+    restore(600);
+    expect(page.y, type).toBe(600);
+    on[type](); page.y = 0; // صعد أو دخل قسمًا آخر
+    grow(3193); vi.advanceTimersByTime(3100);
+    expect(page.y, type).toBe(0);
+  }
+});

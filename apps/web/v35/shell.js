@@ -4172,6 +4172,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get writeSection() { return writeSection; },
       get renderAllHome() { return renderAllHome; },
       get nearWaiters() { return cardsSection().nearWaiters; },
+      dropRestore: () => { scrollRestore++; scrollRestoreCleanup?.(); },
     }));
   }
   function beginSection() { return sectionSwitcherSection().beginSection.apply(this, arguments); }
