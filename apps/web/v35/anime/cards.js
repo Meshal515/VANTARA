@@ -59,6 +59,8 @@ export function createAnimeCards($ctx) {
     }
     // الغلاف وحده ينتقل إلى غلاف صفحة العمل (نظام الانتقال نفسه في المانجا)
     c.onclick = () => (onOpen ? onOpen(m) : void openAnime(m));
+    // كبطاقة السينما: التفاصيل تُطلب من نزول الإصبع، فتُبنى الصفحة بها. كانت تدخل هيكلًا وتتوقف حين تنتهي حركتها لتُملأ
+    warmOnPress(c, () => void $ctx.askAhead?.(m), { touch: 60 }); // ضغطة لا بداية تمرير: طلبات AniList محدودة بالدقيقة
     warmOnPress(c, () => $ctx.heroAhead?.(m));
     return c;
   }

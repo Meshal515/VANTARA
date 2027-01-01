@@ -43,6 +43,7 @@ import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-men
 import { EMPTY_COPY, LIBRARY_TABS } from './library-model.js';
 import { beginDiscovery } from '../lib/discovery-diagnostics.js';
 import { clockText, paintSays, whenSeen } from './arrival.js';
+import { createKnownDetails } from './anime/known-details.js';
 import { createAnimeBits } from './anime/bits.js';
 import { createAnimeCards } from './anime/cards.js';
 import { createAnimeHome } from './anime/home.js';
@@ -264,6 +265,7 @@ export function createAnime(deps) {
       get openDiscover() { return openDiscover; },
       get discover() { return discover; },
       get heroAhead() { return animeWorkPageSection().heroAhead; },
+      askAhead: (m) => askAhead(m),
     }));
   }
   function genreRail() { return animeCardsSection().genreRail.apply(this, arguments); }
@@ -476,6 +478,12 @@ export function createAnime(deps) {
   function setSeen() { return animeWorkPageSection().setSeen.apply(this, arguments); }
   function settleWork() { return animeWorkPageSection().settleWork.apply(this, arguments); }
 
+  const known = createKnownDetails({ fetchDetail: fetchAnimeDetail });
+  function askAhead(m) {
+    if (!Number.isFinite(Number(m?.id))) return;
+    known.ahead(Number(m.id));
+    void Promise.resolve(loadAnimeArt(m.id)).catch(() => {});
+  }
   async function openAnime(m, { episode = null, position = null, clip = null, play = false, focusEpisodes = false, preserveEpisodeControls = false, local = null, tries = 0, quiet = false } = {}) {
     // محذوف من التطبيق: لا يُفتح (ولا من رابط أو سجل قديم)، بلا ذكر لسبب
     if (removedAnime(m)) { deps.toast?.('هذا العمل غير متاح'); return; }
@@ -491,7 +499,7 @@ export function createAnime(deps) {
       : loadAnimeArt(m.id, { signal: detailController.signal });
     let detailLoading;
     try {
-      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id, { signal: detailController.signal }).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id, { signal: detailController.signal }));
+      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? known.ask(Number(m.id)).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : known.ask(Number(m.id)));
     } catch (error) { detailLoading = Promise.reject(error); }
     const got = {};
     // The original promise remains rejected for the guarded UI handler below.
@@ -597,7 +605,9 @@ export function createAnime(deps) {
         // موصولة بما فيها: ما هو ظاهر يبقى، والهيكل يخفت مع دخول ما حل محله. كان الجسم كله يغيب ثم يظهر، والقصة منه مقروءة
         const late = (deps.workShown?.() ?? false) && !deps.motionActive?.(q('anime')) && state.view?.id === m.id;
         filled = full;
-        if (late) weave(state.view.wrap, () => fillWork(full)); else fillWork(full);
+        const whole = Boolean(episode || returning);
+        // ما تراه الشاشة أولًا والبقية في الفراغ: كانت الصفحة كلها في مهمة واحدة لحظة وصولها (334ms بإبطاء ×6)
+        if (late) weave(state.view.wrap, () => fillWork(full, { whole })); else fillWork(full, { whole });
         if (state.view?.id === m.id) { state.view.filled = true; settleWork(state.view); }
       };
       const page = q('anime');
@@ -606,6 +616,10 @@ export function createAnime(deps) {
       else if (deps.motionActive?.(page) && !deps.paintable?.(page)) deps.afterMotion(page, fill);
       else fill();
       if (!local) void locateWork(full, token);
+      // بُنيت بالمحفوظ: إن قالت الشبكة غيره (حلقة جديدة، تقييم) تُحدَّث في مكانها، وإن قالته نفسه لا يُلمس شيء
+      if (!local && !quiet && Number.isFinite(Number(m.id))) void known.fresh(Number(m.id)).then((now) => {
+        if (now && token === state.detailToken && JSON.stringify(now) !== JSON.stringify(full)) whenStill(() => { if (token === state.detailToken) void openAnime(m, { preserveEpisodeControls: true, quiet: true }); });
+      });
       // لحظة أرسلها صديق: ورقة سيرفرات الحلقة جاهزة من ثانيتها
       // ومن رجع قبل أن تصل التفاصيل لا تنفتح له الورقة فوق الرئيسية أو المحادثة
       const start = () => { if (token === state.detailToken && deps.currentPage() === 'anime') playEpisode(full, episode, { position, clip }); };
