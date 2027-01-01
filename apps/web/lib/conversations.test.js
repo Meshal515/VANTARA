@@ -125,7 +125,8 @@ describe('الرقم السري وجهاز جديد', () => {
     const fresh = await phone(server, 'device-alpha-0002', 'alpha', a);
     await round(fresh);
     expect(fresh.chat.status).toBe('locked');
-    expect(await texts(fresh, conv)).toEqual(['رسالة مقفلة على هذا الجهاز']);
+    expect(await texts(fresh, conv)).toEqual([]);
+    expect(fresh.store.messages(conv)).toMatchObject([{ type: 'system', event: 'locked', count: 1 }]);
     await expect(fresh.chat.unlockWithPin('999111')).rejects.toMatchObject({ code: 'bad_code', left: 9 });
     await fresh.chat.unlockWithPin('730294');
     expect(fresh.chat.status).toBe('ready');

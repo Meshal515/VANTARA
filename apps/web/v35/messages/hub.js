@@ -17,6 +17,7 @@ import { createInfo } from './info.js';
 import { createNotices } from './notices.js';
 import { createSend } from './send.js';
 import { SERVER_ROOM, createSyncStore, summary } from './store.js';
+import { createSealedUi } from './sealed-ui.js';
 import { createThread } from './thread.js';
 
 const media = (q) => globalThis.matchMedia?.(q) ?? { matches: false };
@@ -33,7 +34,7 @@ const media = (q) => globalThis.matchMedia?.(q) ?? { matches: false };
  */
 export function createMessages(ctx) {
   const { sync, host } = ctx;
-  const store = ctx.store ?? createSyncStore(sync);
+  const store = ctx.store ?? createSyncStore(sync, { publicUrl: ctx.mediaUrl });
   const kit = people(sync);
   const wideMq = media('(min-width: 700px) and (min-height: 480px)');
   const infoMq = media('(min-width: 1360px)');
@@ -48,7 +49,8 @@ export function createMessages(ctx) {
   const drafts = new Map();
   const bits = createBits({ ctx, kit, presence: () => presence });
   const send = createSend({ ctx, store, kit, bits, openConversation: (id) => select(id) });
-  const { info, openInfo } = createInfo({ ctx, store, kit, bits, person: send.person });
+  const sealed = createSealedUi({ ctx, store, bits });
+  const { info, openInfo } = createInfo({ ctx, store, kit, bits, person: send.person, sealed });
   const activity = createActivity({ ctx, kit, bits, host: ctx.activityHost, active: () => ctx.tab() === 'activity' });
   const notices = createNotices({ ctx, kit, bits });
   /** غرف مفتوحة دُعيت إليها: رمز الغرفة ← حالتها (null انتهت، غير موجود لم يُعرف بعد). */
@@ -133,7 +135,7 @@ export function createMessages(ctx) {
       if (s.icon) line.insertAdjacentHTML('beforeend', s.icon === 'room' ? ACTION_ICON.room : bits.icon(s.icon, { size: 15 }));
       // غرفة حية: «مباشر» بجانبها تقولها، فلا كلمة ثانية تُقص
       if (!(c.last.type === 'together' && roomIn(c.id))) line.append(el('bdi', null, s.text));
-    } else line.textContent = c.kind === 'direct' ? 'ابدأ الكلام' : countLabel(c.memberIds.length, 'member');
+    } else line.textContent = c.kind === 'direct' ? (sealed.unheard(c) ? 'بانتظار تحديث فانتارا' : 'ابدأ الكلام') : countLabel(c.memberIds.length, 'member');
     bottom.append(line);
     if (roomIn(c.id)) bottom.append(el('span', 'ms-live-tag', 'مباشر'));
     if (c.unread) { const n = el('span', 'ms-unread', c.unread > 99 ? '99+' : String(c.unread)); n.setAttribute('aria-label', `${c.unread} غير مقروءة`); bottom.append(n); }
@@ -144,7 +146,7 @@ export function createMessages(ctx) {
     return b;
   }
   const roomIn = (id) => liveRooms().some((m) => m.conv === id);
-  const rowSig = (c) => JSON.stringify([roomIn(c.id), bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
+  const rowSig = (c) => JSON.stringify([sealed.unheard(c), c.last?.type, roomIn(c.id), bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
 
   function cached(key, sig, make) {
     const old = rowCache.get(key);
@@ -260,7 +262,7 @@ export function createMessages(ctx) {
   function mountThread() {
     const overlay = !wide();
     thread = createThread({
-      ctx, store, kit, bits, drafts, overlay, host: overlay ? ctx.mount : built.stage,
+      ctx, store, kit, bits, sealed, drafts, overlay, host: overlay ? ctx.mount : built.stage,
       onBack: () => close(), onInfo: toggleInfo, onForward: (m) => send.forward(m),
       onRecommend: (note, done) => send.pickWork(current, { note, done }), onRoom: () => send.pickWork(current, { room: true }),
     });

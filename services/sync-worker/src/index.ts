@@ -2157,7 +2157,7 @@ export function statementsFor(
                 )
                ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(op.opId, userId, body || null, replyTo, mediaKey, JSON.stringify(shape), now, rev, mediaKey, userId, userId),
+            .bind(op.opId, userId, body || null, replyTo, mediaKey, JSON.stringify(shape), now, rev, rev, mediaKey, userId, userId),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: body || (shape.gif ? 'صورة متحركة' : 'صورة'), voice: false, now, rev }),
         ];
       }

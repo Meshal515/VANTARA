@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot as mountShell } from '../ui-qa/rig.mjs';
 import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
+import { mountSealed, readSealed, saraSays, unmountSealed } from './sealed-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
@@ -1670,6 +1671,45 @@ await journey('مساحة ممتلئة (31 ديسمبر): ما تعلّمه ال
   if (again.skip !== 45 || again.last !== 'Journey 2499') throw new Error('لم يبقَ بعد إعادة التشغيل: ' + JSON.stringify(again));
   await page.evaluate(emptyStorage);
   return { full, moved, again };
+});
+
+await journey('الخاص المشفّر (1 يناير): رسالة بالإصبع تصل مقروءة للطرفين ولا نص على الخادم، والمفتاح باقٍ بعد إعادة الفتح، وجهاز جديد يستعيدها بالرقم السري', async (device) => {
+  const page = await appPage(device, PKG, 60_000);
+  const steps = {}, fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), look = () => page.evaluate(readSealed);
+  const tap = async (at, v) => { await device.shell(`input tap ${Math.round(at.x * v.dpr)} ${Math.round((at.y + v.inset) * v.dpr)}`); await wait(1300); };
+  const type = async (at, v, text) => { await tap(at, v); await device.shell(`input text ${text}`); await wait(900); };
+  const until = async (ok, ms = 20_000) => { const end = Date.now() + ms; let v = await look(); while (!ok(v) && Date.now() < end) { await wait(300); v = await look(); } return v; };
+  try {
+    const start = steps.start = await page.evaluate(mountSealed, {});
+    if (start.mine !== 'ready' || start.sara !== 'ready') fail('التشفير لا يعمل في هذا الـWebView');
+    let v = await look(); await tap(v.row, v);
+    v = await until((x) => x.fields.length); await type(v.fields[0], v, 'hello'); v = await look(); await tap(v.send, v);
+    steps.sara = await page.evaluate(saraSays, 'وصلتني رسالتك');
+    v = steps.talk = await until((x) => x.said.includes('وصلتني رسالتك'));
+    await page.screenshot({ path: join(OUT, 'sealed-talk.png') }).catch(() => {});
+    if (steps.sara.join() !== 'hello' || !v.said.includes('hello') || !v.said.includes('وصلتني رسالتك')) fail('الرسالتان لم تصلا مقروءتين للطرفين');
+    if (!/مشفّرة بين الطرفين/.test(v.line ?? '') || /hello|وصلتني/.test(v.plain)) fail('سطر التشفير غائب أو النص ظاهر للخادم');
+    await device.shell('input keyevent 4'); await wait(700);
+    // إعادة فتح التطبيق على الجهاز نفسه: المفتاح من IndexedDB
+    steps.again = await page.evaluate(mountSealed, {}); v = await look(); await tap(v.row, v);
+    v = steps.reopened = await until((x) => x.said.includes('وصلتني رسالتك'));
+    if (v.status !== 'ready' || !v.said.includes('hello')) fail('إعادة الفتح أضاعت المفتاح');
+    await page.evaluate(() => window.__sealed.chat.setPin('vantara-730'));
+    // جهاز جديد: مقفل، رقم خطأ، ثم الصحيح
+    steps.fresh = await page.evaluate(mountSealed, { fresh: true }); v = await look(); await tap(v.row, v);
+    v = steps.locked = await until((x) => x.locked);
+    await page.screenshot({ path: join(OUT, 'sealed-locked.png') }).catch(() => {});
+    if (!v.locked || v.said.length || !v.open) fail('الجهاز الجديد لا يقول إن الرسائل مقفلة');
+    await type(v.fields[0], v, 'vantara-731'); v = await look(); await tap(v.open, v);
+    v = steps.wrong = await until((x) => x.note); if (!/بقي لك/.test(v.note ?? '')) fail('الرقم الخطأ لا يقول ما بقي');
+    await page.evaluate(() => { document.querySelector('#sealedStage .sl-field input').value = ''; });
+    v = await look(); await type(v.fields[0], v, 'vantara-730'); v = await look(); const at = Date.now(); await tap(v.open, v);
+    v = steps.back = await until((x) => x.said.includes('hello'), 25_000); steps.unlockMs = Date.now() - at;
+    await page.screenshot({ path: join(OUT, 'sealed-back.png') }).catch(() => {});
+    if (v.status !== 'ready' || !v.said.includes('وصلتني رسالتك')) fail('الرقم الصحيح لم يعد الرسائل');
+  } finally { await page.evaluate(unmountSealed).catch(() => {}); }
+  return steps;
 });
 
 await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {

@@ -33,7 +33,7 @@ export function summary(m) {
     case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || (m.stars ? `${work} ${'★'.repeat(m.stars)}` : work) };
     case 'frame': return { icon: 'crop', text: `لقطة من ${work}` };
     case 'together': return { icon: 'room', text: 'غرفة' };
-    case 'sealed': return { icon: 'lock', text: m.reason === 'opening' ? 'رسالة' : 'رسالة مقفلة على هذا الجهاز' };
+    case 'sealed': return { icon: 'lock', text: m.reason === 'opening' ? 'رسالة' : 'رسالة مقفلة' };
     default: return { text: m.body ?? '' };
   }
 }

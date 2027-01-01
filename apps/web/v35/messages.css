@@ -621,3 +621,39 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
   .v35 .mo-grow:hover, .v35 .mo-act:hover { background: var(--surface-3); }
   .v35 .mo-act.is-main:hover { background: var(--paint); }
 }
+
+/* ───────── الخاص المشفّر (sealed-ui.js) ─────────
+   سطر يقولها أعلى المحادثة، والتذكير والقفل عند حقل الكتابة: حيث العين حين تكتب. */
+.v35 .sl-line { display: inline-flex; flex: 1 0 100%; align-items: center; justify-content: center; gap: var(--sp-6); margin: 0 0 var(--sp-12); font-size: var(--fs-meta); font-weight: var(--fw-label); color: var(--text-3); }
+.v35 .sl-line .icon { flex: none; }
+.v35 .mt-sealed { display: inline-flex; align-items: center; gap: var(--sp-6); margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-3); }
+.v35 .mt-sealed .icon { flex: none; }
+.v35 .mt-sealed.is-opening { opacity: 0.6; }
+.v35 .is-mine .mt-body--sealed { padding: var(--sp-12) var(--sp-16); border-radius: var(--r-xl); background: var(--surface-3); }
+.v35 :is(.sl-pin, .sl-lock) { margin: 0 var(--sp-4) var(--sp-8); padding: var(--sp-16); border-radius: var(--r-xl); background: var(--surface-2); color: var(--text-1); }
+.v35 .sl-pin { display: flex; gap: var(--sp-12); }
+.v35 .sl-pin > .icon { flex: none; margin-top: var(--sp-2); }
+.v35 .sl-pin-copy { flex: 1; min-width: 0; }
+.v35 :is(.sl-pin, .sl-lock) b { display: block; font-size: var(--fs-body-lg); font-weight: var(--fw-title); line-height: var(--lh-title); }
+.v35 :is(.sl-pin, .sl-lock) p { margin: var(--sp-4) 0 0; font-size: var(--fs-meta); line-height: var(--lh-body); color: var(--text-2); }
+.v35 .sl-pin-row { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-12); }
+.v35 :is(.sl-pin, .sl-lock) .ms-primary { height: 46px; padding: 0 var(--sp-20); font-size: var(--fs-body-lg); }
+.v35 .sl-lock { margin-bottom: var(--sp-12); }
+.v35 .sl-lock .ms-send-row { margin-top: var(--sp-12); }
+.v35 .sl-lock .ms-primary { height: 52px; }
+.v35 .sl-field { position: relative; flex: 1; min-width: 0; }
+.v35 .sl-field input { width: 100%; height: 52px; padding: 0 var(--sp-20); padding-inline-end: var(--sp-48); border: 0; border-radius: var(--r-pill); outline: 0; box-sizing: border-box; background: var(--surface-3); color: var(--text-1); font: inherit; font-size: var(--fs-title-sm); }
+.v35 .sl-field input::placeholder { color: var(--text-3); opacity: 1; text-align: start; }
+.v35 .sl-field input:focus-visible { box-shadow: inset 0 0 0 2px var(--paint); }
+.v35 .sl-eye { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 52px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.v35 .sl-sheet .sl-field { flex: none; margin-top: var(--sp-12); }
+.v35 .sl-note { margin: var(--sp-12) 0 0; font-size: var(--fs-meta); font-weight: var(--fw-strong); line-height: var(--lh-body); color: var(--text-1); }
+.v35 .sl-note.is-bad { color: var(--danger) !important; }
+.v35 .sl-other { display: flex; justify-content: space-between; margin-top: var(--sp-4); }
+.v35 .sl-link { min-height: 44px; padding: 0 var(--sp-8); border: 0; background: none; color: var(--text-1); font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-title); cursor: pointer; }
+.v35 .sl-link.is-danger { color: var(--danger); }
+.v35 .sl-code { display: block; margin: var(--sp-20) 0 var(--sp-12); font-size: var(--fs-hero); font-weight: var(--fw-title); letter-spacing: 0.06em; text-align: center; color: var(--text-1); user-select: all; }
+.v35 .sl-failed { display: inline-flex; align-items: center; color: var(--text-1); }
+.v35 .sl-failed .sl-link { min-height: 44px; font-size: var(--fs-caption); }
+@media (hover: hover) { .v35 .sl-link:hover { color: var(--text-2); } }
+@media (min-width: 700px) { .v35 :is(.sl-pin, .sl-lock) { max-width: 620px; margin-inline: auto; } }

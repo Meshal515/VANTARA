@@ -82,7 +82,9 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
     const list = rowsOf(conv);
     if (!held.lists.has(conv)) {
       const landed = new Set(list.map((r) => r.id));
-      held.lists.set(conv, [...list.map(shape), ...chat.pending(conv).filter((e) => !landed.has(e.id)).map(waitingShape)]);
+      // جهاز بلا مفتاح: سطر واحد بعددها، لا فقاعة مقفلة لكل رسالة
+      const locked = chat.status === 'locked', here = (locked ? list.filter((r) => r.kind !== 'sealed' || r.deleted) : list).map(shape), shut = list.length - here.length;
+      held.lists.set(conv, [...(shut ? [{ id: `locked:${conv}`, conv, type: 'system', event: 'locked', count: shut, from: null, at: list.filter((r) => r.kind === 'sealed').at(-1).created_at, reactions: [], deleted: 0 }] : []), ...here, ...chat.pending(conv).filter((e) => !landed.has(e.id)).map(waitingShape)]);
     }
     return held.lists.get(conv);
   }

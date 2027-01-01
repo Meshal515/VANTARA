@@ -770,7 +770,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `welcome.js` ~150L — VANTARA — شاشة الترحيب، أول ما يراه أي شخص. — exports: screenWelcome — tests: entry.test.js
 
 ## apps/web/server-bundle/
-- `worker.mjs` ~1.0kL — exports: TogetherRoom, default, hashDeviceSecret
+- `worker.mjs` ~1.1kL — exports: TogetherRoom, default, hashDeviceSecret
 
 ## apps/web/v35/
 - `addon-navigation.js` ~60L — exports: createAddonNavigation, promptSourceWorkType
@@ -848,7 +848,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga.css` ~2.1kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +2 — tests: media-encode.test.js, phase2-engines.test.js, web-findings-rest.test.js
-- `messages.css` ~600L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
+- `messages.css` ~650L — الأصدقاء: المحادثات (ms) والمحادثة (mt). لغة «مكتبتي»: عنوان كبير، وأقسام بأسمائها، وفن بلا إطار، وسواد هادئ.
 - `motion-system.js` ~550L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, releaseMotion +20 — tests: account-switch-teardown.test.js, home-banners.test.js, motion-first-frame.test.js, motion-guard.test.js +5
 - `motion.js` ~50L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion-with-page.test.js, motion.test.js
 - `page-motion.js` ~550L — انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع لل… — exports: MOTION, motionReduced, motionActive, paintable, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS +21 — tests: glass.test.js, motion-guard.test.js, motion-weave.test.js, page-motion.test.js +1
@@ -998,6 +998,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `notices.js` ~80L — الإشعارات: من، وماذا، ومتى، وغلاف العمل في الطرف. غير المقروء نقطة بيضاء لا مستطيل. وكل فعل بكلمته وأيقونته: — exports: createNotices
 - `receipts.js` ~20L — «وصلت» و«رآها» للترشيحات والفريمات: مرة لكل حالة، والخادم يتجاهل المكرر. رؤيتها تقرأ إشعارها أيضًا. — exports: createReceipts
 - `sealed-store.js` ~200L — الخاص والمجموعات فوق مجموعة الخادم: يجمعهما في العقد نفسه (store.js)، فلا تعرف الشاشة أيهما مشفر. — exports: SEALED_REASON, createSealedStore
+- `sealed-ui.js` ~150L — ما يراه صاحب الحساب من التشفير: سطر يقوله، وتذكير بالرقم السري بعد أن يصير عنده ما يستحق أن يبقى، وفتح رسائ… — exports: SEALED_LINE, refusal, createSealedUi
 - `send.js` ~350L — أربعة أفعال لا تختلط (قرار المالك، 30 ديسمبر 2026): — exports: names, roomMedia, createSend — tests: hub.test.js
 - `store.js` ~150L — طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها. — exports: SERVER_ROOM, summary, sectionOf, createSyncStore — tests: deliver.test.js, long-group.test.js, messages.test.js
 - `thread.js` ~1.1kL — المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط). — exports: grouped, foldRooms, systemText, readMarks, createThread — tests: messages.test.js

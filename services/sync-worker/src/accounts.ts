@@ -186,11 +186,11 @@ export async function createAccount(
     // السقف والتفرّد داخل العبارة نفسها: D1 تنفّذ الدفعة معاملة واحدة متسلسلة،
     // فلا يستطيع طلبان متزامنان أن يتجاوزا العشرة معًا
     env.DB.prepare(
-      `INSERT INTO accounts (user_id, username, created_at, rev)
-       SELECT ?, ?, ?, ?
+      `INSERT INTO accounts (user_id, username, created_at, rev, room_since_rev)
+       SELECT ?, ?, ?, ?, ?
         WHERE (SELECT COUNT(*) FROM accounts WHERE ${SEAT_SQL}) < ?
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?)`,
-    ).bind(userId, username, now, rev, overLimit ? Number.MAX_SAFE_INTEGER : MAX_ACCOUNTS, username),
+    ).bind(userId, username, now, rev, rev, overLimit ? Number.MAX_SAFE_INTEGER : MAX_ACCOUNTS, username),
     env.DB.prepare(
       `INSERT INTO profiles (user_id, display_name, avatar_key, field_revs, rev)
        SELECT ?, ?, ?, '{}', ? WHERE ${exists}`,

@@ -6,12 +6,8 @@
 -- محتوى المحادثات صناديق مشفرة على الأجهزة (apps/web/lib/message-crypto.js): لا نص ولا غلاف ولا اسم عمل هنا.
 
 -- ── مجلس الخادم: الجداول القائمة نفسها ──
--- 0 لكل عضو قائم اليوم: ما وصله يبقى له. والعضو الجديد يأخذ رقم الخادم لحظة إنشاء حسابه، من أي مسار أُنشئ.
+-- 0 لكل عضو قائم اليوم: ما وصله يبقى له. والعضو الجديد يأخذ رقم المعاملة التي أنشأت حسابه (accounts.ts).
 ALTER TABLE accounts ADD COLUMN room_since_rev INTEGER NOT NULL DEFAULT 0;
-CREATE TRIGGER IF NOT EXISTS accounts_room_since AFTER INSERT ON accounts
-BEGIN
-  UPDATE accounts SET room_since_rev = COALESCE((SELECT rev FROM sync_state WHERE id = 1), 0) WHERE user_id = NEW.user_id;
-END;
 ALTER TABLE majlis_messages ADD COLUMN born_rev INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE recommendations ADD COLUMN born_rev INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE frames ADD COLUMN born_rev INTEGER NOT NULL DEFAULT 0;

@@ -4,7 +4,7 @@ import { el } from '../social-kit.js';
 import { button } from './bits.js';
 import { sectionOf } from './store.js';
 
-export function createInfo({ ctx, store, kit, bits, person }) {
+export function createInfo({ ctx, store, kit, bits, person, sealed }) {
   const joined = (at) => new Date(at).toLocaleDateString('ar', { day: 'numeric', month: 'long', numberingSystem: 'latn' });
   /** المشهد أعلى المعلومات: وجهه يطل من بانره، والضغط على أي منهما (أو اسمه) يفتح ملفه. */
   function hero(c, close) {
@@ -57,6 +57,7 @@ export function createInfo({ ctx, store, kit, bits, person }) {
     const acts = el('div', 'ms-info-acts');
     const act = (icon, label, fn, danger = false) => { const b = button(`ms-choice ms-choice--line${danger ? ' is-danger' : ''}`, bits.icon(icon, { size: 21 }), '', fn); b.append(el('span', null, label)); acts.append(b); };
     if (c.editable) act('edit', 'الاسم والصورة', () => editGroup(c));
+    sealed.actions(c, act);
     if (c.kind === 'group' && store.leave) act('logout', 'اخرج من المجموعة', () => confirmLeave(c), true);
     if (acts.childElementCount) box.append(acts);
     return box;

@@ -7,7 +7,7 @@
  */
 import { EMOJI_GROUPS } from '../emoji.js';
 import { REACTIONS, actionPosition } from './timeline.js';
-import { DUR, EASE, SHIFT, press, reduced, run, swapImage, weave } from '../motion-system.js';
+import { DUR, EASE, SHIFT, press, reduced, reveal, run, swapImage, weave } from '../motion-system.js';
 import { layerIn, layerOut } from '../page-motion.js';
 import { clockTime, dayLabel, el, onLongPress } from '../social-kit.js';
 import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRecording, toggleVoice } from '../voice.js';
@@ -48,7 +48,7 @@ export function foldRooms(rows, isOver) {
 }
 
 /** سطر الحدث: لك بصيغة المخاطب، ولغيرك بالاسم ثم ما حدث (بلا تذكير ولا تأنيث لا نعرفه). */
-export const systemText = (m, me, nameOf) => (m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
+export const systemText = (m, me, nameOf) => (m.event === 'locked' ? `${countLabel(m.count, 'message')} قبل هذا الجهاز` : m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
 
 /** آخر رسالة قرأها كل شخص: معرّف الرسالة ← أصحابها. صاحب الرسالة قارئها. */
 export function readMarks(messages, readersOf, me) {
@@ -73,7 +73,7 @@ export function readMarks(messages, readersOf, me) {
  * }} o
  */
 export function createThread(o) {
-  const { ctx, store, kit, bits, host } = o;
+  const { ctx, store, kit, bits, sealed, host } = o;
   const me = kit.me;
   let id = null;
   let node = null;
@@ -198,7 +198,7 @@ export function createThread(o) {
       e.stopPropagation();
       if (!m.media?.key) return;
       toggleVoice({
-        id: m.id, src: bits.mediaUrl(m.media.key), speed: speeds.get(m.id) ?? 1,
+        id: m.id, src: fileOf(m), speed: speeds.get(m.id) ?? 1,
         onTime: (ms) => { at = ms; paint(ms, true); }, onEnd: () => { at = 0; paint(0, false); }, onPause: () => paint(at, false), onPlay: () => paint(at, true),
       });
     };
@@ -207,6 +207,9 @@ export function createThread(o) {
     return box;
   }
 
+  /** ملف الرسالة: رابط الخادم للمجلس، وللمحادثة المشفرة رابط على هذا الجهاز بعد فتحه ('' وهو يُفتح). */
+  const fileOf = (m) => store.mediaUrl?.(m.media) ?? bits.mediaUrl(m.media.key);
+  const setSrc = (img, m) => { const src = fileOf(m); if (src) img.src = src; };
   function photo(m) {
     const { width = 4, height = 3, gif } = m.media ?? {};
     const box = button('mt-photo', '', gif ? 'صورة متحركة' : 'صورة', () => openPhoto(m));
@@ -215,7 +218,7 @@ export function createThread(o) {
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
-    img.src = bits.mediaUrl(m.media.key);
+    setSrc(img, m);
     box.append(img);
     if (gif) box.append(el('span', 'mt-badge', 'GIF'));
     return box;
@@ -226,7 +229,7 @@ export function createThread(o) {
     layer = button('mt-viewer', '', 'إغلاق الصورة', closeLayer);
     const img = new Image();
     img.alt = '';
-    img.src = bits.mediaUrl(m.media.key);
+    setSrc(img, m);
     layer.append(img);
     ctx.mount.append(layer);
     run(layer, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.move });
@@ -289,6 +292,7 @@ export function createThread(o) {
       if (done) out.push(done);
       if (m.body) out.push(text(m.body));
     } else if (m.type === 'frame') { out.push(frame(m)); if (m.stars) out.push(starRow(m.stars, 17)); if (m.body) out.push(text(m.body)); }
+    else if (m.type === 'sealed') { const p = el('p', 'mt-sealed'); p.innerHTML = bits.icon('lock', { size: 16 }); p.append(el('span', null, m.body || 'تُفتح')); if (!m.body) p.classList.add('is-opening'); out.push(p); }
     else if (m.type === 'together') {
       const box = el('div', `mt-together mt-work--${sectionOf(m.work?.ref)}`);
       const stage = el('span', 'mt-stage');
@@ -376,7 +380,8 @@ export function createThread(o) {
     if (last || m.pending) {
       const t = el('span', 'mt-time');
       if (m.pending) t.innerHTML = bits.icon('clock', { size: 13 });
-      t.append(el('time', null, m.pending ? 'تُرسل' : clockTime(m.at)));
+      const why = m.pending ? sealed.waiting(m, conv()?.with ? li(kit.nameOf(conv().with)) : 'للمجموعة') : null;
+      if (why) t.replaceChildren(why); else t.append(el('time', null, m.pending ? 'تُرسل' : clockTime(m.at)));
       tail.append(t);
     }
     item.append(tail);
@@ -396,7 +401,7 @@ export function createThread(o) {
 
   function sig({ m, first, last }) {
     const { raw, ...plain } = m;
-    return JSON.stringify([plain, first, last, m.replyTo ? summary(byId(m.replyTo)).text : 0, direct(), m.type === 'work' && m.from === me() ? ctx.outcome?.(m.work.ref, m.to ? [m.to] : conv()?.memberIds ?? [], m.at) : 0, raw?.row?.rev ?? 0]);
+    return JSON.stringify([plain, m.media?.sealed ? fileOf(m) : 0, first, last, m.replyTo ? summary(byId(m.replyTo)).text : 0, direct(), m.type === 'work' && m.from === me() ? ctx.outcome?.(m.work.ref, m.to ? [m.to] : conv()?.memberIds ?? [], m.at) : 0, raw?.row?.rev ?? 0]);
   }
 
   // ───────────────────────── الإيماءات ─────────────────────────
@@ -531,8 +536,9 @@ export function createThread(o) {
     const box = el('div', 'mt-start');
     box.dataset.key = 'start';
     box.append(bits.convFace(c, 84), el('b', null, bits.convName(c)));
-    const line = c.startsAt ? 'المحادثة تبدأ عندك من يوم انضمامك. ما قبله لا يظهر.' : c.kind === 'direct' ? 'محادثة خاصة بينكما.' : c.kind === 'server' ? 'مجموعة الخادم. كل من يدخله يصير فيها.' : 'مجموعة يدخلها أي عضو في الخادم.';
+    const line = c.startsAt ? 'المحادثة تبدأ عندك من يوم انضمامك. ما قبله لا يظهر.' : c.kind === 'direct' ? (c.sealed ? '' : 'محادثة خاصة بينكما.') : c.kind === 'server' ? 'مجموعة الخادم. كل من يدخله يصير فيها.' : 'مجموعة يدخلها أي عضو في الخادم.';
     box.append(el('p', null, line));
+    if (c.sealed) box.append(sealed.line(c));
     return box;
   }
 
@@ -594,6 +600,7 @@ export function createThread(o) {
     while (list.children.length > nodes.length) list.lastElementChild.remove();
     if (follow) for (const n of newborn) follow.watch(n.querySelector?.('.mo'));
     paintReads(rows.map((r) => r.m));
+    paintStand(c);
 
     const fresh = all.filter((m) => !shown.has(m.id));
     const firstPaint = shown.size === 0;
@@ -608,6 +615,20 @@ export function createThread(o) {
       if (n) run(n, [{ opacity: 0, transform: `translate3d(0, ${m.from === me() ? 36 : SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
     }
     markRead();
+  }
+  /** بطاقة التشفير عند حقل الكتابة: القفل مكانه، والتذكير فوقه. ما كُتب في حقلها لا يُمحى برسمة جديدة. */
+  function paintStand(c) {
+    const stand = sealed.stand(c), old = foot?.querySelector(':scope > .sl-lock, :scope > .sl-pin');
+    if ((old?.dataset.stand ?? null) === stand) return;
+    old?.remove();
+    const locked = Boolean(stand?.startsWith('lock'));
+    bar.hidden = locked || recBar.hidden === false;
+    if (!stand) return;
+    const card = sealed.node(stand);
+    card.dataset.stand = stand;
+    foot.prepend(card);
+    reveal([card]);
+    if (pinned) toEnd();
   }
   const units = (all) => foldRooms(grouped(all), (m) => Boolean(ctx.together?.isOver?.(m.raw?.row ?? m.invite ?? {})));
   /** أسطر الغرف التي فتحها صاحبها في هذه المحادثة. */
@@ -828,9 +849,16 @@ export function createThread(o) {
     bar.hidden = true;
     recBar.hidden = false;
   }
+  /** محادثة مشفرة: الملف يبقى مع رسالته في الصندوق ويُرفع مقفلًا، ويُعرض من الجهاز فورًا. */
+  async function sealedFile(to, blob) {
+    if (!store.conversations().find((c) => c.id === to)?.sealed) return null;
+    return { file: new Uint8Array(await blob.arrayBuffer()), preview: URL.createObjectURL(blob), media: { type: blob.type } };
+  }
   /** الرفع ثم الرسالة. فشل الرفع لا يضيّع الصوت: يبقى في مكانه حتى تعيده أو تحذفه. */
   async function sendVoice(to, out, reply) {
     try {
+      const own = await sealedFile(to, out.blob);
+      if (own) { store.send(to, { type: 'voice', ...own, media: { ...own.media, durationMs: out.durationMs, waveform: out.waveform }, ...(reply ? { replyTo: reply } : {}) }); return; }
       const up = await store.uploadMedia(out.blob);
       store.send(to, { type: 'voice', media: { key: up.hash, durationMs: out.durationMs, waveform: out.waveform }, ...(reply ? { replyTo: reply } : {}) });
       // نجح هذا وحده: صوت آخر فشل قبله يبقى له زره
@@ -862,6 +890,8 @@ export function createThread(o) {
       if (!note.isConnected && id === to) foot?.prepend(note);
       try {
         const { blob, width, height, gif } = await prepareChatImage(f);
+        const own = await sealedFile(to, blob);
+        if (own) { store.send(to, { type: 'image', ...own, media: { ...own.media, gif, width, height } }); continue; }
         const up = await store.uploadMedia(blob);
         store.send(to, { type: 'image', media: { key: up.hash, gif, width, height } });
       } catch (e) {
