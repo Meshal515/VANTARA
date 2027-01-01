@@ -8,6 +8,7 @@ const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PAR
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
 const { createWindowFullscreen } = require('./fullscreen.cjs');
+const windowFrame = require('./window-frame.cjs');
 const { createDiscordRpc } = require('./discord-rpc.cjs');
 const updater = require('./updater.cjs');
 const channelInfo = require('./channel.cjs').readChannel(__dirname);
@@ -371,8 +372,8 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
   register('player-fullscreen',({enabled}={})=>fullscreenController.set(enabled));
   window = new BrowserWindow({
     title: channelInfo.title, width: 1400, height: 950, minWidth: 760, minHeight: 560,
-    backgroundColor: '#08080a', show: false, icon: windowIcon, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: require('./channel.cjs').rendererArguments(channelInfo, appVersion), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+    backgroundColor: '#08080a', show: false, icon: windowIcon, autoHideMenuBar: true, ...windowFrame.frameOptions(),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [...require('./channel.cjs').rendererArguments(channelInfo, appVersion), ...windowFrame.frameArguments()], sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
   });
   // إغلاق النافذة الرئيسية ينهي التطبيق: صفحة تحقق مخفية (source-browser) كانت تُبقيه حيًا بلا نافذة ومحركاته تعمل
   window.on?.('closed',()=>app.quit());
@@ -381,6 +382,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
   window.on?.('minimize',()=>{videoHost?.hide();overlay?.place();});
   window.on?.('restore',()=>{videoHost?.show();overlay?.place();});
   fullscreenController=createWindowFullscreen({window,layout:()=>{videoHost?.resize();overlay?.place();},onState:enabled=>publish({type:'window/fullscreen',enabled})});
+  register('window-control',windowFrame.createWindowControl({window,screen,publish}));
   window.webContents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{
     if(isMainFrame){videoHost?.hide();overlay?.close();if(playbackSession)void services.stopPlayback({session:playbackSession});}
   });

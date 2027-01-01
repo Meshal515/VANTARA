@@ -251,6 +251,13 @@ html.desktop-overlay .pwa-player ::-webkit-scrollbar-corner { background: transp
 .desktop-overlay .pwa-player .pp-play svg { width: 56px; height: 56px; }
 .desktop-overlay .pwa-player .pp-volume { display: flex; align-items: center; gap: var(--sp-4); }
 .desktop-overlay .pwa-player .pp-volume .pp-volume__range { width: 96px; margin: 0; opacity: 1; }
+/* أزرار النافذة في الركن (window-bar.js): خط رفيع يفصلها عن أدوات الفيديو */
+.desktop-overlay .win-buttons { display: flex; align-items: center; margin-left: calc(-1 * var(--sp-16)); padding-right: var(--sp-8); border-right: 1px solid var(--veil-3); }
+.desktop-overlay .win-buttons[hidden] { display: none; }
+.desktop-overlay .pwa-player .win-button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--r-pill); color: var(--text-1); }
+.desktop-overlay .pwa-player .win-button svg { width: 15px; height: 15px; }
+.desktop-overlay .pwa-player .win-button:hover { background: var(--veil-3); }
+.desktop-overlay .pwa-player .win-button--close:hover { background: var(--danger); color: var(--on-paint); }
 /* نافذة أضيق من أن تسع الأسماء: الأيقونات وحدها، والاسم في التلميح */
 @media (max-width: 1140px) { .desktop-overlay .pwa-player .pp-act > span { display: none; } .desktop-overlay .pwa-player .pp-act { padding: 0 var(--sp-8); } }
 @media (max-width: 760px) { .desktop-overlay .pwa-player :is(.pp-top, .pp-bottom) { padding-inline: var(--sp-16); } .desktop-overlay .pwa-player .pp-volume__range { display: none; } .desktop-overlay .pwa-player .pp-center { gap: var(--sp-4); } }

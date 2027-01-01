@@ -788,3 +788,33 @@
 @media (min-width: 1024px) and (hover: hover) {
   :is(.v35, .gate--cards) .icon-btn[data-act="goBack"]:hover { background: var(--surface-3); }
 }
+
+/* ───────── نافذة بلا حافة (ويندوز، اختيار المالك 1 يناير 2027) ─────────
+   الأزرار الثلاثة في الركن الأعلى الأيسر على كبسولة داكنة تُقرأ فوق أي صورة، وكل شريط يفسح لها مكانها: لا شيء تحتها أبدًا.
+   السحب من أعلى النافذة، وما يُضغط فيها مستثنى منه. */
+.win-grip { position: fixed; z-index: 0; top: 0; left: 0; right: 0; height: 40px; pointer-events: none; -webkit-app-region: drag; }
+.win-buttons { display: flex; flex: none; align-items: center; }
+.win-bar { position: fixed; z-index: 2147482000; top: var(--sp-20); left: var(--sp-16); height: 44px; padding: 0 var(--sp-4); border-radius: var(--r-pill); background: var(--shade-2); -webkit-app-region: no-drag; }
+.win-button { display: grid; place-items: center; width: 38px; height: 36px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--text-1); cursor: pointer; transition: background-color 120ms ease; }
+.win-button svg { width: 14px; height: 14px; }
+.win-button:hover { background: var(--veil-3); }
+.win-button--close:hover { background: var(--danger); color: var(--on-paint); }
+.win-button:focus-visible { outline: 2px solid var(--paint); outline-offset: -2px; }
+.win-full :is(.win-bar, .win-grip) { display: none; }
+.win-own:not(.win-full) { --win-pad: 132px; }
+.win-own:not(.win-full) .v35 :is(.header-end, .page-top-left, .aw-tools, .lib-top > .dl-entry, .dw-find-open, .pf-banner-edit) { margin-left: var(--win-pad); }
+/* شريط عمل المانجا يبدأ عند حافة الصفحة نفسها، بلا هامش البقية */
+.win-own:not(.win-full) .v35 #detail .aw-tools { margin-left: calc(var(--win-pad) + var(--sp-40)); }
+/* ارتفاع واحد: كل شريط على خط الشعار والأزرار (42px)، فلا تقفز العين بين صفحة وأخرى */
+.win-own:not(.win-full) .v35 :is(.aw-bar, .cn-detail-bar) { --safe-top: 14px; }
+.win-own:not(.win-full) .v35 .pf-top { --safe-top: 8px; }
+.win-own:not(.win-full) .v35 .page-top { position: relative; top: 4px; }
+.win-own:not(.win-full) .v35 .header-end { translate: 0 -4px; }
+.win-own:not(.win-full) .v35 .dw-find-open { translate: 0 -8px; }
+/* المقبض وحده يسحب النافذة، وهو أول الشجرة؛ وكل ما يُضغط بعده يستثني مكانه منه. لا تُعطَ ترويسة صفة السحب: ترويسة صفحة نائمة
+   تبقى في الحساب، فتبتلع ضغطات الصفحة الظاهرة فوقها. */
+.win-own :is(button, a, input, textarea, select, [role='button'], [role='tab'], [data-act], [role='dialog']),
+.win-own :is(button, a, [role='button'], [role='tab'], [data-act])::before,
+.win-own :is(button, a, [role='button'], [role='tab'], [data-act])::after { -webkit-app-region: no-drag; }
+/* خلفية الورقة تملأ النافذة: لو استُثنيت لما سُحبت النافذة والورقة مفتوحة، ولا في القارئ وورقته نائمة */
+.win-own [data-act='sheetBackdrop'] { -webkit-app-region: initial; }

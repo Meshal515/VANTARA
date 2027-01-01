@@ -1,5 +1,6 @@
 import { isDesktop, loadDesktopSources } from '../pwa/platform.js';
 import { createDesktopEngine } from './engine.js';
+import { mountWindowBar } from './window-bar.js';
 import { getRuntime as runtimeFor } from './runtime.js';
 import { startDesktopDefaultAddons } from './default-addons.js';
 import { installFirstPartyTransport } from './first-party.js';
@@ -99,6 +100,7 @@ export function installDesktopBridges(g = globalThis) {
   const getRuntime = () => runtimeFor(g);
   installFirstPartyTransport(g);
   const engine = createDesktopEngine({ bridge: g.VantaraDesktop, getRuntime });
+  mountWindowBar({bridge:g.VantaraDesktop,doc:g.document});
   installDesktopPlayer({g,bridge:g.VantaraDesktop,engine});
   let modules;
   // الجسر يعلن ما يملكه فقط: كان يرد «موجودة» على أي اسم، فظنت الواجهة أن ويندوز يدير مستودعات Mihon وإضافاتها

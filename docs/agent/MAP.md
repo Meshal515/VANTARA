@@ -399,6 +399,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `video-host.cjs` ~90L
 - `video-smoke.cjs` ~150L — Explicit local CLI smoke mode only. Real Electron HWND, compiled host, MPV,
 - `visitor.cjs` ~40L
+- `window-frame.cjs` ~40L
 - `window-zoom.cjs` ~60L
 
 ## apps/desktop/engine-tools/
@@ -489,6 +490,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `together-player.js` ~200L — exports: createDesktopTogetherPlayer — tests: together-player.test.js
 - `update-check.js` ~200L — exports: MANIFEST_URLS, MANIFEST_URL, manifestUrlFor, newerVersion, desktopUpdateFromManifest, checkDesktopUpdate, describeInstalled, startDesktopUpdateWatch — tests: force-update.test.js, update-check.test.js
 - `video-smoke.html` ~40L
+- `window-bar.js` ~30L — أزرار نافذة ويندوز داخل فانتارا (اختيار المالك، 1 يناير 2027: «أعتمد بلا حافة… وما تغطي على أي شيء»). — exports: windowButtons, mountWindowBar — tests: window-bar.test.js
 
 ## apps/web/lib/
 - `account-prefs.js` ~20L — ضبط الحساب في إعداداته المتزامنة (`settings.patch`): حقل لكل ضبط، فجهازان يغيّران ضبطين لا يمسح أحدهما الآخر. — exports: accountPrefs — tests: tune.test.js
@@ -908,7 +910,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `visitor.js` ~30L — «وضع أول زائر» (المالك، 1 يناير 2027): التطبيق كأنه حُمّل الآن، في Debug وحده، وعلى كل شاشة طريق الرجوع إلى… — exports: visitorReady, visitorState, enterVisitor, leaveVisitor, mountVisitorMark — tests: visitor.test.js
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
 - `watch-menu.js` ~100L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton, holdMenu, releaseMenu, closeOpenMenu — tests: watch-menu.test.js
-- `wide.css` ~800L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js
+- `wide.css` ~800L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js, rail-motion.test.js, window-bar.test.js
 - `work-dom.js` ~100L — Keyed updates retain image elements, focused controls and compositor animation nodes. — exports: patchWorkDom — tests: work-dom.test.js
 - `work-insights.js` ~50L — exports: timeText, paintWorkInsights — tests: work-page-tidy.test.js
 - `work-looks.js` ~400L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js, work-page-tidy.test.js

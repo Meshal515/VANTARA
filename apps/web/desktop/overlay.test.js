@@ -443,3 +443,16 @@ describe('شكل المشغّل المعتمد (docs/brand/player، المالك
     view.root.querySelector('.pp-wheel').dispatchEvent(key('ArrowDown')); expect(send).not.toHaveBeenCalled();
   });
 });
+it('نافذة بلا حافة: أزرارها في المشغّل تعمل، وفراغ الشريط يسحبها، وتختفي في ملء الشاشة وفي نافذة لها شريطها',()=>{
+  const {document,view,send}=fixture(),box=view.root.querySelector('.win-buttons'),top=box.parentNode;
+  view.update({ready:true,paused:false});expect(box.hidden).toBe(true);
+  view.update({frame:{maximized:false},fullscreen:false});expect(box.hidden).toBe(false);
+  send.mockClear();
+  box.querySelector('[data-window="close"]').click();
+  const fire=(target,type)=>{const e=new document.defaultView.Event(type,{bubbles:true});Object.defineProperty(e,'button',{value:0});target.dispatchEvent(e);};
+  fire(box.querySelector('[data-window="minimize"]'),'pointerdown');fire(top,'pointerdown');fire(top,'pointerup');
+  const told=send.mock.calls.map(([m])=>m).filter(m=>m.name==='window').map(m=>m.value);
+  expect(told).toEqual(['close','drag-start','drag-end']);
+  view.update({frame:{maximized:true}});expect(box.querySelector('[data-window="maximize"]').getAttribute('aria-label')).toBe('استعادة الحجم');
+  view.update({fullscreen:true});expect(box.hidden).toBe(true);
+});

@@ -1682,10 +1682,12 @@ await journey('وضع أول زائر (1 يناير): التطبيق كأنه ح
   // WebView يكتب التخزين حين يغيب التطبيق: كما يخرج المستخدم قبل أن يُعاد فتحه
   await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`); page = await at();
   await page.evaluate(() => { void Capacitor.Plugins.SystemUi.visitor({ on: true }); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));
-  page = await at(); const first = await look(page);
+  // شاشة الترحيب تظهر حين يكتمل عالمها: يُنتظر ما يراه الشخص، لا عدد ثوانٍ
+  const greeted = (page) => page.waitForFunction(() => /ادخل مع أصحابك/.test(document.body.innerText), null, { timeout: 30_000 }).catch(() => {});
+  page = await at(); await greeted(page); const first = await look(page);
   await page.evaluate(() => localStorage.setItem('journey.visitor', 'guest'));
   await device.shell('input keyevent HOME'); await new Promise((r) => setTimeout(r, 2000)); await device.shell(`am force-stop ${PKG}`); await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  page = await at(); const second = await look(page);
+  page = await at(); await greeted(page); const second = await look(page);
   // الرجوع من العلامة نفسها: لمسة تفتحها، ولمسة ترجع
   await page.evaluate(() => document.querySelector('.visitor-mark')?.click()); await new Promise((r) => setTimeout(r, 400));
   await page.evaluate(() => { document.querySelector('.visitor-mark')?.click(); }).catch(() => {}); await new Promise((r) => setTimeout(r, 4000));

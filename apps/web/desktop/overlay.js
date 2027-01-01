@@ -4,6 +4,7 @@ import { syncGlass } from '../v35/glass.js';
 import { glyph, seekGlyph } from '../v35/icons.js';
 import { createMomentStudio } from './overlay-moment.js';
 import { createSpeedWheel } from './overlay-speed.js';
+import { windowButtons } from './window-bar.js';
 import { DUR, EASE } from '../v35/motion-system.js';
 import { languageName, languageOf } from '../lib/languages.js';
 import { SUBTITLE_COLORS, SUBTITLE_FONTS } from '../lib/tune/watching.js';
@@ -170,7 +171,12 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   // «اللحظة»: فريم أو مقطع لصديق، من موضعك الآن. تظهر حين يوجد من يستلمها، وتغيب داخل الغرفة (القفز فيها يحرّك الجميع)
   const momentBtn = iconButton('moment', 'أرسل هذه اللحظة', () => studio.open('clip')); momentBtn.hidden = true;
   topTools.append(hideBtn, momentBtn, iconButton('users', 'شاهد مع أصدقائك', () => openRoom()), fullTop, iconButton('more', 'المزيد', () => showMore()));
-  top.append(iconButton('back', 'رجوع', () => cmd('close')), titles, topTools);
+  // نافذة بلا حافة ويندوز: أزرارها آخر الشريط (الركن)، وفراغ الشريط يسحبها. في ملء الشاشة لا نافذة تُمسك
+  const frame = windowButtons(doc, (action) => cmd('window', action)); frame.box.hidden = true;
+  top.append(iconButton('back', 'رجوع', () => cmd('close')), titles, topTools, frame.box);
+  let held = false;
+  top.addEventListener('pointerdown', (e) => { if (e.button || frame.box.hidden || e.target.closest?.('button')) return; held = true; top.setPointerCapture?.(e.pointerId); cmd('window', 'drag-start'); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) top.addEventListener(type, () => { if (held) { held = false; cmd('window', 'drag-end'); } });
 
   // ── الأسفل ──
   const bottom = el('div', 'pp-bottom');
@@ -990,6 +996,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     volRange.value = String(state.volume ?? 100);
     volRange.style.background = `linear-gradient(to right, var(--paint) ${state.volume ?? 100}%, var(--veil-4) 0)`;
     volBtn.innerHTML = (state.volume ?? 100) > 0 ? ICON.volume : ICON.mute;
+    frame.box.hidden = state.frame == null || state.fullscreen === true; if (!frame.box.hidden) frame.show(state.frame.maximized === true);
     fullTop.innerHTML = state.fullscreen ? ICON.fullExit : ICON.full;
     if (state.skip) { skipBtn.hidden = false; skipBtn.textContent = state.skip; } else skipBtn.hidden = true;
     if (farSeek && (state.seekDone ?? 0) !== farSeek.done) farSeek = null;
