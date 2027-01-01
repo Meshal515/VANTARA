@@ -16,6 +16,8 @@ import { KIND } from './parts.js';
 import { healImage } from '../../lib/image-heal.js';
 
 const WIDE = '(min-width: 700px)';
+/** كم يعتّم عملٌ لم تُرسم صورته ما خلفه: كما في ‎.dw-shot.is-waiting‎ (discover-world.css). */
+const VEIL = 0.62;
 const wide = () => Boolean(globalThis.matchMedia?.(WIDE).matches);
 
 export function createScene(ctx) {
@@ -147,7 +149,12 @@ export function createScene(ctx) {
         if (!layer.classList.contains('is-waiting')) return ok();
         const late = soft && layer.isConnected && shown?.ref === x.ref && !reduced();
         if (!late) layer.classList.remove('is-waiting');
-        else { pic.style.opacity = '1'; dissolve(pic, () => { layer.classList.remove('is-waiting'); pic.style.opacity = ''; }); }
+        else {
+          // ما خلفه يغيب مع ظهور صورته: كان يُقطع بعدها في إطار واحد
+          const dark = layer.insertBefore(el('i', 'dw-dark'), layer.firstChild);
+          pic.style.opacity = '1'; dissolve(dark);
+          dissolve(pic, () => { layer.classList.remove('is-waiting'); pic.style.opacity = ''; dark.remove(); });
+        }
         ok();
       };
       const drawn = async () => {
@@ -172,7 +179,7 @@ export function createScene(ctx) {
       fine.style.objectPosition = `${d.image.x * 100}% ${d.image.y * 100}%`;
       void (fine.decode?.() ?? Promise.resolve()).then(() => { if (layer.isConnected) { pic.after(fine); fine.style.opacity = ''; reveal(false); dissolve(fine, () => pic.remove()); } }, () => {});
     });
-    return { art: layer, root, copy: [...root.children], steady: [], shown: seen };
+    return { art: layer, root, copy: [...root.children], steady: [], shown: seen, covers: () => (layer.classList.contains('is-waiting') ? VEIL : 1) };
   }
   const byRef = { layers: (a, b) => dots.layers(...[a, b].map((r) => Math.max(0, list.findIndex((x) => x.ref === r)))), set: (r) => dots.set(Math.max(0, list.findIndex((x) => x.ref === r))) };
   const flow = createWorkFlow({
@@ -229,6 +236,8 @@ export function createScene(ctx) {
       if (items.map((x) => x.ref).join() === list.map((x) => x.ref).join()) return;
       const first = !list.length, stay = items.find((x) => x.ref === shown?.ref);
       list = items;
+      // مصغّرة كل عمل من الآن: من قلّب أسرع من وصول الصور الكبيرة دخل عليه عمل معتم بلا كتابه نصف ثانية (مقطع المالك، 1 يناير 2027)
+      for (const x of items) if (x.small) void ratioOf(x.small);
       if (first && !texts.isConnected) copy.replaceChildren(texts);
       dots.resize(items.length);
       paintFilm();

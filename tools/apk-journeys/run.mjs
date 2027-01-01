@@ -26,7 +26,7 @@ import { emptyStorage, fillStorage, readAfterMove } from './storage-stage.mjs';
 import { copyAccount, readHero, watchHero } from './account-copy-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, linkBack, linkBridge, readLanguages, savedLanguages, setWatching, listenVolume, releaseVolume, torrentTune, volumeTurns } from './tune-stage.mjs';
 import { farRows, foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
-import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, quickReturn, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -34,7 +34,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { openRights, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountSetOrder, openLook, placeSet, placeTile, readArranged, readSetOrder, seeSet, seeTile, SET_JOURNEY } from './settings-stage.mjs';
+import { SET_JOURNEY, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountPicks, mountSetOrder, openLook, openRights, pickLook, placeSet, placeTile, readArranged, readPick, readSetOrder, seeSet, seeTile } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
 import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
@@ -767,6 +767,9 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   seen.interrupted = await page.evaluate(readDiscover);
   const last = seen.interrupted;
   if (!last.rest || last.on !== 'manga:2' || !last.book || !last.drawn || last.label !== 'اقرأ' || last.shots !== 1 || last.texts !== 1 || last.layers > 3) fail('بعد المقاطعة بقيت صورة أو أزرار عمل آخر');
+  // قلبة ثم رجوع قبل أن تهدأ: صورة السابق لا تظهر كاملة لحظة ثم تخفت (مقطع المالك، 1 يناير 2027)
+  seen.quick = await page.evaluate(quickReturn, [180, 260, 340]);
+  if (seen.quick.runs.some((r) => r.jump > 0.3) || seen.quick.left !== 1) fail('قلبة ورجوع سريع: صورة عمل آخر ومضت');
   await page.evaluate(closeDiscover);
   return seen;
 });
@@ -1286,6 +1289,32 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   await page.evaluate(forgetArranged);
   if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
   return { look, after, read, set, order };
+});
+
+// بلاغ المالك (1 يناير 2027): «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية». ما يراه لا ما يُحسب: لقطات من أول الاختيار حتى يستقر
+await journey('المظهر (1 يناير): اختيار شكل آخر لصفحة العمل أو البنر يذوب من السابق إلى الجديد، ولا تسودّ المعاينة لحظة', async () => {
+  const page = await homePage();
+  const at = await page.evaluate(mountPicks);
+  if (!at.ready) throw new Error('المعاينة لم تفتح: ' + JSON.stringify(at));
+  const lit = async () => page.evaluate(async (jpg) => {
+    const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob()), c = new OffscreenCanvas(32, 32), g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+    return Math.round(sum / 3072);
+  }, (await page.screenshot({ clip: at.clip, type: 'jpeg', quality: 70 })).toString('base64'));
+  const picks = [];
+  for (const [tool, i] of [['style', 1], ['style', 2], ['banner', 1], ['banner', 0]]) {
+    const before = await lit(), name = await page.evaluate(pickLook, { tool, i }), seen = [];
+    for (const t0 = Date.now(); Date.now() - t0 < 2200;) seen.push(await lit());
+    const after = await lit(), { low, frames } = await page.evaluate(readPick);
+    picks.push({ name, before, after, seen, low, frames });
+  }
+  await page.screenshot({ path: join(OUT, 'look-picked.png') }).catch(() => {});
+  const left = await page.evaluate(leaveLook);
+  const dark = picks.filter((p) => !p.name || p.low < 0.95 || Math.min(...p.seen) < 0.6 * Math.min(p.before, p.after));
+  if (dark.length || left.frames) throw new Error('المعاينة اسودّت بين شكلين: ' + JSON.stringify({ at, dark, left }));
+  return { web: at.web, picks };
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {

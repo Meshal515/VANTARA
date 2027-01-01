@@ -76,3 +76,12 @@ it('ملء الشاشة من خارج الإعدادات: بمقاس العنص�
   expect(saved).toEqual([]);
   vi.unstubAllGlobals();
 });
+
+it('اختيار بنر القسم أو نمط عمله شكل آخر يدخل بذوبان، واللون والخلفية يتبدلان في مكانهما', async () => {
+  const { otherScreen } = await import('./index.js');
+  const at = (appearance, rest = {}) => ({ section: 'manga', view: 'home', unified: false, appearance, ...rest });
+  expect(otherScreen(at({ homes: { manga: 'cinematic' } }), at({ homes: { manga: 'scene' } }))).toBe(true);
+  expect(otherScreen(at({ style: { manga: 'a' } }), at({ style: { manga: 'b' } }))).toBe(true);
+  expect(otherScreen(at({}), at({}, { view: 'work' }))).toBe(true);
+  expect(otherScreen(at({ homes: { manga: 'scene' }, accent: { manga: '#111' } }), at({ homes: { manga: 'scene' }, accent: { manga: '#222' }, pureBlack: true }))).toBe(false);
+});

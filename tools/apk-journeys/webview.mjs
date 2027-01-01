@@ -8,7 +8,9 @@ const area = (page) => page.evaluate(() => innerWidth * innerHeight).catch(() =>
  * الشاشة، فتسقط كل رحلة بعدها وهو سليم (1 يناير 2027: تسع رحلات بـ`screen: 0`، وصورة الجهاز فيها الترحيب كله).
  */
 export async function seenPage(first) {
-  const pages = [first, ...(first.context?.().pages?.() ?? [])].filter((p, i, all) => all.indexOf(p) === i);
+  const all = [first, ...(first.context?.().pages?.() ?? [])].filter((p, i, list) => list.indexOf(p) === i);
+  // إضافة مانجا تفتح صفحة ويب مخفية لنفسها في العملية نفسها، ومقاسها قد يكون الأكبر: أُمسكت بدل التطبيق ثم أُغلقت (1 يناير 2027)
+  const own = all.filter((p) => String(p.url?.() ?? '').startsWith('https://localhost')), pages = own.length ? own : all;
   const sizes = await Promise.all(pages.map(area)), best = sizes.indexOf(Math.max(...sizes));
   if (pages.length > 1 && best > 0) console.log(`  ${pages.length} صفحات في عملية التطبيق، والظاهرة رقم ${best + 1}`);
   return { page: pages[best], size: sizes[best] };

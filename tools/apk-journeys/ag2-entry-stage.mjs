@@ -83,10 +83,12 @@ export async function runJoinAndInvite() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = (n) => { const r = n?.getBoundingClientRect(); const hit = r?.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(hit && (n === hit || n.contains(hit))); };
   openJoinServer({ initialUrl: 'https://join.example', fetchImpl: async () => Response.json({ serverId: 'x', name: 'العيال', avatarKey: null, joinPolicy: 'owner_only', accountsCount: 4, limit: 10, spotsLeft: 6, inviteValid: false }) });
-  await wait(1200);
   const page = [...document.querySelectorAll('.vacct--page')].at(-1);
   const answers = [...page.querySelectorAll('.vacct__intent')];
   const send = page.querySelector('.vacct__create');
+  // جواب الخادم يتأخر والجهاز مشغول: قبله الشاشة خطوة الرابط وزرها ظاهر. الحكم من لحظة ظهور السؤال
+  for (const t0 = performance.now(); !seen(answers[0]) && performance.now() - t0 < 8000;) await wait(50);
+  await wait(600);
   const out = { asked: answers.map(seen), sendBefore: seen(send) };
   answers[1].click();
   await wait(600);

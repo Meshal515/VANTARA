@@ -56,6 +56,35 @@ export function readDiscover() {
     on: texts[0]?.dataset.ref ?? null, opened, others, moved: Number((moved ?? 0).toFixed(3)), layers, shots: shown.length, texts: texts.length, book: Boolean(shown[0]?.classList.contains('is-book')), width: b ? Math.round((b.width / innerWidth) * 100) : 0,
     drawn: Boolean(pic?.naturalWidth), rest: !root.querySelector('.dw-texts').classList.contains('flowing') };
 }
+/**
+ * قلبة ثم رجوع قبل أن تهدأ (مقطع المالك، 1 يناير 2027): أول حركة للإصبع كانت تُظهر صورة السابق كاملة فوق الحالي إطارًا ثم تخفت. ما يُرى
+ * من كل صورة شفافيتها في ما تركه ما فوقها؛ يُقارن قبل اللمسة وبعد أول حركاتها. الإصبع أحداث مؤشر من الصفحة: توقيتها هو المقصود.
+ */
+export async function quickReturn(waits) {
+  const host = document.querySelector('#discoverStage .dw-scene'), frame = () => new Promise((r) => requestAnimationFrame(r)), pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const y = innerHeight * 0.35, send = (type, x) => host.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, button: type === 'pointermove' ? -1 : 0 }));
+  const shares = () => {
+    const shots = [...host.querySelectorAll('.dw-shot')].map((n) => { const s = getComputedStyle(n); return { n, o: Number(s.opacity), z: Number(s.zIndex) || 0 }; }).sort((a, b) => b.z - a.z);
+    let clear = 1; const out = new Map();
+    for (const { n, o } of shots) { out.set(n, clear * o); clear *= 1 - o; }
+    return out;
+  };
+  const runs = [];
+  for (const wait of waits) {
+    await pause(1300);
+    const x0 = innerWidth * 0.3, x1 = innerWidth * 0.75;
+    send('pointerdown', x0); for (let i = 1; i <= 6; i += 1) { await frame(); send('pointermove', x0 + i * 22); } await frame(); send('pointerup', x0 + 132);
+    await pause(wait);
+    send('pointerdown', x1); await frame();
+    const before = shares(); let jump = 0;
+    for (let i = 1; i <= 3; i += 1) { send('pointermove', x1 - 8 - i * 6); await frame(); await frame(); for (const [n, v] of shares()) jump = Math.max(jump, v - (before.get(n) ?? 0)); }
+    for (let i = 4; i <= 16; i += 1) { send('pointermove', x1 - 8 - i * 9); await frame(); }
+    await frame(); send('pointerup', x1 - 152);
+    runs.push({ wait, jump: Number(jump.toFixed(3)) });
+  }
+  await pause(1300);
+  return { runs, left: [...shares().values()].filter((v) => v > 0.02).length };
+}
 export function closeDiscover() { window.__discover?.destroy(); document.querySelector('#discoverStage')?.remove(); delete window.__discover; }
 
 /** البحث بلا إنترنت: تقول «ما وصلنا» وزرها يُلمس، لا «ما لقينا» كأن العمل غير موجود. الشبكة تعود بعدها كما كانت. */

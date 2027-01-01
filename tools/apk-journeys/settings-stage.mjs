@@ -32,6 +32,39 @@ export async function openLook({ visibleSrc, shotMs = 0 }) {
 }
 export const leaveLook = () => window.__leaveLook();
 
+/** «المظهر» بتخزين في الذاكرة، فالاختيار يغيّر المعاينة ولا يمس الجهاز. يُغلق بـ`leaveLook`. يرجع مستطيل المعاينة وكم شكلًا في كل أداة. */
+export async function mountPicks() {
+  const { renderAppearanceStudio } = await import('/v35/settings/appearance-studio.js');
+  const { patchAppearance } = await import('/v35/appearance.js');
+  const { releaseLivePreview } = await import('/v35/live-preview/index.js');
+  const { glyph } = await import('/v35/icons.js');
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const held = new Map(), storage = { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, String(v)), removeItem: (k) => void held.delete(k) };
+  document.getElementById('designStage')?.remove();
+  const stage = el('div', 'v35'); stage.id = 'designStage';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
+  document.body.append(stage);
+  renderAppearanceStudio(stage, { el, glyph, storage, toast() {}, patchAppearance: (c) => patchAppearance(c, storage), apply() {}, section: 'manga', account: 'journey', wide: false });
+  window.__leaveLook = async () => { releaseLivePreview(); stage.remove(); await new Promise((r) => setTimeout(r, 800)); return { frames: document.querySelectorAll('iframe.lp-frame').length }; };
+  for (const t0 = performance.now(); !stage.querySelector('.lp-wait')?.hidden && performance.now() - t0 < 25_000;) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 1500));
+  const b = stage.querySelector('.lp-host').getBoundingClientRect();
+  return { ready: stage.querySelector('.lp-wait').hidden, clip: { x: b.x + b.width * 0.1, y: b.y + b.height * 0.06, width: b.width * 0.8, height: b.height * 0.5 }, web: navigator.userAgent.match(/Chrome\/\d+/)?.[0], swaps: typeof document.startViewTransition === 'function' };
+}
+/** يختار الشكل `i` من أداة، ويراقب إطارًا إطارًا: أقل ما نزلت إليه شفافية المعاينة. */
+export async function pickLook({ tool, i }) {
+  const stage = document.getElementById('designStage'), frame = stage.querySelector('.lp-frame');
+  const tab = stage.querySelector(`[data-arg="${tool}"]`);
+  if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await new Promise((r) => setTimeout(r, 2600)); }
+  const name = stage.querySelectorAll('.ls-opt')[i]?.textContent.trim() ?? null;
+  window.__pick = { name, low: 1, frames: 0 };
+  stage.querySelectorAll('.ls-opt')[i]?.click();
+  const t0 = performance.now(), look = () => { window.__pick.low = Math.min(window.__pick.low, Number(getComputedStyle(frame).opacity)); window.__pick.frames += 1; if (performance.now() - t0 < 2500) requestAnimationFrame(look); };
+  requestAnimationFrame(look);
+  return name;
+}
+export const readPick = () => window.__pick;
+
 /**
  * «الحقوق والتراخيص» (المالك، 31 ديسمبر 2026: «أهم شيء وضّح أننا لا نرتبط بها ولا نحظى بتأييدها»): «المساعدة» ← السطر، بالضغط كما
  * يصلها المستخدم. أول ما يُقرأ عدم الارتباط، والخدمات بأسمائها وشعاراتها، ونسبة الرسامين (شرط رخصتهم) تصلها بالتمرير. ثم يعود إلى

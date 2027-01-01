@@ -5,7 +5,8 @@
  * هنا القديم والجديد موجودان معًا، وt من 0 إلى 1 يقود كل طبقاتهما: الإصبع يحركه، والرفع يكمله من حيث هو، واللمسة في
  * منتصفه تمسكه حيث هو. لا تصفير ولا مؤقتات ولا استبدال. والمشترك بين العملين (الأزرار) يبقى في مكانه ولا يخفت.
  *
- * الطبقة: `{ node, at(t), base?, z?, solid? }` ترجع وضعها أرقامًا `{ x, y, s, o, w? }`، فتُحسب المفاتيح مسبقًا وتجري على خيط الرسم.
+ * الطبقة: `{ node, at(t), base?, z?, solid?, cover? }` ترجع وضعها أرقامًا `{ x, y, s, o, w? }`، فتُحسب المفاتيح مسبقًا وتجري على خيط الرسم.
+ * `solid`: صورة تملأ المكان وتغطي ما تحتها (‏`cover()` كم تغطي: 1 ما لم تقل غير ذلك)، وترتيبها فوق بعض يكتبه المحرك.
  */
 import { DUR, EASE, SWIPE, drag, reduced } from './motion-system.js';
 
@@ -38,9 +39,32 @@ export function createFlow({ layers, onRest = null, onTurn = null }) {
   let a = null, b = null, side = 1, t = 0, run = null, grip = null;
   const seen = new Map(); // ما على الشاشة الآن: العقدة ووضعها
   const bases = new WeakMap(); // تحويل ثابت يسبق الوضع (عنصر يتوسّط مكانه بأسلوبه)
-  const solid = new WeakSet(); // صورة معتمة تحت غيرها: تبقى حتى تُغطى، فلو خفتت لظهر سواد من خلفها
+  const solid = new WeakMap(); // صورة معتمة تحت غيرها: تبقى حتى تُغطى، فلو خفتت لظهر سواد من خلفها. وقيمتها كم تغطي
+  let pile = []; // المعتمة كما هي فوق بعض الآن، من الأسفل
   const put = (node, p) => { seen.set(node, p); Object.assign(node.style, css(p, bases.get(node))); };
-  const layersOf = () => { const all = layers(a, b, side); for (const l of all) { if (l.base) bases.set(l.node, l.base); if (l.solid) solid.add(l.node); } return all; };
+  const layersOf = () => { const all = layers(a, b, side); for (const l of all) { if (l.base) bases.set(l.node, l.base); if (l.solid) solid.set(l.node, l.cover ?? null); } restack(all); return all; };
+  /**
+   * زوج جديد يغيّر من فوق مَن: الذي كان مغطى يصير هو الذي يدخل. ما تراه العين من كل صورة شفافيتها في ما تركه ما فوقها، فتُعاد كتابة
+   * الشفافيات للترتيب الجديد على ما كانت تراه نفسه. كان السابق محسوبًا «ظاهرًا كله» وهو تحت الحالي، فمن قلب ورجع قبل أن تهدأ رآه كاملًا
+   * إطارًا ثم يخفت (مقطع المالك، 1 يناير 2027).
+   */
+  function restack(mine) {
+    const own = mine.filter((l) => l.solid).map((l) => l.node);
+    if (!own.length) return;
+    const was = pile.filter((n) => seen.has(n)), next = [...was.filter((n) => !own.includes(n)), ...own], share = new Map();
+    const covers = (n) => solid.get(n)?.() ?? 1;
+    let clear = 1;
+    for (const n of [...was].reverse()) { const k = seen.get(n).o * covers(n); share.set(n, clear * k); clear *= 1 - k; }
+    clear = 1;
+    for (const n of [...next].reverse()) {
+      if (!share.has(n)) continue;
+      const k = clear > 1e-3 ? Math.min(1, share.get(n) / clear) : 1;
+      seen.set(n, { ...seen.get(n), o: Math.min(1, k / covers(n)) });
+      clear *= 1 - k;
+    }
+    next.forEach((n, i) => { n.style.zIndex = String(i - next.length); });
+    pile = next;
+  }
   /** من فوق مَن: يتبدل في المنتصف، حيث يتساوى الاثنان. */
   const stack = (all, at) => { for (const l of all) if (l.z) l.node.style.zIndex = String(l.z(at)); };
   const fade = (node, p, k) => (solid.has(node) ? p : { ...p, o: p.o * k });
@@ -143,11 +167,12 @@ export function createFlow({ layers, onRest = null, onTurn = null }) {
 }
 
 /** عمق المشهد: الجديد يظهر فوق القديم وهو في مكانه، وكلاهما ينزاح ويكبر قليلًا فلا تنكشف حافة. */
-export function pictureLayers(out, into, side, width) {
-  const shift = side * width * 0.05;
+export function pictureLayers(out, into, side, width, { covers = null, through = 0 } = {}) {
+  const shift = side * width * 0.05, cover = (node) => (covers ? () => covers(node) : null);
   return [
-    out && { node: out, solid: true, at: (t) => ({ x: shift * t, s: 1 + 0.12 * t }) },
-    into && { node: into, solid: true, at: (t) => ({ x: -shift * (1 - t), s: 1.12 - 0.12 * t, o: t }) },
+    out && { node: out, solid: true, cover: cover(out), at: (t) => ({ x: shift * t, s: 1 + 0.12 * t }) },
+    // `through`: الجديد يُرى الآن من خلف الحالي (لم تُرسم صورته بعد)، فيبدأ مما يُرى منه لا من العدم
+    into && { node: into, solid: true, cover: cover(into), at: (t) => ({ x: -shift * (1 - t), s: 1.12 - 0.12 * t, o: through + (1 - through) * t }) },
   ].filter(Boolean);
 }
 /** كلام القديم ينتهي قبل أن يبدأ كلام الجديد: لا نصّان فوق بعض في منتصف الطريق (المالك، 31 ديسمبر 2026). */
@@ -173,7 +198,7 @@ export const steadyLayers = (out, into) => (into ? [...out.map((node) => ({ node
  *
  * @param {object} o
  *   stage   ما يُسحب، وpictures حاوية الصور، وlines حاوية الكلام والأزرار
- *   build(i) → { art, root, copy: Node[], steady: Node[], shown: Promise } ‏(shown: صورته رُسمت)
+ *   build(i) → { art, root, copy: Node[], steady: Node[], shown: Promise, covers?: () => number } ‏(shown: صورته رُسمت، وcovers كم تغطي ما خلفها قبل ذلك)
  *   dots نقاط البنر (home-look.js) تمشي مع الإصبع. next(i, side) الجار أو null عند الطرف، وready(i) جهز ليظهر، وonLate(i, side) قُلب إليه قبل أن يجهز
  *   onAim(i, side) تقرر العمل الجديد (النقاط والتشكيلة)، وonRest(i) استقر، وonGrab الإصبع على البنر، وonRelease رُفع بلا قلب
  */
@@ -204,11 +229,11 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
   const flow = createFlow({
     layers: (from, to, side) => {
       const out = get(from), into = to === null ? null : get(to), dir = signOf(side);
-      for (const w of works.values()) if (w !== out && w !== into) w.art.style.zIndex = '-3';
-      out.art.style.zIndex = '-2';
-      if (into) into.art.style.zIndex = '-1';
+      // ما ليس في الحركة تحت الجميع، والمحرك يرتب ما فيها (restack)
+      for (const w of works.values()) if (w !== out && w !== into) w.art.style.zIndex = '-9';
       lines.classList.add('flowing');
-      return [...pictureLayers(out.art, into?.art, dir, width()), ...copyLayers(out.copy, into?.copy ?? [], dir, width()), ...steadyLayers(out.steady, into?.steady), ...(dots?.layers(from, to ?? from) ?? [])];
+      const covers = (node) => (node === out.art ? out : into).covers?.() ?? 1;
+      return [...pictureLayers(out.art, into?.art, dir, width(), { covers, through: into && into.art === under && !out.shownYet ? 1 - covers(out.art) : 0 }), ...copyLayers(out.copy, into?.copy ?? [], dir, width()), ...steadyLayers(out.steady, into?.steady), ...(dots?.layers(from, to ?? from) ?? [])];
     },
     onTurn: (i) => { for (const [k, w] of works) { for (const n of [...w.copy, ...w.steady]) show(n, k === i); w.root.inert = k !== i; } },
     onRest: (i) => {
@@ -223,6 +248,7 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
         const on = k === i;
         for (const n of [...w.copy, ...w.steady]) show(n, on);
         show(w.art, on || (w.art === under && !now.shownYet));
+        w.art.style.zIndex = on ? '-1' : '-9'; // الذي ينتظر تحته لا يعلوه بعد سحبة رجعت
         w.root.inert = !on;
         if (!keep.has(k) && (now.shownYet || w.art !== under)) { w.art.remove(); w.root.remove(); works.delete(k); }
       }

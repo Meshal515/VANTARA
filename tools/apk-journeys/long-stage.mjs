@@ -2,6 +2,8 @@
  * «في شيء يضغط على الدخول السلس» و«القوائم مثل كل الأعمال تقعد 20 ثانية» و«احذفها من الكتالوج نفسه» (المالك، 31 ديسمبر 2026)، على
  * WebView الحقيقي. في تسجيله من جواله: فتح عمل من «كل الأعمال» بعد نزول طويل تجمّد 542ms، والرجوع إليها 458ms، وهي قصيرة 33 و26.
  */
+import { quietPage } from './design-stage.mjs';
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** تُفتح «كل الأعمال» وفيها ما حُفظ من آخر مرة، ولا مصدر يرد هنا: ما يُرى من الجهاز وحده، وكم انتظره. */
@@ -75,8 +77,9 @@ export async function longList({ page, pressBack, limit = 420, answer = 260 }) {
   const bad = [], kept = await page.evaluate(keptList);
   if (!kept.cards || kept.ms > 1500 || kept.page !== 'collection') bad.push(`«كل الأعمال» لم تظهر من الجهاز: ${JSON.stringify(kept)}`);
   await wait(900);
-  const long = await page.evaluate(lengthen, 300), open = await page.evaluate(openFromLong);
-  if (!(open.veil <= answer)) bad.push(`بين اللمسة وأول تغيّر على الشاشة ${open.veil}ms (الحد ${answer})`);
+  // ما يُقاس كلفة القائمة الطويلة وحدها: إضافات الرحلات السابقة تعمل في الخلفية، فيُنتظر الهدوء كما في رحلات البنر
+  const long = await page.evaluate(lengthen, 300), quiet = await page.evaluate(quietPage), open = await page.evaluate(openFromLong);
+  if (!(open.veil <= answer)) bad.push(`بين اللمسة وأول تغيّر على الشاشة ${open.veil}ms (الحد ${answer})، وأطول إطار ${open.longest}ms، بعد هدوء ${quiet}ms`);
   if (open.page !== 'detail' || !open.enter || open.veilLeft) bad.push(`العمل لم يدخل كما يجب: ${JSON.stringify(open)}`);
   if (!/hidden/.test(open.list)) bad.push(`القائمة رُميت بدل أن تنام خلف العمل: ${open.list}`);
   if (open.reach.includes(false)) bad.push(`سهم الرجوع لا يُلمس من (الحافة، الزاوية، تحته): ${open.reach}`);

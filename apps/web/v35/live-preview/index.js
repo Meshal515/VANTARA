@@ -4,7 +4,7 @@
  * تعمل في التطبيق. واحد حي في الشاشة دائمًا، ويُهدم حين يُغادَر مكانه، فلا يبقى في الذاكرة.
  */
 import { whenArrived } from '../arrival.js';
-import { DUR, run } from '../motion-system.js';
+import { DUR, EASE, run } from '../motion-system.js';
 
 const PHONE_MAX = 700;
 let current = null;
@@ -30,8 +30,36 @@ function writeDocument(frame, remoteArt) {
   const heads = [...document.querySelectorAll('link[rel="stylesheet"], head > style:not([id])')].map((n) => n.outerHTML).join('');
   doc.open();
   // لا اتصال ولا إطار داخل الإطار. «رئيسيتي» وحدها تعرض أغلفة المستخدم من روابطها: صور لا بيانات
-  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:;${remoteArt ? " img-src 'self' data: blob: https:;" : ''} style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
+  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:;${remoteArt ? " img-src 'self' data: blob: https:;" : ''} style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>::view-transition-group(root){animation:none}::view-transition-image-pair(root){isolation:auto}::view-transition-old(root){z-index:1;mix-blend-mode:normal;animation:lp-hold 4s linear both}::view-transition-new(root){mix-blend-mode:normal;animation:none}@keyframes lp-hold{from,to{opacity:1}}.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
   doc.close();
+}
+
+/** شاشة أخرى أو شكل آخر لها: قسم، أو صفحة، أو نمط صفحة العمل، أو بنر القسم (`homes`، وكان منسيًا فيُبنى أمام العين). */
+export const otherScreen = (a, b) => ['section', 'view', 'unified'].some((k) => a[k] !== b[k])
+  || ['style', 'homes', 'home', 'unifiedLook'].some((k) => JSON.stringify(a.appearance?.[k]) !== JSON.stringify(b.appearance?.[k]));
+
+/**
+ * شكل مكان شكل: السابق يبقى صورةً أمام العين حتى يُرسم الجديد خلفه كاملًا (`calm`)، ثم يذوب عنه. كان الإطار يُطفأ إلى السواد ثم يُضاء مع
+ * كل اختيار (بلاغ المالك، 1 يناير 2027: «أختار بنر ثاني يومض ويصير أسود جزءًا من الثانية»).
+ */
+function createSwap() {
+  let held = null;
+  return (doc, paint, calm) => {
+    // اختيار ثانٍ والسابق ما زال معروضًا: يُبنى خلفه نفسه
+    if (held) { held.again = true; return void paint(); }
+    const me = (held = { again: false }), free = () => { if (held === me) held = null; };
+    const turn = doc.startViewTransition(paint);
+    // حركة الذوبان تثبت على الصفر باسم الطبقة لا بالطبقة: لو بقيت لوُلدت صورة الاختيار التالي شفافة، فيُبنى شكله أمام العين
+    let fade = null;
+    const end = () => { free(); fade?.cancel(); };
+    turn.finished.then(end, end);
+    turn.ready.then(async () => {
+      do { me.again = false; await calm(); } while (me.again);
+      free();
+      fade = doc.documentElement.animate([{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::view-transition-old(root)', duration: DUR.page, easing: EASE.move, fill: 'forwards' });
+      fade.onfinish = () => turn.skipTransition();
+    }).catch(free);
+  };
 }
 
 /**
@@ -55,6 +83,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
   let queued = 0;
   let swap = false;
   let seen = 0;
+  const replace = createSwap();
 
   const fit = () => {
     const area = host.parentElement;
@@ -93,13 +122,16 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
       latest = { ...latest, ...next };
       if (!api) return;
       // شاشة أخرى (قسم أو صفحة أو نمط) تدخل بتلاشٍ؛ لون أو ترتيب يتبدل في مكانه
-      swap ||= ['section', 'view', 'unified'].some((k) => before[k] !== latest[k]) || JSON.stringify(before.appearance?.style) !== JSON.stringify(latest.appearance?.style) || ['unifiedLook', 'home'].some((k) => before.appearance?.[k] !== latest.appearance?.[k]);
+      swap ||= otherScreen(before, latest);
       if (queued) return;
       queued = requestAnimationFrame(() => {
         queued = 0;
         if (dead) return;
-        if (swap) run(frame, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, delay: DUR.tap, fill: 'backwards' });
+        const whole = swap, doc = frame.contentDocument;
         swap = false;
+        if (whole && doc.startViewTransition) return void replace(doc, () => api?.set(latest), () => api?.calm());
+        // WebView أقدم من 111 لا يعرف الصورة المعلّقة: يبقى تلاشيه
+        if (whole) run(frame, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, delay: DUR.tap, fill: 'backwards' });
         api.set(latest);
       });
     },

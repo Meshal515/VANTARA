@@ -816,7 +816,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `experience.css` ~700L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
 - `experience.js` ~90L — نظام إعدادات التجربة المركزي: تطبيق واحد بطبقات منفصلة، لا ثلاث نسخ منه. — exports: SECTION_ORDER, MODES, defaultStructure, normalizeStructure, modeOf, readStructure, writeStructure, setUnifyContent +1 — tests: experience.test.js, library-model.test.js, scope.test.js, settings-center.test.js +1
 - `feed-snapshot.js` ~30L — A feed keeps its entry snapshot; background data waits for user refresh. — exports: createFeedSnapshot, acceptSearchResults — tests: feed-snapshot.test.js, latest-binding.test.js
-- `flow.js` ~250L — وصل عملين في مكان واحد بتقدّم واحد (بلاغ المالك، 30 ديسمبر 2026: «وميض، اهتزاز، يختفي ويرجع»). — exports: css, frames, createFlow, pictureLayers, copyLayers, steadyLayers, createWorkFlow — tests: flow.test.js
+- `flow.js` ~300L — وصل عملين في مكان واحد بتقدّم واحد (بلاغ المالك، 30 ديسمبر 2026: «وميض، اهتزاز، يختفي ويرجع»). — exports: css, frames, createFlow, pictureLayers, copyLayers, steadyLayers, createWorkFlow — tests: flow.test.js
 - `frame-viewer.js` ~200L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer
 - `friends-reading.js` ~20L — Shared reading candidates, keyed by VANTARA's canonical work reference. — exports: rankFriendsReading — tests: friends-reading.test.js, home-rows.test.js
 - `glass-lens.js` ~300L — عدسة Glass للشريط (نموذج v9 كما اعتمده المالك، 21 نوفمبر): دائرة 40 ترتفع إلى 78×60 عند الضغط، وتطير — exports: createGlassLens
@@ -987,7 +987,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/v35/live-preview/
 - `demo-works.js` ~250L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «Knuckle Weather» و«A Geometry of Sleep» و«Room Without Noon» ب… — exports: STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine, mangaWork +4 — tests: live-preview.test.js, own-art.test.js
-- `index.js` ~150L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, createLivePreview, openPreview, releaseLivePreview, livePreview — tests: live-preview.test.js
+- `index.js` ~200L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, otherScreen, createLivePreview, openPreview, releaseLivePreview, livePreview — tests: live-preview.test.js
 - `realm.js` ~150L — داخل إطار المعاينة الحية: التطبيق نفسه (mountV35) بأعمال تجريبية وتخزين في الذاكرة. الإطار معزول: لا شبكة، …
 
 ## apps/web/v35/messages/

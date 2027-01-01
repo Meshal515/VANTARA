@@ -26,11 +26,11 @@ const pass = (ms, each) => { for (let i = 0; i < ms; i += 8) { now.t += 8; for (
 function banner(count = 5, onTurn = null) {
   const works = Array.from({ length: count }, (_, i) => ({ art: node(`art${i}`), copy: node(`copy${i}`), acts: node(`acts${i}`) }));
   const flow = createFlow({
-    layers: (a, b, side) => [
+    layers: (a, b, side) => (works.forEach((w, i) => { w.art.style.zIndex = i === a ? '-2' : i === b ? '-1' : '-3'; }), [
       ...pictureLayers(works[a].art, works[b]?.art, side, 390),
       ...copyLayers([works[a].copy], b === null ? [] : [works[b].copy], side, 390),
       ...steadyLayers([works[a].acts], b === null ? null : [works[b].acts]),
-    ],
+    ]),
     onTurn,
   });
   flow.set(0);
@@ -128,6 +128,30 @@ describe('تقدّم واحد لعملين: لا قفزة في أي لحظة', (
     expect(w.worst.x, w.worst.who).toBeLessThan(26);
     const shown = Object.entries(look()).filter(([, v]) => v.o > 0).map(([k]) => k);
     expect(shown.sort()).toEqual([`acts${flow.at}`, `art${flow.at}`, `copy${flow.at}`].sort());
+  });
+
+  // مقطع المالك (1 يناير 2027، اكتشف): قلب البنر ورجع قبل أن يهدأ، فظهرت صورة السابق كاملة إطارًا ثم خفتت. الصور معتمة فوق بعض، فما
+  // تراه العين من كل صورة = شفافيتها في ما تركه ما فوقها. الاختبارات السابقة كانت تستثني الصور فلم تره
+  it('قلبة ورجوع قبل أن تهدأ: ما يُرى من كل صورة لا يقفز، في أي نقطة ولأي جار', () => {
+    for (const wait of [8, 64, 120, 240, 380, 412]) for (const back of [-1, 1]) for (const release of [true, false]) {
+      now.t = 0; live = [];
+      const { flow, works } = banner();
+      const shares = () => {
+        const up = works.map((w, i) => ({ i, z: Number(w.art.style.zIndex || 0), o: w.art.seen().o ?? (flow.at === i ? 1 : 0) })).sort((p, q) => q.z - p.z);
+        let clear = 1; const out = {};
+        for (const { i, o } of up) { out[i] = clear * o; clear *= 1 - o; }
+        return out;
+      };
+      let last = shares(), worst = 0;
+      const tick = () => { const next = shares(); for (const k of Object.keys(next)) worst = Math.max(worst, Math.abs(next[k] - last[k])); last = next; };
+      finger(flow, tick, 1, 0, 0.4, 0);
+      if (release) flow.go(1, 1, { duration: 420 }); else flow.back({ duration: 420 });
+      pass(wait, tick); flow.take(); tick();
+      finger(flow, tick, back, 0, 0.5, flow.at);
+      flow.go((flow.at + back + 5) % 5, back, { duration: 420 }); pass(600, tick);
+      expect(worst, `بعد ${wait}ms، الجهة ${back}، ${release ? 'قُلب' : 'رجع'}`).toBeLessThan(0.13);
+      expect(Object.values(last).reduce((m, v) => m + v, 0)).toBeCloseTo(1, 2);
+    }
   });
 
   // مقطع المالك (31 ديسمبر 2026): قلب البنر ولمس «شاهد» قبل أن يهدأ، فذاب الزر تحت إصبعه ولم يفتح شيء، ثم رجع دفعة واحدة
