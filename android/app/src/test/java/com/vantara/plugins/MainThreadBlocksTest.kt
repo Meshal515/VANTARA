@@ -46,6 +46,29 @@ class MainThreadBlocksTest {
         assertEquals(listOf("UsageJournal.save:30", "UsagePlugin.checkpoint:31"), MainThreadBlocks.stackTop(frames))
     }
 
+    // مهام المتصفح تجري من داخل nativePollOnce بلا سطر من Looper: رسالة جسر بـ11 مليون حرف لم يرها المسجل (محاكي 1 يناير 2027)
+    @Test fun `a stall the looper never announced is caught by the late heartbeat, and one already recorded is not counted twice`() {
+        var t = 1_000L
+        val watch = MainThreadBlocks({ t })
+        t += 12
+        watch.beat(1_000L, emptyList())
+        assertTrue(watch.snapshot().isEmpty())
+        val sent = t
+        t += 210
+        watch.beat(sent, listOf("JSONTokener.nextString:166", "MessageHandler.postMessage:59"))
+        val block = watch.snapshot().single()
+        assertEquals(210L, block.ms)
+        assertEquals(MainThreadBlocks.OUTSIDE, block.what)
+        assertEquals("JSONTokener.nextString:166", block.stack.first())
+        val next = t
+        watch.line(">>>>> Dispatching to message")
+        t += 90
+        watch.line("<<<<< Finished to message")
+        t += 2
+        watch.beat(next, emptyList())
+        assertEquals(listOf(210L, 90L), watch.snapshot().map { it.ms })
+    }
+
     @Test fun `each new blocking GC is recorded with its duration, the first reading only sets the baseline`() {
         var t = 0L
         val watch = MainThreadBlocks({ t })

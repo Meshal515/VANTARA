@@ -26,6 +26,10 @@ export async function copyAccount() {
     const text = JSON.stringify({ cursor: 1, mirror: { library }, userId, savedAt: 1 });
     await wait(800);
     const whole = await stalls(() => AccountBackup.write({ userId, kind, value: text }));
+    // وبحجم حساب حقيقي (نحو 2.8 مليون حرف): للعلم، لا للحكم
+    await wait(800);
+    const real = JSON.stringify({ cursor: 1, mirror: { library: Object.fromEntries(Object.entries(library).slice(0, 9000)) }, userId, savedAt: 1 });
+    const usual = await stalls(() => AccountBackup.write({ userId, kind, value: real }));
     await wait(800);
     const store = createAccountStore({ page: null });
     const parts = await stalls(async () => {
@@ -34,7 +38,7 @@ export async function copyAccount() {
       while (!((await AccountBackup.peek({ userId, kind })).savedAt > 1) && performance.now() < until) await wait(250);
     });
     const back = JSON.parse((await AccountBackup.read({ userId, kind })).value ?? 'null');
-    return { chars: text.length, whole, parts, same: back?.cursor === 2 && back.userId === userId && JSON.stringify(back.mirror.library) === JSON.stringify(library) };
+    return { chars: text.length, whole, usual, parts, same: back?.cursor === 2 && back.userId === userId && JSON.stringify(back.mirror.library) === JSON.stringify(library) };
   } finally {
     await AccountBackup.write({ userId, kind, value: JSON.stringify({ userId, cursor: 0, mirror: {} }) });
     await new Promise((resolve) => { const open = indexedDB.open('vantara-account-recovery', 1); open.onerror = resolve; open.onsuccess = () => { const t = open.result.transaction(kind, 'readwrite'); t.objectStore(kind).delete(userId); t.oncomplete = t.onerror = () => { open.result.close(); resolve(); }; }; });

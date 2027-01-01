@@ -34,6 +34,21 @@ class MainThreadBlocks(private val now: () -> Long, private val keep: Int = 60) 
         }
     }
 
+    /**
+     * نبضة أُرسلت إلى الخيط عند [sentAt] ووصلت الآن. رسائل Looper لا ترى كل ما على الخيط: متصفح Chromium يسلّم مهامه من داخل انتظار
+     * الطابور (`nativePollOnce`)، ومنها كل نداء من الصفحة إلى إضافة. ما أخّر النبضة ولم يُسجَّل برسالته يُكتب هنا.
+     */
+    fun beat(sentAt: Long, stack: List<String>) {
+        val end = now()
+        val ms = end - sentAt
+        if (ms < SLOW_MS) return
+        synchronized(blocks) {
+            if ((blocks.lastOrNull()?.endedAt ?: Long.MIN_VALUE) > sentAt) return
+            blocks.addLast(Block(end, ms, OUTSIDE, stack))
+            while (blocks.size > keep) blocks.removeFirst()
+        }
+    }
+
     /** منذ كم تعمل الرسالة الحالية (0 إن لا شيء)، ليأخذ الراصد عيّنة من مكدّسها وهي طويلة. */
     fun runningFor(): Long = startedAt.let { if (it == 0L) 0L else now() - it }
 
@@ -57,6 +72,7 @@ class MainThreadBlocks(private val now: () -> Long, private val keep: Int = 60) 
 
     companion object {
         const val SLOW_MS = 32L
+        const val OUTSIDE = "مهمة من داخل المتصفح"
 
         /** أعلى المكدّس بلا إطارات الحلقة نفسها: ما كان الخيط ينفّذه فعلًا. */
         fun stackTop(frames: Array<StackTraceElement>, max: Int = 8): List<String> = frames
@@ -79,7 +95,11 @@ object MainThreadWatch {
         blocks = watch
         val main = Looper.getMainLooper()
         main.setMessageLogging { watch.line(it) }
+        val handler = android.os.Handler(main)
         sampler = Thread({
+            // النبضة الجارية: متى أُرسلت (0 إن وصلت)، وما كان الخيط ينفّذه وهي تنتظر
+            val sent = java.util.concurrent.atomic.AtomicLong(0L)
+            val held = java.util.concurrent.atomic.AtomicReference<List<String>>(emptyList())
             try {
                 while (!Thread.currentThread().isInterrupted) {
                     synchronized(pauseLock) {
@@ -91,6 +111,15 @@ object MainThreadWatch {
                     if (paused) continue
                     if (watch.runningFor() >= MainThreadBlocks.SLOW_MS && watch.sample.isEmpty()) {
                         watch.sample = MainThreadBlocks.stackTop(main.thread.stackTrace)
+                    }
+                    val since = sent.get()
+                    if (since == 0L) {
+                        val at = SystemClock.uptimeMillis()
+                        held.set(emptyList())
+                        sent.set(at)
+                        handler.post { watch.beat(at, held.get()); sent.set(0L) }
+                    } else if (held.get().isEmpty() && SystemClock.uptimeMillis() - since >= MainThreadBlocks.SLOW_MS) {
+                        held.set(MainThreadBlocks.stackTop(main.thread.stackTrace))
                     }
                     watch.gc(
                         android.os.Debug.getRuntimeStat("art.gc.blocking-gc-count")?.toLongOrNull(),
