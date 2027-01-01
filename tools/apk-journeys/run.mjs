@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { boot as mountShell } from '../ui-qa/rig.mjs';
 import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
 import { mountSealed, readSealed, saraSays, unmountSealed } from './sealed-stage.mjs';
+import { mountRoom, readRoom, unmountRoom } from './room-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
@@ -1715,6 +1716,20 @@ await journey('الخاص المشفّر (1 يناير): رسالة بالإصب
     if (v.status !== 'ready' || !v.said.includes('وصلتني رسالتك')) fail('الرقم الصحيح لم يعد الرسائل');
   } finally { await page.evaluate(unmountSealed).catch(() => {}); }
   return steps;
+});
+
+await journey('قراءة معًا (1 يناير): المضيف يظهر لأصدقائه يقرأ وإن لم يمرّر، ومن دخلا في لحظة واحدة يُقرأ اسماهما', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  try {
+    await page.evaluate(mountRoom);
+    await new Promise((r) => setTimeout(r, 700));
+    const seen = await page.evaluate(readRoom);
+    await page.screenshot({ path: join(OUT, 'room-read.png') }).catch(() => {});
+    if (seen.host?.state !== 'playing' || seen.host.pos !== 2) throw new Error('أصدقاء المضيف لا يرونه يقرأ: ' + JSON.stringify(seen));
+    const [first, second] = seen.pops;
+    if (seen.pops.length !== 2 || first.bottom > second.top || seen.pops.some((x) => x.opacity < 0.9 || x.left < 0 || x.right > seen.width)) throw new Error('اسما الداخلين لا يُقرآن معًا: ' + JSON.stringify(seen));
+    return seen;
+  } finally { await page.evaluate(unmountRoom).catch(() => {}); }
 });
 
 await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {

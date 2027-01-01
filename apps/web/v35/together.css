@@ -223,7 +223,7 @@
 /* كبسولة الدخول أعلى الشاشة: تظهر حتى والشريط مخفي، صغيرة ولا تعيق */
 .tg-pop {
   position: fixed; z-index: 2000;
-  top: calc(env(safe-area-inset-top, 0px) + 66px); left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 66px + var(--tg-line, 0) * 46px); left: 50%;
   display: inline-flex; align-items: center; gap: var(--sp-8);
   padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-6);
   border-radius: var(--r-pill);

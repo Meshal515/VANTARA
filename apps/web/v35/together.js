@@ -168,6 +168,11 @@ export function createTogether(deps) {
     box.setAttribute('role', 'status');
     if (person) box.append(deps.avatarNode(person, 24));
     box.append(el('span', null, text));
+    // اثنان دخلا في اللحظة نفسها: لكلٍّ سطره (أول سطر فارغ)، لا واحد فوق الآخر
+    const taken = new Set([...document.querySelectorAll('.tg-pop')].map((n) => n.style.getPropertyValue('--tg-line')));
+    let line = 0;
+    while (taken.has(String(line))) line += 1;
+    box.style.setProperty('--tg-line', String(line));
     document.body.append(box);
     requestAnimationFrame(() => box.classList.add('is-in'));
     // يُزال بعد خروجه كاملًا: نفس رمز المدة في CSS (var(--motion-enter))
@@ -752,7 +757,10 @@ export function readerBridge(session, { seriesRef, onFollow }) {
   const keyOf = (n) => `manga:${seriesRef}#${n}`;
   const synced = () => (room.info?.mode ?? session.mode) === 'sync';
 
+  // آخر ما قيل عن نفسي: يُعاد بعد كل (إعادة) اتصال، فالتقرير الذي سبق فتح الاتصال ضاع
+  let told = 'playing';
   function report(state = 'playing') {
+    told = state;
     if (!current) return;
     room.report({ pos: current.index, at: room.clock.serverNow(), state, source: current.source ?? null, mediaKey: keyOf(current.chapter), version: { pages: current.pages } });
   }
@@ -795,6 +803,7 @@ export function readerBridge(session, { seriesRef, onFollow }) {
     clearTimeout(welcomeTimer);
     welcomeTimer = setTimeout(() => {
       ensureStarted();
+      if (!destroyed) report(told);
       if (!destroyed && room.timeline?.started && current && (room.timeline.pos !== current.index || room.timeline.media?.key !== keyOf(current.chapter))) push();
     }, 0);
   });

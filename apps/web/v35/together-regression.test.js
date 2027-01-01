@@ -236,3 +236,27 @@ it('فصل عند المضيف ليس عندك: تنبيه واحد لا سيل 
   expect(toast).toHaveBeenCalledTimes(1);
   ctx.tg.destroy();
 });
+it('the host who opens a room mid-page and does not scroll is shown as reading, not as still preparing', () => {
+  vi.useFakeTimers(); const room=roomOf(); room.isHost=room.canControl=true;
+  // التقرير الأول يسبق فتح الاتصال فيضيع (send = false): كان المضيف يبقى «جاري تجهيز الفصل» عند أصدقائه حتى يمرّر
+  const seen=[]; let open=false; room.report=vi.fn(r=>{ if(open) seen.push(r); return open; });
+  const bridge=readerBridge({room,mode:'sync'},{seriesRef:'solo',onFollow:vi.fn()});
+  bridge.page({chapter:1,index:4.25,pages:50}); expect(seen).toEqual([]);
+  open=true; room.emit('welcome',{state:room.timeline}); vi.advanceTimersByTime(1);
+  expect(seen).toEqual([expect.objectContaining({pos:4.25,state:'playing',mediaKey:'manga:solo#1'})]);
+  // وما أُبلغ به آخر مرة هو ما يُعاد بعد انقطاع: فصل تعذّر لا يرجع «يقرأ»
+  bridge.failed('src'); seen.length=0; room.emit('welcome',{state:room.timeline}); vi.advanceTimersByTime(1);
+  expect(seen).toEqual([expect.objectContaining({state:'failed'})]); bridge.destroy();
+});
+it('two friends entering together get one line each, not one on top of the other', () => {
+  vi.useFakeTimers(); const { document } = parseHTML('<html><body></body></html>');
+  vi.stubGlobal('document', document); vi.stubGlobal('requestAnimationFrame', (f) => f());
+  const room=roomOf(); const hub=createTogether({sync:{},baseUrl:()=> 'https://sync.test',joinRoomImpl:()=>room,openMedia:vi.fn(),toast:vi.fn(),avatarNode:()=>document.createElement('img')});
+  hub.joinByCode('ABCDEF',{media_json:JSON.stringify({seriesRef:'solo',kind:'manga',key:'manga:solo#1'}),mode:'sync'});
+  const lines=()=>[...document.querySelectorAll('.tg-pop')].map(n=>[n.textContent,n.style.getPropertyValue('--tg-line')||'0']);
+  room.emit('joined',{userId:'a',name:'سلطان'}); vi.advanceTimersByTime(900); room.emit('joined',{userId:'b',name:'خالد'});
+  expect(lines()).toEqual([['سلطان دخل','0'],['خالد دخل','1']]);
+  // الأول يختفي فيُستعمل سطره للتالي
+  vi.advanceTimersByTime(2000); room.emit('joined',{userId:'c',name:'فهد'});
+  expect(lines()).toEqual([['خالد دخل','1'],['فهد دخل','0']]); hub.leave();
+});
