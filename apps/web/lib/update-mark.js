@@ -75,3 +75,6 @@ export function paintUpdateMark(button) {
   button.querySelector('.up-mark')?.remove();
   if (pendingUpdate()) button.append(updateMark());
 }
+
+/** كل «الإعدادات» في القشرة: أسفل القائمة، خارج قائمتها المتحركة (بقيت العلامة بعد التحديث لأن البحث كان فيها وحدها). */
+export const paintUpdateMarks = (root) => root.querySelectorAll('.drawer-item[data-key="settings"]').forEach((b) => paintUpdateMark(b));

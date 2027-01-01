@@ -1716,8 +1716,9 @@ async function startUpdates() {
   updatesStarted = true;
   // اعتماد صحة الواجهة يحافظ على الرجوع الآمن، بلا نافذة ولا تنزيل تلقائي.
   await reportHealthy();
-  // بعد أن تهدأ الشاشة: هل نزل جديد؟ علامة «!» فقط (lib/update-mark.js)
-  setTimeout(() => void askQuietly(newestVersion), 8_000);
+  // بعد أن تهدأ الشاشة ويفرغ خيطها: هل نزل جديد؟ علامة «!» فقط (lib/update-mark.js)
+  const ask = () => void askQuietly(newestVersion);
+  setTimeout(() => (globalThis.requestIdleCallback ? globalThis.requestIdleCallback(ask, { timeout: 30_000 }) : ask()), 20_000);
 }
 
 /** رقم الجديد لهذه المنصة، أو null إن لا جديد، أو undefined إن لم يُعرف. المتصفح يحدّث نفسه. */

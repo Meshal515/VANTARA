@@ -1755,7 +1755,8 @@ await journey('فيه تحديث (1 يناير): علامة «!» ظاهرة ع�
     steps.left = await page.evaluate(() => document.querySelectorAll('.drawer-item .up-mark').length);
     if (steps.left) throw new Error('العلامة باقية بعد التحديث: ' + JSON.stringify(steps));
     return steps;
-  } finally { await page.evaluate(() => window.__mark?.noteUpdate(null)).catch(() => {}); }
+    // وترجع إلى الرئيسية: الرحلة التالية تقارن الشاشة التي تركتها
+  } finally { await page.evaluate(() => window.__mark?.noteUpdate(null)).catch(() => {}); await homePage().catch(() => {}); }
 });
 
 await journey('وضع أول زائر (1 يناير): التطبيق كأنه حُمّل الآن بمعرّف جهاز آخر، وكل فتح من الصفر، والرجوع يجد نسختك كما تركتها', async () => {

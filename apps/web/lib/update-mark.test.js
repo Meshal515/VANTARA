@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { askQuietly, noteUpdate, onUpdateMark, pendingUpdate, sawUpdate, unseenUpdate } from './update-mark.js';
+import { askQuietly, noteUpdate, onUpdateMark, paintUpdateMarks, pendingUpdate, sawUpdate, unseenUpdate } from './update-mark.js';
 import { createNotices } from '../v35/messages/notices.js';
 import { createRows } from '../v35/settings/rows.js';
 import { createSettingsPages } from '../v35/settings/pages.js';
@@ -28,6 +28,15 @@ describe('علامة التحديث', () => {
     await askQuietly(find, { now: t + 4 * HOUR + 1 }); expect(find).toHaveBeenCalledTimes(3); expect(pendingUpdate()).toBeNull();
   });
   it('خطأ في السؤال لا يصل الشخص', async () => { await expect(askQuietly(() => Promise.reject(new Error('x')))).resolves.toBeUndefined(); });
+});
+
+describe('القائمة كما تُبنى: «الإعدادات» أسفلها خارج الجزء المتحرك', () => {
+  it('تأخذ العلامة وتفقدها في مكانها، بلا إعادة بناء', () => {
+    const { document } = parseHTML('<div id="root"><div id="drawerContent"><button class="drawer-item" data-key="library"></button></div><div class="drawer-group"><button class="drawer-item" data-key="settings"></button></div></div>');
+    vi.stubGlobal('document', document); const root = document.querySelector('#root'), marks = () => [...root.querySelectorAll('.up-mark')].map((m) => m.parentElement.dataset.key);
+    const off = onUpdateMark(() => paintUpdateMarks(root));
+    noteUpdate('0.0.260'); expect(marks()).toEqual(['settings']); noteUpdate('0.0.261'); expect(marks()).toEqual(['settings']); noteUpdate(null); expect(marks()).toEqual([]); off();
+  });
 });
 
 describe('الطريق إلى التحديث في الإعدادات', () => {

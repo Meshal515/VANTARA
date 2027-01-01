@@ -34,7 +34,7 @@ describe('updates require the Settings action', () => {
     const web = { version: '1.0.1' }, app = handlers({ findUpdate: vi.fn(async () => ({ web, apk: null, device: {} })) });
     await app.startUpdates();
     expect(app.setTimeout).toHaveBeenCalledTimes(1);
-    app.setTimeout.mock.calls[0][0]();
+    app.setTimeout.mock.calls[0][0](); // بلا requestIdleCallback هنا: يسأل مباشرة
     expect(await app.askQuietly.mock.calls[0][0]()).toBe('1.0.1');
     for (const f of ['showToast', 'stageWeb', 'activateStaged', 'noteUpdate']) expect(app[f]).not.toHaveBeenCalled();
   });
