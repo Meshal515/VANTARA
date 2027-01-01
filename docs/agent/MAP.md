@@ -399,7 +399,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `video-host.cjs` ~90L
 - `video-smoke.cjs` ~150L — Explicit local CLI smoke mode only. Real Electron HWND, compiled host, MPV,
 - `visitor.cjs` ~40L
-- `window-frame.cjs` ~40L
+- `window-frame.cjs` ~50L
 - `window-zoom.cjs` ~60L
 
 ## apps/desktop/engine-tools/

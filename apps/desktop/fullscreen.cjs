@@ -12,9 +12,11 @@ function createWindowFullscreen({window,layout=()=>{},onState=()=>{}}) {
     event.preventDefault();
     if(!input.isAutoRepeat)toggle();
   });
-  const changed=()=>{layout();onState(window.isFullScreen());};
-  window.on?.('enter-full-screen',changed);
-  window.on?.('leave-full-screen',changed);
+  // Electron على ويندوز يعلن الحدث قبل أن يغيّر الحالة: isFullScreen() داخله تعطي القديمة، فكانت الواجهة تعرف عكس ما ترى.
+  // الحدث نفسه هو الجواب، والمكان يُعاد بعد أن تستقر النافذة.
+  const changed=enabled=>{layout();onState(enabled);setImmediate(()=>{if(!window.isDestroyed?.())layout();});};
+  window.on?.('enter-full-screen',()=>changed(true));
+  window.on?.('leave-full-screen',()=>changed(false));
   bindInput(window);
   return {set,toggle,bindInput};
 }

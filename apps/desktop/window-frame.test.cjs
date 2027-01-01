@@ -38,3 +38,10 @@ test('السحب من طبقة المشغّل: النافذة تتبع المؤ�
   assert.deepEqual([window.max, window.bounds.x, window.bounds.width], [false, 500, 1000], 'المؤشر في منتصفها كما كان');
   go({ action: 'drag-end' }); window.full = true; go({ action: 'drag-start' }); assert.equal(tick, null);
 });
+
+test('F11 على ويندوز: الحدث يسبق الحالة، والأزرار تعرف الجديد', () => {
+  const window = fakeWindow(), said = []; const on = {}; window.on = (n, f) => { on[n] = f; };
+  createWindowControl({ window, screen: {}, publish: (e) => said.push(e) });
+  on['enter-full-screen'](); window.full = true; on['leave-full-screen'](); window.full = false;
+  assert.deepEqual(said.map((e) => e.fullscreen), [true, false]);
+});

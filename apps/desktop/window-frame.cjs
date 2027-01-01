@@ -9,8 +9,9 @@ const frameArguments = (platform = process.platform) => (platform === 'win32' ? 
 
 function createWindowControl({ window, screen, publish = () => {}, every = 8, timers = globalThis }) {
   const state = () => ({ maximized: window.isMaximized(), fullscreen: window.isFullScreen() });
-  const told = () => publish({ type: 'window/state', ...state() });
-  for (const name of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) window.on?.(name, told);
+  // الحدث نفسه هو الحالة الجديدة: النافذة داخل «دخل ملء الشاشة» ما زالت تقول القديمة على ويندوز (fullscreen.cjs)
+  const NEWS = { maximize: { maximized: true }, unmaximize: { maximized: false }, 'enter-full-screen': { fullscreen: true }, 'leave-full-screen': { fullscreen: false } };
+  for (const [name, news] of Object.entries(NEWS)) window.on?.(name, () => publish({ type: 'window/state', ...state(), ...news }));
   let drag = null;
   const stop = () => { if (drag) { timers.clearInterval(drag); drag = null; } };
   // أثناء الفيديو تغطي طبقة أدواته النافذة، فلا يصل السحب إلى ويندوز: تُنقل بالمؤشر نفسه حتى يُرفع
