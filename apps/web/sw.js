@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '29519eb2ef6a5b28cbcdda71c5f637d88a822275f25c6bc603d58c8b8292319d';
+const SHELL_DIGEST = 'd8a724b70ca6f9b0f42ce32ef3179a6632fe9d562dca81b43b0f3770171c2cad';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 

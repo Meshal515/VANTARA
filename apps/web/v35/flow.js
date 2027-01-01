@@ -52,12 +52,12 @@ export function createFlow({ layers, onRest = null, onTurn = null }) {
   function take() {
     grip = null;
     if (!run) return null;
-    const { sets, t0, t1, anims } = run, p = anims[0].effect?.getComputedTiming?.().progress ?? 1;
+    const { sets, t0, t1, anims } = run, p = anims[0].effect?.getComputedTiming?.().progress ?? 0;
     const was = b === null ? null : { from: a, to: b, side, t: lerp(t0, t1, p), on: t1 === 1 };
     run = null;
     const k = Math.min(STEPS - 1, Math.floor(p * STEPS)), f = p * STEPS - k;
     for (const { node, set } of sets) put(node, each(set[k], set[k + 1], (x, y) => lerp(x, y, f)));
-    for (const x of anims) { x.onfinish = null; x.cancel(); }
+    for (const x of anims) { x.onfinish = x.oncancel = null; x.cancel(); }
     if (t1 === 1) a = b;
     b = null; t = 0;
     return was;
@@ -91,7 +91,15 @@ export function createFlow({ layers, onRest = null, onTurn = null }) {
       stack(mine, at);
       if (at < 0.5 && t1 === 1) requestAnimationFrame(watch);
     }());
-    anims[0].onfinish = () => { if (run !== me) return; run = null; t = t1; rest(); for (const x of anims) x.cancel(); };
+    // إلغاء خارجي (إخفاء الصفحة أو فصل العنصر) ينهي الزوج أيضًا. المقاطعة بالإصبع تفصل المعالج في take.
+    anims[0].onfinish = anims[0].oncancel = () => {
+      if (run !== me) return;
+      run = null;
+      anims[0].onfinish = anims[0].oncancel = null;
+      t = t1;
+      rest();
+      for (const x of anims) x.cancel();
+    };
   }
 
   return {
@@ -105,14 +113,16 @@ export function createFlow({ layers, onRest = null, onTurn = null }) {
     /** الإصبع: `next` هو الجار الذي يطل، و`p` كم وصل. `from` حين تجاوز الإصبع عملًا كاملًا إلى ما بعده. */
     pose(next, dir, p, from = a) {
       if (run) take();
-      const same = grip && grip.next === next && grip.from === from;
+      const same = grip && grip.next === next && grip.from === from && grip.dir === dir && grip.width === globalThis.innerWidth;
       a = from; b = next; side = dir; t = Math.max(0, Math.min(1, p));
-      const mine = layersOf(), own = new Set(mine.map((l) => l.node));
+      // لا نعيد قياس النقاط وكتابة ترتيب الصور في كل حركة للإصبع على الزوج نفسه.
+      const mine = same ? grip.layers : layersOf();
       // أول لمسة لهذا الزوج: ما تراه العين قد يخالف وضعه المحسوب (مُسك في منتصف حركة)، والفرق يذوب مع مشي الإصبع
       if (!same) {
         const off = new Map();
         for (const l of mine) if (seen.has(l.node)) off.set(l.node, each(seen.get(l.node), full(l.at(t)), (x, y) => x - y));
-        grip = { next, from, t, off, left: [...seen].filter(([node]) => !own.has(node)) };
+        const own = new Set(mine.map((l) => l.node));
+        grip = { next, from, t, dir, width: globalThis.innerWidth, layers: mine, off, left: [...seen].filter(([node]) => !own.has(node)) };
       }
       stack(mine, t);
       const k = Math.max(0, 1 - Math.abs(t - grip.t) / 0.35) ** 2;
@@ -191,7 +201,7 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
   const flow = createFlow({
     layers: (from, to, side) => {
       const out = get(from), into = to === null ? null : get(to), dir = signOf(side);
-      for (const w of works.values()) w.art.style.zIndex = '-3'; // تحت ستائر البنر، وما بقي من قلبة سابقة تحت الاثنين
+      for (const w of works.values()) if (w !== out && w !== into) w.art.style.zIndex = '-3';
       out.art.style.zIndex = '-2';
       if (into) into.art.style.zIndex = '-1';
       lines.classList.add('flowing');
@@ -211,7 +221,7 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
         for (const n of [...w.copy, ...w.steady]) show(n, on);
         show(w.art, on || (w.art === under && !now.shownYet));
         w.root.inert = !on;
-        if (!keep.has(k) && !on && w.art !== under) { w.art.remove(); w.root.remove(); works.delete(k); }
+        if (!keep.has(k) && (now.shownYet || w.art !== under)) { w.art.remove(); w.root.remove(); works.delete(k); }
       }
       if (now.shownYet) under = now.art;
       else void Promise.resolve(now.shown).then(() => { if (flow.at === i) under = now.art; });
@@ -225,6 +235,7 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
   drag(stage, {
     start: () => { slop = 0; onGrab?.(); flow.take(); },
     move: (dx) => {
+      if (flow.at === null) return;
       slop ||= Math.sign(dx) * SWIPE.slop; // ما قبل أن يُعدّ سحبًا لا يقفز به البنر
       const p = (dx - slop) / (width() * 0.8), side = signOf(Math.sign(p) || 1), i = next(flow.at, side);
       // عند الطرف، أو جار لم يجهز: يلين قليلًا ثم يرجع
@@ -232,6 +243,7 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
       else flow.pose(i, side, Math.abs(p));
     },
     end: (step) => {
+      if (flow.at === null) return;
       const i = step ? next(flow.at, step) : null;
       if (i === null) flow.back();
       else if (ready(i)) go(i, step, { duration: DUR.big });
@@ -239,5 +251,5 @@ export function createWorkFlow({ stage, pictures, lines, build, next, dots = nul
     },
     rest: () => { if (!flow.moving) { flow.back(); if (!flow.moving) onRelease?.(); } },
   });
-  return { go, get at() { return flow.at; }, get moving() { return flow.moving; }, set: (i) => { get(i); flow.set(i); }, warm: (i) => void get(i) };
+  return { go, get at() { return flow.at; }, get moving() { return flow.moving; }, set: (i) => { get(i); flow.set(i); }, warm: (i) => get(i).shown, drawn: (i) => Boolean(works.get(i)?.shownYet) };
 }

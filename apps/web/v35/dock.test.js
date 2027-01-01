@@ -814,3 +814,21 @@ describe('destroy', () => {
     } finally { for (const f of restore) f(); globalThis.ResizeObserver = before; }
   });
 });
+
+it('تبديل القسم من بطاقة عمل يحفظ ألوانها دفعة واحدة بلا قراءة تعيد التخطيط بعد كل لون', () => {
+  const before = globalThis.getComputedStyle, leave = document.createElement('section');
+  document.body.append(leave);
+  const reads = [];
+  const colors = ['--brand', '--ink', '--surface'];
+  globalThis.getComputedStyle = () => Object.assign([...colors], {
+    backgroundColor: 'black',
+    getPropertyValue: () => { reads.push(leave.style.getPropertyValue('--brand')); return 'red'; },
+  });
+  try {
+    const layers = createLayers({ views: views(), host: document.getElementById('home'), current: 'manga' });
+    layers.go('anime', { outgoing: leave });
+    expect(leave.style.getPropertyValue('--surface')).toBe('red');
+    expect(reads.filter(Boolean)).toEqual([]);
+    layers.finish();
+  } finally { globalThis.getComputedStyle = before; }
+});

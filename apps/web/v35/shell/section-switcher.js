@@ -18,7 +18,12 @@ export function createSectionSwitcher(ctx) {
       label: createCrossfade(ctx.q('brandSection')),
       wordOf: (id) => SECTIONS[id]?.word ?? id.toUpperCase(),
       style: () => pref('look.sections'),
-      onStandby: (view, y) => quiet(() => warmFirstScreen(view, y)),
+      onStandby: (view, y) => {
+        if (!ctx.dockCtl?.isOpen()) sleepSoon(1800);
+        quiet(() => {
+          if (view.classList.contains('layer-standby') && ctx.currentPage() === 'home') warmFirstScreen(view, y);
+        });
+      },
       onSettle: (shown, from) => {
         // سحب أُلغي: الهوية ترجع للقسم الظاهر
         if (ctx.root.dataset.section !== shown) applySection(shown);
@@ -31,9 +36,18 @@ export function createSectionSwitcher(ctx) {
    * المجهّز خارجها: فكان يدخل ببطاقات سوداء تمتلئ أمام العين (بلاغ المالك، 30 ديسمبر 2026).
    */
   function warmFirstScreen(view, y = 0) {
+    if (view.isConnected === false || ctx.layers?.moving || globalThis.document?.hidden) return;
+    if (view.hidden && !view.classList.contains('layer-standby')) return;
     const box = view.getBoundingClientRect(), wide = globalThis.innerWidth, high = globalThis.innerHeight;
     const level = (r) => r.bottom - box.top > y && r.top - box.top < y + high;
-    const inside = (n) => { const r = n.getBoundingClientRect(); return r.height > 0 && level(r) && r.right > box.left && r.left < box.left + wide; };
+    const measured = new Map();
+    const inside = (n) => {
+      if (!measured.has(n)) {
+        const r = n.getBoundingClientRect();
+        measured.set(n, r.height > 0 && level(r) && r.right > box.left && r.left < box.left + wide);
+      }
+      return measured.get(n);
+    };
     // الصفوف أولًا ثم ما في صفوف الشاشة وحدها: كل صف بعيد نائم بذاته، وسؤاله عن صورة فيه يوقظه ويحسبه كله. كانت كل صفوف القسم
     // تُحسب واحدًا واحدًا، 316ms بإبطاء ×4 في منتصف التمرير (31 ديسمبر 2026)
     const rows = [];
@@ -48,11 +62,27 @@ export function createSectionSwitcher(ctx) {
   // بعد أن يُسلَّم الإطار الأول للمركّب: هنا يجري العمل الثقيل دون أن يؤخر بدء الحركة
   const afterFirstFrame = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
 
-  const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 60));
+  // استئناف التجهيز عند العودة بدل إيقاظ WebView بمؤقتات وهو في الخلفية.
+  const deferred = new Set();
+  const idle = (fn) => {
+    const run = () => {
+      if (ctx.root?.isConnected === false) return;
+      if (globalThis.document?.hidden) deferred.add(fn);
+      else fn();
+    };
+    if (globalThis.document?.hidden) return run();
+    return globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 400 }) : setTimeout(run, 60);
+  };
+  if (globalThis.document) ctx.listen?.(document, 'visibilitychange', () => {
+    if (document.hidden) return;
+    const pending = [...deferred];
+    deferred.clear();
+    for (const fn of pending) idle(fn);
+  });
 
   /** لا تجهيز والإصبع يمرر: يُؤجَّل حتى يهدأ. و`idle` وحدها تعمل بعد مهلتها ولو كان المعالج مشغولًا بالتمرير. */
   let scrolledAt = -1e9;
-  ctx.listen?.(globalThis, 'scroll', () => { scrolledAt = performance.now(); }, { passive: true });
+  ctx.listen?.(globalThis, 'scroll', () => { scrolledAt = performance.now(); }, { passive: true, capture: true });
   const quiet = (fn) => idle(() => { if (performance.now() - scrolledAt < 250) setTimeout(() => quiet(fn), 300); else fn(); });
 
   /** ارسم رئيسية القسم بمحتواها (تحديث «آخر المشاهدات» وما شابه). */
@@ -70,12 +100,25 @@ export function createSectionSwitcher(ctx) {
 
   /** أقسام رُسمت مرة: لا تحتاج رسمًا قبل الانتقال إليها، فمحتواها باقٍ في مكانه. */
   const warmed = new Set();
+  let warming = false;
 
   /** جهّز الأقسام الأخرى: رسم أول مرة لما لم يُرسم، ثم تخطيطها مخفية. */
   function prepareSections() {
     if (ctx.currentPage() !== 'home' || ctx.root.dataset.content === 'unified') return;
     sectionLayers().prepare();
-    for (const id of ['manga', 'anime', 'cinema']) if (!warmed.has(id) && id !== ctx.root.dataset.section) renderSection(id);
+    // اختيار سريع يبني وجهته وحدها في beginSection. لا نبني قسمين كاملين في حدث اللمس.
+    if (warming || warmed.size === 3) return;
+    const next = () => {
+      warming = false;
+      if (ctx.root.isConnected === false || globalThis.document?.hidden || ctx.currentPage() !== 'home'
+          || ctx.layers?.moving || !ctx.dockCtl?.isOpen() || ctx.root.dataset.content === 'unified') return;
+      const id = ['manga', 'anime', 'cinema'].find((k) => !warmed.has(k) && k !== ctx.root.dataset.section);
+      if (!id) return;
+      renderSection(id);
+      if (warmed.size < 3) { warming = true; afterFirstFrame(() => quiet(next)); }
+    };
+    warming = true;
+    afterFirstFrame(() => quiet(next));
   }
 
   /** هوية القسم بعد الإطار الأول، وفقط إن بقيت الحركة متجهة إليه (سحب أُلغي لا يلبّسه هويته). */

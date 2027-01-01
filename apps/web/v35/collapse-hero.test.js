@@ -138,6 +138,25 @@ describe('التسليم لـJavaScript في WebView وحده، وعند حد ا
     const flush = () => { while (frames.length) frames.shift()(); };
     return { g, saved, node, on, flush };
   };
+  it('الصفحة المخفية لا تُقاس عند تغيّر الحجم ولا يُطلب لها إطار لكل تمرير', async () => {
+    const { bindCollapsingHero } = await import('./collapse-hero.js');
+    const { g, saved, node, on, flush } = setup();
+    try {
+      let active = true, reads = 0, requests = 0;
+      const hero = node('none'), raf = g.requestAnimationFrame;
+      Object.defineProperty(hero, 'offsetHeight', { get() { reads++; return 450; } });
+      g.requestAnimationFrame = (fn) => { requests++; return raf(fn); };
+      const off = bindCollapsingHero({ hero, bar: node('none', 50), active: () => active });
+      active = false;
+      const start = reads;
+      on.resize(); on.scroll(); flush();
+      expect([reads, requests]).toEqual([start, 0]);
+      active = true;
+      on.scroll(); flush();
+      expect(reads).toBeGreaterThan(start);
+      off();
+    } finally { Object.assign(g, saved); }
+  });
   it('يعرف WebView من علامته، وتطبيق أندرويد الأصلي، ولا يعدّ Chrome نفسه منها', async () => {
     const { flingHoldRisk } = await import('./collapse-hero.js');
     expect(flingHoldRisk('Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.8000.10 Mobile Safari/537.36', null)).toBe(true);

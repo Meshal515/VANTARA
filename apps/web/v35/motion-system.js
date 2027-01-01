@@ -199,7 +199,10 @@ export function hold(roots, { dir = 0 } = {}) {
   const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map(), buttons = new Map();
   for (const n of before.keys()) { words.set(n, wordsOf(n)); if (n.localName === 'button') buttons.set(n, [n.disabled, n.disabled ? Number(getComputedStyle(n).opacity) : 1]); }
   for (const n of first) { had.add(n); for (const c of n.querySelectorAll('*')) had.add(c); }
-  for (const a of globalThis.document?.getAnimations?.() ?? []) { const n = a.effect?.target; if (before.has(n) && !a.effect.pseudoElement) faded.set(n, Number(getComputedStyle(n).opacity)); }
+  // عند وصل بطاقة نحتاج حركاتها وحدها. استعلام المستند يحدّث أسلوب الأقسام الأخرى أيضًا.
+  const scope = typeof roots === 'function' ? null : roots;
+  const anims = scope?.getAnimations?.({ subtree: true }) ?? globalThis.document?.getAnimations?.() ?? [];
+  for (const a of anims) { const n = a.effect?.target; if (before.has(n) && !a.effect.pseudoElement) faded.set(n, Number(getComputedStyle(n).opacity)); }
 
   return function release() {
     if (!host.isConnected) return;

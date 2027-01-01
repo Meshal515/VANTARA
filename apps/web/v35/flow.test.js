@@ -65,6 +65,36 @@ describe('تقدّم واحد لعملين: لا قفزة في أي لحظة', (
   };
   const finger = (flow, tick, side, from, to, base) => { for (let i = 0; i <= 20; i += 1) { flow.pose((base + side + 5) % 5, side, from + (to - from) * (i / 20)); tick(); } };
 
+  it('إلغاء WebView للحركة لا يترك عنوان العمل السابق ولا طبقات معلقة', () => {
+    const { flow, works, look } = banner();
+    flow.go(1, 1);
+    works[0].art.anim.oncancel?.();
+    expect(flow.moving).toBe(false);
+    expect(flow.at).toBe(1);
+    expect(look()).toMatchObject({ art0: { o: 0 }, copy0: { o: 0 }, art1: { o: 1 }, copy1: { o: 1 } });
+    expect(works[1].art.anim).toBeNull();
+  });
+
+  it('اللمسة قبل أول إطار لا تقفز إلى نهاية الحركة', () => {
+    const { flow, works, look } = banner();
+    flow.go(1, 1);
+    works[0].art.anim.effect.getComputedTiming = () => ({ progress: null });
+    flow.take();
+    expect(look().copy0.o).toBe(1);
+    expect(look().art1.o).toBe(0);
+  });
+  it('السحب المستمر يحرّك الطبقات نفسها دون بناء خطة جديدة لكل عينة', () => {
+    const n = node('title');
+    const layers = vi.fn(() => [{ node: n, at: (t) => ({ x: t * 100 }) }]);
+    const flow = createFlow({ layers });
+    flow.set(0);
+    for (let i = 1; i <= 30; i++) flow.pose(1, 1, i / 100);
+    expect(n.seen().x).toBe(30);
+    expect(layers).toHaveBeenCalledOnce();
+    flow.pose(2, -1, 0.1);
+    expect(layers).toHaveBeenCalledTimes(2);
+  });
+
   it('سحب ثم رفع: القديم لا يرجع كاملًا لحظة الرفع، والكلام يكمل من مكانه', () => {
     const { flow, look } = banner(), w = watcher(look);
     finger(flow, w.tick, 1, 0, 0.45, 0);

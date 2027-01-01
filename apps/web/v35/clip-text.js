@@ -62,16 +62,29 @@ function measure(el) {
 
 /** يقص مجموعة معًا: كل القراءات ثم كل الكتابات. */
 export function clipAll(list) {
-  const jobs = [];
+  const pending = [], restore = [];
   for (const el of list) {
     const was = whole.get(el);
-    // النص تغيّر من صاحبه: المحفوظ قديم. والعرض تغيّر: يُقاس من النص الكامل
-    if (was && was.node.isConnected && was.node.nodeValue === was.cut) { if (was.width === Math.round(el.getBoundingClientRect().width)) continue; was.node.nodeValue = was.text; }
-    const job = measure(el);
-    if (job) jobs.push([el, job]); else { if (was && el.title === was.text) el.removeAttribute('title'); whole.delete(el); }
+    if (was && was.node.isConnected && was.node.nodeValue === was.cut) {
+      if (was.width === Math.round(el.getBoundingClientRect().width)) continue;
+      restore.push(was);
+    }
+    pending.push(el);
   }
-  for (const [el, job] of jobs) { whole.set(el, job); job.node.nodeValue = job.cut; el.title = job.text; }
-  return jobs.length;
+  // استرجاع النصوص على دفعة قبل أي قياس جديد، وإلا فرض كل عنوان تخطيطًا منفصلًا.
+  for (const was of restore) was.node.nodeValue = was.text;
+  const jobs = pending.map(measure);
+  let count = 0;
+  pending.forEach((el, i) => {
+    const job = jobs[i];
+    if (job) { whole.set(el, job); job.node.nodeValue = job.cut; el.title = job.text; count++; }
+    else {
+      const was = whole.get(el);
+      if (was && el.title === was.text) el.removeAttribute('title');
+      whole.delete(el);
+    }
+  });
+  return count;
 }
 
 /** يركّبه على جذر التطبيق: ما يُضاف ويقترب من الشاشة، ومع تغيّر العرض ووصول الخط. */

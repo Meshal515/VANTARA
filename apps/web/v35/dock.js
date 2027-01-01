@@ -238,7 +238,8 @@ const SAMPLES = 7;
  * فالساعة تسبق الظاهر.
  */
 function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = cssEase.out, done, samples = SAMPLES }) {
-  const els = [...frameAt(e0).keys()];
+  const initial = frameAt(e0);
+  const els = [...initial.keys()];
   const waapi = els.length > 0 && els.every((el) => typeof el.animate === 'function');
   const t0 = clockNow();
   let live = true, anims = [], fallback = null, guard = null;
@@ -266,7 +267,7 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
   if (duration <= 0) {
     finish();
   } else if (waapi) {
-    const frames = Array.from({ length: samples }, (_, i) => frameAt(e0 + ((e1 - e0) * i) / (samples - 1)));
+    const frames = Array.from({ length: samples }, (_, i) => i ? frameAt(e0 + ((e1 - e0) * i) / (samples - 1)) : initial);
     for (const el of els) {
       const keys = frames.map((f, i) => ({ ...f.get(el), offset: i / (samples - 1) }));
       const same = keys.every((k) => Object.keys(k).every((p) => p === 'offset' || k[p] === keys[0][p]));
@@ -427,6 +428,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     savedScroll = scrollY;
     scrolls[section] = scrollY;
     // نازل: ترويسته فوق الشاشة لا عليها، فلا تظهر حين تعود الصفحة لأعلاها
+    depths[section] = scrollY > 0 ? readDepth(views[section]) : null;
     headerFrom = scrollY > 8 ? 0 : 1;
     // وما لم تظهر لا تُلمس: زر القائمة تحت الإصبع ولا يُرى
     if (header) { header.style.opacity = String(headerFrom); header.inert = !headerFrom; }
@@ -434,7 +436,6 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     host.style.setProperty('--layer-top', `${top}px`);
     host.classList.add('layering');
     offsets = {};
-    depths[section] = scrollY > 0 ? readDepth(views[section]) : null;
     if (scrollY > 0) {
       hold(section);
       globalThis.scrollTo?.({ top: 0, behavior: 'instant' });
@@ -457,11 +458,14 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
 
   const settle = () => {
     const shown = settledSection(cover);
+    // كتابة scrollTop بعد كل تعديل للأسلوب تفرض تخطيطًا كاملًا لكل قسم، حتى القسم النائم.
+    for (const id of Object.keys(cover)) {
+      if ((id === section ? savedScroll : scrolls[id]) > 0) views[id].scrollTop = 0;
+    }
     for (const [id, v] of Object.entries(views)) {
       v.hidden = id !== shown;
       v.classList.remove('layer-standby');
       v.removeAttribute('aria-hidden'); // النائم يخفيه content-visibility عن شجرة الوصول
-      v.scrollTop = 0;
       v.style.transform = '';
       v.style.zIndex = '';
       v.style.opacity = '';
@@ -518,7 +522,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     if (to !== section) {
       // القسم يدخل بموضع قارئه من أول إطار، ضغطًا كان أو سحبًا (السحب كان يدخله من أعلاه ثم يقفز عند نهايته)
       mount(to, scrolls[to]);
-      if (scrolls[to] != null) viewOf(to).scrollTop = scrolls[to];
+      if (scrolls[to] > 0) viewOf(to).scrollTop = scrolls[to];
     }
     order();
     start = { ...cover };
@@ -561,8 +565,9 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       if (cover || standby) return;
       heal();
       standby = true;
+      const top = topOf(views[section]);
       host.classList.add('layer-ready');
-      host.style.setProperty('--layer-top', `${topOf(views[section])}px`);
+      host.style.setProperty('--layer-top', `${top}px`);
       // تبقى hidden في نظر بقية الكود (البانر لا يدور، والتحميل لا يظن أنها ظاهرة)؛ CSS يخطّطها
       for (const [id, v] of Object.entries(views)) {
         if (id === section) continue;
@@ -586,9 +591,12 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
         const previous = { style: outgoing.getAttribute('style'), home: outgoing.getAttribute('data-home'), scroll: outgoing.scrollTop };
         const css = globalThis.getComputedStyle?.(outgoing);
         if (css) {
-          for (const name of css) if (name.startsWith('--')) outgoing.style.setProperty(name, css.getPropertyValue(name));
+          // getComputedStyle حيّ. قراءة متغيّر بعد كتابة سابقه تفرض إعادة حساب الصفحة لكل لون.
+          const palette = [];
+          for (const name of css) if (name.startsWith('--')) palette.push([name, css.getPropertyValue(name)]);
           const color = css.backgroundColor === 'rgba(0, 0, 0, 0)'
             ? globalThis.getComputedStyle(outgoing.closest('.app')).backgroundColor : css.backgroundColor;
+          for (const [name, value] of palette) outgoing.style.setProperty(name, value);
           outgoing.style.backgroundColor = color;
         }
         outgoing.dataset.home = section; // its content keeps the old section identity

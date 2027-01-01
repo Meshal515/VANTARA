@@ -95,6 +95,28 @@ describe('one page transition: the old page never moves and fades under a veil w
   // بُدّل عن قصد (31 ديسمبر 2026، مقطع المالك من جواله: «في شيء يضغط على الدخول السلس»): كان كل شيء ينتظر البناء ثم يبدأ معًا، فيقع
   // البناء كله بين الإصبع وأول إطار (300 إلى 540ms). الستار يبدأ الآن مع اللمسة، والجديدة وحدها تنتظر أن تُبنى وتُرسم.
   // وبُدّل ثانية (1 يناير 2027): يقف عند خُمس العتمة حتى تحضر الجديدة، فلا تدخل من شاشة سوداء مهما تأخر بناؤها
+  it('يفتح بعد إطارين متتاليين في وقتهما ولا يترك مؤقت انتظار عند الرجوع السريع', async () => {
+    vi.useFakeTimers();
+    try {
+      const tick = frame(), p = paused();
+      pageIn(p, { doc: doc() });
+      await tick(1); await tick(10); await tick(19);
+      expect(p.anims[0].play).toHaveBeenCalledOnce();
+      finishPageMotion();
+      pageIn(paused(), { doc: doc() });
+      await tick(30);
+      finishPageMotion();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it('المغادرة من أعلى الصفحة لا تفرض تخطيطًا بكتابة موضع التمرير نفسه', () => {
+    const p = page({ top: 0, left: 0, width: 390, height: 2000 }), writes = [];
+    Object.defineProperty(p, 'scrollTop', { get: () => 0, set: (y) => writes.push(y) });
+    pageOut(p, { doc: doc() });
+    finishPageMotion();
+    expect(writes).toEqual([]);
+  });
+
   it('while the new page is being built the old one only dims by a fifth, and never moves; the new page starts once the screen is quiet, and the veil completes in that same frame', async () => {
     const tick = frame(), a = paused(), b = paused(), gate = readyGate(5000);
     pageOut(a, { gate: gate.promise, doc: doc() }); pageIn(b, { gate: gate.promise, doc: doc() });
@@ -515,4 +537,23 @@ describe('no page is rebuilt while it moves (afterMotion)', () => {
     expect(motionActive(leaving)).toBe(true);
     finishPageMotion();
   });
+});
+
+it('تُقرأ حالة حركات الصفحة المغادرة دفعة واحدة قبل استئنافها وإخفائها', () => {
+  const p = page(), events = [];
+  p.getAnimations = () => [1, 2].map((id) => {
+    let paused = false;
+    return {
+      effect: { target: { isConnected: true } },
+      get playState() {
+        if (paused) events.push(p.classes.has('page-out') ? 'read' : 'hidden');
+        return paused ? 'paused' : 'running';
+      },
+      pause() { paused = true; },
+      play() { events.push(id); },
+    };
+  });
+  pageOut(p, { doc: doc() });
+  finishPageMotion();
+  expect(events).toEqual(['read', 'read', 1, 2]);
 });

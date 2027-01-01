@@ -375,6 +375,6 @@ export function createDiscoverWorld(ctx) {
     pick: (w) => pick.open(w ?? world, { now: true }),
     open,
     state: () => ({ world }),
-    destroy() { offDepth?.(); browse.destroy(); summit.destroy(); },
+    destroy() { offDepth?.(); scene.destroy(); browse.destroy(); summit.destroy(); },
   };
 }

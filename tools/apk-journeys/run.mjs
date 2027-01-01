@@ -741,6 +741,18 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
   if (seen.next.shots !== 1 || seen.next.texts !== 1 || !seen.next.rest || seen.next.opened) fail('بقي أثر بعد الحركة');
   if (seen.next.layers > 3) fail('طبقات أكثر من العمل وجاريه');
+  if (seen.start.phone && (seen.start.film || seen.next.film)) fail('صور شريط الكمبيوتر حُمّلت على الجوال');
+  if (seen.start.label !== 'شاهد' || seen.next.label !== 'اقرأ') fail('زر العمل غير ظاهر أو لا يطابق الصورة');
+  // قلبتان قبل نهاية الحركة الأولى. يجب أن يطابق آخر اختيار الصورة والاسم والزر معًا.
+  await page.evaluate(() => {
+    const host = document.querySelector('#discoverStage .dw-scene');
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  });
+  await new Promise((r) => setTimeout(r, 1000));
+  seen.interrupted = await page.evaluate(readDiscover);
+  const last = seen.interrupted;
+  if (!last.rest || last.on !== 'manga:2' || !last.book || !last.drawn || last.label !== 'اقرأ' || last.shots !== 1 || last.texts !== 1 || last.layers > 3) fail('بعد المقاطعة بقيت صورة أو أزرار عمل آخر');
   await page.evaluate(closeDiscover);
   return seen;
 });

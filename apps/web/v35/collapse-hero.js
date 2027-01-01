@@ -67,7 +67,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     cachedBarHeight = bar?.offsetHeight ?? 0;
     cachedVh = globalThis.innerHeight || window.innerHeight || 800;
   };
-  let queued = false;
+  let queued = false, disposed = false;
   let last = null;
   const still = reduced();
   // عنصر يحرّكه CSS بخط زمني للتمرير (anime.css/cinema.css) لا يُكتب عليه transform: الكتابة
@@ -90,7 +90,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   let idle = null;
   const frame = () => {
     queued = false;
-    if (!active() || !hero.isConnected) return;
+    if (disposed || !hero.isConnected || !active()) return;
     if (cachedHeroHeight <= 0) measure();
     const y = window.scrollY;
     const next = Math.max(1, cachedHeroHeight - cachedBarHeight);
@@ -99,7 +99,9 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     span = next;
     const p = collapseProgress(y, cachedHeroHeight, cachedBarHeight);
     // CSS يثبت عند نهاية المدى، فالمسار حين يتسلّم منه يثبت مثله
-    const f = heroFrame(handed ? Math.min(y, span) : y, p, { still });
+    // عندما يملك CSS العمق كله، لا نركّب سلاسل التحويل من جديد مع كل بكسل.
+    const native = !handed && (!bg || cssBg) && (!head || cssHead) && cssLayers.length === layers.length;
+    const f = heroFrame(handed ? Math.min(y, span) : y, p, { still: still || native });
     if (bg && f.bg && (!cssBg || handed)) bg.style.transform = f.bg;
     if (head && (!cssHead || handed)) {
       if (f.head) head.style.transform = f.head;
@@ -142,11 +144,14 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   const onScroll = () => {
     if (touching) moved = true;
     if (handed) settle(180);
-    if (queued) return;
+    if (queued || disposed || !hero.isConnected || !active()) return;
+    if (!bar && !handed && cachedHeroHeight > 0 && (!bg || cssBg) && (!head || cssHead) && cssLayers.length === layers.length) return;
     queued = true;
     requestAnimationFrame(frame);
   };
   const onResize = () => {
+    // كثير من إشعارات الحجم تخصّ صفحة ثُبّتت للتو خلف صفحة أخرى.
+    if (disposed || !hero.isConnected || !active()) { cachedHeroHeight = 0; return; }
     measure();
     if (!queued) { queued = true; requestAnimationFrame(frame); }
   };
@@ -197,9 +202,9 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     window.addEventListener('touchcancel', onTouchEnd, touch);
     window.addEventListener('scrollend', handBack, touch);
   }
-  measure();
   frame();
   return () => {
+    disposed = true;
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onResize);
     ro?.disconnect?.();
