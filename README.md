@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/brand/logo/vantara-F-black/vantara-F-black-icon.svg" width="116" alt="شعار فانتارا">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/vantara-wordmark.svg">
   <img src="docs/brand/logo/vantara-wordmark-black.svg" width="300" alt="VANTARA — فانتارا">
