@@ -1680,7 +1680,9 @@ await journey('الخاص المشفّر (1 يناير): رسالة بالإصب
   const page = await appPage(device, PKG, 60_000);
   const steps = {}, fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), look = () => page.evaluate(readSealed);
-  const tap = async (at, v) => { await device.shell(`input tap ${Math.round(at.x * v.dpr)} ${Math.round((at.y + v.inset) * v.dpr)}`); await wait(1300); };
+  // شريط الحالة يُقاس قبل لوحة المفاتيح: بعدها يشمل ارتفاعها، فتقع اللمسة تحت الزر (كما في رحلة الأصدقاء)
+  let inset = null;
+  const tap = async (at, v) => { inset ??= v.inset; await device.shell(`input tap ${Math.round(at.x * v.dpr)} ${Math.round((at.y + inset) * v.dpr)}`); await wait(1300); };
   const type = async (at, v, text) => { await tap(at, v); await device.shell(`input text ${text}`); await wait(900); };
   const until = async (ok, ms = 20_000) => { const end = Date.now() + ms; let v = await look(); while (!ok(v) && Date.now() < end) { await wait(300); v = await look(); } return v; };
   try {
