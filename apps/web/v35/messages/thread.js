@@ -48,7 +48,9 @@ export function foldRooms(rows, isOver) {
 }
 
 /** سطر الحدث: لك بصيغة المخاطب، ولغيرك بالاسم ثم ما حدث (بلا تذكير ولا تأنيث لا نعرفه). */
-export const systemText = (m, me, nameOf) => (m.event === 'locked' ? `${countLabel(m.count, 'message')} قبل هذا الجهاز` : m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
+/** رسائل جهاز لم يُفتح بعد: سطر واحد بعددها. */
+const lockedText = (m) => (m.count === 1 ? 'رسالة واحدة لم تُفتح على هذا الجهاز' : `${countLabel(m.count, 'message')} لم تُفتح على هذا الجهاز`);
+export const systemText = (m, me, nameOf) => (m.event === 'locked' ? { locked: lockedText(m) } : m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
 
 /** آخر رسالة قرأها كل شخص: معرّف الرسالة ← أصحابها. صاحب الرسالة قارئها. */
 export function readMarks(messages, readersOf, me) {

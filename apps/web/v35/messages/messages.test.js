@@ -142,3 +142,9 @@ describe('المحادثة', () => {
     expect(summary({ type: 'image', media: { gif: true } })).toMatchObject({ text: 'صورة متحركة' });
   });
 });
+
+it('جهاز لم تُفتح عليه الرسائل: سطر واحد بعددها، لا فقاعة مقفلة لكل رسالة', async () => {
+  const { systemText } = await import('./thread.js');
+  const say = (count) => systemText({ type: 'system', event: 'locked', count }, 'me', String);
+  expect([say(1), say(7)]).toEqual(['رسالة واحدة لم تُفتح على هذا الجهاز', '7 رسائل لم تُفتح على هذا الجهاز']);
+});
