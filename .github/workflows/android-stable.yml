@@ -264,6 +264,7 @@ jobs:
           # Stage assets in a draft; a retry recovers a partially uploaded release.
           # GITHUB_TOKEN publication does not emit release:published to other workflows.
           # The Windows companion consumes this workflow's successful workflow_run.
+          { echo '## الجديد'; echo; jq -r '.changelog[] | "- " + .' dist/vantara-update.json; echo; echo 'ثبّت فوق نسختك الحالية ولا تحذفها: الحذف يمسح ما على جهازك.'; } > "$RUNNER_TEMP/release-notes.md"
           # المسودة لا تنشئ git tag قبل نشرها؛ ثبّته أولًا على نفس النسخة المختبرة.
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > "$RUNNER_TEMP/stable-tag.json"; then
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
@@ -273,7 +274,7 @@ jobs:
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > "$RUNNER_TEMP/release-state.json"; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" \
               --title "VANTARA $VERSION_NAME" --draft \
-              --notes "النسخة المستقرة من main. التطبيق يجدها وحده من «يوجد تحديث جديد»."
+              --notes-file "$RUNNER_TEMP/release-notes.md"
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > "$RUNNER_TEMP/release-state.json"
           fi
           target=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')

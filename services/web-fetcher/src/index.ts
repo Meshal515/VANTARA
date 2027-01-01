@@ -58,7 +58,7 @@ export const USER_AGENT =
  * هوية التطبيق الصريحة لمن يطلبها: واجهة MangaDex الرسمية وخوادم صورها ترد على هوية متصفح بتحويل لصفحة فحص
  * الآليين («إن لم تكن متصفحًا فلا ترسل هوية متصفح»)، فكانت MangaDex ميتة في الويب وويندوز. بهوية صريحة تجيب.
  */
-export const APP_AGENT = 'VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)';
+export const APP_AGENT = 'VANTARA/1.0 (+https://github.com/vu1a/VANTARA)';
 export const wantsAppAgent = (host: string): boolean =>
   /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host);
 

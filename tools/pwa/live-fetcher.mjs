@@ -11,7 +11,7 @@ const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, 
 // كما يفعل جالب الويب وويندوز: MangaDex يرفض هوية المتصفح من غير متصفح
 const agentFor = (url) => {
   const host = (() => { try { return new URL(String(url)).hostname; } catch { return ''; } })();
-  return /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host) ? 'VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)' : UA;
+  return /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host) ? 'VANTARA/1.0 (+https://github.com/vu1a/VANTARA)' : UA;
 };
 
 /** ترويسات المصدر التي يحتاجها محرك (Videa: مفتاح فك XML). نفس قائمة الجالب. */

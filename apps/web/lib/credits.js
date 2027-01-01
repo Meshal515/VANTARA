@@ -6,7 +6,7 @@
  */
 const L = Object.freeze({ apache: 'Apache-2.0', mit: 'MIT', gpl: 'GPL-3.0', mpl: 'MPL-2.0', bsd: 'BSD-3-Clause', ofl: 'OFL-1.1' });
 
-export const SOURCE_URL = 'https://github.com/Meshal515/VANTARA';
+export const SOURCE_URL = 'https://github.com/vu1a/VANTARA';
 /** أهم ما في الصفحة (المالك، 31 ديسمبر 2026: «أهم شيء وضّح أننا لا نرتبط بها ولا نحظى بتأييدها»): أول جملة وحدها، وتُعاد فوق الخدمات. */
 export const INDEPENDENT = 'لا ترتبط فانتارا بأي خدمة أو مشروع مذكور هنا، ولا تحظى بتأييده.';
 export const INTRO = 'كل ما ليس من فانتارا مذكور باسم صاحبه ورخصته. والأعمال وأغلفتها حقوق أصحابها، وتُعرض للتعريف بها.';

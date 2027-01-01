@@ -1018,7 +1018,7 @@ await journey('الرئيسية تحت البنر (30 ديسمبر): أزرار 
 await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتجهز قبل الضغط، ويعمل في مكان بطاقته بلمسة واحدة، ويكبر إلى المشغّل من موضعه ويرجع إليها، وبلا مصدر تقول ذلك', async () => {
   const page = await appPage(device, PKG, 60_000);
   const sha = process.env.GITHUB_SHA ?? 'main';
-  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${sha}/android/app/src/androidTest/assets/addon-torrent-proof.mp4`;
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'vu1a/VANTARA'}/${sha}/android/app/src/androidTest/assets/addon-torrent-proof.mp4`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const steps = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
@@ -1079,7 +1079,7 @@ await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتج
 
 await journey('«المشاهدة» (31 ديسمبر): ترتيب اللغات في الإعدادات هو ما يعمل في المشغّل من ملف أوله روسي، والاختيار من داخله يُحفظ للعمل وحده، والقفزة والحلقة التالية كما ضُبطتا', async () => {
   const page = await appPage(device, PKG, 60_000);
-  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'vu1a/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
   const screen = async () => { await device.shell('rm -f /sdcard/tune.xml; uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };

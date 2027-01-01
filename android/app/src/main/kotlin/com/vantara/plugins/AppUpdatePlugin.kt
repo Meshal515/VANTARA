@@ -449,7 +449,7 @@ class AppUpdatePlugin : Plugin() {
 
 /** مصدر التحديث واسم مجلد الحزمة: قاعدة واحدة يفحصها اختبار force-update.test.js نصًا. */
 internal object UpdateSources {
-    private val TRUSTED = Regex("^https://github\\.com/meshal515/vantara/releases/(download|latest/download)/[^?#\\s]+$", RegexOption.IGNORE_CASE)
+    private val TRUSTED = Regex("^https://github\\.com/(?:vu1a|meshal515)/vantara/releases/(download|latest/download)/[^?#\\s]+$", RegexOption.IGNORE_CASE)
     private val VERSION = Regex("^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
 
     fun trusted(url: String?): Boolean = url != null && TRUSTED.matches(url) && !url.contains("..")

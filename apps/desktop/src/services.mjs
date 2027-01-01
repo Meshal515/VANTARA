@@ -561,7 +561,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       // MangaDex (واجهتها وخوادم صورها) ترفض هوية تشبه المتصفح وتقبل هوية التطبيق الصريحة؛ غيرها هوية متصفح حقيقي
       const host=new URL(request.url).hostname;
       const appAgent=/^(?:api|uploads)\.mangadex\.org$/i.test(host)||/\.mangadex\.network$/i.test(host);
-      request.headers={accept:json?'application/json, application/*+json;q=0.9, */*;q=0.8':'*/*','user-agent':appAgent?'VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)':sourceUserAgent,...request.headers};
+      request.headers={accept:json?'application/json, application/*+json;q=0.9, */*;q=0.8':'*/*','user-agent':appAgent?'VANTARA/1.0 (+https://github.com/vu1a/VANTARA)':sourceUserAgent,...request.headers};
       // مضيف طلب تحققًا قبل قليل: الطلب من جلسة المتصفح المخفي مباشرة (كوكي التحقق فيها، وطلب Node سيُرد مجددًا)
       const original={url:request.url,method:request.method,headers:{...request.headers},body:request.body,binary:request.binary,limit,timeout};
       const viaBrowser=()=>{browserHosts.set(host,Date.now()+BROWSER_HOST_MS);return browserFetch(original);};

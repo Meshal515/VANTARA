@@ -8,7 +8,8 @@
  *
  * `minimumSupportedVersionCode` من `tools/update-policy.json`: أي APK أقدم
  * منه يرى «تحديث مطلوب» ولا يكمل حتى يثبّت. الافتراضي صفر: كل تحديث اختياري.
- * `changelog` عناوين طلبات الدمج منذ الإصدار السابق.
+ * `changelog` «ما الجديد» المكتوب للناس (أول إصدار في `apps/web/lib/release.js`) إن كان جديدًا على هذا الإصدار، وإلا عناوين
+ * التعديلات منذ الإصدار السابق. كانت النافذة في 260 تعرض رسائل المطورين.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -35,6 +36,14 @@ export function changelogFrom(log) {
     .slice(0, 8);
 }
 
+/** سطور «ما الجديد» لهذا الإصدار، أو null إن عُرضت مع الإصدار السابق (نص ملفه عند وسمه). */
+export function notesFor(releases, previousSource = '') {
+  const top = releases?.[0];
+  if (!top || previousSource.includes(`version: '${top.version}', date:`)) return null;
+  const lines = top.items.filter((i) => !i.platforms.every((p) => p === 'pwa')).map((i) => (i.title ? `${i.title}: ${i.text}` : i.text)).slice(0, 6);
+  return lines.length ? lines : null;
+}
+
 export function buildManifest({ version, code, native, base, apk, web, changelog, policy }) {
   if (!/^[0-9a-f]{24}$/.test(native)) throw new Error(`bad native fingerprint: ${native}`);
   const versionCode = Number(code);
@@ -42,6 +51,7 @@ export function buildManifest({ version, code, native, base, apk, web, changelog
   if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error('bad stable version');
   if (!Number.isSafeInteger(minimum) || minimum < 0 || minimum > versionCode) throw new Error('bad minimum supported version');
   if (!Array.isArray(changelog) || changelog.some(line => typeof line !== 'string')) throw new Error('bad changelog');
+  // الاسم القديم عمدًا: 260 وما قبلها لا تقبل غيره، وGitHub يحوّله. يُبدَّل حين يحدّث الجميع
   if (base !== `https://github.com/Meshal515/VANTARA/releases/download/stable-${versionCode}`) throw new Error('bad stable release URL');
   for (const file of [apk, web]) if (!statSync(file).isFile() || statSync(file).size < 1) throw new Error('empty release artifact');
   return {
@@ -70,7 +80,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const range = a.since ? [`${a.since}..HEAD`] : ['-1'];
   const log = execFileSync('git', ['log', '--first-parent', '--format=%s%x1f%b%x1e', ...range], { cwd: ROOT }).toString();
   const policy = JSON.parse(readFileSync(resolve(ROOT, 'tools/update-policy.json'), 'utf8'));
-  const manifest = buildManifest({ ...a, changelog: changelogFrom(log), policy });
+  const { RELEASE } = await import('../apps/web/lib/release.js');
+  const shown = a.since ? execFileSync('git', ['show', `${a.since}:apps/web/lib/release.js`], { cwd: ROOT }).toString() : '';
+  const manifest = buildManifest({ ...a, changelog: notesFor(RELEASE.releases, shown) ?? changelogFrom(log), policy });
   writeFileSync(a.out, `${JSON.stringify(manifest, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
 }

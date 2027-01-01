@@ -27,6 +27,10 @@ describe('decideUpdate', () => {
     const out = decideUpdate(manifest(), device());
     expect(out.apk).toBeNull();
     expect(out.web).toMatchObject({ version: '0.0.9', url: 'https://github.com/Meshal515/VANTARA/releases/download/stable-9/VANTARA-web.zip' });
+    // تغيّر اسم الحساب (1 يناير 2027): الخبر من الاسم الجديد وحده، والملف بأيٍّ من الاسمين (بصمته في الخبر)، ولا اسم ثالث
+    const from = (owner) => { const m = manifest(); return decideUpdate({ ...m, web: { ...m.web, url: m.web.url.replace('Meshal515', owner) } }, device()).web; };
+    expect(from('vu1a')?.version).toBe('0.0.9'); for (const other of ['someone', 'vu1a-x', 'Meshal5155']) expect(from(other)).toBeNull();
+    for (const channel of ['stable', 'debug']) expect(manifestForChannel(channel)).toMatch(/^https:\/\/github\.com\/vu1a\/VANTARA\/releases\//);
   });
 
   it('native code changed: the APK, never a web bundle that needs code the phone lacks', () => {

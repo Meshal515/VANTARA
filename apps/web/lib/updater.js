@@ -2,8 +2,13 @@
 
 import { appVersion } from './config.js';
 
-export const MANIFEST_URL = 'https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json';
-export const DEBUG_MANIFEST_URL = 'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/vantara-debug-update.json';
+/**
+ * اسم حساب المستودع تغيّر في 1 يناير 2027. البيان يُقرأ من الاسم الجديد وحده: القديم قد يأخذه غيرنا. والملف يُقبل بالاسمين لأن
+ * بصمته في البيان، والإصدارات تبقى تكتب القديم حتى تحدّث النسخ التي لا تعرف غيره (260 وما قبلها).
+ */
+const OWNERS = ['vu1a', 'Meshal515'];
+export const MANIFEST_URL = 'https://github.com/vu1a/VANTARA/releases/latest/download/vantara-update.json';
+export const DEBUG_MANIFEST_URL = 'https://github.com/vu1a/VANTARA/releases/download/debug-channel/vantara-debug-update.json';
 export const manifestForChannel = (channel) => channel === 'debug' ? DEBUG_MANIFEST_URL : MANIFEST_URL;
 const CHECK_EVERY_MS = 3 * 60 * 60 * 1000;
 const LAST_CHECK_KEY = 'vantara.update.checkedAt';
@@ -51,7 +56,7 @@ export function decideUpdate(manifest, device) {
     const releasePath = device?.channel === 'debug'
       ? 'debug-channel/' + (filename === 'VANTARA-stable.apk' ? 'VANTARA-debug.apk' : filename)
       : 'stable-' + manifest.versionCode + '/' + filename;
-    return entry.url === 'https://github.com/Meshal515/VANTARA/releases/download/' + releasePath;
+    return OWNERS.some((owner) => entry.url === `https://github.com/${owner}/VANTARA/releases/download/${releasePath}`);
   };
   // بناء محلي (debug): لا بصمة، ولا مفتاح رسمي يثبت فوقه تحديث
   if (!/^[a-f0-9]{24}$/.test(device?.native ?? '') || !Number.isSafeInteger(device.versionCode) || device.versionCode < 1) return none;

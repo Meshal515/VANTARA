@@ -43,3 +43,11 @@ test('GITHUB_TOKEN stable publication has a workflow completion trigger and retr
   assert.match(workflow,/del\(\.desktop\)/);
   assert.ok(workflow.indexOf('release-manifest-validation.mjs')<workflow.indexOf('--draft=false --latest'));
 });
+
+test('نافذة التحديث تعرض «ما الجديد» المكتوب للناس، ولا تعيد ما عُرض مع الإصدار السابق', async () => {
+  const { notesFor } = await import('./update-manifest.mjs');
+  const releases = [{ version: '9.1.0', items: [{ platforms: ['shared'], title: 'عنوان', text: 'شرح' }, { platforms: ['pwa'], title: 'للويب', text: 'وحده' }, { platforms: ['apk'], text: 'بلا عنوان' }] }];
+  assert.deepEqual(notesFor(releases, "version: '9.0.0', date: 'x'"), ['عنوان: شرح', 'بلا عنوان']);
+  assert.equal(notesFor(releases, "version: '9.1.0', date: 'x'"), null);
+  assert.equal(notesFor([], ''), null);
+});

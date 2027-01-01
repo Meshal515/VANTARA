@@ -11,9 +11,9 @@
 
 <p dir="ltr">An Arabic-first manga, anime and cinema app for Android and Windows.</p>
 
-<p><a href="https://github.com/Meshal515/VANTARA/releases/latest/download/VANTARA-stable.apk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-android-dark.png"><img src="docs/assets/showcase/get-android-light.png" width="156" align="middle" alt="حمّل لأندرويد"></picture></a> <a href="https://github.com/Meshal515/VANTARA/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-windows-dark.png"><img src="docs/assets/showcase/get-windows-light.png" width="156" align="middle" alt="حمّل لويندوز"></picture></a></p>
+<p><a href="https://github.com/vu1a/VANTARA/releases/latest/download/VANTARA-stable.apk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-android-dark.png"><img src="docs/assets/showcase/get-android-light.png" width="156" align="middle" alt="حمّل لأندرويد"></picture></a> <a href="https://github.com/vu1a/VANTARA/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/get-windows-dark.png"><img src="docs/assets/showcase/get-windows-light.png" width="156" align="middle" alt="حمّل لويندوز"></picture></a></p>
 
-مجاني ومفتوح المصدر · [كل الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md)
+مجاني ومفتوح المصدر · [كل الإصدارات](https://github.com/vu1a/VANTARA/releases) · [التوثيق](docs/README.md)
 
 </div>
 
@@ -23,7 +23,7 @@
 
 تقرأ فيه المانجا وتشاهد الأنمي والأفلام. واجهته عربية من الأصل، ولا تحتاج حسابًا لتبدأ.
 
-> هذه نسخة تجريبية وفيها أخطاء. إن وجدت واحدًا [فاكتب لي](https://github.com/Meshal515/VANTARA/issues).
+> هذه نسخة تجريبية وفيها أخطاء. إن وجدت واحدًا [فاكتب لي](https://github.com/vu1a/VANTARA/issues).
 
 ## هذه الصفحة كانت بالإنجليزية
 
@@ -109,7 +109,7 @@
 
 أكثر ما ينفع المشروع الآن تجربة على جهاز مختلف، وبلاغ فيه رقم النسخة وما حدث.
 
-[دليل المساهمة](CONTRIBUTING.md) · [البلاغات والاقتراحات](https://github.com/Meshal515/VANTARA/issues)
+[دليل المساهمة](CONTRIBUTING.md) · [البلاغات والاقتراحات](https://github.com/vu1a/VANTARA/issues)
 
 ## الاعتمادات
 

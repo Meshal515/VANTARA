@@ -92,8 +92,8 @@ describe('native update plugin trusts only the official releases (AppUpdatePlugi
   it('a download or manifest url must be an asset of the official repository releases', () => {
     expect(kt).toMatch(/takeIf \{ UpdateSources\.trusted\(it\) \}/);
     const trusted = rule('TRUSTED');
-    for (const ok of ['https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json', 'https://github.com/Meshal515/VANTARA/releases/download/stable-240/web.zip', 'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk']) expect(trusted.test(ok), ok).toBe(true);
-    for (const bad of ['https://evil.example/web.zip', 'https://github.com/other/VANTARA/releases/download/x/web.zip', 'https://github.com/Meshal515/VANTARA/raw/main/x.zip', 'http://github.com/Meshal515/VANTARA/releases/download/x/a.zip']) expect(trusted.test(bad), bad).toBe(false);
+    for (const ok of ['https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json', 'https://github.com/Meshal515/VANTARA/releases/download/stable-240/web.zip', 'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk', 'https://github.com/vu1a/VANTARA/releases/latest/download/vantara-update.json', 'https://github.com/vu1a/VANTARA/releases/download/stable-261/VANTARA-stable.apk']) expect(trusted.test(ok), ok).toBe(true);
+    for (const bad of ['https://evil.example/web.zip', 'https://github.com/other/VANTARA/releases/download/x/web.zip', 'https://github.com/vu1ax/VANTARA/releases/download/x/web.zip', 'https://github.com/Meshal515/VANTARA/raw/main/x.zip', 'http://github.com/Meshal515/VANTARA/releases/download/x/a.zip']) expect(trusted.test(bad), bad).toBe(false);
   });
   it('a bundle version is a strict folder name that cannot climb out of web/', () => {
     const version = rule('VERSION');

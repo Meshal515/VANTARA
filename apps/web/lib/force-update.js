@@ -11,7 +11,7 @@
 
 import { APK_ERRORS, activateStaged, canInstall, findUpdate, installApk, stageWeb } from './updater.js';
 
-export const LATEST_RELEASE_URL = 'https://github.com/Meshal515/VANTARA/releases/latest';
+export const LATEST_RELEASE_URL = 'https://github.com/vu1a/VANTARA/releases/latest';
 
 let activeOverlay = null;
 /** رد 426 يفتح الشاشة بلا هدف، ثم يصل فحص التحديث بالهدف الفعلي أو بإصدار أحدث: الزر ينفّذ آخر ما عُرف. */

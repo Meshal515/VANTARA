@@ -12,8 +12,8 @@ const path = require('node:path');
 
 // كل قناة تقبل مثبّتها فقط: Debug لا يثبّت Stable فوقه ولا العكس (مجلد وهوية مختلفان).
 const OFFICIAL_PATHS = {
-  stable: /^\/Meshal515\/VANTARA\/releases\/download\/(?:stable-\d+|windows-v\d+\.\d+\.\d+)\/VANTARA-\d[^/]*-Windows-x64-Setup\.exe$/,
-  debug: /^\/Meshal515\/VANTARA\/releases\/download\/windows-debug-(\d+)\/VANTARA-Debug-\d+\.\d+\.(\d+)-Windows-x64-Setup\.exe$/,
+  stable: /^\/(?:vu1a|Meshal515)\/VANTARA\/releases\/download\/(?:stable-\d+|windows-v\d+\.\d+\.\d+)\/VANTARA-\d[^/]*-Windows-x64-Setup\.exe$/,
+  debug: /^\/(?:vu1a|Meshal515)\/VANTARA\/releases\/download\/windows-debug-(\d+)\/VANTARA-Debug-\d+\.\d+\.(\d+)-Windows-x64-Setup\.exe$/,
 };
 const MAX_SIZE = 1024 * 1024 * 1024;
 /** اتصال بلا أي بايت هذه المدة = انقطع. بلا حد كان زر التحديث يبقى «قيد التنزيل» ويرفض أي محاولة حتى إعادة التشغيل. */

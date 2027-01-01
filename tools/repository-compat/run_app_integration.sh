@@ -9,7 +9,7 @@ adb shell wm size 540x960
 adb shell wm density 240
 adb shell wm size
 adb shell wm density
-# The VANTARA repository is private: raw.githubusercontent.com/Meshal515/VANTARA
+# The VANTARA repository is private: raw.githubusercontent.com/vu1a/VANTARA
 # is NOT a public HTTPS fixture, even when the test job can check out the repo.
 # Use public, independently hosted samples to exercise the real HTTPS transport.
 video_fixture="https://media.w3.org/2010/05/sintel/trailer.mp4"

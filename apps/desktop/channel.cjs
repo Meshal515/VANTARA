@@ -15,11 +15,11 @@ const path = require('node:path');
 const CHANNELS = Object.freeze({
   stable: Object.freeze({
     channel: 'stable', productName: 'VANTARA', appId: 'com.vantara.desktop', title: 'VANTARA · ويندوز',
-    manifestUrl: 'https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json',
+    manifestUrl: 'https://github.com/vu1a/VANTARA/releases/latest/download/vantara-update.json',
   }),
   debug: Object.freeze({
     channel: 'debug', productName: 'VANTARA Debug', appId: 'com.vantara.desktop.debug', title: 'VANTARA Debug · ويندوز',
-    manifestUrl: 'https://github.com/Meshal515/VANTARA/releases/download/windows-debug-channel/desktop-debug.json',
+    manifestUrl: 'https://github.com/vu1a/VANTARA/releases/download/windows-debug-channel/desktop-debug.json',
   }),
 });
 

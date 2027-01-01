@@ -75,9 +75,9 @@ try {
   $result.registryAfterUpdate = $entry.DisplayVersion
   # ── 4) Debug وStable جنبًا إلى جنب ──
   $stableUrl = $null
-  try { $manifest = Invoke-RestMethod 'https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json'; $stableUrl = $manifest.desktop.url }
+  try { $manifest = Invoke-RestMethod 'https://github.com/vu1a/VANTARA/releases/latest/download/vantara-update.json'; $stableUrl = $manifest.desktop.url }
   catch { $result.sideBySide = @{ skipped = "Stable manifest unavailable: $($_.Exception.Message)" } }
-  if ($stableUrl -and $stableUrl -notmatch '^https://github\.com/Meshal515/VANTARA/releases/download/stable-\d+/VANTARA-[\d.]+-Windows-x64-Setup\.exe$') { $result.sideBySide = @{ skipped = "Stable manifest has no official Windows installer: $stableUrl" }; $stableUrl = $null }
+  if ($stableUrl -and $stableUrl -notmatch '^https://github\.com/(?:vu1a|Meshal515)/VANTARA/releases/download/stable-\d+/VANTARA-[\d.]+-Windows-x64-Setup\.exe$') { $result.sideBySide = @{ skipped = "Stable manifest has no official Windows installer: $stableUrl" }; $stableUrl = $null }
   if ($stableUrl) {
     $stableSetup = Join-Path $dl ([IO.Path]::GetFileName($stableUrl))
     Invoke-WebRequest $stableUrl -OutFile $stableSetup

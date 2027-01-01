@@ -37,7 +37,7 @@ class ModelStore(context: Context) {
                 "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79", "rtdetr-v4-s_int8.onnx", 11_120_765),
             // comic-text-detector برأس قناع الحروف وحده (tools/ctd_seg_only.py، سير «ملفات الترجمة»):
             // نفس العقد والأوزان، خرج seg مطابق بتًّا بتًّا، وأسرع ~40% لأن رأسي blk/det لا يُحسبان
-            Spec("ctd", "https://github.com/Meshal515/VANTARA/releases/download/models-ctd-seg-1/comictextdetector-seg.onnx",
+            Spec("ctd", "https://github.com/vu1a/VANTARA/releases/download/models-ctd-seg-1/comictextdetector-seg.onnx",
                 "143f5aedd9d2f1362449852bf5d58718836ff16b87f3681b52ebd0bc7c8464d4", "comictextdetector-seg.onnx", 65_568_440,
                 legacy = Legacy("comictextdetector.onnx", 94_669_756, "1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f")),
             Spec("lama", "$HF/ogkalu/lama-manga-onnx-dynamic/resolve/main/lama-manga-dynamic.onnx",

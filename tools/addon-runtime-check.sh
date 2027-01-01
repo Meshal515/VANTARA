@@ -5,8 +5,8 @@ mkdir -p "$evidence"
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
-adb shell am instrument -w -r -e addonHttpFixtureUrl "https://raw.githubusercontent.com/Meshal515/VANTARA/${GITHUB_SHA:-HEAD}/android/app/src/androidTest/assets/addon-torrent-proof.mp4" \
-  -e addonSubtitleFixtureUrl "https://raw.githubusercontent.com/Meshal515/VANTARA/${GITHUB_SHA:-HEAD}/android/app/src/androidTest/assets/addon-http-proof.vtt" \
+adb shell am instrument -w -r -e addonHttpFixtureUrl "https://raw.githubusercontent.com/vu1a/VANTARA/${GITHUB_SHA:-HEAD}/android/app/src/androidTest/assets/addon-torrent-proof.mp4" \
+  -e addonSubtitleFixtureUrl "https://raw.githubusercontent.com/vu1a/VANTARA/${GITHUB_SHA:-HEAD}/android/app/src/androidTest/assets/addon-http-proof.vtt" \
   -e class com.vantara.addons.torrent.TorrentPlaybackDeviceTest,com.vantara.addons.NativeAddonHttpPlaybackDeviceTest \
   com.vantara.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "$evidence/instrumentation.txt" 2>&1
 adb logcat -d > "$evidence/logcat.txt"

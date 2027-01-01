@@ -9,7 +9,9 @@ import { progressFacts, speedMeter } from '../lib/update-panel.js';
  * (0.3.18)، و0.3.18 أكبر رقميًا من 0.0.215 مع أنها أقدم كودًا. لذلك لا تقبل أي قناة بيان قناة أخرى،
  * ويُرفض كل تحديث رقم بنائه ليس أكبر من المثبت (والعملية الرئيسية تعيد الفحص نفسه قبل التنزيل).
  */
-const RELEASES = 'https://github.com/Meshal515/VANTARA/releases';
+// الحساب غيّر اسمه (1 يناير 2027): البيان من الجديد وحده، والملف يُقبل بالاسمين وبصمته من البيان (lib/updater.js)
+const RELEASES = 'https://github.com/vu1a/VANTARA/releases';
+const OWNERS = ['vu1a', 'Meshal515'];
 export const MANIFEST_URLS = Object.freeze({
   stable: `${RELEASES}/latest/download/vantara-update.json`,
   debug: `${RELEASES}/download/windows-debug-channel/desktop-debug.json`,
@@ -33,7 +35,7 @@ function githubAsset(value, pathname) {
   let url;
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.port || url.search || url.hash || url.username || url.password) return null;
-  return url.pathname === pathname ? url.href : null;
+  return OWNERS.some(owner => url.pathname === `/${owner}/VANTARA/releases/download/${pathname}`) ? url.href : null;
 }
 const validFile = entry => /^[a-f0-9]{64}$/i.test(entry?.sha256 ?? '') && Number.isSafeInteger(entry?.size) && entry.size > 0;
 const notesOf = list => (Array.isArray(list) ? list : []).slice(0, 4).map(String);
@@ -44,7 +46,7 @@ function validatedRelease(manifest, channel = 'stable') {
     const m = manifest;
     if (m?.format !== 3 || m.product !== 'VANTARA' || m.channel !== 'windows-debug' || m.platform !== 'win32-x64' || m.installer !== 'nsis') return null;
     if (!Number.isSafeInteger(m.build) || m.build <= 0 || !/^\d+\.\d+\.\d+$/.test(m.version ?? '') || !m.version.endsWith(`.${m.build}`) || !validFile(m)) return null;
-    const url = githubAsset(m.url, `/Meshal515/VANTARA/releases/download/windows-debug-${m.build}/VANTARA-Debug-${m.version}-Windows-x64-Setup.exe`);
+    const url = githubAsset(m.url, `windows-debug-${m.build}/VANTARA-Debug-${m.version}-Windows-x64-Setup.exe`);
     if (!url) return null;
     return {channel:'debug',version:m.version,build:m.build,url,sha256:m.sha256,size:m.size,notes:notesOf(m.notes),
       sourceSha:/^[0-9a-f]{7,40}$/.test(m.sourceSha ?? '') ? m.sourceSha : null,
@@ -56,7 +58,7 @@ function validatedRelease(manifest, channel = 'stable') {
   if (entry?.platform !== 'win32-x64' || entry.installer !== 'nsis' || !/^\d+\.\d+\.\d+$/.test(entry.version ?? '') || !validFile(entry)) return null;
   if (!Number.isSafeInteger(manifest.versionCode) || manifest.versionCode <= 0) return null;
   const minCode = Number.isSafeInteger(manifest.minimumSupportedVersionCode) && manifest.minimumSupportedVersionCode > 0 ? manifest.minimumSupportedVersionCode : 0;
-  const url = githubAsset(entry.url, `/Meshal515/VANTARA/releases/download/stable-${manifest.versionCode}/VANTARA-${entry.version}-Windows-x64-Setup.exe`);
+  const url = githubAsset(entry.url, `stable-${manifest.versionCode}/VANTARA-${entry.version}-Windows-x64-Setup.exe`);
   if (!url) return null;
   return {channel:'stable',version:entry.version,build:manifest.versionCode,minimumSupportedVersionCode:minCode,url,sha256:entry.sha256,size:entry.size,notes:notesOf(manifest.changelog),sourceSha:null,builtAt:null};
 }

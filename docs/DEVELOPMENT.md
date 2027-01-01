@@ -83,5 +83,5 @@ pnpm test
 - `main` يتصل بسير عمل CI والإصدارات والتوزيع؛ تغيير Markdown في PR لا يعني إصدارًا جديدًا.
 - قد تظهر حزمة Android قبل انتهاء بناء Windows؛ راجع **ملفات الإصدار نفسه** للتأكد.
 - تأكد من أصل الثنائيات وبصمات SHA256 عند توزيع حزم Windows/APK.
-- الشرح المعتمد لمسار التحديث: [UNIFIED_UPDATES](UNIFIED_UPDATES.md)، والتاريخ الفعلي: [GitHub Releases](https://github.com/Meshal515/VANTARA/releases).
+- الشرح المعتمد لمسار التحديث: [UNIFIED_UPDATES](UNIFIED_UPDATES.md)، والتاريخ الفعلي: [GitHub Releases](https://github.com/vu1a/VANTARA/releases).
 - خادم المحتوى الذاتي وخدمة الترجمة بـPython أُرشفا: [ARCHIVED_SERVICES](ARCHIVED_SERVICES.md).

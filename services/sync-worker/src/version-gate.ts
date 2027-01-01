@@ -29,13 +29,13 @@ export type VersionGateEnv = Pick<
 
 export const UPDATE_URLS: Readonly<Record<VersionChannel, Readonly<Record<VersionPlatform, string>>>> = {
   stable: {
-    android: 'https://github.com/Meshal515/VANTARA/releases/latest',
-    windows: 'https://github.com/Meshal515/VANTARA/releases/latest',
+    android: 'https://github.com/vu1a/VANTARA/releases/latest',
+    windows: 'https://github.com/vu1a/VANTARA/releases/latest',
     web: 'https://vantara-bcf.pages.dev',
   },
   debug: {
-    android: 'https://github.com/Meshal515/VANTARA/releases/tag/debug-channel',
-    windows: 'https://github.com/Meshal515/VANTARA/releases/tag/windows-debug-channel',
+    android: 'https://github.com/vu1a/VANTARA/releases/tag/debug-channel',
+    windows: 'https://github.com/vu1a/VANTARA/releases/tag/windows-debug-channel',
     web: 'https://web-debug.vantara-bcf.pages.dev',
   },
 };

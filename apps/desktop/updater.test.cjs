@@ -16,7 +16,10 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vantara-update-'));
 
 test('only the official published installer is accepted', () => {
   assert.equal(validUpdate(update).url, url);
-  for (const bad of [url.replace('github.com', 'evil.com'), url + '?x=1', url.replace('Meshal515', 'other'), url.replace('Setup.exe', 'Setup.msi'), 'http://github.com/Meshal515/VANTARA/releases/download/windows-v0.2.5/VANTARA-0.2.5-Windows-x64-Setup.exe'])
+  // الحساب غيّر اسمه (1 يناير 2027): الملف يُقبل بالاسمين، والبصمة من بيان الاسم الجديد
+  assert.equal(validUpdate({ ...update, url: url.replace('Meshal515', 'vu1a') }).url, url.replace('Meshal515', 'vu1a'));
+  for (const { manifestUrl } of Object.values(require('./channel.cjs').CHANNELS ?? {})) assert.match(manifestUrl, /^https:\/\/github\.com\/vu1a\/VANTARA\//);
+  for (const bad of [url.replace('github.com', 'evil.com'), url + '?x=1', url.replace('Meshal515', 'other'), url.replace('Meshal515', 'vu1a-x'), url.replace('Setup.exe', 'Setup.msi'), 'http://github.com/Meshal515/VANTARA/releases/download/windows-v0.2.5/VANTARA-0.2.5-Windows-x64-Setup.exe'])
     assert.throws(() => validUpdate({ ...update, url: bad }));
   assert.throws(() => validUpdate({ ...update, sha256: 'x' }));
   assert.throws(() => validUpdate({ ...update, size: 0 }));

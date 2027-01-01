@@ -71,6 +71,13 @@ export const RELEASE = Object.freeze({
 
   releases: Object.freeze([
     {
+      version: '0.4.1', date: '2027-01-01',
+      items: [
+        { kind: 'new', platforms: ['shared'], icon: 'refresh', title: 'فيه تحديث', text: 'علامة «!» على الإعدادات حين ينزل جديد، وتجده أول الإشعارات. بلا نافذة تقاطعك' },
+        { kind: 'improve', platforms: ['shared'], icon: 'server', title: 'مصدر التحديثات', text: 'انتقل المشروع إلى حساب vu1a في GitHub. تحديثك من داخل التطبيق كما هو' },
+      ],
+    },
+    {
       version: '0.4.0', date: '2027-01-01',
       items: [
         { kind: 'new', platforms: ['apk'], icon: 'translate', title: 'ترجمة المانجا', text: 'صفحة الفصل تصير عربية في مكانها. شغّلها من الإعدادات، ثم «القراءة»، وضع مفتاحك' },

@@ -351,7 +351,7 @@ var VANTARA_WEB_ORIGINS = ["https://vantara-bcf.pages.dev", "https://localhost",
 var PASSED_HEADERS = ["x-videa-xs"];
 var ALLOW = allow_default;
 var USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36";
-var APP_AGENT = "VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)";
+var APP_AGENT = "VANTARA/1.0 (+https://github.com/vu1a/VANTARA)";
 var wantsAppAgent = (host) => /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host);
 var UPSTREAM_TIMEOUT_MS = 25e3;
 var UPSTREAM_TOTAL_MS = 45e3;

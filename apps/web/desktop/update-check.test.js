@@ -68,7 +68,10 @@ test('Debug reads only its own channel, requires a strictly newer build, and rej
   let asked=null;
   const bridge={...installed,requestResource:async({url})=>{asked=url;return {status:200,text:JSON.stringify(debugRelease(13))};}};
   assert.equal((await checkDesktopUpdate(bridge))?.version,'0.4.13');
-  assert.match(asked,/windows-debug-channel\/desktop-debug\.json$/);
+  assert.match(asked,/^https:\/\/github\.com\/vu1a\/VANTARA\/.*windows-debug-channel\/desktop-debug\.json$/);
+  const moved=(r,owner)=>({...r,url:r.url.replace('Meshal515',owner)});
+  assert.equal(desktopUpdateFromManifest(moved(debugRelease(13),'vu1a'),installed)?.build,13);
+  assert.equal(desktopUpdateFromManifest(moved(debugRelease(13),'someone'),installed),null);
   await assert.rejects(checkDesktopUpdate({...bridge,requestResource:async()=>({status:200,text:JSON.stringify(release)})}),/Debug/);
   assert.equal(describeInstalled({...installed,sourceSha:'abcdef1234',builtAt:'2026-11-13T12:00:00Z'}),'VANTARA Debug 0.4.12 · بناء 12 · abcdef1 · 2026-11-13');
 });
