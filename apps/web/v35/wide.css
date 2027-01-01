@@ -747,7 +747,6 @@
   .v35 .drawer :is(.drawer-section > b, .drawer-me > div, .drawer-me > .icon, .drawer-wordmark, .drawer-label, .rail-toggle, .drawer-account-switch) { transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1) 80ms; }
   .v35.rail-collapsed .drawer .drawer-item > span:not(.badge):not(.drawer-room-pic),
   .v35.rail-collapsed .drawer :is(.drawer-section > b, .drawer-me > div, .drawer-me > .icon, .drawer-wordmark, .drawer-label, .rail-toggle, .drawer-account-switch) { transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 120ms; }
-  .v35.rail-moving :is(.drawer-item, .drawer-me, .drawer-brand) { transition: padding 360ms cubic-bezier(0.16, 1, 0.3, 1); }
 }
 
 /* Reference rail: identical order in both layouts, controls pinned below the scroller. */

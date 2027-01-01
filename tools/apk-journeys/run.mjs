@@ -731,6 +731,11 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   await new Promise((r) => setTimeout(r, 1200));
   seen.back = await page.evaluate(readDiscover);
   if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
+  // والإصبع ما زال عليه: الصورة على الشاشة نفسها، لا في الحساب وحده. كانت تنزل خلف خلفية البنر فتسودّ والشفافية المحسوبة 1 (1 يناير 2027)
+  await device.shell(`input motionevent DOWN ${px(at.x)} ${y} && input motionevent MOVE ${px(at.x + 20)} ${y} && input motionevent MOVE ${px(at.x + 40)} ${y}`);
+  seen.lit = await page.evaluate(async (png) => { const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(40, 20), g = c.getContext('2d'); g.drawImage(bmp, bmp.width * 0.2, bmp.height * 0.25, bmp.width * 0.6, bmp.height * 0.12, 0, 0, 40, 20); const d = g.getImageData(0, 0, 40, 20).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += Math.max(d[i], d[i + 1], d[i + 2]); return Math.round(sum / 800); }, (await device.screenshot()).toString('base64'));
+  await device.shell(`input motionevent MOVE ${px(at.x)} ${y} && input motionevent UP ${px(at.x)} ${y}`); await new Promise((r) => setTimeout(r, 900));
+  if (seen.lit < 25) fail('صورة البنر اختفت من الشاشة والإصبع يسحبها');
   // سحبة كاملة: يقلب إلى كتاب المانجا، ولا تبقى طبقة ولا كلام زائد. ثلاث طبقات على الأكثر في الذاكرة: العمل وجاراه (المالك: قطع
   // سوداء من نفاد ذاكرة الرسوم، 31 ديسمبر 2026)
   await page.evaluate(armDiscover);

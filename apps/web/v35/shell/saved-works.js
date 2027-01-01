@@ -138,7 +138,7 @@ export function createSavedWorksSection(ctx) {
     if (!views.length && !local) return false;
     leave(historyCards(ref), () => {
       // كل مراجعه من الحساب أولًا، ثم سجل الجهاز عند قسمه، ثم ترسم الشاشات مرة واحدة: رسم قبل اكتمال الحذف كان يعيد البطاقة
-      const base = local && kindOf(ref)[0], host = /^(anime|cinema):/.test(ref) ? null : ctx.root.querySelector(`.page.active :is(${HISTORY})`);
+      const base = local && kindOf(ref)[0], host = /^(anime|cinema):/.test(ref) ? null : ctx.root?.querySelector(`.page.active :is(${HISTORY})`);
       const drop = () => { for (const v of views) if (v.series_ref !== base) removeView(v.series_ref); if (local) local.side.forget(local.id); ctx.historyChanged(); };
       if (host) weave(host, drop); else drop(); // صفّا الأنمي والسينما يصلان نفسيهما (swapRow)
       ctx.toast('حُذف من آخر المشاهدات');
@@ -149,7 +149,7 @@ export function createSavedWorksSection(ctx) {
   const HISTORY = '[data-history], [data-kind="history"]';
   function historyCards(ref) {
     const key = canonicalRefOf(String(ref)), own = (n) => n.dataset.ref ?? n.dataset.workId ?? workOf(n)?.ref;
-    return [...ctx.root.querySelectorAll(`.page.active :is(${HISTORY})`)].flatMap((box) => [...box.querySelectorAll('[data-ref], [data-work-id], [data-world]')])
+    return [...(ctx.root?.querySelectorAll(`.page.active :is(${HISTORY})`) ?? [])].flatMap((box) => [...box.querySelectorAll('[data-ref], [data-work-id], [data-world]')])
       .filter((n) => own(n) && canonicalRefOf(String(own(n))) === key && !n.parentElement?.closest('[data-ref], [data-work-id], [data-world]'));
   }
 

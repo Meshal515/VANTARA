@@ -12,7 +12,7 @@
  */
 import { DUR, EASE, run } from './motion-system.js';
 
-const PARTS = '.drawer-section svg, .drawer-section b, .drawer-item, .drawer-label, .drawer-me, .rail-toggle, .drawer-account-switch';
+const PARTS = '.rail-logo, .drawer-section svg, .drawer-section b, .drawer-item, .drawer-item > :is(.icon, .drawer-room-pic), .drawer-label, .drawer-me, .drawer-me > :is(img, .avatar-letter), .rail-toggle, .drawer-account-switch';
 /** الشبكات التي ثُبّت عدد أعمدتها، حتى يتغيّر مقاس النافذة أو يرجع الشريط. */
 const locked = new Set();
 const unlock = (grid) => { grid.style.removeProperty('grid-template-columns'); locked.delete(grid); };
@@ -43,10 +43,10 @@ export function moveRail({ root, rail, page, swap }) {
 
   root.classList.add('rail-moving');
   swap();
-  parts.forEach((n, i) => {
-    const now = spot(n), was = before[i];
-    if (!now.seen || !was.seen) return;
-    const dx = was.right - now.right, dy = was.middle - now.middle;
+  // كل القياس قبل أول حركة. والأيقونة داخل بندها تتحرك بما زاد على إزاحته وحده
+  const shifts = new Map(parts.map((n, i) => { const now = spot(n), was = before[i]; return [n, now.seen && was.seen ? [was.right - now.right, was.middle - now.middle] : [0, 0]]; }));
+  parts.forEach((n) => {
+    const own = shifts.get(n), base = shifts.get(n.parentElement) ?? [0, 0], dx = own[0] - base[0], dy = own[1] - base[1];
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
     // `translate` لا `transform`: أيقونات الأقسام غير المختارة مصغّرة، والإزاحة داخل التصغير تنقص خُمسها
     run(n, [{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], { duration: DUR.enter, easing: EASE.enter });

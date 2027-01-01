@@ -20,7 +20,8 @@ export function createKnownDetails({ fetchDetail, store = createStore({ name: 'v
   /** طلب واحد للعمل مهما سأل عنه: اللمسة، والفتح، ومن ينتظر الجديد. */
   function network(id) {
     if (!asking.has(id)) {
-      const job = Promise.resolve().then(() => fetchDetail(id)).then((data) => { if (data) { note(id, data); void store.set('detail', id, data); } return data; });
+      let sent; try { sent = Promise.resolve(fetchDetail(id)); } catch (error) { sent = Promise.reject(error); }
+      const job = sent.then((data) => { if (data) { note(id, data); void store.set('detail', id, data); } return data; });
       asking.set(id, job);
       const drop = () => asking.delete(id);
       job.then(drop, drop);
