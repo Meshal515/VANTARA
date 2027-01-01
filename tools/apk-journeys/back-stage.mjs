@@ -53,14 +53,18 @@ const click = (page, selector, text = null) => page.evaluate(([s, t]) => {
 
 /**
  * الانتقال الواحد (31 ديسمبر 2026) في كل إطار من الرحلة كلها: صفحة واحدة على الأكثر شبه شفافة، ولا شيء يطير بين صفحتين، والستار
- * لا يبقى بعد الوصول. يُثبَّت مرة بعد تحميل الصفحة، ويُقرأ في آخر الرحلة.
+ * لا يبقى بعد الوصول. ولا لحظة معتمة بين صفحتين (المالك، 1 يناير 2027، بمقطع Nuvio): كانت القديمة تسودّ ثم تظهر الجديدة من السواد، فنزلت الإضاءة
+ * إلى العُشر في كل فتح ورجوع وكل إطار في وقته. `darkest` أقل إضاءة رُئيت: ما يُرى من الصفحتين معًا. يُثبَّت مرة بعد تحميل الصفحة، ويُقرأ في آخر الرحلة.
  */
 export function watchMotion() {
-  const out = window.__motion = { frames: 0, moves: 0, ghosts: 0, flying: 0 };
+  const out = window.__motion = { frames: 0, moves: 0, ghosts: 0, flying: 0, darkest: 1 };
   let was = false;
   (function frame() {
     const half = [...document.querySelectorAll('.page.active, .page.page-out')].filter((n) => { const o = Number(getComputedStyle(n).opacity); return o > 0.02 && o < 0.98; }).length;
-    const now = Boolean(document.querySelector('.page-in, .page-over'));
+    const moving = document.querySelector('.page-in, .page-over'), now = Boolean(moving), shade = document.querySelector('.page-veil');
+    // الستار قبل صاحبه مباشرة: صفحة، أو طبقة تفتح وتغلق فوق الصفحات (القائمة الجانبية، الموحد)
+    const top = !shade || shade.nextElementSibling?.matches('.page') ? moving : shade.nextElementSibling;
+    if (shade) { const o = top ? Number(getComputedStyle(top).opacity) : 0; out.darkest = Math.min(out.darkest, Number((o + (1 - o) * (1 - Number(getComputedStyle(shade).opacity))).toFixed(2))); }
     out.frames += 1;
     if (now && !was) out.moves += 1;
     if (half > 1) out.ghosts += 1;
@@ -146,6 +150,7 @@ export async function backJourney({ page, pressBack }) {
   await wait(900);
   const motion = await page.evaluate(readMotion);
   if (!motion.moves || motion.ghosts || motion.flying || motion.left) throw new Error('الانتقال ليس واحدًا: ' + JSON.stringify(motion));
+  if (motion.darkest < 0.6) throw new Error('الشاشة تعتم بين صفحتين: ' + JSON.stringify(motion));
   done.push({ name: 'الانتقال الواحد', ...motion });
   return { done, kept };
 }

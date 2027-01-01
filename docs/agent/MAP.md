@@ -778,7 +778,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime.css` ~3.9kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +17
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +26 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
-- `arrival.js` ~100L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, awayFrom, pageBack, whenStill, whenSeen +3 — tests: arrival.test.js, list-at-rest.test.js
+- `arrival.js` ~150L — وصول الصفحة: ما ليس من أول نظرة ينتظر حتى تنتهي حركة دخولها، ثم يأتي مرة واحدة. — exports: arriving, settling, expectArrival, whenArrived, awayFrom, pageBack, whenStill, whenSeen +5 — tests: arrival.test.js, list-at-rest.test.js
 - `card-life.css` ~450L — ═════════════ البطاقات على الكمبيوتر والآيباد (card-life.js، card-window.js، card-paths.js) ═════════════ — tests: card-paths.test.js
 - `card-life.js` ~400L — حياة البطاقات على الكمبيوتر والآيباد: ميل بعمق حقيقي مع المؤشر، ثم نافذة تنمو من الغلاف بعد وقفة. — exports: CARDS, CARD, cardOf, artOf, cardWork, workOf, setCardMarks, markCard +8 — tests: card-facts.test.js, card-life.test.js, profile-page.test.js
 - `card-paths.js` ~250L — التنقل بين البطاقات على الكمبيوتر والآيباد: صفوف تتقلب صفحةً صفحة بسهمين يظهران عند المرور، والأسهم في لوحة… — exports: SHELVES, neighbour, pageStep, installCardPaths — tests: card-paths.test.js
@@ -795,7 +795,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `desktop-browse.css` ~200L — التصفح على الكمبيوتر (ويندوز والمتصفح بالفأرة).
 - `desktop-work.css` ~1.0kL — قانون الكمبيوتر لصفحات العمل: لا لف أفقي لتصفح المجموعات.
 - `discover-world.css` ~600L — «اكتشف» الواحد: صفحة العالم، والتصنيف، والاختيار، والبحث (v35/discover/).
-- `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, SCRIM, bezier, easeOut, easeInOut +17 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, section-continuity.test.js
+- `dock.js` ~1.4kL — exports: ORDER, T, SHIFT, DIM, GLIDE, SCRIM, bezier, easeOut +19 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js, page-motion.test.js +1
 - `downloads.css` ~250L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
 - `downloads.js` ~700L — «التحميلات» بلغة «مكتبتي»: عنوان كبير، والغلاف هو اللون، وتبويبان لا يختلط ما فيهما (قرار المالك، 31 ديسمبر… — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads-page.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
@@ -918,12 +918,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `my-list.js` ~30L — قائمتي (section of anime.js createAnime) — exports: inList, toggleList
 - `playback.js` ~150L — التشغيل: ورقة السيرفرات ثم المشغّل الأصلي (section of anime.js createAnime) — exports: watchRecovery, WORKING_SERVER_KEY, flushOutbox, flushWatch, preferredCode, rememberCode, unlisten, watchClock +1 — tests: deliver.test.js, watch-usage-pace.test.js
 - `sources.js` ~150L — المصادر العربية والتشغيل (section of anime.js createAnime)
-- `work-page.js` ~1.1kL — صفحة الأنمي (section of anime.js createAnime) — exports: artOf, buildWork, epRecord, fillWork, heroMemory, markSeenRange, meccaTime, paintCta +8
+- `work-page.js` ~1.1kL — صفحة الأنمي (section of anime.js createAnime) — exports: artOf, buildWork, epRecord, fillWork, heroAhead, heroMemory, markSeenRange, meccaTime +9
 
 ## apps/web/v35/cinema/
 - `account.js` ~40L — (section of cinema.js createCinema) — exports: TYPES_KEY, descriptor, healStoredType, me, refOf, rememberType, rows
 - `addon-rows-view.js` ~150L — صفوف كتالوجات الإضافات في رئيسيات السينما والأنمي والموحدة: بعد كل الأقسام، أو حيث رتّبها المستخدم. اختياره… — exports: createAddonRowsHome
-- `bits.js` ~150L — قطع صغيرة (section of cinema.js createCinema) — exports: emptyBox, facts, image, known, knows, opener, prefetch, removed +2 — tests: own-cover.test.js
+- `bits.js` ~150L — قطع صغيرة (section of cinema.js createCinema) — exports: emptyBox, facts, image, known, knows, opener, prefetch, removed +2 — tests: arrival.test.js, own-cover.test.js
 - `cards.js` ~150L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail, removeWatch — tests: genre-art.test.js
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js, web-findings-rest.test.js
 - `header-tools.js` ~750L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar

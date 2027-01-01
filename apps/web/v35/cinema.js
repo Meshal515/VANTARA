@@ -339,6 +339,7 @@ export function createCinema(deps) {
       get state() { return state; },
       get rememberType() { return rememberType; },
       get openWork() { return openWork; },
+      get heroPick() { return cinemaStorageSection().heroPick; },
     }));
   }
   function emptyBox() { return cinemaBitsSection().emptyBox.apply(this, arguments); }

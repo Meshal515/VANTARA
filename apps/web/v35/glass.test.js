@@ -228,8 +228,8 @@ describe('دخول الشريط وخروجه في Glass: بلا opacity على �
     dockOut(nav, { doc: document });
     expect(anims).toHaveLength(1);
     expect(anims[0].el).toBe(nav);
-    // يغيب مع اكتمال ستار الصفحة (40%) لا على كامل زمنها (قرار الانتقال الواحد، 31 ديسمبر 2026)
-    expect(anims[0].keys).toEqual([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '0.96', offset: 0.4 }, { opacity: 0, scale: '0.96' }]);
+    // مع صفحته على كامل زمنها: الصفحتان تتبدلان معًا، فلا ستار يكتمل قبلها (المالك، 1 يناير 2027)
+    expect(anims[0].keys).toEqual([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '0.96' }]);
   });
 });
 

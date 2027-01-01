@@ -6,7 +6,7 @@ import { isNudeWork } from '../../lib/nudity-gate.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { cachedCover } from '../covers.js';
 import { settled } from '../motion-system.js';
-import { whenSeen } from '../arrival.js';
+import { warmOnPress, whenSeen } from '../arrival.js';
 import { liveMark } from '../logo-mark.js';
 import { logoOfImdb } from '../../lib/together/art.js';
 import { healImage } from '../../lib/image-heal.js';
@@ -46,8 +46,9 @@ export function createCinemaBits(ctx) {
     img.className = cls;
     img.decoding = 'async';
     if (!eager) img.loading = 'lazy';
-    const show = () => whenSeen(img, () => img.classList.add('loaded'));
-    // الخلفية الكبيرة تُفك قبل أن يبدأ تلاشيها: كان فكّها يأكل أوله فتظهر من نصف شفافيتها في إطار
+    // الخلفية الكبيرة تُفك قبل أن يبدأ تلاشيها: كان فكّها يأكل أوله فتظهر من نصف شفافيتها في إطار. ومتى فُكّت دخلت مع صفحتها: كانت تُمسك حتى
+    // تنتهي حركة الصفحة، فيُرى الدخول خطوات: صفحة بفراغ أسود مكان البنر، ثم البنر (مقطع المالك، 1 يناير 2027)
+    const show = () => (hero ? img.classList.add('loaded') : whenSeen(img, () => img.classList.add('loaded')));
     img.onload = () => (hero && img.decode ? void img.decode().then(show, show) : show());
     img.onerror = () => {
       // تعثّر شبكة عابر: محاولة ثانية واحدة قبل البديل (الشعار والخلفية خصوصًا)
@@ -141,6 +142,7 @@ export function createCinemaBits(ctx) {
   const opener = (node, m, opts) => {
     if (removed(m)) { node.hidden = true; node.style.display = 'none'; return node; }
     node.addEventListener('pointerdown', () => void prefetch(m), { passive: true });
+    warmOnPress(node, async () => { const pick = ctx.heroPick?.get(m.id); if (pick) return pick; const full = await prefetch(m); return sharpBackground(full?.background ?? m.background); });
     node.onclick = () => void openWork(m, opts);
     return node;
   };

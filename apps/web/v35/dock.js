@@ -6,8 +6,8 @@ import { holdDepth, readDepth } from './page-motion.js';
  * الشريط العائم: أربع وجهات ومبدّل الأقسام في قلبه، وانتقال الأقسام كطبقات.
  *
  * الأقسام ثلاث طبقات ثابتة الترتيب: السينما فوق، ثم الأنمي، ثم المانجا في القاع.
- * الاختيار بالضغط تلاشٍ في المكان بمدة الصفحات ومنحناها (الانتقال الثالث من الستة، المالك، 31 ديسمبر 2026): القديم
- * يغيب خلف لون الخلفية ثم يظهر الجديد. والسحب بالإصبع على المبدّل يتبع الإصبع: الأعلى يدخل من اليسار والحالي ينزاح قليلًا.
+ * الأعلى يدخل من اليسار فوق الحالي، والحالي ينزاح قليلًا ويعتم؛ والنزول يكشف ما تحته. الضغط والسحب حركة واحدة (المالك، 1 يناير
+ * 2027: رجع الانزلاق بعد يوم صار فيه الضغط تلاشيًا لم يطلبه، والسحب وحده ينزلق). وعلى الشاشة العريضة glideFrame.
  * القفز بين المانجا والسينما لا يظهر فيه الأنمي. كل الحركة transform وopacity على مؤقت واحد قابل للمقاطعة:
  * اختيار جديد في منتصف الحركة يكمل من موضعه، بلا قفزة ولا تراكم.
  *
@@ -17,10 +17,12 @@ import { holdDepth, readDepth } from './page-motion.js';
 export const ORDER = ['manga', 'anime', 'cinema'];
 /** اسم القسم بالعربية لقارئ الشاشة (sections.js محمي بحارس النطاق، فلا يُضاف إليه). */
 const AR_NAMES = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' };
-// خفيف لا ثقيل: إزاحة وتعتيم قليلان، بلا ظل حافة (رأي المالك: «ثقيل و3D»). والمدة مدة الصفحات: لا إيقاع خاص بالأقسام
-export const T = { enter: DUR.page, exit: DUR.page };
+// خفيف لا ثقيل: إزاحة وتعتيم قليلان، بلا ظل حافة (رأي المالك: «ثقيل و3D»). وأقصر من هذه المدة «أسرع من أن تُرى» (رأيه أيضًا)
+export const T = { enter: DUR.big, exit: DUR.big, glide: DUR.expand };
 export const SHIFT = 8;
 export const DIM = 0.18;
+/** إزاحة القسم على الشاشة العريضة، من عرض الطبقة. */
+export const GLIDE = 4.5;
 /** عتمة ستار المبدّل كما في core.css (.dock-scrim). */
 export const SCRIM = 0.45;
 const over = (a, b) => 1 - (1 - a) * (1 - b);
@@ -57,8 +59,8 @@ export function bezier(x1, y1, x2, y2) {
 }
 export const easeOut = bezier(0.16, 1, 0.3, 1);
 export const easeInOut = bezier(0.4, 0, 0.2, 1);
-/** الذهاب والرجوع بمنحنى الصفحات نفسه (EASE.move): الحركة نفسها بالعكس. */
-export const easeSwap = easeInOut;
+/** الذهاب والرجوع بمنحنى واحد متناظر وتسارع خفيف: الحركة نفسها بالعكس. */
+export const easeSwap = bezier(0.32, 0, 0.24, 1);
 const linear = (x) => x;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const rank = (id) => ORDER.indexOf(id);
@@ -94,15 +96,16 @@ export function layerFrame(cover) {
 }
 
 /**
- * اللقطة نفسها تلاشيًا في المكان: لا إزاحة. ما تحت يغيب خلف لون الخلفية قبل أن تظهر الطبقة فوقه، فلا تُقرأ رئيسيتان معًا،
- * والنزول عكسه نفسه. التوقيت توقيت الصفحات (page-motion.js: SHOW وCOVER).
+ * اللقطة على شاشة عريضة: الجهة نفسها والترتيب نفسه، بإزاحة قصيرة يتبادل فيها القسمان الظهور معًا. الانزلاق بعرض الشاشة كله يقطع في
+ * الإطار الواحد على 60Hz نحو 105 بكسل على شاشة 1440 و150 على 1920 (وعلى الجوال 19): كل إطار يصل في وقته والعين ترى قفزات،
+ * فلا يكشفها عدّاد إطارات (المالك، 1 يناير 2027: «في البي سي قفزات حتى ممكن القياسات ما تجيبها»). وهنا 5 إلى 7 بكسل.
  */
-export function fadeFrame(cover) {
+export function glideFrame(cover) {
   const ids = ORDER.filter((id) => id in cover);
   const out = {};
   ids.forEach((id, i) => {
-    const above = ids.slice(i + 1).reduce((m, a) => Math.max(m, clamp(cover[a])), 0);
-    out[id] = { x: 0, opacity: i ? clamp((clamp(cover[id]) - 0.3) / 0.7) : 1, dim: clamp(above / 0.4), z: i + 1 };
+    const c = clamp(cover[id]), above = ids.slice(i + 1).reduce((m, a) => Math.max(m, clamp(cover[a])), 0);
+    out[id] = { x: GLIDE * (above - (1 - c)), opacity: i ? c : 1, dim: above, z: i + 1 };
   });
   return out;
 }
@@ -216,7 +219,9 @@ export function haptic(kind = 'light') {
 export const isReduced = () =>
   globalThis.document?.documentElement?.dataset?.motion === 'off' ||
   (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-const cssEase = { swap: EASE.move, out: 'cubic-bezier(0.16, 1, 0.3, 1)', inOut: 'cubic-bezier(0.4, 0, 0.2, 1)', linear: 'linear' };
+/** الشاشة ذات القائمة الجانبية (wide.css). */
+export const isWide = () => globalThis.matchMedia?.('(min-width: 1024px)').matches ?? false;
+const cssEase = { swap: 'cubic-bezier(0.32, 0, 0.24, 1)', out: 'cubic-bezier(0.16, 1, 0.3, 1)', inOut: 'cubic-bezier(0.4, 0, 0.2, 1)', linear: 'linear' };
 const clockNow = () => globalThis.performance?.now?.() ?? Date.now();
 const SAMPLES = 7;
 
@@ -301,13 +306,13 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
  * طبقات الأقسام فوق رئيسياتها. `views` رئيسية كل قسم، و`host` الصفحة التي تحويها،
  * و`label` خانة اسم القسم تحت الشعار (يتبدّل مع الحركة)، و`wordOf(id)` نصه. و`onStandby(view, y)`: قسم جُهّز خارج الشاشة.
  */
-export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, timing = {} }) {
+export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, wide = isWide, timing = {} }) {
   let section = current;
   let cover = null; // null = لا انتقال جارٍ
   let start = null, goal = null, motion = null, words = null;
   let offsets = {};
-  let slide = false; // الإصبع يمسك الطبقات: تتبعه. والضغط تلاشٍ في المكان. يُحسم عند أول الانتقال ولا يتبدّل في وسطه
-  const frameOf = (cover) => (slide ? layerFrame : fadeFrame)(cover);
+  let glide = false; // شاشة عريضة بلا إصبع يمسك الطبقات. يُحسم عند أول الانتقال ولا يتبدّل في وسطه
+  const frameOf = (cover) => (glide ? glideFrame : layerFrame)(cover);
   let standby = false;
   let pageViews = null, restorePage = null, queued = null, pageDrag = null;
   const viewOf = (id) => (pageViews ?? views)[id];
@@ -355,7 +360,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       out.set(header, { transform: `translate3d(${x.toFixed(3)}%,0,0)`, opacity: Math.max(gone, come).toFixed(3) });
     } else if (header) out.set(header, { transform: 'translate3d(0,0,0)', opacity: (headerFrom + (1 - headerFrom) * Math.min(1, Math.max(0, e))).toFixed(3) });
     const word = owner === 'both' || !words ? null : wordOf(owner ?? words.to);
-    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e)) out.set(el, s);
+    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e, rank(words.to) > rank(words.from) ? 1 : -1)) out.set(el, s);
     return out;
   };
   const coverAt = (e) => {
@@ -467,7 +472,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const from = section;
     section = shown;
     cover = start = goal = motion = words = null;
-    slide = false;
+    glide = false;
     offsets = {};
     veil = {};
     fade?.rest(wordOf(shown));
@@ -529,7 +534,6 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       duration: r ? 0 : duration * Math.max(0.35, span), // إيقاف الحركة: فوري تمامًا
       ease: r ? linear : ease,
       easing: r ? cssEase.linear : easing,
-      samples: 11, // أعشار: يقع فيها منعطفا الستار والظهور (0.3 و0.4) فلا يقطعهما الخط بين إطارين
       done: () => {
         cover = coverAt(to);
         settle();
@@ -603,11 +607,14 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       }
       if (!cover && to === section) return dropStandby();
       if (pageViews) mount(section, Math.max(0, scrollY));
+      if (!cover) glide = wide();
       const topBefore = cover ? Math.max(...Object.keys(cover).map(rank)) : rank(section);
       aim(to, dim);
       const up = rank(to) > topBefore || (rank(to) === topBefore && start[to] < 1);
       const delta = Math.max(...Object.keys(goal).map((id) => Math.abs(goal[id] - start[id])));
-      run((up ? timing.enter ?? T.enter : timing.exit ?? T.exit) * Math.max(delta, 0.35), easeSwap, cssEase.swap);
+      // العريضة تبديلٌ كتبديل الصفحات: بمدتها ومنحناها
+      if (glide) run(T.glide * Math.max(delta, 0.35), easeInOut, cssEase.inOut);
+      else run((up ? timing.enter ?? T.enter : timing.exit ?? T.exit) * Math.max(delta, 0.35), easeSwap, cssEase.swap);
       dropStandby();
     },
     /** سحب بالإصبع: يثبّت الهدف ثم يتبع التقدّم 0..1. */
@@ -615,7 +622,6 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       if (!views[to]) return;
       if (pageViews || pageDrag) { pageDrag = to; return; }
       if (!words) heal();
-      if (!cover) slide = true;
       if (!words || words.to !== to || motion) aim(to);
       const e = clamp(p);
       words.e = e;
@@ -648,9 +654,10 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
 }
 
 /**
- * اسم القسم تحت الشعار: القديم والجديد معًا بتقدّم الحركة نفسه، في المكان نفسه. مجموع ظهورهما ثابت فلا يخلو مكانهما
+ * اسم القسم تحت الشعار: القديم والجديد معًا بتقدّم الحركة نفسه، كلٌّ يمشي مع طبقته. مجموع ظهورهما ثابت فلا يخلو مكانهما
  * (كان القديم يختفي في النصف الأول ثم يظهر الجديد في الثاني). يعطي خصائص الإطار لـ createLayers.
  */
+const WORD = 10;
 export function createCrossfade(slot) {
   const make = () => {
     const s = document.createElement('span');
@@ -663,21 +670,23 @@ export function createCrossfade(slot) {
   b.style.opacity = '0';
   slot.append(b);
   return {
-    /** خصائص الكلمتين عند e (للحركة المركّبة). */
-    frame(fromText, toText, e) {
+    /** خصائص الكلمتين عند e (للحركة المركّبة). `dir`: 1 طبقة أعلى تدخل من اليسار، و-1 الحالية تخرج إليه. */
+    frame(fromText, toText, e, dir = 1) {
       if (a.textContent !== fromText) a.textContent = fromText;
       if (b.textContent !== toText) b.textContent = toText;
       const p = clamp(e);
       return new Map([
-        [a, { opacity: (1 - p).toFixed(3) }],
-        [b, { opacity: p.toFixed(3) }],
+        [a, { opacity: (1 - p).toFixed(3), transform: `translateX(${(WORD * dir * p).toFixed(2)}px)` }],
+        [b, { opacity: p.toFixed(3), transform: `translateX(${(-WORD * dir * (1 - p)).toFixed(2)}px)` }],
       ]);
     },
     /** الحالة الساكنة: كلمة واحدة في مكانها. */
     rest(text) {
       a.textContent = text;
       a.style.opacity = '';
+      a.style.transform = '';
       b.style.opacity = '0';
+      b.style.transform = '';
     },
   };
 }

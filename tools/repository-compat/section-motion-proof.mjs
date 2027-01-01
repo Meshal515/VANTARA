@@ -59,7 +59,7 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         const oldChildren = [...old.children];
         const t0 = performance.now();
         document.querySelector('#secOpt-${to}').click();
-        const animations = document.getAnimations().filter(a => a.effect?.getTiming().duration === 300) /* DUR.page */;
+        const animations = document.getAnimations().filter(a => a.effect?.getTiming().duration === 420) /* dock.js T.enter */;
         for (const a of animations) {a.pause();a.currentTime=0;}
         window.__sectionProofAnimations = animations;
         window.__sectionProofOld = old; window.__sectionProofSentinel = sentinel;
@@ -68,7 +68,7 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         const current = '${page}'==='home'?document.querySelector('#${from}Home'):old;
         const target = '${page}'==='home'?document.querySelector('#${to}Home'):home;
         const x = n => new DOMMatrixReadOnly(getComputedStyle(n).transform).m41, ink = n => +getComputedStyle(n).opacity;
-        const frames = [0, 110, 290].map(time => {
+        const frames = [0, 160, 410].map(time => {
           for (const a of animations) a.currentTime = time;
           return {time,oldX:x(current),newX:x(target),oldInk:ink(current),newInk:ink(target),oldZ:+getComputedStyle(current).zIndex||0,newZ:+getComputedStyle(target).zIndex||0,width:home.getBoundingClientRect().width};
         });
@@ -98,17 +98,19 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
         })()`);
         if (later.leaving && !later.same) throw new Error('Outgoing section styles changed after identity update: '+JSON.stringify(record));
       }
-      if (from === 'manga' && to === 'cinema' && page === 'discover') for (const time of [0, 110, 290]) {
+      if (from === 'manga' && to === 'cinema' && page === 'discover') for (const time of [0, 160, 410]) {
         // Evidence only (screenshots need their own calls); the verdict above used the in-task measurements.
         await evaluate(`(() => {for(const a of window.__sectionProofAnimations) a.currentTime=${time};})()`);
         await capture(`section-${page}-${from}-${to}-${time}`);
       }
       // Compare each subpage against Home, using actual compositor matrices at identical times.
-      if (frames.some(f => Math.abs(f.oldX)>1 || Math.abs(f.newX)>1)) throw new Error('A section slid instead of fading in place: '+JSON.stringify({record,frames}));
-      if (Math.abs(frames[0].newInk-frames[2].newInk)+Math.abs(frames[0].oldInk-frames[2].oldInk) < 0.5) throw new Error('Nothing faded: '+JSON.stringify({record,frames}));
+      // Owner, 1 Jan 2027: a tap slides one layer over the other, as the drag does; it never fades a home out and in. The
+      // day it did, every check here passed, because this line had been rewritten to demand the fade.
+      const travel = Math.max(Math.abs(frames[2].newX-frames[0].newX), Math.abs(frames[2].oldX-frames[0].oldX));
+      if (travel < frames[0].width*0.9) throw new Error('The section did not slide across the screen: '+JSON.stringify({record,frames}));
+      if (frames.some(f => f.oldInk<0.99 || f.newInk<0.99)) throw new Error('A section faded instead of sliding: '+JSON.stringify({record,frames}));
       if (page === 'home') proof.reference = frames;
       else for (let i=0;i<frames.length;i++) {
-        // Owner, 31 Dec 2026: a section switch is a fade in place, so nothing travels and both fade on the same clock.
         for (const key of ['oldX','newX','oldInk','newInk']) if (Math.abs(frames[i][key]-proof.reference[i][key])>(key.endsWith('X')?1:0.03)) {
           throw new Error('Subpage differs from Home '+key+': '+JSON.stringify({record,frames,reference:proof.reference}));
         }

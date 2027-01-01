@@ -6,7 +6,8 @@ vi.mock('./page-motion.js', () => ({
   motionActive: (page) => engine.moving.has(page),
   afterMotion: (page, fn) => (engine.moving.has(page) ? engine.waiting.push(fn) : fn()),
 }));
-import { arriving, expectArrival, settling, whenArrived, whenSeen, whenStill } from './arrival.js';
+import { arriving, expectArrival, settling, warmOnPress, whenArrived, whenSeen, whenStill } from './arrival.js';
+import { createCinemaBits } from './cinema/bits.js';
 
 const pageOf = (...cls) => ({ cls: new Set(cls), classList: { contains(c) { return this.set.has(c); }, set: new Set(cls) } });
 let frames, idles;
@@ -87,4 +88,38 @@ it('ما يصل قبل أن يكتمل أساس الصفحة يدخل معها،
   page.classList.set.delete('page-in');
   frame();
   expect(log).toEqual(['تفاصيل قبل البوابة', 'مواسم', 'صورة']);
+});
+
+// مقطع المالك من جواله (1 يناير 2027): الدخول ثلاث خطوات: القديمة، ثم صفحة بفراغ أسود مكان البنر، ثم البنر. الصورة كانت جاهزة وتُمسك حتى تنتهي الحركة
+it('بنر العمل يدخل مع صفحته متى فُكّ، ولا يُمسك حتى تنتهي حركتها؛ وبقية الصور كما كانت', async () => {
+  const page = pageOf('page-in', 'active');
+  engine.moving.add(page);
+  vi.stubGlobal('location', { href: 'https://localhost/' });
+  vi.stubGlobal('Image', class { constructor() { this.classes = new Set(); this.classList = { add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c), contains: (c) => this.classes.has(c) }; this.dataset = {}; } closest() { return page; } addEventListener() {} decode() { return Promise.resolve(); } });
+  const { image } = createCinemaBits({ el: () => ({}), openWork() {}, rememberType() {}, runtimeAr() {}, types: {}, state: { details: new Map() } });
+  const banner = image('https://x/wide', 'cn-img', { eager: true, hero: true }), face = image('https://x/face', 'cn-img', { eager: true });
+  banner.onload(); face.onload();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  expect([banner.classes.has('loaded'), face.classes.has('loaded')]).toEqual([true, false]);
+});
+
+it('صورة العمل تُطلب والإصبع على بطاقته، وتمرير بدأ من فوقها لا يطلب شيئًا، والفأرة حين تقف عليها', async () => {
+  vi.useFakeTimers();
+  try {
+    const asked = [], on = {}, node = { addEventListener: (type, fn) => { on[type] = fn; } };
+    vi.stubGlobal('Image', class { set src(v) { asked.push(v); } decode() { return Promise.resolve(); } });
+    let src = 'https://x/1';
+    warmOnPress(node, async () => src);
+    on.pointerdown({}); await vi.advanceTimersByTimeAsync(15); on.pointercancel({}); await vi.advanceTimersByTimeAsync(300);
+    expect(asked).toEqual([]);
+    on.pointerdown({}); await vi.advanceTimersByTimeAsync(40); on.pointerleave({});
+    expect(asked).toEqual(['https://x/1']);
+    src = 'https://x/2';
+    on.pointerenter({ pointerType: 'mouse' }); await vi.advanceTimersByTimeAsync(60); on.pointerleave({}); await vi.advanceTimersByTimeAsync(300); // مرّت فوقها
+    on.pointerenter({ pointerType: 'touch' }); await vi.advanceTimersByTimeAsync(300);
+    expect(asked).toHaveLength(1);
+    on.pointerenter({ pointerType: 'mouse' }); await vi.advanceTimersByTimeAsync(140);
+    on.pointerdown({}); await vi.advanceTimersByTimeAsync(40); // طُلبت من قبل
+    expect(asked).toEqual(['https://x/1', 'https://x/2']);
+  } finally { vi.useRealTimers(); }
 });

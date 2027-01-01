@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { DIM, ORDER, SHIFT, T, adjacent, sampleAt, springPath, stretchOf, admit, createDock, createLayers, easeInOut, easeOut, easeSwap, fadeFrame, layerFrame, layerPlan, settledSection, targetCover } from './dock.js';
+import { DIM, ORDER, SHIFT, T, adjacent, sampleAt, springPath, stretchOf, admit, createDock, createLayers, easeInOut, easeOut, easeSwap, glideFrame, layerFrame, layerPlan, settledSection, targetCover } from './dock.js';
 
 // ساعة يدوية لـ rAF والمؤقتات: كل إطار تقدّمه الاختبارات بنفسها
 let clock, frames, timers;
@@ -27,7 +27,6 @@ beforeEach(() => {
 afterEach(() => { delete globalThis.matchMedia; });
 
 const views = () => ({ manga: document.getElementById('m'), anime: document.getElementById('a'), cinema: document.getElementById('c') });
-const inkOf = (el) => Number(el.style.opacity || 1); // كم يظهر من الطبقة
 const xOf = (el) => Number(/translate3d\((-?[\d.]+)%/.exec(el.style.transform)?.[1] ?? 0);
 
 describe('layer model', () => {
@@ -49,28 +48,31 @@ describe('layer model', () => {
     }
   });
 
-  // المالك، 31 ديسمبر 2026: تبديل الأقسام الرئيسية تلاشٍ في المكان، ككل صفحة. والسحب وحده يتبع الإصبع
-  it('a tap fades in place: nothing slides, and the two homes are never readable over each other', () => {
-    for (let c = 0; c <= 1.0001; c += 0.05) {
-      const f = fadeFrame({ manga: 1, anime: c });
-      expect([f.manga.x, f.anime.x]).toEqual([0, 0]);
-      expect(f.manga.opacity).toBe(1);
-      if (f.anime.opacity > 0.15) expect(f.manga.dim).toBe(1);
-    }
-    expect(fadeFrame({ manga: 1, anime: 0 })).toMatchObject({ manga: { dim: 0 }, anime: { opacity: 0 } });
-    expect(fadeFrame({ manga: 1, anime: 1 })).toMatchObject({ manga: { dim: 1 }, anime: { opacity: 1 } });
+  // المالك، 1 يناير 2027: «ليش غيرتم الانتقال بين الأقسام؟». صار الضغط تلاشيًا يومًا واحدًا بلا طلبه، واختباره ثبّته. رجع الانزلاق، ويُثبَّت هنا:
+  // الضغط والسحب صورة واحدة. من يبدّلها يبدّل قرار المالك
+  it('a tap slides the new layer in over the old one, exactly as the finger drags it', () => {
+    const at = (act) => { const v = views(); for (const id of ORDER) v[id].hidden = id !== 'manga'; const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' }); act(layers); const seen = [xOf(v.anime), xOf(v.manga), v.anime.style.opacity, v.manga.querySelector(':scope > .layer-dim').style.opacity]; layers.finish(); document.querySelectorAll('.layer-dim').forEach((n) => n.remove()); return seen; };
+    const e = easeSwap(160 / T.enter), tap = at((l) => { l.go('anime'); tick(160); }), drag = at((l) => l.drag('anime', e));
+    expect(tap[0]).toBeCloseTo(layerFrame({ manga: 1, anime: e }).anime.x, 1);
+    tap.forEach((x, k) => expect(Number(x)).toBeCloseTo(Number(drag[k]), 1));
+    expect(Number(tap[2])).toBe(1);
   });
-  it('the finger drags the layer itself; a tap after it fades again', () => {
-    const v = views();
-    const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });
-    layers.drag('anime', 0.5);
-    expect(xOf(v.anime)).toBeCloseTo(-50);
-    layers.release(true);
-    tick(600);
-    layers.go('cinema');
-    tick(150);
-    expect(xOf(v.cinema)).toBe(0);
-    expect(xOf(v.anime)).toBe(0);
+  // المالك، 1 يناير 2027: «في البي سي قفزات حتى ممكن القياسات ما تجيبها». كل إطار في وقته، والمحتوى يقطع 150 بكسل بين إطارين
+  it('on a wide screen nothing travels far between two frames, and the two homes change together: no dark moment', () => {
+    const width = 1610, step = (frame) => { let most = 0; for (let t = 0; t < T.enter; t += 2) { const x = (ms) => frame({ manga: 1, anime: easeSwap(Math.min(1, ms / T.enter)) }).anime.x * width / 100; most = Math.max(most, Math.abs(x(t + 1000 / 60) - x(t))); } return most; };
+    expect(step(layerFrame)).toBeGreaterThan(120);
+    expect(step(glideFrame)).toBeLessThan(10);
+    for (let c = 0; c <= 1.0001; c += 0.05) { const f = glideFrame({ manga: 1, anime: c }); expect(f.anime.opacity + (1 - f.anime.opacity) * (1 - f.manga.dim)).toBeGreaterThan(0.74); }
+    expect(glideFrame({ manga: 1, anime: 0 })).toMatchObject({ manga: { dim: 0, x: 0 }, anime: { opacity: 0 } });
+    expect(glideFrame({ manga: 1, anime: 1 })).toMatchObject({ manga: { dim: 1 }, anime: { opacity: 1, x: 0 } });
+    const v = views(), layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga', wide: () => true });
+    layers.go('anime'); tick(150);
+    expect(Math.abs(xOf(v.anime))).toBeLessThan(5);
+    expect(Number(v.anime.style.opacity)).toBeGreaterThan(0.1);
+    layers.finish();
+    layers.drag('cinema', 0.5); // لوح عريض بإصبع: الطبقة تتبعه
+    expect(xOf(v.cinema)).toBeCloseTo(-50);
+    layers.finish();
   });
 
   it('dragging up: the new layer enters from the left, the current one shifts a little right and dims lightly', () => {
@@ -139,15 +141,15 @@ describe('layer model', () => {
     const v = views();
     const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });
     layers.go('anime');
-    tick(150);
-    const before = inkOf(v.anime);
-    expect(before).toBeGreaterThan(0.2);
-    expect(before).toBeLessThan(1);
+    tick(80);
+    const before = xOf(v.anime);
+    expect(before).toBeLessThan(0);
+    expect(before).toBeGreaterThan(-100);
     layers.go('manga');
-    tick(32);
-    const after = inkOf(v.anime);
-    expect(before - after).toBeLessThan(0.12); // يكمل من موضعه
-    expect(after).toBeLessThan(before); // ويغيب من حيث وصل
+    tick(16);
+    const after = xOf(v.anime);
+    expect(Math.abs(after - before)).toBeLessThan(12); // يكمل من موضعه
+    expect(after).toBeLessThan(before); // ويرجع يسارًا
     tick(600);
     expect(layers.section).toBe('manga');
     expect(v.anime.hidden).toBe(true);
@@ -377,10 +379,9 @@ describe('subpages are the current layer in the existing section transition', ()
       tick(160);
       const up = ORDER.indexOf(to) > ORDER.indexOf(from);
       const e = easeSwap(160 / T.enter);
-      const expected = fadeFrame({ [from]: 1 - (up ? 0 : e), [to]: up ? e : 1 });
-      expect([xOf(leave), xOf(host)]).toEqual([0, 0]);
-      expect(inkOf(leave)).toBeCloseTo(expected[from].opacity, 2);
-      expect(inkOf(host)).toBeCloseTo(expected[to].opacity, 2);
+      const expected = layerFrame({ [from]: 1 - (up ? 0 : e), [to]: up ? e : 1 });
+      expect(xOf(leave)).toBeCloseTo(expected[from].x, 2);
+      expect(xOf(host)).toBeCloseTo(expected[to].x, 2);
       expect(leave.style.zIndex).toBe(String(expected[from].z));
       expect(host.style.zIndex).toBe(String(expected[to].z));
       tick(800);
@@ -461,8 +462,7 @@ describe('smoothness: compositor-only motion', () => {
         expect(c.opts.easing).toMatch(/cubic-bezier/);
       }
       expect(calls.some((c) => c.el === v.anime)).toBe(true);
-      expect(calls.some((c) => c.el === v.manga.querySelector(':scope > .layer-dim'))).toBe(true); // القديم ثابت، وستاره يغطيه
-      expect(calls.some((c) => c.el === v.manga)).toBe(false);
+      expect(calls.some((c) => c.el === v.manga)).toBe(true);
       expect(calls.some((c) => c.el === v.cinema)).toBe(false); // القفز لا يلمس غير الطرفين
       tick(T.enter + 200); // المهلة الاحتياطية تنهي الحركة إن لم يصل onfinish
       expect(layers.section).toBe('anime');

@@ -63,6 +63,33 @@ export const whenStill = (page, fn) => (settling(page) ? whenArrived(page, fn) :
 /** صورة وصلت: تظهر الآن، أو مع بقية ما ينتظر وصول صفحتها. ظهورها وفكّها في منتصف الحركة يقطعانها. */
 export const whenSeen = (node, fn) => whenStill(node?.closest?.('.page'), fn);
 
+/**
+ * صورة صفحة العمل تُطلب مع الإصبع لا مع الصفحة: بين نزوله وأول إطار من الدخول نحو 200ms، وبالفأرة أكثر (تقف على البطاقة قبل أن تضغط)، فتدخل
+ * مع صفحتها بدل أن تلحقها. `srcOf` يُسأل بعد لحظة: تمرير بدأ من فوق بطاقة يُلغى قبلها فلا يُنزّل شيئًا. وما لم يلحق تطلبه الصفحة كعادتها.
+ */
+const warmed = new Map();
+export function warmOnPress(node, srcOf, { touch = 30, mouse = 120 } = {}) {
+  let timer = 0;
+  const off = () => clearTimeout(timer);
+  const soon = (ms) => { off(); timer = setTimeout(() => void Promise.resolve().then(srcOf).then(warmArt, () => {}), ms); };
+  node.addEventListener('pointerdown', () => soon(touch), { passive: true });
+  node.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') soon(mouse); }, { passive: true });
+  for (const type of ['pointercancel', 'pointerleave']) node.addEventListener(type, off, { passive: true });
+  return node;
+}
+/** نزّلها وفكّها وأمسكها لحظة حتى تأخذها الصفحة (آخر أربع). */
+export function warmArt(src) {
+  if (!src || warmed.has(src) || typeof globalThis.Image !== 'function') return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.fetchPriority = 'high';
+  img.onerror = () => warmed.delete(src);
+  img.src = src;
+  void img.decode?.().catch(() => {});
+  warmed.set(src, img);
+  if (warmed.size > 4) warmed.delete(warmed.keys().next().value);
+}
+
 const said = new WeakMap(), spoken = new WeakMap();
 /**
  * نص يتغيّر مع الساعة وحدها («منذ دقيقة»): يُكتب الآن، ويُحدَّث في مكانه كلما مرّت شاشته على paintSays. لا يدخل في `says` أبدًا: كان فيها،

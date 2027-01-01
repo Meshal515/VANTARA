@@ -263,6 +263,7 @@ export function createAnime(deps) {
       get button() { return button; },
       get openDiscover() { return openDiscover; },
       get discover() { return discover; },
+      get heroAhead() { return animeWorkPageSection().heroAhead; },
     }));
   }
   function genreRail() { return animeCardsSection().genreRail.apply(this, arguments); }

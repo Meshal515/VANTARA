@@ -250,6 +250,9 @@ export function createAnimeWorkPage($ctx) {
     },
   };
 
+  /** ما سيعرضه بطل هذا العمل إن فُتح الآن، مما على الجهاز: المحفوظ له، ثم خلفيته الرسمية المعروفة. */
+  const heroAhead = (m) => heroMemory.get(m?.id) ?? officialBackdrops(artOf(m))[0] ?? null;
+
   /**
    * أساس صفحة العمل جاهز: يبدأ انتقال الدخول الآن لا عند المهلة. الأساس ما على الجهاز: هيكلها وما عُرف من تفاصيلها، وبطلها إن كانت صورته
    * معروفة من فتحة سابقة. وما في الشبكة لا يُنتظر: يصل بعدها في مكانه.
@@ -476,7 +479,8 @@ export function createAnimeWorkPage($ctx) {
       img.onload = () => {
         // Deadline includes decoding; browsers/doubles which never settle cannot
         // occupy a slot forever. A successful load tolerates decode() rejection.
-        void Promise.resolve().then(() => img.decode?.()).catch(() => {}).then(() => (v.whenStill ? v.whenStill(show) : show()));
+        // ومتى فُكّت دخلت مع صفحتها، لا بعد أن تنتهي حركتها: كان الدخول يُرى خطوات (مقطع المالك، 1 يناير 2027)
+        void Promise.resolve().then(() => img.decode?.()).catch(() => {}).then(show);
       };
       img.onerror = fail;
       task.timer = setTimeout(fail, 6000);
@@ -1117,5 +1121,5 @@ export function createAnimeWorkPage($ctx) {
     return { position: 0, duration: 0, ...(e ?? {}), done: seenEp(m, n, e) };
   };
 
-  return { artOf, buildWork, epRecord, fillWork, heroMemory, markSeenRange, meccaTime, paintCta, paintHero, paintLogo, paintLook, paintSide, resumePoint, seenCountOf, setSeen, settleWork };
+  return { artOf, buildWork, epRecord, fillWork, heroAhead, heroMemory, markSeenRange, meccaTime, paintCta, paintHero, paintLogo, paintLook, paintSide, resumePoint, seenCountOf, setSeen, settleWork };
 }

@@ -230,6 +230,12 @@ html,
   contain: layout paint;
   will-change: transform;
 }
+/* الشاشة العريضة (dock.js: glideFrame): الطبقة الداخلة تبدأ مزاحة قليلًا لليسار، وهذا الشريط يكمل خلفيتها يمينًا فلا يُرى لها حد */
+@media (min-width: 1024px) {
+  .v35 .page.page-leaving,
+  .v35 .page.section-page-layer,
+  .v35 #home.layering > .home-view:not([hidden]) { box-shadow: 6vw 0 0 0 var(--bg); }
+}
 @media (prefers-reduced-motion: reduce) {
   .v35 *,
   .v35 *::before,

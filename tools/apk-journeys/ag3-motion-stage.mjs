@@ -40,6 +40,16 @@ const tap = (page, sel, text = null) => page.evaluate(([s, t]) => {
   n.click();
 }, [sel, text]);
 
+/** يختار قسمًا آخر بالضغط، ويقرأ ما سُلّم للمؤلِّف: طبقة تقطع عرض الشاشة ولا تتلاشى (المالك، 1 يناير 2027: رجع الانزلاق). */
+export async function pickSection() {
+  [...document.querySelectorAll('.dock-opt')].find((x) => !x.classList.contains('current')).click();
+  await new Promise((r) => requestAnimationFrame(r));
+  const views = [...document.querySelectorAll('#home > .home-view')].flatMap((n) => n.getAnimations().filter((a) => a.effect?.target === n && !a.transitionProperty));
+  if (!views.length) return { still: matchMedia('(prefers-reduced-motion: reduce)').matches, from: 0, fades: false };
+  const keys = views.map((a) => a.effect.getKeyframes()), x = (k) => Number(/translate3d\((-?[\d.]+)%/.exec(k.transform)?.[1] ?? 0);
+  return { still: false, from: Math.round(Math.max(...keys.map((k) => Math.abs(x(k.at(-1)) - x(k[0]))))), fades: keys.some((k) => k.some((f) => Number(f.opacity) < 0.99)) };
+}
+
 export async function oneMotion({ page, pressBack }) {
   await page.evaluate(watchOne);
   const bad = [], seen = [];
@@ -59,7 +69,9 @@ export async function oneMotion({ page, pressBack }) {
   await moment('مكتبتي من الشريط', () => tap(page, '#bottomNav [data-arg="library"]'));
   await moment('الرئيسية من الشريط', () => tap(page, '#bottomNav [data-arg="home"]'));
   await tap(page, '#sectionSwitch'); await wait(900);
-  await moment('تبديل القسم', () => page.evaluate(() => [...document.querySelectorAll('.dock-opt')].find((x) => !x.classList.contains('current')).click()));
+  let slide = null;
+  await moment('تبديل القسم', async () => { slide = await page.evaluate(pickSection); });
+  if (!slide.still && (slide.from < 90 || slide.fades)) bad.push(`تبديل القسم: لا ينزلق بعرض الشاشة كما يسحبه الإصبع: ${JSON.stringify(slide)}`);
   await tap(page, '.page.active [data-act="openDrawer"]'); await wait(900);
   await moment('التحميلات من القائمة الجانبية', () => tap(page, '.drawer-item', 'التحميلات'));
   await moment('الرجوع منها', pressBack);

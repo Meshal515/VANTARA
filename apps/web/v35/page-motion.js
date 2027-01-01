@@ -2,15 +2,20 @@
  * انتقال الصفحات الواحد في VANTARA (قرار المالك، 31 ديسمبر 2026: «فيد إن فيد أوت، مع اندفاع للداخل واندفاع للخارج. هذه
  * معتمدة… أنا عندي العملية أهم من الشكل»). لكل صفحة وطبقة: قسم وعمل وتصنيف وبحث وإعدادات وملف ومحادثة.
  *
- *   فتح    القديمة ثابتة لا تتحرك وستار بلون الخلفية يغطيها، ثم تظهر الجديدة كاملة وهي تندفع للداخل.
- *   رجوع   العكس نفسه: الصفحة تتلاشى وهي تندفع للخارج، ثم ينكشف الستار عن التي تحتها حيث تُركت.
+ *   فتح    الجديدة تظهر وهي تندفع للداخل، والقديمة الثابتة تحتها تخفت معها في المدة نفسها.
+ *   رجوع   العكس نفسه: الصفحة تتلاشى وهي تندفع للخارج، والتي تحتها تضيء معها حيث تُركت.
  *
- * لا صفحتان شبه شفافتين فوق بعضهما، ولا غلاف ولا مشهد ولا حقل يطير بين صفحتين. ولا ملف آخر يكتب انتقال صفحة
+ * الاثنتان معًا، لا واحدة بعد الأخرى (المالك، 1 يناير 2027، بمقطعين لنا ولـNuvio: «تلاشي حقنا مب سلس»). كان الستار يسوّد القديمة في
+ * 93ms ثم تظهر الجديدة من السواد: في كل فتح ورجوع نزلت إضاءة الشاشة إلى العُشر ثم عادت، فتُقرأ رمشة مهما كان عدد الإطارات سليمًا. وNuvio
+ * (Navigation 3) يبدّلهما معًا بالمنحنى نفسه فلا تنزل إضاءته عن ثلاثة أرباعها. والقديمة تخفت مرتين (الستار، وما يظهر فوقها) فلا يختلط النصان.
+ *
+ * لا غلاف ولا مشهد ولا حقل يطير بين صفحتين. ولا ملف آخر يكتب انتقال صفحة
  * (motion-owner.test.js). والثمن طبقتان: الصفحة المتحركة، وستار مصمت لا يأخذ ذاكرة رسوم. وتُزال الترقية بعد الوصول.
  */
-// 300ms بمنحنى واحد للاتجاهين (كانت 400 بقرار 13 نوفمبر؛ «سرعة سرعة سرعة»، المالك، 31 ديسمبر 2026): المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
+// 560ms بمنحنى واحد للاتجاهين (المالك، 1 يناير 2027: «Nuvio أسلس، وحقنا مقطّع ومستعجل»). كانت 300 تُعتَّم في ثلثها الأول وتُضاء في الباقي، فيتغير
+// 19% من الصورة في إطار واحد (120Hz)؛ ومعًا على المدة كلها 6% (وNuvio 700ms و4%). والجديدة تُرى من أول إطار، فالمدة لا تؤخر شيئًا.
 import { DUR, installSizeSwap, installTabMotion, run, woven } from './motion-system.js';
-export const MOTION = Object.freeze({ ms: DUR.page, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+export const MOTION = Object.freeze({ ms: DUR.expand, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
 const MS = MOTION.ms;
 const EASE = MOTION.exit;
 const EASE_IN = MOTION.enter;
@@ -168,16 +173,19 @@ const save = (page, props) => {
   return () => Object.assign(page.style, previous);
 };
 
-/** الظهور يبدأ والستار غطّى أكثر القديم، والذهاب ينتهي قبل أن ينكشف: ما يتداخل من الصفحتين لا يُقرأ. */
 /** تبدأ من نقطة لا تراها العين لا من صفر: المتصفح لا يرسم طبقة شفافة تمامًا، فكان أول رسم للصفحة يقع في وسط حركتها. */
 const UNSEEN = 0.004;
-const SHOW = Object.freeze([{ v: UNSEEN }, { v: UNSEEN, offset: 0.3 }, { v: 1 }]);
-const COVER = Object.freeze([{ v: 0 }, { v: 1, offset: 0.4 }, { v: 1 }]);
-const SOON = Object.freeze({ ...TIMING, duration: MS * 0.7 });
-const PUSH = Object.freeze([{ v: DEPTH }, { v: DEPTH, offset: 0.3 }, { v: 1 }]);
+const SHOW = Object.freeze([{ v: UNSEEN }, { v: 1 }]);
+const COVER = Object.freeze([{ v: 0 }, { v: 1 }]);
+const PUSH = Object.freeze([{ v: DEPTH }, { v: 1 }]);
+/** شاشتا الدخول كلام فوق فن واحد لا ينقطع: كلامهما لا يتداخل، فيذهب الأول قبل أن يُقرأ الثاني (account.css: data-entry-cover بالتوقيت نفسه). */
+const STAGE = Object.freeze({ ...TIMING, duration: DUR.page });
+const STAGE_SHOW = Object.freeze([{ v: UNSEEN }, { v: UNSEEN, offset: 0.3 }, { v: 1 }]);
+const STAGE_AWAY = Object.freeze([{ v: 1 }, { v: 0, offset: 0.4 }, { v: 0 }]);
+const STAGE_PUSH = Object.freeze([{ v: DEPTH }, { v: DEPTH, offset: 0.3 }, { v: 1 }]);
 const back$ = (track) => track.map((_, i, all) => { const { v, offset } = all[all.length - 1 - i]; return offset === undefined ? { v } : { v, offset: 1 - offset }; });
-/** المسار من قيمة ظاهرة الآن (قُوطعت حركة قبله): ما ينتظر في أوله يبدأ فورًا. */
-const from = (track, now) => (now == null || Math.abs(now - track[0].v) < 0.01 ? track : [{ v: now }, ...(track[1].v === track[0].v ? [] : [track[1]]), track.at(-1)]);
+/** المسار من قيمة ظاهرة الآن (قُوطعت حركة قبله). */
+const from = (track, now) => (now == null || Math.abs(now - track[0].v) < 0.01 ? track : [{ v: now }, track.at(-1)]);
 const keys = (track, make) => track.map(({ v, offset }) => (offset === undefined ? make(v) : { ...make(v), offset }));
 const fade = (node, track, timing = TIMING) => node.animate(keys(track, (v) => ({ opacity: v })), timing);
 
@@ -230,19 +238,19 @@ function curtain(page, r) {
 }
 
 /**
- * الستار يبدأ مع اللمسة نفسها، على المؤلِّف، والصفحة الجديدة تُبنى تحته. كان البناء أولًا ثم انتظار الهدوء ثم الحركة، فكل ثقل البناء
- * يقع بين الإصبع وأول إطار: 300ms من قائمة قصيرة و540 من طويلة على جوال المالك («في شيء يضغط على الدخول السلس»، 31 ديسمبر
- * 2026). وNuvio، مرجعه في السلاسة، يحرك القديمة لحظة اللمسة ويبني خلف الحركة. منحناه سريع في أوله ثم يطول، فلا يقف نصف معتم مهما
- * تأخر البناء، ولا يسودّ قبل أن تحضر الجديدة إلا إن تأخرت نصف ثانية.
+ * جواب اللمسة: القديمة تبدأ تخفت مع اللمسة نفسها، على المؤلِّف، والجديدة تُبنى تحتها. كان البناء كله يقع بين الإصبع وأول إطار («في شيء
+ * يضغط على الدخول السلس»، 31 ديسمبر 2026). ويقف الخفوت عند خُمسها: كان يمضي إلى السواد، فتدخل الجديدة من شاشة سوداء كلما تأخر
+ * بناؤها (1 يناير 2027). وما بقي يكتمل مع ظهور الجديدة نفسه.
  */
-const LEAD = Object.freeze({ duration: 520, easing: 'cubic-bezier(0.16, 0.6, 0.3, 1)', fill: 'both' });
+const LEAD_TO = 0.2;
+const LEAD = Object.freeze({ duration: MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' });
 /** صفحة طُلبت ولم تأتِ (عمل حُذف، طلب سبقه غيره): الستار لا يبقى على الشاشة. */
 const LEAD_LIMIT = 1200;
 let lead = null;
 function startLead(page, r = page.getBoundingClientRect(), now = 0) {
   const veil = curtain(page, r);
   if (!veil) return null;
-  const mine = { page, veil, late: 0, motion: veil.node.animate([{ opacity: now }, { opacity: 1 }], LEAD) };
+  const mine = { page, veil, late: 0, motion: veil.node.animate([{ opacity: now }, { opacity: Math.max(now, LEAD_TO) }], LEAD) };
   mine.late = setTimeout(() => { if (lead === mine) dropLead(true); }, LEAD_LIMIT);
   return (lead = mine);
 }
@@ -265,9 +273,6 @@ export function dropLead(soft = false) {
   node.animate([{ opacity: now }, { opacity: 0 }], { duration: 180, easing: EASE, fill: 'both' });
   setTimeout(mine.veil.remove, 200);
 }
-/** هل سبق الستارُ الصفحةَ الداخلة؟ فلا تنتظره، وتظهر من أول إطار لها. */
-let led = false;
-
 /**
  * جواب الضغطة هو البطاقة نفسها وهي تنضغط (‎:active)، ويُرسم إطارها قبل أن يبدأ البناء. كان نصف تعتيم على الصفحة كلها يبقى معلقًا حتى
  * تجهز الجديدة: 0.8 ثانية على جوال المالك، فبدا الدخول واقفًا (31 ديسمبر 2026). يعيد وعدًا يُوفى بعد ذلك الإطار، أو null بلا حركة.
@@ -340,16 +345,15 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
   page.scrollTop = targetScroll;
   // الفتح: ستاره بدأ مع اللمسة، أو يبدأ الآن والجديدة تُبنى (لا مع انتهاء بنائها). وبلا انتظار (لا إطارات) يبدآن معًا كما كانا
   const ahead = back || still ? null : takeLead(page) ?? (typeof globalThis.requestAnimationFrame === 'function' && !doc?.hidden ? startLead(page, r, visual?.cover ?? 0) && takeLead(page) : null);
-  if (!back) led = Boolean(ahead);
   const veil = ahead?.veil ?? curtain(page, r);
   if (back) page.classList.add('page-over');
   // المغطّاة تبدأ من مقدار ما يغطيها الآن، والذاهبة من شفافيتها ومقياسها: لا قفزة عند المقاطعة
   const animations = back
     ? [fade(page, from(back$(SHOW), visual?.opacity)), ...(plan ? push(page, from(back$(PUSH), visual?.scale), plan) : []), ...(veil ? [fade(veil.node, from(back$(COVER), visual?.veil))] : [])]
     : veil && !ahead ? [fade(veil.node, from(COVER, visual?.cover))] : [];
-  // بدأت الجديدة: يكتمل الستار أمامها من حيث وصل، وينتهي معها في إطار واحد (لو سبقته لنزلت تحته فاسودّت الشاشة لحظة)
+  // بدأت الجديدة: يكتمل خفوت القديمة معها من حيث وصل، وينتهيان في إطار واحد (لو سبقته لنزلت تحته فاسودّت الشاشة لحظة)
   const finish = ahead ? () => {
-    const a = fade(veil.node, from(COVER, Number(globalThis.getComputedStyle?.(veil.node)?.opacity ?? 0) || 0.02), SOON), stop = active.get(page);
+    const a = fade(veil.node, from(COVER, Number(globalThis.getComputedStyle?.(veil.node)?.opacity ?? 0) || 0.02)), stop = active.get(page);
     ahead.motion.cancel(); // حركة واحدة على الستار: اثنتان معًا لا يسرّعهما المحرك، فتقع إطاراتهما على الخيط الرئيسي
     a.onfinish = () => stop?.();
   } : null;
@@ -364,10 +368,9 @@ export function pageOut(page, { back = false, still = false, visual = null, scro
 }
 /**
  * الصفحة الداخلة تبقى في تدفق المستند (لا تُثبَّت): تمرير الجذر وخطوطه الزمنية وأشرطتها الثابتة تعمل من أول إطار.
- * `back`: هي التي تحت، تظهر كاملة حيث تُركت حين ينكشف الستار، ولا شيء يتحرك فيها. `alone`: عمل من عمل في الصفحة نفسها، فلا
- * قديمة تُغطّى قبلها، وتظهر من أول إطار.
+ * `back`: هي التي تحت، تظهر كاملة حيث تُركت حين ينكشف الستار، ولا شيء يتحرك فيها. ولا شيء ينتظر في أولها.
  */
-export function pageIn(page, { back = false, alone = false, still = false, gate = null, from: seen = null, doc = globalThis.document } = {}) {
+export function pageIn(page, { back = false, still = false, gate = null, from: seen = null, doc = globalThis.document } = {}) {
   active.get(page)?.();
   if (!page?.animate || motionReduced(doc)) return;
   if (back) {
@@ -375,11 +378,7 @@ export function pageIn(page, { back = false, alone = false, still = false, gate 
     return void track(page, [], () => { page.classList.remove('page-under'); }, gate, null, null, BACK_MS);
   }
   page.classList.add('page-in');
-  const ready = alone || (led && !still);
-  led = false;
-  // ما كان من المدة انتظارًا للستار قد مضى قبلها: ظهورها هو نفسه، بلا الانتظار
-  const start = (track, now) => (ready ? (now == null ? [track[0], track.at(-1)] : [{ v: now }, track.at(-1)]) : from(track, now)), timing = ready && !alone ? SOON : TIMING;
-  track(page, [fade(page, start(SHOW, seen?.opacity), timing)], () => { page.classList.remove('page-in'); }, gate, still ? null : () => push(page, start(PUSH, seen?.scale), undefined, timing));
+  track(page, [fade(page, from(SHOW, seen?.opacity))], () => { page.classList.remove('page-in'); }, gate, still ? null : () => push(page, from(PUSH, seen?.scale)));
 }
 
 /**
@@ -418,10 +417,9 @@ export function swapStage(old, next, { back = false, scene = null, done = () => 
   active.get(old)?.();
   active.get(next)?.();
   if (!old?.animate || !next?.animate || motionReduced(doc)) return done();
-  const away = COVER.map(({ v, ...at }) => ({ v: 1 - v, ...at }));
-  track(next, [fade(next, back ? back$(away) : SHOW)], () => {}, null, back ? null : () => push(next, PUSH));
-  if (scene?.animate) track(scene, [fade(scene, SHOW)], () => {});
-  track(old, [fade(old, back ? back$(SHOW) : away)], done, null, back ? () => push(old, back$(PUSH)) : null);
+  track(next, [fade(next, back ? back$(STAGE_AWAY) : STAGE_SHOW, STAGE)], () => {}, null, back ? null : () => push(next, STAGE_PUSH, undefined, STAGE));
+  if (scene?.animate) track(scene, [fade(scene, STAGE_SHOW, STAGE)], () => {});
+  track(old, [fade(old, back ? back$(STAGE_SHOW) : STAGE_AWAY, STAGE)], done, null, back ? () => push(old, back$(STAGE_PUSH), undefined, STAGE) : null);
 }
 /**
  * صفحة كتابة أو لوحة رمز فوق الفن نفسه: تظهر بعد أن يذهب كلام التي تحتها، والعكس في الإغلاق. `begin`: يُغطّى ما تحتها أو يُكشف مع أول إطار
@@ -430,12 +428,12 @@ export function swapStage(old, next, { back = false, scene = null, done = () => 
 export function stageIn(node, { begin = () => {}, doc = globalThis.document } = {}) {
   active.get(node)?.();
   if (!node?.animate || motionReduced(doc)) return begin();
-  track(node, [fade(node, SHOW)], () => {}, null, null, begin);
+  track(node, [fade(node, STAGE_SHOW, STAGE)], () => {}, null, null, begin);
 }
 export function stageOut(node, { begin = () => {}, done = () => {}, doc = globalThis.document } = {}) {
   active.get(node)?.();
   if (!node?.animate || motionReduced(doc)) { begin(); return done(); }
-  track(node, [fade(node, back$(SHOW))], done, null, null, begin);
+  track(node, [fade(node, back$(STAGE_SHOW), STAGE)], done, null, null, begin);
 }
 /** إغلاقها: تتلاشى وهي تندفع للخارج، ثم ينكشف ما تحتها، ثم `done` (إزالتها). بلا حركة: فورًا. */
 export function layerOut(node, done = () => {}, { doc = globalThis.document } = {}) {
@@ -468,27 +466,24 @@ export function veil(page, { doc = globalThis.document } = {}) {
  * docs/audits/GLASS_UI_PLACEMENT.md: F1 وR1). فالتلاشي نفسه بمدته ومنحناه يُطبَّق على طبقات الشريط كلٌّ وحدها:
  * زجاج كل كبسولة وحافتها وصبغتها وظلها، والعدسة، والأيقونات. scale يبقى على الشريط لأنه لا يعزل الزجاج.
  */
-/** `frames(a, b)`: إطارات الحركة بين حالتين، فتتبع الطبقات توقيت الشريط نفسه. */
-export function glassDockLayers(nav, from, to, timing, frames = (a, b) => [a, b]) {
+export function glassDockLayers(nav, from, to, timing) {
   if (nav.ownerDocument?.documentElement?.dataset?.material !== 'glass') return null;
   const out = [];
   for (const cap of nav.querySelectorAll('.dock-cap')) {
     const cs = nav.ownerDocument.defaultView?.getComputedStyle?.(cap);
     const on = { backgroundColor: cs?.backgroundColor ?? 'transparent', boxShadow: cs?.boxShadow ?? 'none' }, off = { backgroundColor: 'transparent', boxShadow: 'none' };
-    out.push(cap.animate(frames(from ? on : off, to ? on : off), timing));
-    for (const pseudoElement of ['::before', '::after']) out.push(cap.animate(frames({ opacity: from }, { opacity: to }), { ...timing, pseudoElement }));
+    out.push(cap.animate([from ? on : off, to ? on : off], timing));
+    for (const pseudoElement of ['::before', '::after']) out.push(cap.animate([{ opacity: from }, { opacity: to }], { ...timing, pseudoElement }));
   }
-  for (const el of nav.querySelectorAll('.g-lens, .g-glyphs')) out.push(el.animate(frames({ opacity: from }, { opacity: to }), timing));
+  for (const el of nav.querySelectorAll('.g-lens, .g-glyphs')) out.push(el.animate([{ opacity: from }, { opacity: to }], timing));
   return out;
 }
-/** يغيب مع اكتمال الستار، ويرجع من لحظة بدء انكشافه. */
-const DOCK = COVER[1].offset;
-const dockAway = (a, b) => [a, { ...b, offset: DOCK }, b], dockBack = (a, b) => [a, { ...a, offset: 1 - DOCK }, b];
+/** يغيب ويرجع مع صفحته، بمدتها ومنحناها. */
 function dockTo(nav, shown, timing) {
-  const frames = shown ? dockBack : dockAway, small = { scale: String(DEPTH) }, full = { scale: '1' }, [a, b] = shown ? [0, 1] : [1, 0];
-  const glass = glassDockLayers(nav, a, b, timing, frames);
+  const small = { scale: String(DEPTH) }, full = { scale: '1' }, [a, b] = shown ? [0, 1] : [1, 0];
+  const glass = glassDockLayers(nav, a, b, timing);
   const at = (on) => (glass ? {} : { opacity: on });
-  return [nav.animate(frames({ ...at(a), ...(shown ? small : full) }, { ...at(b), ...(shown ? full : small) }), timing), ...(glass ?? [])];
+  return [nav.animate([{ ...at(a), ...(shown ? small : full) }, { ...at(b), ...(shown ? full : small) }], timing), ...(glass ?? [])];
 }
 export function dockIn(nav, { doc = globalThis.document } = {}) {
   if (!nav?.animate || motionReduced(doc)) return;

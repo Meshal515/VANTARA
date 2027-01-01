@@ -125,7 +125,7 @@ describe('Motion System guard: what was fixed does not come back', () => {
     // منحنى الصفحات (قرار المالك) هو منحنى الانتقال نفسه
     const { MOTION } = await import('./page-motion.js');
     expect(MOTION.enter.replace(/\s/g, '')).toBe(EASE.move.replace(/\s/g, ''));
-    expect(MOTION.ms).toBe(DUR.page);
+    expect(MOTION.ms).toBe(DUR.expand); // مدة رمز، لا رقم وحده (DUR.page للتبويبات والرفوف)
   });
 
   it('one motion engine: GSAP does not come back', () => {

@@ -3075,7 +3075,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       expectArrival(q(id), gate?.promise);
       const enter = () => {
         if (request !== pageMotionRequest || currentPage() !== id) return;
-        pageMotionIn(q(id), { back, alone: from === id, gate: gate?.promise, from: destVisual, still: dockFirst });
+        pageMotionIn(q(id), { back, gate: gate?.promise, from: destVisual, still: dockFirst });
       };
       if (WORK_PAGES.has(id)) queueMicrotask(enter);
       else enter();

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { MOTION, WORK_READY_MS, afterMotion, bindTabMotion, dockIn, dockOut, dropLead, finishPageMotion, handoffSurface, layerIn, layerOut, motionUnits, pageIn, pageMotionState, pageOut, paintable, pressPage, readyGate, settleIn, stageIn, swapStage, veil } from './page-motion.js';
+import { bezier } from './dock.js';
 
 afterEach(() => { finishPageMotion(); vi.unstubAllGlobals(); });
 
@@ -41,15 +42,31 @@ const doc = (motion) => ({ documentElement: { dataset: motion ? { motion } : {} 
 
 // قرار المالك (31 ديسمبر 2026): «فيد إن فيد أوت، مع اندفاع للداخل واندفاع للخارج. هذه معتمدة». وكانت الصفحتان تتلاشيان معًا فوق
 // بعضهما فيُقرأ نصهما مختلطًا، وكل كتلة من المحتوى تندفع طبقةً وحدها. هذه الاختبارات بُدّلت مع السلوك عن قصد.
-describe('one page transition: the old page never moves, a solid veil covers it, the new page fades in as it pushes in', () => {
-  it('open: nothing on the old page animates; the veil fills before the new page is half visible; one duration, one curve', () => {
+// وبُدّلت ثانية عن قصد (المالك، 1 يناير 2027، بمقطع لنا ومقطع لـNuvio: «تلاشي حقنا مب سلس… شف Nuvio»): كانت القديمة تسودّ أولًا ثم تظهر
+// الجديدة من السواد. والآن تتبدلان معًا، والقديمة تخفت مرتين (الستار، وما فوقها) فلا يُقرأ النصان معًا.
+describe('one page transition: the old page never moves and fades under a veil while the new page fades in as it pushes in', () => {
+  /** إضاءة الشاشة في كل لحظة (صفحتان بالإضاءة نفسها)، وأكبر تغيّر لها بين إطارين على 120Hz. */
+  const light = (top, shade) => {
+    const val = (a, t) => { const f = a.frames.map((k, i, all) => [k.offset ?? i / (all.length - 1), Number(k.opacity)]), i = Math.max(1, f.findIndex(([o]) => o >= t)), [[o0, v0], [o1, v1]] = [f[i - 1], f[i]]; return v0 + (v1 - v0) * (t - o0) / (o1 - o0); };
+    const ease = bezier(0.4, 0, 0.2, 1), frames = Math.round(MOTION.ms / (1000 / 120)), at = Array.from({ length: frames + 1 }, (_, n) => { const e = ease(n / frames); return { top: val(top, e), old: (1 - val(shade, e)) * (1 - val(top, e)) }; });
+    return { darkest: Math.min(...at.map((x) => x.top + x.old)), jump: Math.max(...at.slice(1).map((x, n) => Math.max(Math.abs(x.top - at[n].top), Math.abs(x.old - at[n].old)))) };
+  };
+  it('the screen never goes dark between two pages, and no frame changes more than 6% of it, opening and going back', () => {
+    const a = page(), b = page();
+    pageOut(a, { doc: doc() }); pageIn(b, { doc: doc() });
+    const open = light(of(b, 'opacity'), a.veils[0].anims[0]);
+    const c = page(); pageOut(c, { back: true, doc: doc() });
+    const back = light(of(c, 'opacity'), c.veils[0].anims[0]);
+    for (const x of [open, back]) { expect(x.darkest).toBeGreaterThan(0.74); expect(x.jump).toBeLessThan(0.06); } // كان الأدنى 0.03، وأكبر قفزة 0.19
+  });
+  it('open: nothing on the old page animates; the veil and the new page share the whole motion; one duration, one curve', () => {
     const a = page(); const b = page();
     pageOut(a, { doc: doc() }); pageIn(b, { doc: doc() });
     expect(a.anims).toEqual([]);
     const [shade] = a.veils;
-    expect(track(shade.anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
-    expect(track(of(b, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [0.3, UNSEEN], [null, 1]]);
-    expect(of(b, 'scale').frames.map((f) => f.scale)).toEqual([String(MOTION.push), String(MOTION.push), '1']);
+    expect(track(shade.anims[0], 'opacity')).toEqual([[null, 0], [null, 1]]);
+    expect(track(of(b, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [null, 1]]);
+    expect(of(b, 'scale').frames.map((f) => f.scale)).toEqual([String(MOTION.push), '1']);
     for (const x of [...shade.anims, ...b.anims]) expect(x.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
     expect([a.classes.has('page-out'), a.classes.has('page-over'), b.classes.has('page-in')]).toEqual([true, false, true]);
   });
@@ -59,15 +76,15 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     const drift = (height, top) => { const p = page({ top, bottom: top + height, left: 0, width: 390, height }); pageOut(p, { back: true, doc: doc() }); return of(p, 'scale').frames.at(-1).translate; };
     expect([drift(800, 0), drift(3000, 0), drift(12000, -5000)]).toEqual(Array(3).fill('0.00px -6.40px'));
   });
-  it('back is the same transition reversed: the page fades out as it pushes out, then the veil lifts off a page that does not move', () => {
+  it('back is the same transition reversed: the page fades out as it pushes out while the veil lifts off a page that does not move', () => {
     const a = page(); const b = page();
     pageOut(a, { back: true, doc: doc() }); pageIn(b, { back: true, doc: doc() });
     expect(b.anims).toEqual([]);
     expect(b.classes.has('page-under')).toBe(true);
     expect(a.classes.has('page-over')).toBe(true);
-    expect(track(of(a, 'opacity'), 'opacity')).toEqual([[null, 1], [0.7, UNSEEN], [null, UNSEEN]]);
-    expect(of(a, 'scale').frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push), String(MOTION.push)]);
-    expect(track(a.veils[0].anims[0], 'opacity')).toEqual([[null, 1], [0.6, 1], [null, 0]]);
+    expect(track(of(a, 'opacity'), 'opacity')).toEqual([[null, 1], [null, UNSEEN]]);
+    expect(of(a, 'scale').frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push)]);
+    expect(track(a.veils[0].anims[0], 'opacity')).toEqual([[null, 1], [null, 0]]);
     finishPageMotion();
     expect([a.classes.size, b.classes.size, a.veils[0].isConnected]).toEqual([0, 0, false]);
   });
@@ -77,11 +94,12 @@ describe('one page transition: the old page never moves, a solid veil covers it,
   const paused = () => { const p = page(); p.animate = vi.fn((frames, opts) => { const a = { frames, opts, cancel: vi.fn(), pause: vi.fn(), play: vi.fn() }; p.anims.push(a); return a; }); return p; };
   // بُدّل عن قصد (31 ديسمبر 2026، مقطع المالك من جواله: «في شيء يضغط على الدخول السلس»): كان كل شيء ينتظر البناء ثم يبدأ معًا، فيقع
   // البناء كله بين الإصبع وأول إطار (300 إلى 540ms). الستار يبدأ الآن مع اللمسة، والجديدة وحدها تنتظر أن تُبنى وتُرسم.
-  it('while the new page is being built the veil is already covering the old one, which never moves; the new page starts once the screen is quiet, and the veil completes in that same frame', async () => {
+  // وبُدّل ثانية (1 يناير 2027): يقف عند خُمس العتمة حتى تحضر الجديدة، فلا تدخل من شاشة سوداء مهما تأخر بناؤها
+  it('while the new page is being built the old one only dims by a fifth, and never moves; the new page starts once the screen is quiet, and the veil completes in that same frame', async () => {
     const tick = frame(), a = paused(), b = paused(), gate = readyGate(5000);
     pageOut(a, { gate: gate.promise, doc: doc() }); pageIn(b, { gate: gate.promise, doc: doc() });
     const veil = () => a.veils[0], started = () => b.anims.map((x) => x.play.mock.calls.length);
-    expect([track(veil().anims[0], 'opacity'), veil().anims[0].pause.mock.calls.length, a.anims.length]).toEqual([[[null, 0], [null, 1]], 0, 0]);
+    expect([track(veil().anims[0], 'opacity'), veil().anims[0].pause.mock.calls.length, a.anims.length]).toEqual([[[null, 0], [null, 0.2]], 0, 0]);
     await tick(0); await tick(8);
     expect(started().every((n) => n === 0)).toBe(true);
     gate.ready(); await gate.promise; for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -152,7 +170,7 @@ describe('one page transition: the old page never moves, a solid veil covers it,
     vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0));
     const a = page();
     await pressPage(a, doc());
-    expect([a.anims, a.veils.length, track(a.veils[0].anims[0], 'opacity')]).toEqual([[], 1, [[null, 0], [null, 1]]]);
+    expect([a.anims, a.veils.length, track(a.veils[0].anims[0], 'opacity')]).toEqual([[], 1, [[null, 0], [null, 0.2]]]);
     pageOut(a, { doc: doc() });
     expect([a.veils.length, a.veils[0].isConnected, a.veils[0].anims.length]).toEqual([1, true, 1]);
     finishPageMotion();
@@ -256,8 +274,8 @@ describe('work detail depth transition: the content pushes, the page and its fix
     const a = work(), b = work();
     pageOut(a.p, { back: true, doc: doc() }); pageIn(b.p, { doc: doc() });
     expect(JSON.stringify([a.p.anims, b.p.anims].flat().map((x) => x.frames))).not.toMatch(/transform|scale/);
-    for (const u of [a.hero, a.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push), String(MOTION.push)]);
-    for (const u of [b.hero, b.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual([String(MOTION.push), String(MOTION.push), '1']);
+    for (const u of [a.hero, a.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual(['1', String(MOTION.push)]);
+    for (const u of [b.hero, b.body]) expect(u.anims[0].frames.map((f) => f.scale)).toEqual([String(MOTION.push), '1']);
     expect(a.bar.animate).not.toHaveBeenCalled();
     expect(b.bar.animate).not.toHaveBeenCalled();
     for (const x of [...a.p.anims, ...b.p.anims, ...a.hero.anims, ...b.hero.anims]) expect(x.opts.duration).toBe(MOTION.ms);
@@ -296,7 +314,7 @@ describe('work detail depth transition: the content pushes, the page and its fix
     try {
       const a=page();pageIn(a,{depth:true,doc:doc()});
       expect(a.classes.has('page-in')).toBe(true);
-      vi.advanceTimersByTime(601);
+      vi.advanceTimersByTime(MOTION.ms + 151); // مهلة الحارس بعد مدتها
       expect(a.classes.has('page-in')).toBe(false);
       for(let i=0;i<50;i++){pageIn(a,{depth:true,doc:doc()});finishPageMotion();}
       expect(vi.getTimerCount()).toBe(0);
@@ -305,33 +323,33 @@ describe('work detail depth transition: the content pushes, the page and its fix
 });
 
 describe('الموحد يتبع العقد نفسه: الطبقة الفرعية تخرج وتدخل كأي صفحة', () => {
-  it('فتح طبقة وإغلاقها: ستار ثم ظهور مع اندفاع للداخل، والعكس في الإغلاق', () => {
+  it('فتح طبقة وإغلاقها: ستار مع ظهور واندفاع للداخل، والعكس في الإغلاق', () => {
     const layer = page({ top: 0, left: 0, width: 390, height: 844 }), done = vi.fn();
     const arrived = vi.fn();
     layerIn(layer, { doc: doc(), onComplete: arrived });
     expect(arrived).not.toHaveBeenCalled();
-    expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [0.3, UNSEEN], [null, 1]]);
+    expect(track(of(layer, 'opacity'), 'opacity')).toEqual([[null, UNSEEN], [null, 1]]);
     expect(of(layer, 'scale').frames.at(-1).scale).toBe('1');
-    expect(track(layer.veils[0].anims[0], 'opacity')).toEqual([[null, 0], [0.4, 1], [null, 1]]);
+    expect(track(layer.veils[0].anims[0], 'opacity')).toEqual([[null, 0], [null, 1]]);
     layerOut(layer, done, { doc: doc() });
     expect(arrived).toHaveBeenCalledOnce();
     const out = layer.anims.filter((x) => 'opacity' in x.frames[0]).at(-1);
-    expect(track(out, 'opacity')).toEqual([[null, 1], [0.7, UNSEEN], [null, UNSEEN]]);
+    expect(track(out, 'opacity')).toEqual([[null, 1], [null, UNSEEN]]);
     expect(out.opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.exit });
     expect(done).not.toHaveBeenCalled();
     finishPageMotion();
     expect(done).toHaveBeenCalledOnce();
     expect(layer.veils.some((v) => v.isConnected)).toBe(false);
   });
-  it('عمل من الطبقة: الطبقة هي القديمة فلا تندفع، تذهب إلى لون الخلفية قبل أن تظهر الصفحة، وتُقاطَع نظيفًا', () => {
+  it('عمل من الطبقة: الطبقة هي القديمة فلا تندفع، تخفت والصفحة تظهر معها، وتُقاطَع نظيفًا', () => {
     const modal = page(), onComplete = vi.fn();
     handoffSurface(modal, { doc: doc(), onComplete });
-    expect(track(modal.anims[0], 'opacity')).toEqual([[null, 1], [0.4, 0], [null, 0]]);
+    expect(track(modal.anims[0], 'opacity')).toEqual([[null, 1], [null, 0]]);
     expect(JSON.stringify(modal.anims[0].frames)).not.toMatch(/scale/);
     handoffSurface(modal, { enter: true, doc: doc() });
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(modal.anims[0].cancel).toHaveBeenCalledOnce();
-    expect(track(modal.anims[1], 'opacity')).toEqual([[null, 0], [0.6, 0], [null, 1]]);
+    expect(track(modal.anims[1], 'opacity')).toEqual([[null, 0], [null, 1]]);
   });
   it('الرئيسية تحت الطبقة العائدة محجوبة طوال دخولها (لا صفحة ثالثة ظاهرة)', () => {
     const home = page();
@@ -389,8 +407,9 @@ describe('Back keeps the bottom bar on screen (no hide-then-pop)', () => {
 
 // عقد حركة واحد (#323، قرار المالك): لا قسم مستثنى بالاسم؛ السينما تندفع كالبقية
 describe('one motion contract for every section', () => {
-  it('300ms both ways with one curve: entry no faster than exit (400 until the owner asked for speed, 31 Dec 2026)', () => {
-    expect(MOTION).toMatchObject({ ms: 300, push: 0.96 });
+  // 300 كان ثلثها تسويدًا؛ والتبديل معًا يبدأ من أول إطار (المالك، 1 يناير 2027، بمقطع Nuvio)
+  it('560ms both ways with one curve: entry no faster than exit', () => {
+    expect(MOTION).toMatchObject({ ms: 560, push: 0.96 });
     expect(MOTION.enter).toBe(MOTION.exit);
   });
   it('cinema gets the same push in and out as any work page', () => {
@@ -406,10 +425,10 @@ describe('one motion contract for every section', () => {
 
 // ملاحظة المالك (#323): الشريط ظهر كاملًا فوق صفحة العمل وهي تغادر. يدخل ويخرج مع الصفحة بالعقد نفسه
 describe('the bottom bar follows the page motion contract', () => {
-  it('comes back with the page it belongs to, as the veil lifts: same duration and curve', () => {
+  it('comes back with the page it belongs to, over the whole motion: same duration and curve', () => {
     const nav = page();
     dockIn(nav, { doc: doc() });
-    expect(nav.anims[0].frames).toEqual([{ opacity: 0, scale: String(MOTION.push) }, { opacity: 0, scale: String(MOTION.push), offset: 0.6 }, { opacity: 1, scale: '1' }]);
+    expect(nav.anims[0].frames).toEqual([{ opacity: 0, scale: String(MOTION.push) }, { opacity: 1, scale: '1' }]);
     expect(nav.anims[0].opts).toMatchObject({ duration: MOTION.ms, easing: MOTION.enter });
     expect(JSON.stringify(nav.anims[0].frames)).not.toMatch(/transform|translate/); // translate محجوز للوحة المفاتيح
   });

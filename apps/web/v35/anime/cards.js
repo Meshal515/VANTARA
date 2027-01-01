@@ -4,12 +4,13 @@ import { isNudeWork } from '../../lib/nudity-gate.js';
 import { isRemovedAny, tagWork } from '../../lib/removed-works.js';
 import { glyph } from '../icons.js';
 import { FORMAT_AR } from '../../lib/anime-meta.js';
+import { warmOnPress } from '../arrival.js';
 import { cardWork } from '../card-life.js';
 import { wideCards } from '../plural.js';
 
 export function createAnimeCards($ctx) {
   const { button, el, image, isMovie, openAnime, tint } = $ctx;
-  // live: discover, openDiscover
+  // live: discover, heroAhead, openDiscover
 
   // ───────────── البطاقات ─────────────
 
@@ -58,6 +59,7 @@ export function createAnimeCards($ctx) {
     }
     // الغلاف وحده ينتقل إلى غلاف صفحة العمل (نظام الانتقال نفسه في المانجا)
     c.onclick = () => (onOpen ? onOpen(m) : void openAnime(m));
+    warmOnPress(c, () => $ctx.heroAhead?.(m));
     return c;
   }
 
