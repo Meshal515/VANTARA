@@ -61,6 +61,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   const checkSleep=()=>{if(sleep.at&&Date.now()>=sleep.at&&!paused){setSleep('0');void command('pause',true);tell('انتهى مؤقت النوم');}};
   const skipped=new Set();
   const refreshSkip=()=>{
+    if(ready&&duration>0&&duration-position<90000&&Number(playerInfo?.total)>Number(playerInfo?.episode)&&!artWork)void episodeArt();
     let segment=activeSegment(skipResult?.timings,position);
     // «تُتخطى وحدها» مرة لكل مقطع: من رجع إليه بنفسه يريده، فيبقى له الزر. وفي الغرفة لا يقفز أحد بالجميع
     const wish=segment&&(playerInfo?.play?.[segment.opening?'intro':'outro']??'ask'),mark=segment&&`${session}:${playerInfo?.episode}:${segment.opening}`;
@@ -74,6 +75,22 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     skipPending=true;link?.push(true);
     void skipLoader({malId:playerInfo.malId,anilistId:playerInfo.anilistId,episode:Number(playerInfo.episode),durationMs:duration,signal:skipController.signal}).then(result=>{if(skipKey!==key||!panel)return;skipPending=false;skipResult=result;refreshSkip();link?.push(true);}).catch(()=>{if(skipKey===key){skipPending=false;skipResult={status:'FAILED'};link?.push(true);}});
   };
+  // صور الحلقات وأسماؤها في ورقة «الحلقات» وبطاقة «التالية»، من المصدر نفسه الذي يقرؤه الجوال (PlayerActivity.fetchEpisodeArt).
+  // تُرسل للطبقة مرة حين تصل أو تُطلب، لا مع كل تقدّم
+  let artWork=null,artMap=null,artNews=false;
+  async function episodeArt(){
+    const id=session,work=playerInfo?.section==='anime'?Number(playerInfo.anilistId):0;
+    if(!(work>0))return;
+    if(artWork===work){if(artMap){artNews=true;link?.push(true);}return;}
+    artWork=work;artMap=null;
+    try{
+      const out=await bridge.requestResource?.({url:`https://api.ani.zip/mappings?anilist_id=${work}`,json:true,limit:4*1024*1024,timeout:12000});
+      const found={};
+      for(const [k,e] of Object.entries(JSON.parse(out?.text??'{}')?.episodes??{})){const n=Number(k);if(!Number.isSafeInteger(n)||n<1||n>3000)continue;const title=[e?.title?.ar,e?.title?.en].find(t=>typeof t==='string'&&t.trim());found[n]={title:title?String(title).slice(0,160):null,image:httpsArt(e?.image)};}
+      if(artWork===work){artMap=found;if(session===id){artNews=true;link?.push(true);}}
+    }catch{if(artWork===work)artWork=null;}
+  }
+  const takeArt=()=>{if(!artNews)return{};artNews=false;return{episodeArt:artMap};};
   const episode=async n=>{const id=session;try{await engine.changeEpisode?.({session:id,episode:Number(n)});}catch(error){if(session===id)tell(error.message,true);}};
   const update=()=>{if(!panel)return;pause.innerHTML=glyph(paused?'play':'pause',{size:30,filled:true});pause.setAttribute('aria-label',paused?'تشغيل الفيديو':'إيقاف الفيديو مؤقتًا');seek.max=String(duration||1);seek.value=String(Math.min(position,duration||position));seek.style.setProperty('--seek',`${duration?Math.min(100,position/duration*100):0}%`);seek.disabled=!ready||!duration;time.textContent=`${clock(position)} / ${clock(duration)}`;refreshSkip();link?.push();};
   const closeRoomSheet=()=>{
@@ -121,7 +138,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     return {title:info.title??titleText,subtitle:movie?'فيلم':`الحلقة ${info.episode??''}`,
       tone:info.section==='cinema'||info.media?.kind==='cinema'?'cinema':'anime',position,duration,paused,ready,buffering,seekDone,
       status:{text:status?.textContent??'',error:status?.dataset.error==='true'},total:Number(info.total)||0,episode:Number(info.episode)||1,movie,canChangeEpisode:info.canChangeEpisode!==false,
-      sources:info.sources??[],candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,askAudio,tuneWork:Boolean(info.tune?.work),play:info.play??null,sleep:{choice:sleep.choice,done:sleep.done===true,left:sleep.at?Math.max(1,Math.ceil((sleep.at-Date.now())/60000)):null},speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
+      sources:info.sources??[],cuts:['opening','ending'].flatMap(k=>{const t=skipResult?.timings?.[k];return t?[t.startMs,t.endMs]:[];}).filter(Number.isFinite),...takeArt(),candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,askAudio,tuneWork:Boolean(info.tune?.work),play:info.play??null,sleep:{choice:sleep.choice,done:sleep.done===true,left:sleep.at?Math.max(1,Math.ceil((sleep.at-Date.now())/60000)):null},speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
       thumb:thumbInfo,ended,clip:info.clip??null,canRecommend:info.canRecommend===true,canMoment:info.canMoment===true&&!info.together,season:info.season??null,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
   };
   const switchTo=async(id,find)=>{const rev=revision,choice=++sourceRevision;try{const selected=await find();if(session===id&&revision===rev&&sourceRevision===choice&&selected?.candidate)await engine.switchSource({session:id,candidate:selected.candidate,position});}catch(error){if(session===id&&revision===rev&&sourceRevision===choice)tell(error.message,true);}};
@@ -193,6 +210,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       case 'best':void switchTo(id,()=>engine.best({session:id}));break;
       case 'servers-open':overlayServers=true;void refreshServers();break;
       case 'servers-close':overlayServers=false;break;
+      case 'episodes-open':void episodeArt();break;
       case 'subtitle-select':{const at=value?.id??value,track=subtitleTrackList.find(t=>t.id===at);if(Number.isSafeInteger(at))void command('subtitle-select',at);if(track)engine.keepTune?.({session:id,kind:'subs',lang:track.lang,scope:value?.scope});break;}
       case 'subtitle-off':void command('subtitle-off');engine.keepTune?.({session:id,kind:'subs',off:true,scope:value?.scope});break;
       case 'subtitle-delay':if(Number.isFinite(value)&&Math.abs(value)<=60000){subDelay=value;void command('subtitle-delay',value);link?.push(true);}break;

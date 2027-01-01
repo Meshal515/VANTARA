@@ -474,9 +474,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `lobby.js` ~200L — exports: createDesktopLobby, markRoomServers, openDesktopRoomEntry — tests: lobby.test.js
 - `overlay-link.js` ~40L — وصلة player.js ↔ طبقة أدوات المشغل (overlay.js في نافذة شفافة فوق الفيديو). — exports: createOverlayLink — tests: overlay-link.test.js
 - `overlay-moment.js` ~400L — «اللحظة» داخل مشغّل ويندوز: الفيديو نفسه يصغر إلى إطاره ويبقى يعمل، وتحته شريط صوره، وبجانبه النجوم والكلمة… — exports: easeAt, studioLayout, createMomentStudio — tests: moment.test.js
+- `overlay-speed.js` ~50L — عجلة السرعة (docs/brand/player، وSpeedWheel في أندرويد): تُسحب أو تُدار بعجلة الفأرة أو بالأسهم أو بضغطة عل… — exports: createSpeedWheel
 - `overlay.css` ~550L — طبقة أدوات المشغل في ويندوز: شفافة تمامًا فوق الفيديو الأصلي (mpv)، والرسم نفسه من
 - `overlay.html` ~10L
-- `overlay.js` ~1.0kL — exports: PLAY_MORPH, ICON, clock, diagnosticText, createOverlayView — tests: moment.test.js, overlay.test.js, tune.test.js
+- `overlay.js` ~1.1kL — exports: PLAY_MORPH, ICON, clock, diagnosticText, createOverlayView — tests: moment.test.js, overlay.test.js, tune.test.js
 - `player.css` ~60L — Windows uses MPV in a child HWND; controls reserve their own pixels, never hide behind it.
 - `player.js` ~400L — exports: installDesktopPlayer — tests: moment.test.js, player.test.js, tune.test.js
 - `runtime.js` ~150L — exports: migrateDesktopAddons, createDesktopStore, createDesktopTransport, createDesktopRuntime, getRuntime — tests: addon-storage.test.js, default-addons.test.js, engine.test.js, runtime-sharing.test.js +1

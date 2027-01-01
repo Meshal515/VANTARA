@@ -31,7 +31,7 @@ class SubtitleView(context: Context) : TextView(context) {
     fun style(s: PlayerTune.SubStyle, height: Int) {
         textSize = BASE_SP * s.size.coerceIn(60, 200) / 100f
         setTextColor(runCatching { Color.parseColor("#" + s.color) }.getOrDefault(Color.WHITE))
-        val face = if (s.font == "device" || !FONT.matches(s.font)) null else faces.getOrPut(s.font) { runCatching { Typeface.createFromAsset(context.assets, "fonts/translation-v2/${s.font}.ttf") }.getOrNull() }
+        val face = face(context, s.font)
         typeface = Typeface.create(face ?: Typeface.DEFAULT, if (s.bold) Typeface.BOLD else Typeface.NORMAL)
         outline = if (s.edge == "outline") context.dp(3.2f).toFloat() else 0f
         if (s.edge == "shadow") setShadowLayer(context.dp(4).toFloat(), 0f, context.dp(1).toFloat(), Color.BLACK) else setShadowLayer(0f, 0f, 0f, 0)
@@ -65,6 +65,9 @@ class SubtitleView(context: Context) : TextView(context) {
         const val BASE_SP = 18f
         private val FONT = Regex("^[a-z]{2,20}$")
         private val faces = HashMap<String, Typeface?>()
+        /** خط الترجمة بمعرّفه، أو null لخط الجهاز. يقرؤه السطر على الفيديو واسم الخيار في الورقة. */
+        fun face(context: Context, id: String): Typeface? =
+            if (id == "device" || !FONT.matches(id)) null else faces.getOrPut(id) { runCatching { Typeface.createFromAsset(context.assets, "fonts/translation-v2/$id.ttf") }.getOrNull() }
         fun params() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
     }
 }

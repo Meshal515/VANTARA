@@ -1,5 +1,5 @@
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
-import {expect,it,vi,afterEach} from 'vitest';
+import {describe,expect,it,vi,afterEach} from 'vitest';
 import {parseHTML} from 'linkedom';
 import {createOverlayView,diagnosticText,PLAY_MORPH} from './overlay.js';
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
@@ -41,7 +41,8 @@ it('وقت الإيقاف: الأدوات تختفي بعد 5 ث بلا حركة
   vi.advanceTimersByTime(3500);expect(view.root.classList.contains('pp--shown')).toBe(false);
 });
 
-it('anchors compact subtitle dialog above its button and restores focus on Escape',()=>{
+// مكان واحد لكل الأوراق: أقصى اليمين فوق الأدوات (قرار المالك، 4 ديسمبر 2026). كانت كل ورقة فوق زرها
+it('opens every dialog in one place at the far right above the row, and restores focus on Escape',()=>{
   const {document,view}=fixture();
   const button=view.root.querySelector('[data-action="subtitles"]');
   button.getBoundingClientRect=()=>({left:900,right:940,top:650,bottom:690,width:40,height:40});
@@ -49,8 +50,8 @@ it('anchors compact subtitle dialog above its button and restores focus on Escap
   view.open.subtitles();
   const sheet=view.root.querySelector('.pp-sheet');
   expect(sheet.dataset.kind).toBe('subtitles');
-  expect(sheet.style.bottom).toBe('80px');
-  expect(sheet.style.right).toBe('60px');
+  expect(sheet.style.bottom).toBe('82px');
+  expect(sheet.style.right).toBe('40px');
   expect(button.getAttribute('aria-expanded')).toBe('true');
   view.update({ready:true,paused:false,position:1000});vi.advanceTimersByTime(10000);
   expect(sheet.hidden).toBe(false);
@@ -68,14 +69,14 @@ it('subtitle adjustment sends exact timing, style and reset commands without dis
   expect(view.root.querySelector('.pp-sheet').hidden).toBe(false);
 });
 
-it('clamps quality popup near the left edge and sends selected source and speed',()=>{
+it('keeps the quality dialog inside a small window and sends selected source and speed',()=>{
   vi.useFakeTimers();const {document}=parseHTML('<html><body></body></html>');const send=vi.fn();const view=createOverlayView(document,send);
   view.root.getBoundingClientRect=()=>({left:0,top:0,width:800,height:600});
-  const quality=view.root.querySelector('.pp-quality');quality.getBoundingClientRect=()=>({left:10,right:50,top:520});
+  const quality=view.root.querySelector('[data-action="quality"]');quality.getBoundingClientRect=()=>({left:10,right:50,top:520});
   view.update({sources:[{id:'hq',label:'1080p'}]});view.open.quality();const sheet=view.root.querySelector('.pp-sheet');
-  expect(sheet.style.right).toBe('508px');expect(sheet.style.bottom).toBe('90px');
+  expect(sheet.style.right).toBe('12px');expect(sheet.style.bottom).toBe('92px');
   [...sheet.querySelectorAll('button')].find(b=>b.textContent==='1080p').click();expect(send).toHaveBeenLastCalledWith({name:'source',value:'hq'});expect(sheet.hidden).toBe(true);
-  view.open.speed();[...sheet.querySelectorAll('button')].find(b=>b.textContent==='1.5×').click();expect(send).toHaveBeenLastCalledWith({name:'speed',value:1.5});
+  view.open.speed();[...sheet.querySelectorAll('.pp-wheel__row')].find(b=>b.textContent==='1.5×').click();expect(send).toHaveBeenLastCalledWith({name:'speed',value:1.5});expect(sheet.hidden).toBe(false);
   view.open.subtitles();view.root.querySelector('.pp-scrim').click();expect(sheet.hidden).toBe(true);
 });
 
@@ -164,8 +165,8 @@ it('network metrics are a normal part of the player, independent of the diagnost
  view.update({ready:true,paused:true,net,serverCode:'TR',skipStatus:'المقدمة 1:30–3:00'});
  view.open.more();
  const more=view.root.querySelector('.pp-sheet');
- // التخطي ثم الشبكة ثم النوم، بلا تكرار لأزرار الشريط العلوي
- expect([...more.querySelectorAll('.pp-row-item strong')].map(n=>n.textContent)).toEqual(['تخطي المقدمة والنهاية','الشبكة','مؤقت النوم']);
+ // ملء الصورة هنا لا في الشريط العلوي (docs/brand/player): أعلاه الأصدقاء وملء الشاشة والمزيد وحدها
+ expect([...more.querySelectorAll('.pp-row-item strong')].map(n=>n.textContent)).toEqual(['تخطي المقدمة والنهاية','الشبكة','ملء الصورة','مؤقت النوم']);
  [...more.querySelectorAll('button')].find(b=>b.textContent.includes('الشبكة')).click();
  const sheet=view.root.querySelector('.pp-sheet');
  expect(sheet.dataset.kind).toBe('network');
@@ -189,6 +190,7 @@ it('network metrics are a normal part of the player, independent of the diagnost
 
 it('extra subtitles load from an https link inside the subtitles popover, like the APK',()=>{
  const {view,send}=fixture();view.update({subtitles:[]});view.open.subtitles();
+ [...view.root.querySelectorAll('button')].find(b=>b.textContent==='أضف ترجمة برابط').click();
  const form=view.root.querySelector('.pp-url'),input=form.querySelector('input');
  input.value='https://example.com/a.srt';form.onsubmit({preventDefault(){}});
  expect(send).toHaveBeenCalledWith({name:'subtitle-load',value:'https://example.com/a.srt'});
@@ -256,7 +258,7 @@ it('auto-next like the APK: countdown card at the end, plays the next episode, c
  const card=view.root.querySelector('.pp-next');
  expect(card.hidden).toBe(false);
  expect(card.textContent).toContain('الحلقة 4');
- expect(card.textContent).toContain('تبدأ خلال 10 ث');
+ expect(card.textContent).toContain('الحلقة التالية خلال 10');
  vi.advanceTimersByTime(10000);
  expect(send).toHaveBeenCalledWith({name:'episode',value:4});
  expect(card.hidden).toBe(true);
@@ -268,9 +270,9 @@ it('auto-next like the APK: countdown card at the end, plays the next episode, c
  // الإعداد من «المزيد»: إيقاف ⇒ لا بطاقة
  view.update({play:{next:10,intro:'ask',outro:'ask'}});view.open.more();
  const press=t=>[...view.root.querySelectorAll('.pp-sheet button')].find(b=>b.textContent.includes(t)).click();
- press('الحلقة التالية');press('لا تعمل وحدها');
+ press('إيقاف');
  expect(send).toHaveBeenCalledWith({name:'set',value:{id:'play.next',value:'0'}});
- expect(view.root.querySelector('.pp-sheet').textContent).toContain('لا تعمل وحدها');
+ expect(view.root.querySelector('.pp-sheet .pp-words .is-on').textContent).toBe('إيقاف');
  view.closeSheet();view.update({ended:false});view.update({ended:true});
  expect(card.hidden).toBe(true);
 });
@@ -386,4 +388,58 @@ it('زر التشغيل يبقى رسمًا واحدًا ويتحوّل شكله
   expect(btn.getAttribute('aria-label')).toBe('إيقاف مؤقت');
   view.update({paused:true});
   expect(shape()).toEqual(PLAY_MORPH.play);
+});
+
+describe('شكل المشغّل المعتمد (docs/brand/player، المالك 1 يناير 2027: «يطابق أحدث الصور»)', () => {
+  const words = (view) => [...view.root.querySelectorAll('.pp-sheet .pp-words button')].map((b) => b.textContent);
+  it('كل أداة في الصف باسمها، وتبيضّ ما دامت ورقتها مفتوحة', () => {
+    const { view } = fixture();
+    view.update({ ready: true, paused: true, episode: 2, total: 12, audio: [{ id: 1, label: 'a', lang: 'ja' }] });
+    expect([...view.root.querySelectorAll('.pp-row .pp-act:not([hidden]) > span')].map((n) => n.textContent)).toEqual(['السيرفرات', 'الحلقات', 'التالية', 'الجودة', 'الترجمة', 'المسارات', 'السرعة']);
+    view.open.episodes(); expect(view.root.querySelector('[data-action="episodes"]').getAttribute('aria-expanded')).toBe('true');
+    view.closeSheet(); expect(view.root.querySelector('[data-action="episodes"]').getAttribute('aria-expanded')).toBe('false');
+  });
+  it('الترجمة: اللغات وعدد مساراتها في عمود، وتبديل اللغة يعرض مساراتها وحدها بلا اختيار', () => {
+    const { view, send } = fixture();
+    view.update({ subtitles: [{ id: 1, label: 'من الفيديو', lang: 'ar', selected: true }, { id: 2, label: 'ترجمة المجتمع', lang: 'ar' }, { id: 3, label: 'English SDH', lang: 'en' }] });
+    view.open.subtitles();
+    const tracks = () => [...view.root.querySelectorAll('.pp-tracks strong')].map((n) => n.textContent), langs = [...view.root.querySelectorAll('.pp-langs button')];
+    expect(langs.map((n) => n.textContent)).toEqual(['العربية2', 'الإنجليزية1', 'إيقاف']);
+    expect(tracks()).toEqual(['من الفيديو', 'ترجمة المجتمع']);
+    langs[1].click(); expect([tracks(), send.mock.calls.length]).toEqual([['English SDH'], 0]);
+    view.root.querySelector('.pp-tracks button').click();
+    expect(send).toHaveBeenLastCalledWith({ name: 'subtitle-select', value: { id: 3, scope: 'work' } });
+  });
+  it('الضبط يحمل خيارات الترجمة كلها، لا أقل', () => {
+    const { view } = fixture();
+    view.update({ subtitles: [], play: { subs: { font: 'plex', size: 100, pos: 7, color: 'ffffff', edge: 'shadow', box: 'none', force: false } } });
+    view.open.subtitles(); [...view.root.querySelectorAll('button')].find((b) => b.textContent === 'الضبط').click();
+    expect([...view.root.querySelectorAll('.pp-block h3')].map((n) => n.textContent)).toEqual(['التوقيت', 'الحجم', 'الارتفاع', 'الخط', 'اللون', 'الحد', 'الخلفية', 'ترجمات الأنمي المزخرفة']);
+    for (const one of ['واضح', 'نسخ عريق', 'عريض', 'أصفر', 'حد أسود', 'سوداء', 'بشكلي', 'أكبر', 'ارفع']) expect(words(view)).toContain(one);
+  });
+  it('الحلقات بصورها وأسمائها حين تصل، وعلى دفعات من مئة، والحالية معلّمة', () => {
+    const { view, send } = fixture();
+    view.update({ ready: true, paused: true, episode: 205, total: 1100 }); view.open.episodes();
+    expect(send).toHaveBeenCalledWith({ name: 'episodes-open' });
+    const rows = () => [...view.root.querySelectorAll('.pp-ep')];
+    expect([rows().length, rows()[0].querySelector('b').textContent, view.root.querySelector('.pp-ep.is-on b').textContent]).toEqual([100, '201', '205']);
+    view.update({ episodeArt: { 205: { title: 'الاسم', image: 'https://img/205.jpg' }, 206: { title: null, image: 'http://img/x.jpg' } } });
+    expect(view.root.querySelector('.pp-ep.is-on strong').textContent).toBe('الاسم');
+    expect(rows().map((r) => r.querySelector('img')?.getAttribute('src')).filter(Boolean)).toEqual(['https://img/205.jpg']);
+    rows()[7].click(); expect(send).toHaveBeenLastCalledWith({ name: 'episode', value: 208 });
+  });
+  it('الوقت الباقي يمين الشريط، والمقدمة والنهاية مقطوعتان منه', () => {
+    const { view } = fixture();
+    view.update({ ready: true, paused: true, position: 758_000, duration: 1_420_000, cuts: [85_000, 185_000, 1_419_999] });
+    expect([...view.root.querySelectorAll('.pp-line .pp-time')].map((n) => n.textContent)).toEqual(['12:38', '-11:02']);
+    expect(view.root.querySelector('.pp-track').style.maskImage.match(/transparent/g).length).toBe(4);
+  });
+  it('عجلة السرعة: سهم أو لفّة خطوة واحدة، وداخل غرفة متزامنة لا تتحرك', () => {
+    const { document, view, send } = fixture(), key = (k) => { const e = new document.defaultView.Event('keydown', { cancelable: true }); Object.assign(e, { key: k }); return e; };
+    view.update({ ready: true, paused: true, speed: 1 }); view.open.speed(); send.mockClear();
+    view.root.querySelector('.pp-wheel').dispatchEvent(key('ArrowDown'));
+    expect(send.mock.calls).toEqual([[{ name: 'speed', value: 1.25 }]]);
+    view.closeSheet(); view.update({ synced: true, speed: 1 }); view.open.speed(); send.mockClear();
+    view.root.querySelector('.pp-wheel').dispatchEvent(key('ArrowDown')); expect(send).not.toHaveBeenCalled();
+  });
 });

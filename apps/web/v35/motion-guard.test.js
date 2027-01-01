@@ -33,7 +33,6 @@ const KNOWN_LAYOUT = new Set([
   'pwa/player/player.css|.pwa-player .pp-thumb|height,margin,width',
   'pwa/player/player.css|.pwa-player .pp-volume__range|margin,width',
   'desktop/overlay.css|html.desktop-overlay .pp-netchip|top',
-  'desktop/overlay.css|html.desktop-overlay .pwa-player .pp-track|height',
 ]);
 // المنحنيات والمدد المكتوبة بأرقام في CSS. كانت 23 منحنى و82 مدة (4 ديسمبر 2026)، ثم صارت رموزًا
 // (:root في core.css): المنحنيات الأربعة هي تعريف الرموز نفسها، والمدد الباقية لحلقات لا نهائية وتلاشيات بطيئة
