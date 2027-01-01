@@ -115,6 +115,9 @@ export function conversationStatements(op: { opId: string; kind: string; payload
           WHERE c.id = ? AND c.rev = ? AND a.user_id = ? AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
          ON CONFLICT (conv_id, user_id) DO NOTHING`, role, now, rev, rev, conv, rev, who);
 
+  /** وقت الرسالة على الخادم، وبعد كل ما قبلها في محادثتها: دفعة واحدة كانت تعطي رسائلها وقتًا واحدًا فينقلب ترتيبها. `?` مرتان. */
+  const AFTER_LAST = 'MAX(?, COALESCE((SELECT MAX(last.created_at) + 1 FROM conversation_messages last WHERE last.conv_id = ?), 0))';
+
   switch (op.kind) {
     case 'conv.open': {
       const peer = text(p['userId'], 80);
@@ -207,12 +210,12 @@ export function conversationStatements(op: { opId: string; kind: string; payload
       if (!conv || !id || !sealed || (p['mediaId'] != null && !media)) return null;
       return [
         run(`INSERT INTO conversation_messages (id, conv_id, sender_id, kind, box, media_id, created_at, born_rev, rev)
-             SELECT ?, c.id, ?, 'sealed', ?, ?, ?, ?, ? FROM conversations c
+             SELECT ?, c.id, ?, 'sealed', ?, ?, ${AFTER_LAST}, ?, ? FROM conversations c
               WHERE c.id = ? AND ${memberOf('c.id')}
                 AND EXISTS (SELECT 1 FROM conversation_keys k WHERE k.conv_id = c.id AND k.key_id = ? AND k.born_rev >= c.members_rev)
                 AND (? IS NULL OR EXISTS (SELECT 1 FROM conversation_media d WHERE d.id = ? AND d.conv_id = c.id AND d.owner_id = ?))
              ON CONFLICT (id) DO NOTHING`,
-        id, userId, sealed, media, now, rev, rev, conv, userId, (p['box'] as Payload)['k'], media, media, userId),
+        id, userId, sealed, media, now, conv, rev, rev, conv, userId, (p['box'] as Payload)['k'], media, media, userId),
         // إشعار واحد لكل محادثة يتجمّع. لا نص ولا اسم عمل: الخادم لا يعرفهما، والتطبيق المفتوح يعرض النص بعد فتحه
         run(`INSERT INTO notifications (id, user_id, kind, actor_id, series_ref, body, meta, link, read, seen, created_at, rev)
              SELECT 'conv:' || m.conv_id || ':' || m.user_id, m.user_id, 'MESSAGE', ?, NULL,

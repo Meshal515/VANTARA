@@ -71,7 +71,7 @@ export function createSyncSession(ctx) {
     if (!ctx.token || !ownerId || ctx.dataOwner !== ownerId || ctx.disposed || ctx.auditingMirror || Date.now() < ctx.nextAuditAttemptAt) return;
     const savedAudit = ctx.lastAudit;
     const missingOwner = ctx.cursor > 0 && !ctx.mirror.accounts?.[ownerId];
-    const due = missingOwner || savedAudit?.userId !== ownerId ||
+    const due = missingOwner || !ctx.tablesWhole() || savedAudit?.userId !== ownerId ||
       !Number.isFinite(Number(savedAudit?.at)) ||
       Date.now() - Number(savedAudit.at) >= MIRROR_AUDIT_INTERVAL_MS;
     if (!due && !force) return;
@@ -145,6 +145,7 @@ export function createSyncSession(ctx) {
       }
       ctx.mirror = snapshot;
       ctx.cursor = snapshotCursor;
+      ctx.noteTables();
       ctx.landing = ctx.landing.filter((item) => item.rev > ctx.cursor);
       ctx.refreshOverlay(); // Unsynced local edits remain visible over the restored snapshot.
       ctx.writeLocalCache(CURSOR_KEY, ctx.cursor);

@@ -53,6 +53,7 @@ import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
 import { createSyncLocalRead } from './sync/local-read.js';
+import { createSyncConversations } from './sync/conversations.js';
 import { serverFetch } from './server-api.js';
 import { LEGACY_SERVER_ID, adoptLegacyAccount, clearLegacySession, forgetLegacyPinGrant, legacyLocalCopies, markLegacyAdopted, mirrorLegacySignOut, releaseLegacyMirror, serverIdOf } from './server-storage.js';
 
@@ -113,6 +114,12 @@ const MAX_PULL_ROUNDS = 20;
 
 /** الجداول التي تصل في الفروقات، ومفتاح كل صف. */
 const FEATURES_KEY = 'vantara.sync.features';
+/**
+ * جداول عرفها هذا التطبيق بعد أن عبر المؤشر صفوفها: الإصدار السابق ألقاها (بلا مفتاح في KEYS) فلا ترجع بالفروق.
+ * سحب كامل واحد لكل حساب يأتي بها، بعد أن يعلن الخادم الميزة.
+ */
+const LATE_TABLES = 'conversations';
+const LATE_KEY = 'vantara.sync.tables';
 
 const KEYS = {
   accounts: (row) => row.user_id,
@@ -160,6 +167,14 @@ const KEYS = {
   majlis_reads: (row) => row.user_id,
   majlis_message_receipts: (row) => `${row.message_id}/${row.user_id}`,
   together_invites: (row) => row.code,
+  // المحادثات الخاصة والمجموعات: صفوفها هنا مقفلة، وlib/conversations.js يفتحها في الذاكرة وحدها
+  conversations: (row) => row.id,
+  conversation_members: (row) => `${row.conv_id}/${row.user_id}`,
+  conversation_messages: (row) => row.id,
+  conversation_keys: (row) => `${row.conv_id}/${row.key_id}`,
+  conversation_reactions: (row) => `${row.message_id}/${row.user_id}`,
+  conversation_reads: (row) => `${row.conv_id}/${row.user_id}`,
+  message_identities: (row) => `${row.user_id}/${row.version}`,
   // «حذف العمل»: أرشيف المالك، والبصمات لكل جهاز
   removed_works: (row) => row.key,
   removed_work_tokens: (row) => row.token,
@@ -306,6 +321,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     serverFeatures = next;
     writeJson(featuresKey, [...next]);
   };
+  const lateKey = () => `${LATE_KEY}:${storeKeyFor(user?.userId)}`;
+  /** صفوف الجداول المتأخرة كلها هنا (سُحب كل شيء بعد أن عرفها التطبيق). */
+  const tablesWhole = () => !serverFeatures.has(LATE_TABLES) || readJson(lateKey(), null) === LATE_TABLES;
+  const noteTables = () => { if (serverFeatures.has(LATE_TABLES) && !tablesWhole()) writeJson(lateKey(), LATE_TABLES); };
   const sessionKey = sessionRecordKeyFor(serverId);
   const sessionStore = createSessionStore(serverId);
   // بيانات كل حساب مقصورة على خادمه: `srv:<serverId>:<account>`، والحساب المحلي `local:<account>`
@@ -1151,6 +1170,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       get auditFailure() { return auditFailure; }, set auditFailure(v) { auditFailure = v; },
       get pull() { return pull; },
       get auditRetry() { return auditRetry; },
+      get tablesWhole() { return tablesWhole; },
+      get noteTables() { return noteTables; },
     }));
   }
   function auditMirror() { return syncSessionSection().auditMirror.apply(this, arguments); }
@@ -1536,6 +1557,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         if (!payload.more) {
           backlog = false;
           if (pullingEverything && mirror.accounts?.[pullUserId]?.lifecycle === 'ACTIVE') {
+            noteTables();
             lastAudit = { userId: pullUserId, at: Date.now() };
             persistMirror();
           }
@@ -1803,6 +1825,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         for (const op of batch) {
           if (!settled.has(op.opId)) quarantineOp(op, 422, 'not_settled');
         }
+        // رسالة أُقفلت بمفتاح سبقه تغيّر الأعضاء: محرك المحادثات يعيد إقفالها بعد السحب
+        for (const id of payload?.unsettledMessages ?? []) unsettledMessages.add(id);
         const writtenAt = Number(payload?.serverRev ?? payload?.cursor ?? 0);
         if (writtenAt > cursor) {
           for (const op of batch) if (settled.has(op.opId) && PROJECTIONS[op.kind]) landing.push({ op, rev: writtenAt });
@@ -2323,6 +2347,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * جسمٌ ثنائي لا JSON، فلا يمرّ من `request`. والفشل يُرمى بحالته: الواجهة
    * تفرّق بين «كبيرة» (413) و«ليست صورة» (415) و«لا اتصال».
    */
+  const unsettledMessages = new Set();
+  const conversations = localMode ? null : createSyncConversations({
+    refreshSession, unsettledMessages,
+    fetch: (path, init) => serverFetch(baseUrl, path, init),
+    get token() { return token; },
+    get owner() { return user?.userId && dataOwner === user.userId ? user.userId : null; },
+    get scope() { return storeKeyFor(user?.userId); },
+    get whole() { return serverFeatures.has(LATE_TABLES) && tablesWhole() && !backlog && !auditingMirror && Boolean(mirror.accounts?.[user?.userId]); },
+    get pulledAt() { return lastSyncAt; },
+  });
+
   async function uploadMedia(blob, attempt = 0) {
     if (localMode) {
       const stored = await putLocalMedia(blob);
@@ -2602,6 +2637,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     beat,
     presence,
     uploadMedia,
+    /** قناة المحادثات: null في الحساب المحلي (لا أحد يراسله). */
+    conversations,
     topWorks,
     ratingsAvg,
     stats,

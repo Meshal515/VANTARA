@@ -159,9 +159,11 @@ export async function createConversationKey({ conv, by, identity, members }) {
   return { key, sealed: { v: V, id: key.id, wraps, s: await sign(identity.sig, keySigned(conv, key.id, by, wraps)) } };
 }
 
+/** `author` مفتاح صانعه المثبت، أو null لحساب مُسح: من ينادي بـnull لا يقفل به شيئًا. */
 export async function openConversationKey({ conv, by, author, identity, sealed }) {
   if (sealed?.v !== V) fail('unsupported');
-  await verify(author, sealed.s, keySigned(conv, sealed.id, by, sealed.wraps));
+  // بلا كاتب: حساب صانعه مُسح. يُفتح لقراءة ما كُتب به وحده (توقيع كل رسالة يبقى مفحوصًا)، ولا يُقفل به جديد
+  if (author) await verify(author, sealed.s, keySigned(conv, sealed.id, by, sealed.wraps));
   const me = await fingerprint(identity.public);
   const [enc, ct] = String(sealed.wraps[me] ?? '').split('.');
   if (!enc || !ct) fail('no_key');

@@ -10,13 +10,14 @@
  *   subscribe      يُنادى بعد أي تغيّر؛ الواجهة تعيد القراءة وترسم ما تغيّر وحده. محوّل الخادم بلا اشتراك: القشرة
  *                  تنادي onChange بأسماء الجداول، و`relevant` يقول ما يعنينا منها (فلا مستمع يبقى بعد تبديل الحساب).
  *
- * هنا محوّل الخادم الحالي (`createSyncStore`): المجلس مجموعة الخادم، ولا غيرها. الخاص والمجموعات والصور والتحويل
- * والتفاعل على رسالة نصية لا يعرفها الخادم اليوم، فتبقى `can` عندها false. والبديل المحلي الكامل: local-store.js.
+ * هنا محوّل الخادم (`createSyncStore`): المجلس مجموعة الخادم ومقروء له، والخاص والمجموعات مشفرة بين أطرافها يفتحها
+ * lib/conversations.js. خادم لا يعلن «conversations» يبقى بالمجلس وحده: `can` تقول ما يستطيعه. والبديل المحلي: local-store.js.
  */
 import { itemReaders, timeline } from './timeline.js';
 import { parse, people } from '../social-kit.js';
 import { refForTitle } from '../work-ref.js';
 import { splitStars, withStars } from '../../lib/moment.js';
+import { createSealedStore } from './sealed-store.js';
 
 export const SERVER_ROOM = 'server';
 const TABLES = ['majlis_messages', 'majlis_hidden', 'recommendations', 'frames', 'together_invites', 'majlis_reactions', 'majlis_message_receipts', 'majlis_receipts', 'majlis_reads', 'majlis_meta', 'profiles', 'accounts', 'works'];
@@ -32,12 +33,13 @@ export function summary(m) {
     case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || (m.stars ? `${work} ${'★'.repeat(m.stars)}` : work) };
     case 'frame': return { icon: 'crop', text: `لقطة من ${work}` };
     case 'together': return { icon: 'room', text: 'غرفة' };
+    case 'sealed': return { icon: 'lock', text: m.reason === 'opening' ? 'رسالة' : 'رسالة مقفلة على هذا الجهاز' };
     default: return { text: m.body ?? '' };
   }
 }
 export const sectionOf = (ref) => (/^cinema:/.test(String(ref ?? '')) ? 'cinema' : /^anime:/.test(String(ref ?? '')) ? 'anime' : 'manga');
 
-export function createSyncStore(sync) {
+export function createSyncStore(sync, { engine, publicUrl } = {}) {
   const kit = people(sync);
   const me = kit.me;
   const meta = () => sync.rows('majlis_meta', (m) => m.id === 'main')[0] ?? null;
@@ -97,7 +99,7 @@ export function createSyncStore(sync) {
   };
   const readAt = () => sync.rows('majlis_reads', (r) => r.user_id === me())[0]?.read_at ?? 0;
 
-  return {
+  const room = {
     // الصورة حين يعرفها خادمه («majlis-image»): خادم أقدم يرفضها، فلا يُعرض زرها عليه
     can: { direct: false, groups: false, forward: false, get image() { return Boolean(sync.supports?.('majlis-image')); }, typing: false, reactText: false, joinDates: false, rooms: false, privateRec: true },
     conversations() {
@@ -144,4 +146,5 @@ export function createSyncStore(sync) {
     uploadMedia: (blob) => sync.uploadMedia(blob),
     relevant: (tables) => tables.some((t) => TABLES.includes(t)),
   };
+  return createSealedStore({ sync, kit, room, engine, known, publicUrl });
 }

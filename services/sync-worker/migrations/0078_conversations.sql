@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS conversation_messages (
   rev        INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS conversation_messages_rev ON conversation_messages (rev);
+-- وقت كل رسالة بعد التي قبلها: أحدث وقت في المحادثة يُقرأ من هنا، لا بمرور على رسائلها
+CREATE INDEX IF NOT EXISTS conversation_messages_last ON conversation_messages (conv_id, created_at);
 CREATE INDEX IF NOT EXISTS conversation_messages_media ON conversation_messages (media_id) WHERE media_id IS NOT NULL;
 
 -- مفتاح المحادثة مسلَّمًا لكل عضو على حدة. صف واحد لكل تبديل، لا لكل رسالة.

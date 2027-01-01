@@ -8,7 +8,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, vi } from 'vitest';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+
+globalThis.IDBKeyRange ??= IDBKeyRange;
 import worker, { hashDeviceSecret } from '../../../services/sync-worker/src/secure-index.ts';
 import { sqliteEnv } from '../../../services/sync-worker/src/test-d1.ts';
 import { createAccount } from '../../../services/sync-worker/src/accounts.ts';
@@ -171,6 +173,12 @@ export async function device(server, deviceId, userIds) {
         /** ينتظر حتى لا يبقى طلب في الطريق ولا كتابة مفتوحة (يُقاس بدورات الحلقة لا بالزمن، فالجهاز المحمّل لا يغيّره). */
         async idle() { for (let quiet = 0; quiet < 10; quiet = busy ? 0 : quiet + 1) await new Promise((resolve) => { setImmediate(resolve); }); },
         kill() { dead = true; sync.dispose(); },
+        /** المحادثات كما يربطها shell.js: المحرك والمتجر الذي تقرأ منه الشاشة. */
+        async messages() {
+          const [{ createConversations }, { createSyncStore }] = await Promise.all([import('../lib/conversations.js'), import('../v35/messages/store.js')]);
+          const chat = createConversations({ sync });
+          return { chat: on(own, chat), store: on(own, createSyncStore(sync, { engine: chat })) };
+        },
         /**
          * «آخر التحديثات» كما يربطها shell.js لهذا الحساب: المخزن الدائم، والمحرك (بلا مصادر هنا ما لم تُعط)، والخط الذي
          * ترسمه الشاشة (`groups`). `sources`: ما ثبّته صاحب الجهاز.

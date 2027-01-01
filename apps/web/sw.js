@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'e33e2431ddf49898600e50fb6ff0d293ea8a40212a3acf29327991e03f0708e8';
+const SHELL_DIGEST = 'ee87e9f086b453b3ac68f1d4f1d110d56991604918827c14562d59d48bd2276d';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -103,6 +103,7 @@ const SHELL = [
   '/lib/sync/account-lifecycle.js',
   '/lib/sync/write.js',
   '/lib/sync/session.js',
+  '/lib/sync/conversations.js',
   '/lib/account-store.js',
   '/lib/device-presence.js',
   '/lib/discord-presence.js',
@@ -319,6 +320,7 @@ const SHELL = [
   '/v35/messages/send.js',
   '/v35/messages/thread.js',
   '/v35/messages/hub.js',
+  '/v35/messages/sealed-store.js',
   '/v35/moment/wire.js',
   '/v35/moment/quiet.js',
   '/v35/moment/stars.js',
@@ -611,6 +613,9 @@ const SHELL = [
   '/lib/second-index.js',
   '/lib/freeze-log.js',
   '/lib/json-parts.js',
+  '/lib/conversations.js',
+  '/lib/message-crypto.js',
+  '/lib/message-keys.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

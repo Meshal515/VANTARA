@@ -94,6 +94,18 @@ const OPS = {
   'recommendation.send': { class: EVENT },
   'episode.complete': { class: EVENT },
   'majlis.send': { class: EVENT },
+  // المحادثات: المفتاح والرسالة بترتيبهما دائمًا؛ وما عداهما آخر قرار يكفي
+  'conv.key': { class: EVENT },
+  'conv.send': { class: EVENT },
+  'conv.create': { class: EVENT },
+  'conv.open': { class: EVENT },
+  'message.identity': { class: EVENT },
+  'conv.join': { class: STATE, key: (p) => `conv-member/${p.convId}` },
+  'conv.leave': { class: STATE, key: (p) => `conv-member/${p.convId}` },
+  'conv.update': { class: STATE, key: (p) => `conv-update/${p.convId}/${Object.keys(p).sort().join(',')}` },
+  'conv.read': { class: STATE, key: (p) => `conv-read/${p.convId}` },
+  'conv.react': { class: STATE, key: (p) => `conv-react/${p.messageId}` },
+  'conv.delete': { class: STATE, key: (p) => `conv-delete/${p.scope}/${p.id}` },
   'activity.add': { class: EVENT },
 };
 

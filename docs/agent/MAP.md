@@ -521,6 +521,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cinema-match.js` ~300L — مطابقة عمل Cinemeta (عنوان إنجليزي + سنة + موسم) بنسخه في المصادر العربية. — exports: readTitle, copyKind, titleScore, namesScore, judgeCopy, pickCopies, explainCopies, queriesFor — tests: audit-playback-20261223.test.js, batch-c-stabilization.test.js, cinema-identity.test.js, cinema-match.test.js +2
 - `cinema-meta.js` ~300L — exports: GENRES_AR, TYPE_AR, seasonsOf, sharpArt, kindOf, normalize, catalog, search +6 — tests: cinema-identity.test.js, cinema-match.test.js, cinema-meta.test.js, home-rows.test.js +5
 - `config.js` ~100L — عنوانا الخادم. — exports: endpoints, appVersion, buildChannel, clientVersionHeaders, setEndpoints, syncConfigured — tests: residency-ten-of-ten.test.js
+- `conversations.js` ~450L — محرك المحادثات الخاصة والمجموعات على هذا الجهاز: يفتح ما وصل، ويقفل ما يُرسل، ويحرس المفاتيح. — exports: PIN_MIN, cleanPin, weakPin, directId, PIN_AFTER, PIN_AGAIN, createConversations
 - `cover-band.js` ~70L — الغلاف العمودي بنرًا، حين لا بنر للعمل أصلًا (المالك، 31 ديسمبر 2026: «بدل ما تموّهها الغلاف نفسه يكون بانر… — exports: USUAL, skin, bandOf, bandFor — tests: manga-wide.test.js
 - `credits.js` ~90L — «الحقوق والتراخيص» (المالك، 31 ديسمبر 2026): كل ما ليس لنا، باسم صاحبه، وفيم نستعمله، ورابطه. لا يُذكر إلا … — exports: SOURCE_URL, INDEPENDENT, INTRO, SERVICES_NOTE, SERVICES, LIBRARIES, FONTS, FONT_LICENSE +2 — tests: credits.test.js
 - `deadline.js` ~30L — مهلة لأي طلب شبكة: ينتهي بخطأ يفهمه المنادي، ولا يبقى معلقًا. — exports: timeoutError, withDeadline — tests: deadline.test.js
@@ -578,6 +579,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-twins.js` ~90L — أعمال مكررة بأسماء متقاربة: «City Of Sin» عند TeamX و«City of Sins» عند MangaSwat، و«Murim — exports: twins, twinAliases — tests: manga-twins.test.js
 - `manga-verdict.js` ~60L — exports: UNKNOWN_RETRY_MS, verdictOf, noteVerdicts, needsVerdict, workVerdict, _resetVerdicts — tests: user-english-sources.test.js
 - `manga-wide.js` ~70L — البنر الرسمي لعمل مانجا، بكل أسمائه. كان يُسأل عنه باسم المصدر وحده، ولا يُسأل أصلًا إن فاز غلاف المصدر، فت… — exports: namesOf, settleWide, wideOf — tests: manga-wide.test.js
+- `message-crypto.js` ~300L — تشفير المحادثات من طرف لطرف. وحدة مستقلة: لا تعرف خادمًا ولا تخزينًا ولا واجهة، وتعمل بـWebCrypto وحده. — exports: MessageCryptoError, toB64, fromB64, hpkeSeal, hpkeOpen, createIdentity, fingerprint, safetyNumber +16 — tests: conversations-upgrade.integration.test.ts, conversations.integration.test.ts, message-crypto.test.js
+- `message-keys.js` ~50L — ما يحفظه هذا الجهاز للمحادثات: مفاتيح الحساب الخاصة، ومفاتيح الآخرين المثبتة، والرسائل التي لم تصل الخادم. — exports: createMessageKeys
 - `migrations.js` ~50L — ترحيل البيانات المحلية بين الإصدارات (المنصتان). — exports: MIGRATIONS, runMigrations — tests: residency-ten-of-ten.test.js, update.test.js
 - `moment-time.js` ~30L — وقت اللحظة ومداها من عنوانها. نقية بلا استيراد: يقرؤها القسمان والمحادثة ونافذة أدوات مشغّل ويندوز. — exports: clock, momentLabel, momentRange, momentStart
 - `moment.js` ~80L — «اللحظة»: فريم أو مقطع من عمل، يرسله صديق من داخل المشغّل. العقد هنا وحده (MOMENT.md): — exports: CLIP, splitStars, withStars, placeUnit, placeLabel, unitOf, momentOf, initialRange +2 — tests: deliver.test.js, moment.test.js
@@ -588,7 +591,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `nudity-gate.js` ~70L — الأنمي الذي فيه عري واضح محذوف من التطبيق كله (قرار المالك، 31 ديسمبر 2026): «احذفها كلها… من الكتالوج نفسه… — exports: isNudeKey, plainName, isNudeWork — tests: nudity-gate.test.js
 - `nudity-list.js` ~10L — مولَّد: tools/nudity-list/build.py. لا يُعدَّل باليد. أرقام مرتبة بفروقها، وأسماء ببصماتها. — exports: NUDITY_LIST — tests: nudity-gate.test.js
 - `official-art.js` ~300L — الصورة العريضة الرسمية (البنر، وصفحة العمل، والبطاقات). قرار المالك (30 ديسمبر 2026): «الرسمي هو أهم شيء، و… — exports: officialArt, imdbBackdrop, officialBackdrops — tests: anime-hero-scheduler.test.js, hero-pick.test.js, official-art.test.js
-- `optimistic.js` ~400L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, library-model.test.js, manga-work.test.js +1
+- `optimistic.js` ~450L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, library-model.test.js, manga-work.test.js +1
 - `owner-setup.js` ~60L — يضع كلمة السر والرمز المختارين ويرجع ما تعذّر منهما. رفض الخادم يرجع `ok: false` بلا رمي، فيُفحص هو أيضًا. — exports: applySecrets, createOwnerSetup — tests: owner-setup.test.js
 - `passport-file.js` ~90L — ملف VANTARA Passport إلى الجهاز: طريق واحد لكل الشاشات (الإعدادات، الخروج الآمن، نقل الحساب). — exports: savePassportFile, sharePassportFile, describeSave — tests: passport-file.test.js
 - `perf-monitor.js` ~200L — VANTARA Debug Performance Monitor (ZERO-LAG). — exports: summarizeFrames, createPerfMonitor, perfMonitor — tests: zero-lag-20261207.test.js
@@ -677,6 +680,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/lib/sync/
 - `account-lifecycle.js` ~40L — exports: createSyncAccountLifecycle
+- `conversations.js` ~40L — ما تحتاجه المحادثات من الخادم خارج المزامنة: الملفات المشفرة والخزنة. لا يفتح شيئًا ولا يقفله؛ ذلك كله في — exports: createSyncConversations
 - `local-read.js` ~50L — القراءة المحلية (section of sync.js createSync) — exports: isInternalRow, view
 - `session.js` ~200L — (section of sync.js createSync) — exports: auditMirror, consumePairingFromUrl, dropAccountRows, gone
 - `write.js` ~30L — (section of sync.js createSync) — exports: MAX_PUSH_BATCH, schedulePush
@@ -993,6 +997,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `local-store.js` ~150L — بديل محلي كامل لطبقة المحادثات: للعرض وللاختبار، ومرجع لما يبنيه الخادم (العقد في store.js وMESSAGES-UI.md). — exports: createLocalStore — tests: hub.test.js, messages.test.js
 - `notices.js` ~80L — الإشعارات: من، وماذا، ومتى، وغلاف العمل في الطرف. غير المقروء نقطة بيضاء لا مستطيل. وكل فعل بكلمته وأيقونته: — exports: createNotices
 - `receipts.js` ~20L — «وصلت» و«رآها» للترشيحات والفريمات: مرة لكل حالة، والخادم يتجاهل المكرر. رؤيتها تقرأ إشعارها أيضًا. — exports: createReceipts
+- `sealed-store.js` ~200L — الخاص والمجموعات فوق مجموعة الخادم: يجمعهما في العقد نفسه (store.js)، فلا تعرف الشاشة أيهما مشفر. — exports: SEALED_REASON, createSealedStore
 - `send.js` ~350L — أربعة أفعال لا تختلط (قرار المالك، 30 ديسمبر 2026): — exports: names, roomMedia, createSend — tests: hub.test.js
 - `store.js` ~150L — طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها. — exports: SERVER_ROOM, summary, sectionOf, createSyncStore — tests: deliver.test.js, long-group.test.js, messages.test.js
 - `thread.js` ~1.1kL — المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط). — exports: grouped, foldRooms, systemText, readMarks, createThread — tests: messages.test.js
@@ -1300,13 +1305,14 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `reconcile.mjs` ~70L — Run after the tested Worker is deployed; never as a pre-deploy migration.
 
 ## services/sync-worker/src/
-- `accounts.ts` ~450L — دورة حياة الحساب: إضافة حساب، رمز PIN اختياري، وحذف بتراجع. — exports: MAX_ACCOUNTS, SEAT_SQL, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, OWNER_DELETE_GRACE_MS, normalizeUsername, validPin, pinOf +16 — tests: accounts.integration.test.ts, audit-20261222.integration.test.ts, authz-matrix.integration.test.ts, identity-invariants.test.ts +2
+- `accounts.ts` ~450L — دورة حياة الحساب: إضافة حساب، رمز PIN اختياري، وحذف بتراجع. — exports: MAX_ACCOUNTS, SEAT_SQL, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, OWNER_DELETE_GRACE_MS, normalizeUsername, validPin, pinOf +16 — tests: accounts.integration.test.ts, audit-20261222.integration.test.ts, authz-matrix.integration.test.ts, conversations-upgrade.integration.test.ts +5
 - `admin.ts` ~250L — لوحة المالك داخل VANTARA (قرار المالك، 16 نوفمبر 2026). كل عملية هنا تتحقق من شارة — exports: normalizeResetKey, consumeResetKey, isOwner, isSuspended, adminRoute — tests: admin.integration.test.ts, audit-20261222.integration.test.ts, identity-invariants.test.ts
 - `cinema.ts` ~150L — VANTARA CINEMA — قصة العمل بالعربية. — exports: DAILY_NEW, handleCinemaOverviews — tests: audit-20261222.integration.test.ts, cinema.integration.test.ts
 - `collector-policy.ts` ~40L — exports: COLLECTOR_MODES, isCollectorMode, collectorPolicy, collectorStatus, setCollectorPolicy, plannedCollectors — tests: audit-20261222.integration.test.ts, collector-policy.test.ts, collectors.integration.test.ts, manga-sites.test.ts
 - `collectors.ts` ~350L — Server-side release collectors. Publication dates come from providers, never the scan clock. — exports: COLLECTOR_AGENT, teamxCards, teamxChapters, collectTimelines — tests: audit-20261222.integration.test.ts, collectors.integration.test.ts, manga-sites.test.ts
+- `conversations.ts` ~450L — المحادثات الخاصة والمجموعات. الهجرة 0078 تشرح الجداول، و`apps/web/lib/message-crypto.js` يشفر ما فيها. — exports: MAX_GROUPS, PAIR_VAULT_MS, CONVERSATION_TABLES, conversationScope, directId, PROMOTE_OWNER, conversationStatements, unsettledMessages +6 — tests: conversations.integration.test.ts
 - `db-errors.ts` ~30L — عطل القاعدة ليس جوابًا. نفاد حصة D1 اليومية أو قاعدة مشغولة يرمي كل استعلام: الرد 503 برمز ثابت، لا «غير مع… — exports: ifMissing, unavailableResponse
-- `index.ts` ~3.8kL — exports: commitAtNextRevision, privacyFrom, SOCIAL_GRACE_MS, publishDue, ensureOwnerBadge, OBSERVE_DAILY_EVENTS, isInternalRef, MAX_WORK_EDITIONS +6 — tests: activity-cost.integration.test.ts, activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, authorization.test.ts +33
+- `index.ts` ~3.8kL — exports: commitAtNextRevision, privacyFrom, SOCIAL_GRACE_MS, publishDue, ensureOwnerBadge, OBSERVE_DAILY_EVENTS, isInternalRef, MAX_WORK_EDITIONS +6 — tests: activity-cost.integration.test.ts, activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, authorization.test.ts +36
 - `latest-threads.ts` ~250L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر، يحفظ ويوزّع فقط: — exports: handleBackupGet, handleBackupPut, handleBackupEventsPost, INTERNAL_DEVICE_HEADER, handleSignalsPost, handleSignalsGet — tests: audit-20261222.integration.test.ts, d1-read-paths.test.ts
 - `manga-sites.ts` ~150L — «آخر التحديثات» للمانجا من الخادم نفسه: كانت المواقع العربية (عدا TeamX وMangaDex) — exports: MANGA_SITES, madaraCards, ikenWorks, swatWorks, readSite, siteReport — tests: manga-sites.test.ts
 - `member-return.ts` ~200L — بعد قبول الانضمام (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم. — exports: ARCHIVE_IDLE_MS, returnableAccounts, createMemberAccount, restoreArchived, lastActiveAt, archiveAccount
@@ -1317,10 +1323,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `residency.ts` ~1.3kL — VANTARA — Personal Server Bootstrap (Anti-Takeover), Server Snapshot (ETag), — exports: json, randomHex, hmacHex, validSecret, sanitizeAvatarUrl, serverMediaRef, readServerIdentity, bootstrapServer +28 — tests: identity-invariants.test.ts, server-upgrade.test.js
 - `secure-index.ts` ~900L — B2 security gate around the legacy sync worker. — exports: TogetherRoom, hashDeviceSecret, default — tests: accounts.integration.test.ts, admin.integration.test.ts, audit-20261222.integration.test.ts, authz-matrix.integration.test.ts +21
 - `security-events.ts` ~200L — «لست أنا» (قرار المالك، 4 ديسمبر 2026): تغيير أمني (كلمة المرور، الرمز، إخراج جهاز) من جهاز أُضيف حديثًا إلى — exports: NEW_DEVICE_MS, UNDO_WINDOW_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, completeSecurityEvents, listSecurityEvents, undoSecurityEvent +1 — tests: audit-20261222.integration.test.ts, journeys.test.js, owner-proof.integration.test.ts
-- `session.ts` ~90L — Legacy sync-handler token. — exports: mintToken, verifyToken, bearerFrom — tests: activity-cost.integration.test.ts, activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, catch-up.integration.test.ts +27
+- `session.ts` ~90L — Legacy sync-handler token. — exports: mintToken, verifyToken, bearerFrom — tests: activity-cost.integration.test.ts, activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, catch-up.integration.test.ts +30
 - `source-reports.ts` ~80L — صحة المصادر من الأجهزة الحقيقية: `/v1/diag/sources`. — exports: cleanReason, handleSourceReportPost, handleSourceReportGet — tests: source-reports.integration.test.ts
 - `story-llm.ts` ~150L — عميل DeepSeek (صيغة OpenAI) لتعريب قصص الأفلام والمسلسلات، لا لغيره: «رفيق» حُذف (قرار المالك، 31 ديسمبر 20… — exports: LlmError, chatJson
-- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-cost.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts +62
+- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-cost.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts +65
 - `together-core.ts` ~550L — VANTARA Together — منطق الغرفة الصافي، بلا Cloudflare ولا شبكة. — exports: PROTOCOL_VERSION, PRESS_WINDOW_MS, MAX_CAP, HOST_GRACE_MS, EMPTY_TTL_MS, ROSTER_EVERY_MS, SAME_VERSION_MS, parseMedia +9 — tests: together-core.test.ts, together-reading.test.ts
 - `together.ts` ~350L — VANTARA Together على Cloudflare: غرفة واحدة = Durable Object واحد. — exports: REVALIDATE_MS, REVALIDATE_GRACE_MS, CLOSE_REVOKED, TogetherRoom, softMessage, SOFT_PERSIST_MS, PersistThrottle, togetherToken +1 — tests: audit-20261222.integration.test.ts, together-persist.test.ts, together-route.test.ts
 - `translate.ts` ~1.3kL — محرّك الترجمة — جانب الخادم. — exports: PROMPT_VERSION, DEFAULT_MODEL, DEFAULT_MONTHLY_BUDGET_USD, KINDS, costOf, monthOf, quotaState, chargeStatements +33 — tests: translate-learn.integration.test.ts, translate-text.integration.test.ts, translate.integration.test.ts, translate.test.js +1

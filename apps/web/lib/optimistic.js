@@ -295,6 +295,51 @@ export const PROJECTIONS = {
     const at = op.payload?.at ?? now();
     return prev && prev.read_at >= at ? [] : [{ table: 'majlis_reads', key: userId, row: { user_id: userId, read_at: at } }];
   },
+  // ── المحادثات ── الرسالة نفسها يعرضها محركها من صندوق الصادر (lib/conversations.js): صفها هنا مقفل لا يُقرأ.
+  // `members_rev: -1` محادثة لم يعرفها الخادم بعد: مفتاحها يُرسل معها في المعاملة نفسها.
+  'conv.open': (op, get, userId) => {
+    const peer = op.payload?.userId, id = `dm:${[userId, peer].sort().join('+')}`;
+    if (!peer || get('conversations', id)) return [];
+    const at = op.at ?? now();
+    return [
+      { table: 'conversations', key: id, row: { id, kind: 'direct', name: null, about: null, avatar_key: null, created_at: at, members_rev: -1 } },
+      ...[userId, peer].map((who) => ({ table: 'conversation_members', key: `${id}/${who}`, row: { conv_id: id, user_id: who, role: 'member', joined_at: at, left_at: null } })),
+    ];
+  },
+  'conv.create': (op, get, userId) => {
+    const p = op.payload ?? {}, id = `grp:${op.opId}`, at = op.at ?? now();
+    if (!p.name || get('conversations', id)) return [];
+    return [
+      { table: 'conversations', key: id, row: { id, kind: 'group', name: p.name, about: p.about ?? null, avatar_key: p.avatarKey ?? null, created_at: at, members_rev: -1 } },
+      ...[userId, ...(p.memberIds ?? []).filter((u) => u !== userId)].map((who, i) => ({ table: 'conversation_members', key: `${id}/${who}`, row: { conv_id: id, user_id: who, role: i ? 'member' : 'owner', joined_at: at, left_at: null } })),
+    ];
+  },
+  'conv.join': (op, get, userId) => {
+    const conv = op.payload?.convId, key = `${conv}/${userId}`, prev = get('conversation_members', key);
+    return !get('conversations', conv) || (prev && !prev.left_at) ? [] : [{ table: 'conversation_members', key, row: { conv_id: conv, user_id: userId, role: 'member', joined_at: op.at ?? now(), left_at: null } }];
+  },
+  'conv.leave': (op, get, userId) => {
+    const key = `${op.payload?.convId}/${userId}`, prev = get('conversation_members', key);
+    return prev && !prev.left_at ? [{ table: 'conversation_members', key, row: { ...prev, role: 'member', left_at: op.at ?? now() } }] : [];
+  },
+  'conv.update': (op, get) => {
+    const p = op.payload ?? {}, prev = get('conversations', p.convId);
+    return prev ? [{ table: 'conversations', key: p.convId, row: { ...prev, ...(p.name ? { name: p.name } : {}), ...(p.avatarKey ? { avatar_key: p.avatarKey } : {}) } }] : [];
+  },
+  'conv.read': (op, get, userId) => {
+    const conv = op.payload?.convId, key = `${conv}/${userId}`, prev = get('conversation_reads', key), at = op.payload?.at ?? now();
+    return prev && prev.read_at >= at ? [] : [{ table: 'conversation_reads', key, row: { conv_id: conv, user_id: userId, read_at: at } }];
+  },
+  'conv.react': (op, get, userId) => {
+    const p = op.payload ?? {};
+    return [{ table: 'conversation_reactions', key: `${p.messageId}/${userId}`, row: { message_id: p.messageId, user_id: userId, box: p.box ? JSON.stringify(p.box) : null, updated_at: op.at ?? now() } }];
+  },
+  'conv.delete': (op, get, userId) => {
+    const p = op.payload ?? {}, target = `conv:${p.id}`;
+    if (p.scope === 'me') return [{ table: 'majlis_hidden', key: `${userId}/${target}`, row: { user_id: userId, target, hidden_at: now() } }];
+    const prev = get('conversation_messages', p.id);
+    return prev ? [{ table: 'conversation_messages', key: p.id, row: { ...prev, deleted: prev.sender_id === userId ? 1 : 2, box: null, media_id: null } }] : [];
+  },
   'frame.send': (op, get, userId) => {
     const p = op.payload ?? {};
     if (!p.work || !p.chapter) return [];
