@@ -1,5 +1,5 @@
 // نسخة الحساب إلى ملف أندرويد (1 يناير 2027) داخل APK الحقيقي. رسالة الجسر تُحلَّل كاملة على خيط الواجهة، وهو الذي يمرر اللمس ويعرض الإطارات:
-// حساب بحجم حقيقي في رسالة واحدة يوقف الشاشة. تُقاس الطريقتان على الجهاز نفسه بمسجل التطبيق (MainThreadWatch)، والنسخة تُقرأ وتُطابق.
+// حساب في رسالة واحدة يوقف الشاشة بقدر حجمه. المسجل لا يكتب ما دون 32ms ومعالج المحاكي أسرع من الجوال، فالحساب هنا أربعة أضعاف الحقيقي. تُقاس الطريقتان على الجهاز نفسه بمسجل التطبيق (MainThreadWatch)، والنسخة تُقرأ وتُطابق.
 
 // تُرسل إلى الصفحة وحدها: لا تعتمد على شيء خارجها.
 export async function copyAccount() {
@@ -9,7 +9,7 @@ export async function copyAccount() {
   const was = (await SystemUi.diagnostics({})).visible;
   await SystemUi.diagnostics({ visible: true });
   const userId = 'local:journey-copy', kind = 'snapshot';
-  const library = Object.fromEntries(Array.from({ length: 9000 }, (_, i) => [`${userId}/manga:${i}`, { user_id: userId, series_ref: `manga:${i}`, title: `عمل الرحلة ${i}`, cover: `https://covers.example/${i}.jpg`, note: 'ص'.repeat(120), at: 1_700_000_000_000 + i }]));
+  const library = Object.fromEntries(Array.from({ length: 36_000 }, (_, i) => [`${userId}/manga:${i}`, { user_id: userId, series_ref: `manga:${i}`, title: `عمل الرحلة ${i}`, cover: `https://covers.example/${i}.jpg`, note: 'ص'.repeat(120), at: 1_700_000_000_000 + i }]));
   const bridge = /JSONTokener|JSONObject|JSObject|MessageHandler|WebMessage/;
   /** أطول وقفة لخيط الواجهة سببها رسالة الجسر، أثناء `run`. */
   const stalls = async (run) => {
@@ -18,8 +18,9 @@ export async function copyAccount() {
     const took = Math.round(performance.now() - from);
     await wait(200);
     const { blocks = [] } = await SystemUi.mainThreadStalls();
-    const mine = blocks.filter((b) => b.agoMs < performance.now() - from && bridge.test(`${b.what} ${(b.stack ?? []).join(' ')}`));
-    return { took, longest: Math.max(0, ...mine.map((b) => b.ms)), count: mine.length, where: mine[0]?.stack?.slice(0, 3) ?? [] };
+    const all = blocks.filter((b) => b.agoMs < performance.now() - from), mine = all.filter((b) => bridge.test(`${b.what} ${(b.stack ?? []).join(' ')}`));
+    const seen = [...all].sort((a, b) => b.ms - a.ms).slice(0, 4).map((b) => `${b.ms}ms ${(b.stack ?? []).slice(0, 4).join(' < ') || b.what}`);
+    return { seen, took, longest: Math.max(0, ...mine.map((b) => b.ms)), count: mine.length, where: mine[0]?.stack?.slice(0, 3) ?? [] };
   };
   try {
     const text = JSON.stringify({ cursor: 1, mirror: { library }, userId, savedAt: 1 });
@@ -29,7 +30,7 @@ export async function copyAccount() {
     const store = createAccountStore({ page: null });
     const parts = await stalls(async () => {
       if (!await store.write(kind, userId, { cursor: 2, mirror: { library } })) throw new Error('لم تُحفظ في قاعدة المتصفح');
-      const until = performance.now() + 40_000;
+      const until = performance.now() + 60_000;
       while (!((await AccountBackup.peek({ userId, kind })).savedAt > 1) && performance.now() < until) await wait(250);
     });
     const back = JSON.parse((await AccountBackup.read({ userId, kind })).value ?? 'null');
