@@ -10,7 +10,8 @@ import { isNudeWork } from './nudity-gate.js';
 import { searchSecond } from './second-index.js';
 import { imdbBackdrop, officialArt } from './official-art.js';
 import { catalog, detail as cinemaDetail, search as searchCinema } from './cinema-meta.js';
-import { aliasEvidence, normalizeTitle } from './catalog.js';
+import { aliasEvidence, normalizeTitle, titleNear } from './catalog.js';
+import { canonicalRefOf } from './manga-alias-store.js';
 import { mangaMetadata } from './manga-meta.js';
 import { isRemovedAny } from './removed-works.js';
 import { isPartName } from './work-evidence.js';
@@ -139,6 +140,11 @@ export const unique = (list, skip = new Set()) => {
 const namesOf = (x) => [x.title, x.names?.english, x.names?.romaji, x.names?.native, ...(x.synonyms ?? [])].filter((n) => typeof n === 'string' && n);
 /** اسم عند هذا هو اسم عند ذاك، في أي الاتجاهين: مصدر يكتب عدة أسماء في نص واحد. */
 const shareName = (a, b) => a.some((n) => aliasEvidence(normalizeTitle(n), b)) || b.some((n) => aliasEvidence(normalizeTitle(n), a));
+/** بطاقات من مصادرك اسمها قريب من عمل رسمي في القائمة ولم تُضم إليه: أزواج تستحق أن تُفتح صفحة المصدر ليُسأل عن أسمائها. */
+export const almostSame = (list) => (list ?? []).filter((s) => s.work && s.n == null).flatMap((s) => {
+  const [near, x] = (list ?? []).filter((y) => y !== s && y.n != null).map((y) => [Math.max(0, ...namesOf(y).map((n) => titleNear(s.title, n))), y]).sort((a, b) => b[0] - a[0])[0] ?? [0];
+  return near ? [[x, s]] : [];
+}).slice(0, 3);
 /**
  * نتائج مصادرك مع نتائج AniList في قائمة واحدة، والعمل الواحد بطاقة واحدة. كانت المقارنة بالمرجع وحده، وهو العنوان، فعمل
  * اسمه عند المصدر «Demonic Emperor» وعند AniList «The Devil Butler» ظهر مرتين. البطاقة تبقى الرسمية في مكانها، وتأخذ عمل
@@ -151,7 +157,8 @@ export function withSources(official, found) {
   for (const s of found ?? []) {
     if (!s?.ref) continue;
     const alt = (s.work?.synonyms ?? []).filter((n) => typeof n === 'string' && !isPartName(normalizeTitle(n), normalizeTitle(s.title)));
-    let i = out.findIndex((x) => x.ref === s.ref);
+    // المرجع نفسه، أو مرجعان ثبت أنهما عمل واحد (صفحة العمل أو صفحة المصدر أكدت الاسم)
+    let i = out.findIndex((x) => x.ref === s.ref || (x.kind === 'manga' && canonicalRefOf(x.ref) === canonicalRefOf(s.ref)));
     if (i < 0) i = names.findIndex((n) => shareName([s.title], n));
     if (i < 0 && alt.length) i = names.findIndex((n) => shareName(alt, n));
     if (i < 0) { out.push(s); names.push([...namesOf(s), ...alt]); continue; }

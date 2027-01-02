@@ -78,7 +78,11 @@ object LetterStyleProbe {
             val gaps = IntArray(256); var all = 0
             for (y in 0 until h) for (x in 0 until w) if (inside[y * w + x]) { gaps[far(img, wx + x, wy + y, back)]++; all++ }
             var top = 255; run { var seen = 0; while (top > 0) { seen += gaps[top]; if (seen >= max(1, all / 8)) break; top-- } }
-            if (top >= 40) for (y in 0 until h) for (x in 0 until w) { val i = y * w + x; if (inside[i] && far(img, wx + x, wy + y, back) * 2 < top) inside[i] = false }
+            // والقريب من الورق يخرج، إلا ما كان من الجهة الأخرى منه: بياض الحرف فوق ورق أصفر وحدّه بنيّ، فهو قلب الحرف داخل حدّه
+            val strong = Ring(); if (top >= 40) for (y in 0 until h) for (x in 0 until w) if (inside[y * w + x] && far(img, wx + x, wy + y, back) >= top) strong.add(img, wx + x, wy + y)
+            if (top >= 40) { val paperLight = luma(back); val side = if (luma(strong.median()) > paperLight) 1 else -1; for (y in 0 until h) for (x in 0 until w) { val i = y * w + x; if (!inside[i]) continue
+                val px = wx + x; val py = wy + y; val f = far(img, px, py, back)
+                if (f * 2 < top && (f <= 36 || (luma(rgb(img.r(px, py), img.g(px, py), img.b(px, py))) - paperLight) * side > -6)) inside[i] = false } }
         }
         var area = 0; var edge = 0; val core = Ring(); val whole = Ring()
         for (y in 0 until h) for (x in 0 until w) { val i = y * w + x; if (!inside[i]) continue
@@ -89,15 +93,19 @@ object LetterStyleProbe {
         val heft = (2f * area / max(1, edge)) / cap
         val seen = pure(if (core.n >= 12) core else whole, back)
         // أبيض فوق سماوي يُقرأ بحدّه وحده: حدّه يُقاس كما فوق الرسم
-        if (flat && contrast(seen, back) >= 3.0) { val slant = lean(ink, x0, y0, boxes, area)
+        // والقناع قد يشمل حدًّا أعرض من بياض الحرف: قلبه لون وحافته لون، وكلاهما ليس مزيجًا. اللون للقلب، والحدّ يُقاس أدناه
+        val d = distances(w, h, inside)
+        val framed = flat && run { val rim = Ring(); val middle = Ring(); var most = 0; for (v in d) if (-v > most) most = -v
+            if (most >= 5) for (y in 0 until h) for (x in 0 until w) { val v = -d[y * w + x]; if (v == 2) rim.add(img, wx + x, wy + y) else if (v >= most * 3 / 4) middle.add(img, wx + x, wy + y) }
+            rim.n >= 24 && middle.n >= 24 && diff(rim.median(), middle.median()) > 110 && !between(rim.median(), middle.median(), back) && contrast(rim.median(), middle.median()) >= 2.2 }
+        if (flat && !framed && contrast(seen, back) >= 3.0) { val slant = lean(ink, x0, y0, boxes, area)
             // حرف أرفع من بكسلين كله حافة: رماديه مزيج مع الورق لا لون
             val thin = heft * cap < 3.2f && contrast(seen, back) > 2.2
             return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) (if (luminance(seen) > luminance(back)) WHITE else BLACK) else snap(seen), null, null, slant, 0f, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && torn(ink, x0, y0, boxes, heft * cap), shake = shake(img, snap(seen), back, win, cap), beat = beat(ink, x0, y0, boxes)) }
 
-        // فوق الرسم: مسافة موقَّعة عن حافة الحرف، موجبة خارجه وسالبة داخله
-        val d = distances(w, h, inside)
+        // فوق الرسم: مسافة موقَّعة عن حافة الحرف (`d`)، موجبة خارجه وسالبة داخله
         val depth = IntArray(64); for (v in d) if (v < 0) depth[min(63, -v)]++
-        var deep = 1; run { var seen = 0; for (k in 1..63) { seen += depth[k]; if (seen >= area * 0.55) { deep = k; break } } }
+        var deep = 1; if (framed) { deep = max(2, (63 downTo 1).first { depth[it] > 0 } * 3 / 4) } else run { var seen = 0; for (k in 1..63) { seen += depth[k]; if (seen >= area * 0.55) { deep = k; break } } }
         val heart = Ring(); for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] <= -deep) heart.add(img, wx + x, wy + y)
         val n = outside.n
         // أبيض مموّه امتزج بلون لوحته يبقى أبيض
@@ -138,6 +146,8 @@ object LetterStyleProbe {
         val far = ring.at(if (luminance(mid) > luminance(back)) 0.88f else 0.12f)
         return if (neutral(far)) far else mid
     }
+
+    private fun luma(c: Int) = (ch(c, 0) * 54 + ch(c, 1) * 183 + ch(c, 2) * 19) shr 8
 
     /** على القطعة الواصلة بين [a] و[b]: لون مزيج منهما، لا لون ثالث رسمه الخطّاط. */
     private fun between(c: Int, a: Int, b: Int): Boolean {

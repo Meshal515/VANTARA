@@ -297,7 +297,7 @@
 .v35 .dw .dw-term { display: flex; align-items: center; gap: var(--sp-12); min-height: 48px; font-size: var(--fs-title-sm); font-weight: var(--fw-label); }
 .v35 .dw-term .icon { color: var(--text-3); }
 /* عشرة بترتيبها: الرقم خلف غلافه، نصفه ظاهر من جهة البداية */
-.v35 .dw-ten-row { display: flex; gap: var(--sp-8); overflow-x: auto; padding-inline: var(--dw-g); scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: var(--dw-g); }
+.v35 .dw-ten-row { display: flex; gap: var(--sp-8); overflow: auto hidden; padding-inline: var(--dw-g); scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: var(--dw-g); }
 .v35 .dw-ten-row::-webkit-scrollbar { display: none; }
 .v35 .dw .dw-ten-b { position: relative; flex: none; width: 178px; padding-inline-start: var(--sp-48); scroll-snap-align: start; }
 .v35 .dw .dw-ten-b.dw-sk { padding-inline-start: var(--sp-48); }

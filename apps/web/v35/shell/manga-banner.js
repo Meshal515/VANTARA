@@ -219,15 +219,14 @@ export function createMangaBanner(ctx) {
         const n = ctx.state.heroItems.length;
         if (n < 2) return;
         slop ||= Math.sign(dx) * SWIPE.slop;
-        const p = (dx - slop) / step(), side = Math.sign(p) || 1, whole = Math.min(3, Math.floor(Math.abs(p)));
-        const from = (((ctx.state.heroIndex + side * whole) % n) + n) % n;
-        flow.pose((from + side + n) % n, side, Math.min(1, Math.abs(p) - whole), from);
+        // سحبة واحدة غلاف واحد، كبنري الأنمي والسينما. كانت المسافة تعدّ الأغلفة، وخطوة الغلاف 128 بكسل، فلفّة عادية (200) تقفز غلافًا
+        // وتقف على الذي بعده (بلاغ المالك، 2 يناير 2027)
+        const p = (dx - slop) / step(), side = Math.sign(p) || 1, from = ((ctx.state.heroIndex % n) + n) % n;
+        flow.pose((from + side + n) % n, side, Math.min(1, Math.abs(p)), from);
       },
-      end: (turn, dx) => {
+      end: (turn) => {
         if (!ctx.state.heroItems.length) return;
-        // المسافة تحدد كم غلافًا، والنفضة القصيرة السريعة غلافًا واحدًا فقط: لا تخطٍّ لم يقصده الإصبع
-        const shift = turn && Math.max(-3, Math.min(3, Math.round(dx / step()) || turn));
-        ctx.state.heroIndex += shift;
+        ctx.state.heroIndex += turn;
         heroPosition(true);
       },
       rest: () => { if (!flow.moving && ctx.state.heroItems.length) flow.back(); restartHero(); },

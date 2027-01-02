@@ -90,6 +90,13 @@ class LetterStyleTest {
         for (paper in listOf(0x1a98cc, 0xa9eefd, 0xb4243f, 0x808080, 0xffe060)) { assertEquals(LetterStyleProbe.WHITE, LetterStyleProbe.artist(0xffffff, paper)); assertTrue(LetterStyleProbe.luminance(LetterStyleProbe.artist(0x1b2a30, paper)) < LetterStyleProbe.luminance(paper)) }
         assertEquals(0xc01020, LetterStyleProbe.artist(0xc01020, 0xffffff))
     }
+    // المحاكي (2 يناير 2027): حدّ أعرض من بياض الحرف كان يُقرأ لونًا للحرف، فيخرج العربي كحليًا مكان الأبيض
+    @Test fun `an outline wider than the letter's own stroke is still its outline`() {
+        for ((paper, edge) in listOf(0xa9eefd to 0x1f8aa3, 0xffe9a8 to 0x7a2a10)) { val p = Page(620, 200, paper); val b = p.letters(60, 60, 12, 62, 10, 0xffffff, edge = 7, edgeColor = edge)
+            for (y in 0 until p.h) for (x in 0 until p.w) { val i = (y * p.w + x) * 3; if (near(LetterStyleProbe.rgb(p.data[i].toInt() and 255, p.data[i + 1].toInt() and 255, p.data[i + 2].toInt() and 255), edge)) p.ink[x, y] = 1 }
+            val s = p.probe(Box(b.x1 - 7, b.y1 - 7, b.x2 + 7, b.y2 + 7))
+            assertEquals(LetterStyleProbe.WHITE, s.fill); assertTrue(near(s.stroke!!.color, edge)); assertTrue(s.stroke!!.width in 0.06f..0.16f) }
+    }
     @Test fun `a soft edge is not an outline, and blurred white is white`() {
         // حافة مموّهة: مزيج الحرف مع لوحته في ثلاثة بكسلات
         val p = Page(500, 160, 0x2799d1); val l = p.letters(40, 50, 14, 40, 8, 0xe1f4fc); val near = p.ink.dilate(1); val far = p.ink.dilate(2)

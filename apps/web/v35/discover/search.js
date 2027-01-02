@@ -3,9 +3,9 @@
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
 import { weaveSeen, whenArrived, whenStill } from '../arrival.js';
-import { GENRES, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
+import { GENRES, almostSame, bestMatch, rankResults, readyFeed, unique, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
 import { nearNames } from '../../lib/near-names.js';
-import { KIND, WORLDS, createParts } from './parts.js';
+import { KIND, WORLDS, createParts, wearCovers } from './parts.js';
 
 export function createSearchPage(ctx) {
   const { el, glyph, genreAr, q } = ctx;
@@ -38,7 +38,9 @@ export function createSearchPage(ctx) {
       out.push(s);
     }
     // لا صفحة فارغة: عشرة الآن، وأبواب التصنيف، والأعلى تقييمًا، من القسم المختار
-    const w = worldOf(feed(), world), ten = unique([...w.hero, ...w.pool]).slice(0, 10), seen = new Set(ten.map((x) => x.ref));
+    const w = worldOf(feed(), world);
+    wearCovers([...w.hero, ...w.pool, ...w.top], ctx.decidedCover);
+    const ten = unique([...w.hero, ...w.pool]).slice(0, 10), seen = new Set(ten.map((x) => x.ref));
     if (ten.length >= 5) out.push(topTen(ten));
     out.push(doors());
     const best10 = w.top.filter((x) => !seen.has(x.ref)).slice(0, 12);
@@ -60,7 +62,7 @@ export function createSearchPage(ctx) {
       b.dataset.kind = x.kind;
       b.dataset.ref = x.ref;
       const a = el('span', 'dw-art2');
-      a.append(parts.pic(x.cover ?? x.small, '', { eager: i < 4 }));
+      a.append(parts.pic(x.cover ?? x.small, '', { eager: i < 4, official: x.official }));
       b.append(el('span', 'dw-ten-n', String(i + 1)), a);
       row.append(b);
     });
@@ -87,7 +89,7 @@ export function createSearchPage(ctx) {
       b.dataset.join = `res:${x.ref}`;
       const a = el('span', 'dw-hot-art');
       a.dataset.joinArt = '';
-      a.append(parts.pic(x.small ?? x.cover));
+      a.append(parts.pic(x.small ?? x.cover, '', { official: x.official }));
       b.append(a, parts.text('span', 'dw-hot-t', x.title), el('span', 'dw-hot-k', x.kind === 'cinema' ? x.form : KIND[x.kind]));
       box.append(b);
     }
@@ -119,11 +121,14 @@ export function createSearchPage(ctx) {
       paintResults();
     };
     // مصادرك أولًا: ما يرد به أسرعها يظهر فورًا، ولو لم يرد AniList بعد أو رفض. وفارغة: سُئلت ولم تجد، وهذا جواب لا «تعذّر»
+    const asked = new Set();
+    /** اسم قريب من عمل رسمي في القائمة: يُتأكد من صفحة المصدر، فإن كانا واحدًا بقيت بطاقة واحدة. */
+    const join = () => { for (const [x, s] of almostSame(groups.manga)) if (!asked.has(s.ref)) { asked.add(s.ref); void ctx.confirmSame?.(x, s).then((yes) => { if (yes && live()) { groups.manga = manga(); paintResults(); } }, () => {}); } };
     const fromSources = (list) => { if (!live() || !list) return; own = list; groups.manga = manga(); paintResults(); };
-    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then(fromSources).catch(() => {});
+    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then(fromSources).then(() => live() && join()).catch(() => {});
     if (!quiet) saying = setTimeout(() => { if (!live()) return; for (const w of Object.keys(groups)) groups[w] ??= null; paintResults(); }, SAY_MS);
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
-    if (live()) clearTimeout(saying);
+    if (live()) { clearTimeout(saying); join(); }
     if (live() && quiet < 2 && Object.values(groups).includes(null)) later = setTimeout(() => { if (live() && ctx.currentPage() === 'search') void seek({ quiet: quiet + 1 }); }, 7000);
   }
   /**
@@ -145,7 +150,7 @@ export function createSearchPage(ctx) {
     const cover = el('span', 'dw-best-cover'), copy = el('span', 'dw-best-copy');
     cover.dataset.join = `res:${x.ref}`;
     cover.dataset.joinArt = '';
-    cover.append(parts.pic(x.cover, '', { eager: true }));
+    cover.append(parts.pic(x.cover, '', { eager: true, official: x.official }));
     copy.dataset.join = 'best-copy';
     copy.append(el('span', 'dw-why', `أقرب نتيجة · ${x.kind === 'cinema' ? x.form : KIND[x.kind]}`), parts.text('span', 'dw-best-t', x.title), parts.facts(x, { form: false, count: false }));
     best.side.replaceChildren(cover, copy);
@@ -165,6 +170,7 @@ export function createSearchPage(ctx) {
     const shown = WORLDS.slice(1).map(([w]) => w).filter((w) => world === 'all' || w === world);
     const wait = shown.some((w) => groups[w] === undefined);
     const out = [];
+    wearCovers(groups.manga, ctx.decidedCover);
     const top = !wait ? bestMatch(query, Object.fromEntries(shown.map((w) => [w, groups[w] ?? []]))) : null;
     if (top) {
       out.push(paintBest(top));

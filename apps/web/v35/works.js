@@ -13,7 +13,7 @@ import engine from '../lib/extension-engine.js';
 import { storageFor } from '../lib/roomy-storage.js';
 import { saveWithRelief } from '../lib/storage-relief.js';
 import { onEntitlementChange } from '../lib/source-entitlement.js';
-import { MIRROR_FAMILIES, canonicalIndex, chapterNumberOf, countMainChapters, gather, mirrorFamily, mergeChapters, normalizeTitle, rankListing, slugName, sourcePackage, titleForms } from '../lib/catalog.js';
+import { MIRROR_FAMILIES, canonicalIndex, chapterNumberOf, countMainChapters, gather, mirrorFamily, mergeChapters, normalizeTitle, rankListing, slugName, sourcePackage, titleForms, titleNear } from '../lib/catalog.js';
 import { aliasMap, canonicalRefOf, editionRef, editionWork, identityGraph, learnAliases, linkEdition, loadAliases, noteRefAliases, officialIdMap, setTwinAliases, splitSet, twinsAt, ambiguousNames } from '../lib/manga-alias-store.js';
 import { RANK, editionKey } from '../lib/work-identity.js';
 import { detailEvidence, detailNames, isPartName, listingEvidence, namesPointElsewhere, officialConflict, ownNames, pickEdition } from '../lib/work-evidence.js';
@@ -28,7 +28,7 @@ import { noteListed, topChapters } from '../lib/update-engine.js';
 import { adultManga, adultSource, blockKey, ecchiManga, isBlockedKey } from '../lib/adult-filter.js';
 import { FOREIGN, buildsLibrary, enrichOnly, noteSourceTiers, searchable, tierOf } from '../lib/source-policy.js';
 import { needsVerdict, noteVerdicts, workVerdict } from '../lib/manga-verdict.js';
-import { fetchMangaDexArabicNames, fetchMangaMatches } from '../lib/manga-meta.js';
+import { fetchMangaDexNames, fetchMangaMatches } from '../lib/manga-meta.js';
 
 /** حالات `SManga` في tachiyomi إلى حالات v35. */
 export const STATUS_BY_SMANGA = {
@@ -1493,7 +1493,7 @@ export function sourceRank(sourceId) {
 }
 
 const REDISCOVER_MS = 12 * 3600e3;
-const DISCOVERY_VERSION = 1;
+const DISCOVERY_VERSION = 2; // 2: يُسأل بأسماء العمل كلها، وما قرُب اسمه تُفتح صفحته (بلاغ المالك، 2 يناير 2027)
 /** مصدر لم يرد (مهلة أول تحميل لإضافة، موقع بطيء): يُسأل من جديد بعد هذه المدة لا بعد 12 ساعة. */
 const UNANSWERED_RETRY_MS = 10 * 60e3;
 const CHAPTERS_TIMEOUT_MS = 30_000;
@@ -1624,6 +1624,17 @@ function matchLocalSourceEditions(v35work, list, runnable, title) {
  * `only`: مصادر بعينها تُسأل من جديد (تحقق المستخدم من موقعها الآن)، والبقية كما هي في `v35work` المعروض بلا أي طلب.
  * @returns {Promise<object>} العمل بعد أن ردّ كل ما يمكن أن يردّ
  */
+/**
+ * عمل لا نعرف له إلا عنوانه (من مكتبتك على جهاز آخر، أو من إشعار): أسماؤه الرسمية من AniList قبل أن تُسأل المصادر، بمهلة قصيرة.
+ * بطاقة «اكتشف» تحملها معها فلا تسأل، فلا يُغلق بابها انشغال AniList.
+ */
+async function withOfficialNames(work) {
+  const title = work.title?.english ?? work.title?.romaji ?? work._work?.title;
+  if (!title || work.synonyms?.length || Number.isSafeInteger(work._metaId)) return work;
+  const found = await withTimeout(fetchMangaMatches([title]), 3500).then((m) => m.get(title), () => null);
+  return found?.identity && found.verdict !== 'adult' ? { ...work, synonyms: found.identity.names, _metaId: found.identity.id } : work;
+}
+
 export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => {}, discover = true, requestedChapter = null, arabicOnly = false, pinnedSource = null, fresh = false, only = null } = {}) {
   // WB1: فتح صريح من المستخدم يطلب قائمة الفصول طازجة (الويب وويندوز)، لا من كاش قد يعود لنصف ساعة
   const listOpts = fresh ? [{ fresh: true }] : [];
@@ -1673,6 +1684,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
     if (settled) settledOnce = true;
     const withChapters = editions.filter((e) => e.chapters?.length);
     const full = assemble(v35work, withChapters.length ? withChapters : editions, detail, [...failed.values()]);
+    if (settled && !editions.length) full._replies = replies; // لا نسخة له: كم مصدرًا ردّ وكم لم يرد (work-verify.js)
     // ردّ كل من يمكن أن يردّ ولا نبذة: نص فارغ («لا توجد نبذة من المصدر») لا undefined يُبقي القصة هيكلًا للأبد
     if (settled && full.description === undefined) full.description = '';
     if (!settled && last && (full._chapters?.length ?? 0) === (last._chapters?.length ?? 0) && full.description === last.description
@@ -1787,7 +1799,8 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
   // إعادة تقييم النتائج السلبية القديمة مرة واحدة عند فتح البطاقة العامة بعد تصحيح قواعد البحث.
   const oldSearchPolicy = fresh && requestedChapter == null && cached?.discoveryVersion !== DISCOVERY_VERSION;
   const legacyRecord = Boolean(cached) && (!('discoveryRetryAt' in cached) || oldSearchPolicy);
-  const interval = !only && (!cached || legacyRecord || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS);
+  // عمل لم تُوجد له نسخة بعد يُسأل عنه في كل فتحة: «لا فصول» ليست جوابًا يُحفظ 12 ساعة
+  const interval = !only && (!cached || legacyRecord || !editions.length || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS);
   const pending = sourceIds.filter((sid) => !knownIds.includes(sid) && (only ? only.has(sid) : !askedBefore.has(sid) && (retryAt[sid] ?? 0) <= now));
   const due = discover && available() && (interval || pending.length > 0);
   const target=Number.isFinite(requestedChapter)&&requestedChapter>=0?requestedChapter:null;
@@ -1803,6 +1816,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
     try {
       const out = await discoverEditions(assemble(v35work, editions, detail), { ...options, moreNames: () => detailNames(detail), firstDetails: () => firstDetails, onFound });
       for (const c of out.challenged ?? []) if (!isFiller(c.sourceId)) failed.set(c.sourceId, c);
+      replies = { answered: out.answered?.length ?? 0, unanswered: out.unanswered?.length ?? 0 };
       return { answered: out.answered ?? [], unanswered: out.unanswered ?? [] };
     } catch {
       // الاكتشاف تكميلي: ما عندنا يبقى
@@ -1812,6 +1826,8 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
     }
   };
   // موعد الإعادة الدورية: الكل. وإلا: الجديد ومن لم يرد فقط، لا كل المصادر مع كل إضافة تُثبَّت
+  let replies = null;
+  if (due && !editions.length) v35work = await withOfficialNames(v35work);
   const discovery = due ? discoverMore({ refresh: Boolean(only)||target!==null&&!hasTarget(), ...(interval ? {} : { only: new Set(pending) }) }) : Promise.resolve(null);
 
   await Promise.all([refresh(only ? editions.filter((e) => only.has(String(e.sourceId))) : editions), discovery]);
@@ -1985,22 +2001,48 @@ export function matchingWork(items, saved) {
   return matches.length === 1 ? matches[0].item : null;
 }
 
-/** الأسماء العربية لعمل من MangaDex، محفوظة للعمل (مرة كل أسبوعين للعمل الواحد، ولو لم تُوجد). */
-const ARABIC_NAMES_KEY = 'vantara.mangadex.arabicNames.v1';
-const ARABIC_NAMES_TTL = 14 * 86_400_000;
-let arabicNamesCache = null;
-async function arabicNamesOf(workKey, title, officialId, { fetchNames = fetchMangaDexArabicNames } = {}) {
-  arabicNamesCache ??= (() => { try { return JSON.parse(localStorage.getItem(ARABIC_NAMES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
+/**
+ * هل بطاقة المصدر (`found`) هي العمل الرسمي (`official`)؟ «Copying Skills via Affinity» و«Copying Skills with Affinity!» بطاقتان في البحث لعمل
+ * واحد (صورة المالك، 2 يناير 2027). الاسم القريب ليس دليلًا: صفحة المصدر تُسأل عن أسمائها، فإن قالت اسمًا للعمل ارتبطا في الهوية للأبد.
+ */
+export async function confirmSameWork(official, found) {
+  const workOfficial = workOfficialOf(official), officialOf = (key) => officialIdMap().get(key) ?? null, own = ownNames(official, { workOfficial, officialOf });
+  for (const e of (found?._work?.editions ?? []).slice(0, 2)) {
+    const out = await withTimeout(engine.series(e.sourceId, e.manga), SEARCH_TIMEOUT_MS).catch(() => null), manga = out?.manga;
+    if (!manga || adultManga(manga) || officialConflict(manga, workOfficial, officialOf) || !detailEvidence(manga, own, { workOfficial, officialOf })) continue;
+    if (!linkEdition(editionKeyOf(e), String(official.id), { rank: RANK.SOURCE, why: 'بحث: صفحة المصدر' }).ok) continue;
+    noteRefAliases([[String(official.id), String(found.id)]]);
+    return true;
+  }
+  return false;
+}
+/** أسماء العمل الأخرى من MangaDex (العربي واللاتيني)، محفوظة للعمل (مرة كل أسبوعين للعمل الواحد، ولو لم تُوجد). */
+const OTHER_NAMES_KEY = 'vantara.mangadex.names.v2';
+const OTHER_NAMES_TTL = 14 * 86_400_000;
+let otherNamesCache = null;
+async function otherNamesOf(workKey, title, officialId, native) {
+  otherNamesCache ??= (() => { try { localStorage.removeItem('vantara.mangadex.arabicNames.v1'); return JSON.parse(localStorage.getItem(OTHER_NAMES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
   const key = String(workKey ?? '');
-  const hit = arabicNamesCache[key];
-  if (hit && Date.now() - (hit.at ?? 0) < ARABIC_NAMES_TTL) return hit.names ?? [];
-  const names = key && title ? await fetchNames(title, { officialId: Number.isSafeInteger(officialId) ? officialId : null, timeoutMs: 3000 }).catch(() => []) : [];
-  arabicNamesCache[key] = { names, at: Date.now() };
-  try {
-    const entries = Object.entries(arabicNamesCache);
-    localStorage.setItem(ARABIC_NAMES_KEY, JSON.stringify(Object.fromEntries(entries.slice(-3000))));
-  } catch { /* تخزين ممتلئ: للجلسة */ }
+  const hit = otherNamesCache[key];
+  if (hit && Date.now() - (hit.at ?? 0) < OTHER_NAMES_TTL) return hit.names ?? [];
+  const names = key && title ? await fetchMangaDexNames(title, { officialId: Number.isSafeInteger(officialId) ? officialId : null, native, timeoutMs: 3000 }).catch(() => []) : [];
+  otherNamesCache[key] = { names, at: Date.now() };
+  try { localStorage.setItem(OTHER_NAMES_KEY, JSON.stringify(Object.fromEntries(Object.entries(otherNamesCache).slice(-1500)))); } catch { /* تخزين ممتلئ: للجلسة */ }
   return names;
+}
+/**
+ * أسماء تُسأل بها المصادر، الأبعد عما سُئل أولًا: «A Grimoire Changed My Fate» قبل صيغة رابعة من «Pick up a Grimoire». مواقع كثيرة تطابق النص
+ * كما كُتب، فعلامة التعجب في آخر الاسم تُخفي العمل.
+ */
+const asTyped = (n) => String(n ?? '').trim().replace(/[\s!?.…~]+$/u, '');
+function farthest(names, asked) {
+  const words = (n) => normalizeTitle(n).split(' ').filter((w) => w.length > 2), seen = new Set(asked.flatMap(words));
+  const left = [...new Set(names.map(asTyped))].filter(Boolean), out = [];
+  while (left.length) {
+    const fresh = left.map((n) => words(n).filter((w) => !seen.has(w)).length), at = fresh.indexOf(Math.max(...fresh)), [n] = left.splice(at, 1);
+    out.push(n); for (const w of words(n)) seen.add(w);
+  }
+  return out;
 }
 
 /**
@@ -2032,29 +2074,30 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
     const arabic = (v) => /[\u0600-\u06ff]/.test(v);
     const queriesFor = (source, own) => {
       const named = variants.filter((v) => own.has(normalizeTitle(v)));
-      const plan = [variants[0].trim(), normalizeTitle(variants[0]), (arabicSource(source.id) && variants.find(arabic)) || variants[1]?.trim(), variants[1]?.trim(), ...named.filter((v) => !arabic(v))];
+      const head = [variants[0].trim(), normalizeTitle(variants[0]), (arabicSource(source.id) && variants.find(arabic)) || asTyped(variants[1]), asTyped(variants[1])].filter(Boolean);
+      const plan = [...head, ...farthest(named.filter((v) => !arabic(v)), head)];
       const seen = new Set();
       return plan.filter((q) => {
-        const k = q ? `${normalizeTitle(q)}|${q === normalizeTitle(q)}` : '';
-        if (!q || seen.has(k)) return false;
+        const plain = normalizeTitle(q), k = `${plain}|${q === plain}`;
+        if (seen.has(k)) return false;
         seen.add(k);
         return true;
-      }).slice(0, 5);
+      }).slice(0, known.size ? 5 : 7); // بطاقة من كتالوج بلا أي نسخة معروفة: اسمها كثيرًا ما يكون نطقًا لاتينيًا لا يكتبه أي موقع
     };
     // الخطة ب: أسماء العمل الموثوقة وحدها دليل قبول (لا ما تعلّمه الجهاز من النصوص)، ومعرّفه الرسمي حارس
     const workRef = String(v35work.id);
     const workOfficial = workOfficialOf(v35work);
     const officialOf = (key) => officialIdMap().get(key) ?? null;
-    // المصدر العربي يُسأل بالاسم العربي إن عرفناه (تقارير الأجهزة: مصادر عربية ردّت «فارغ» على كل أسئلة الاكتشاف
-    // الإنجليزية). من MangaDex مرة للعمل؛ وما طابق رقم العمل الرسمي اسمٌ موثوق له، يقبل نسخة بعنوانها العربي
-    const officialArabic = [];
-    if (Number.isSafeInteger(workOfficial) && !variants.some(arabic) && others.some((s) => arabicSource(s.id))) {
-      const names = await arabicNamesOf(v35work._work?.key ?? v35work.id, variants[0], workOfficial);
+    // المصدر يُسأل بالاسم الذي يكتبه هو: العربي إن عرفناه (تقارير الأجهزة: مصادر عربية ردّت «فارغ» على كل أسئلة الاكتشاف الإنجليزية)، وأسماء
+    // العمل الإنجليزية الأخرى. من MangaDex مرة للعمل؛ وما طابق رقم العمل الرسمي اسمٌ موثوق له، يقبل نسخة بعنوانها
+    const officialOthers = [];
+    if (Number.isSafeInteger(workOfficial) && others.length && (!known.size || (!variants.some(arabic) && others.some((s) => arabicSource(s.id))))) {
+      const names = await otherNamesOf(v35work._work?.key ?? v35work.id, variants[0], workOfficial, v35work.title?.native);
       variants.push(...names);
-      officialArabic.push(...names);
+      officialOthers.push(...names);
     }
     // `moreNames`: أسماء العمل في صفحة تفاصيل نسخته (loadWork)، تُقرأ عند كل مصدر لأن التفاصيل قد تصل أثناء البحث
-    const ownNow = () => ownNames(v35work, { workOfficial, officialOf, more: [...(moreNames?.() ?? []), ...officialArabic] });
+    const ownNow = () => ownNames(v35work, { workOfficial, officialOf, more: [...(moreNames?.() ?? []), ...officialOthers] });
     const graph = identityGraph();
     const ownedElsewhere = (manga, sourceId) => {
       const linked = editionRef(editionKeyOf({ sourceId, manga }));
@@ -2158,7 +2201,9 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
       const scripts = (t) => new Set([...String(t ?? '')].map((c) => (/[a-z0-9]/i.test(c) ? 'latin' : /[\u0600-\u06ff]/.test(c) ? 'arabic' : /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(c) ? 'cjk' : null)).filter(Boolean));
       const ownScripts = new Set([...own].flatMap((n) => [...scripts(n)]));
       const foreign = (manga) => { const sc = scripts(normalizeTitle(manga.title)); return sc.size > 0 && [...sc].every((x) => !ownScripts.has(x)); };
-      const candidate = !hit && results <= 6 ? list.find((manga) => near.has(manga)) ?? list.find(foreign) : null;
+      const close = list.map((manga) => [Math.max(0, ...mains.map((m) => titleNear(manga.title, m))), manga]).sort((a, b) => b[0] - a[0])[0], closest = close?.[0] ? close[1] : null;
+      // واسم قريب («Copying Skills via Favorability» لعمل نعرفه «…with Affinity!») تُفتح صفحته ولو كثرت النتائج: كان يُرمى والعمل موجود
+      const candidate = !hit ? (results <= 6 ? list.find((manga) => near.has(manga)) ?? list.find(foreign) : null) ?? closest : null;
       const pendingDetails = (candidate || hit?.ev === 'alias') && firstDetails?.();
       if (pendingDetails) {
         // قد تحمل تفاصيل النسخة المعروفة الاسم الموثوق الذي ينقصنا. أعد تقييم كل الروابط حتى يبقى حارس الغموض.

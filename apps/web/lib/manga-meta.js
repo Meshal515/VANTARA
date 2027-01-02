@@ -290,12 +290,13 @@ export async function fetchMangaVolumes(title, { officialId = null, limit = 8, f
 }
 
 /**
- * الأسماء العربية لعمل نعرفه بالإنجليزي (مهمة الإضافات في البطاقة العامة، 22 نوفمبر): المصدر العربي يُسأل بالإنجليزي
- * فقط إن لم نعرف للعمل اسمًا عربيًا، وكثير منها يسمّيه بالعربي. MangaDex يعرف الاسم العربي، والحارس رقم AniList للعمل
- * (`links.al` = رقمه) أو، بلا رقم، عمل واحد بالضبط بهذا الاسم. للكبار لا شيء.
+ * أسماء العمل الأخرى كما يعرفها MangaDex، العربي أولًا ثم اللاتيني (مهمة الإضافات في البطاقة العامة، 22 نوفمبر؛ واتسعت للإنجليزي بعد بلاغ
+ * المالك، 2 يناير 2027: «لا فصول متاحة» لعمل يسمّيه كل موقع باسم: «Pick up a Grimoire, Become a Mage» و«A Grimoire Changed My Fate»).
+ * الحارس رقم AniList للعمل (`links.al` = رقمه)، أو صفحة بلا رقم تحمل اسمه الأصلي بحروفه (`native`)، أو، بلا رقم عندنا، عمل واحد بالضبط
+ * بهذا الاسم. للكبار لا شيء.
  * @returns {Promise<string[]>}
  */
-export async function fetchMangaDexArabicNames(title, { officialId = null, fetchImpl = dexFetch, timeoutMs = 8000 } = {}) {
+export async function fetchMangaDexNames(title, { officialId = null, native = null, fetchImpl = dexFetch, timeoutMs = 8000 } = {}) {
   const key = normalizeTitle(title);
   if (!key || typeof fetchImpl !== 'function') return [];
   const url = new URL('https://api.mangadex.org/manga');
@@ -313,11 +314,12 @@ export async function fetchMangaDexArabicNames(title, { officialId = null, fetch
       const tags = (a.tags ?? []).map((t) => t?.attributes?.name?.en ?? '');
       return { names, al: Number(a.links?.al) || null, adult: adultGenre(tags) || dirtyEcchiGenre(tags) };
     });
-    const pick = Number.isSafeInteger(officialId)
-      ? all.filter((m) => m.al === officialId)
-      : all.filter((m) => m.names.some((n) => normalizeTitle(n) === key));
+    const own = normalizeTitle(native ?? ''), linked = all.filter((m) => m.al === officialId);
+    const pick = !Number.isSafeInteger(officialId) ? all.filter((m) => m.names.some((n) => normalizeTitle(n) === key))
+      : linked.length ? linked : all.filter((m) => !m.al && own && m.names.some((n) => normalizeTitle(n) === own));
     if (pick.length !== 1 || pick[0].adult) return [];
-    return [...new Set(pick[0].names.filter((n) => /[؀-ۿ]/.test(n)).map((n) => n.trim()))];
+    const names = [...new Set(pick[0].names.map((n) => n.trim()))], arabic = names.filter((n) => /[؀-ۿ]/.test(n));
+    return [...arabic, ...names.filter((n) => /^[\x20-\x7e\u2018-\u201d]+$/.test(n))].slice(0, 12);
   } catch {
     return [];
   } finally {

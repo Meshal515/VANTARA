@@ -12,7 +12,7 @@ import { knownRatio, ratioOf } from '../shared-element.js';
 import { createWorkFlow } from '../flow.js';
 import { heroDots } from '../home-look.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
-import { KIND } from './parts.js';
+import { KIND, shownCover } from './parts.js';
 import { healImage } from '../../lib/image-heal.js';
 
 const WIDE = '(min-width: 700px)';
@@ -137,10 +137,10 @@ export function createScene(ctx) {
   /** المشهد يملأ. والمانجا كتاب واقف أمام ضوء غلافه. */
   function pictureOf(x, image) {
     const layer = el('div', `dw-shot ${x.kind === 'manga' ? 'is-book' : 'is-full'}`);
-    const pic = Object.assign(el('img', x.kind === 'manga' ? 'dw-book' : 'dw-full'), { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', src: image.src });
+    const pic = Object.assign(el('img', x.kind === 'manga' ? 'dw-book' : 'dw-full'), { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', src: shownCover(image.src) });
     pic.style.objectPosition = `${image.x * 100}% ${image.y * 100}%`;
     // رابط فشل: بديله، ثم يُطلب من جديد وحده (lib/image-heal.js). كانت تبقى سوداء تحت الاسم حتى يُقفل التطبيق
-    const others = [x.cover, x.small].filter((s) => s && s !== image.src);
+    const others = [x.cover, x.small, x.official].filter((s) => s && s !== image.src);
     // قبل فكّ صورته: ما قبله يُرى معتمًا تحته، لا سواد ولا صورة كاملة لعمل آخر فوقها اسم ليس لها. وصورة وصلت وهو على الشاشة تظهر ذوبانًا
     layer.classList.add('is-waiting');
     let reveal;

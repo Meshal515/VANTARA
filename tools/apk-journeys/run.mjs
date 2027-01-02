@@ -51,6 +51,7 @@ import { VISIBLE_FN } from './visible.mjs';
 import { oneMotion } from './ag3-motion-stage.mjs';
 import { staysSeen } from './steady-stage.mjs';
 import { openFast } from './ag3-build-stage.mjs';
+import { catalogueJourney, slippingRows } from './catalogue-stage.mjs';
 import { clearPeak, peakFaces, voiceFaces } from './peak-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -713,6 +714,12 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
     if (seen.on === on || seen.middle !== seen.on || seen.opened || seen.dragging) throw new Error('بنر المانجا: ' + JSON.stringify(swipes));
     if (seen.followed >= 20) break;
   }
+  // «لفّة بسيطة يشقح غلاف» (المالك، 2 يناير 2027): سحبة عادية أطول من خطوة الغلاف تقلب غلافًا واحدًا
+  await page.evaluate(quietPage);
+  const { on: was } = await page.evaluate(readMangaBanner);
+  await device.shell(`input swipe ${px(at.x - 110)} ${px(at.y)} ${px(at.x + 120)} ${px(at.y)} 350`);
+  let after = null; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 300)); after = await page.evaluate(readMangaBanner); if (!after.dragging && after.on !== was) break; }
+  if (after.on !== (was + 1) % 5) throw new Error(`سحبة 230 بكسل نقلت من ${was} إلى ${after.on}، لا إلى الذي يليه`);
   await page.screenshot({ path: join(OUT, 'design-manga-banner.png') }).catch(() => {});
   await device.shell(`input tap ${px(at.x)} ${px(at.y)}`);
   await new Promise((r) => setTimeout(r, 1200));
@@ -896,6 +903,8 @@ await journey('البحث (31 ديسمبر): يفتح على القسم الذي
     await page.screenshot({ path: join(OUT, `search-${section}.png`) }).catch(() => {});
     const s = out[section];
     if (s.on !== { manga: 'مانجا', anime: 'أنمي' }[section] || s.ten < 8 || s.kinds.join() !== section || s.doors < 6 || !s.field) throw new Error('البحث: ' + JSON.stringify(out));
+    const slip = await page.evaluate(slippingRows); // «أقدر أسحب الغلاف وأطلعه فوق» (المالك، 2 يناير 2027)
+    if (slip.length) throw new Error(`صف يُسحب جانبًا وينزلق تحت الإصبع طولًا: ${slip.join('، ')}`);
   }
   return out;
 });
@@ -1670,6 +1679,11 @@ await journey('الدخول والخوادم (31 ديسمبر): لا قفزة ب
 await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح عمل من رئيسية نازلة، والرجوع، والتنقل من الشريط، ولا شيء آخر يتحرك معها', async () => {
   const page = await homePage();
   return oneMotion({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK') });
+});
+
+await journey('بطاقة الكتالوج (2 يناير): اسمها كوري ومصدرها يسمّيها بالإنجليزي وAniList لا يرد: تُفتح بفصولها وبغلافها نفسه، والغلاف لا يركب الاسم', async () => {
+  const page = await mangaHome();
+  try { return await catalogueJourney({ page, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });
 
 await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {

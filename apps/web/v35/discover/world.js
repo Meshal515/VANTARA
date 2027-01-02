@@ -14,7 +14,7 @@ import { mountDepth } from '../depth.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';
-import { KIND, WORLDS, createParts } from './parts.js';
+import { KIND, WORLDS, createParts, wearCovers } from './parts.js';
 import { createPick } from './pick.js';
 import { createScene } from './scene.js';
 import { createSummit } from './summit.js';
@@ -238,6 +238,7 @@ export function createDiscoverWorld(ctx) {
     return top.length ? top : shows(w.pool);
   }
   function paintBody({ turning = false, dir = 1 } = {}) {
+    for (const list of Object.values(feed ?? {})) if (Array.isArray(list)) wearCovers(list, ctx.decidedCover);
     const w = worldOf(feed, world), hero = heroOf(w);
     scene.host.hidden = !hero.length;
     if (hero.length) scene.set(hero, dir);

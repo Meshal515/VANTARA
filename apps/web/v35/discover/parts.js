@@ -9,6 +9,7 @@ import { cardWork } from '../card-life.js';
 import { liveMark } from '../logo-mark.js';
 import { askAnimeLogo } from '../../lib/anime-art.js';
 import { healImage } from '../../lib/image-heal.js';
+import { cachedCover } from '../covers.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
 export const KIND = Object.freeze({ anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' });
@@ -28,6 +29,24 @@ export function darkInk(img, { share = 0.1, bright = BRIGHT } = {}) {
   } catch { return false; }
 }
 
+/**
+ * غلاف العمل واحد في التطبيق كله («الغلاف من برا شي ومن داخل شي»، المالك، 2 يناير 2027). «اكتشف» كان يعرض غلاف AniList مباشرة، وصفحة
+ * العمل تعرض ما حُسم للعمل (غلاف مصدرك). بطاقة عمل حُسم غلافه تأخذه، والرسمي يبقى بديلها (`official`). وما لم يُحسم يُفتح بغلاف بطاقته فيصير هو
+ * المحسوم. `decided(x)`: رابط الغلاف المحسوم أو null.
+ */
+export function wearCovers(items, decided) {
+  if (decided) for (const x of items ?? []) {
+    if (x?.kind !== 'manga') continue;
+    const mine = decided(x);
+    if (!mine || mine === x.cover) continue;
+    x.official ??= x.cover ?? x.small ?? null;
+    x.cover = x.small = mine;
+  }
+  return items;
+}
+/** ما يُعطى لعنصر الصورة: الملف المحفوظ على الجهاز إن وُجد (غلاف مصدر يرفض الطلب بلا ترويسته). */
+export const shownCover = (url) => cachedCover(url) ?? url;
+
 export function createParts({ el, glyph, genreAr }) {
   const btn = (cls, label, fn) => {
     const b = el('button', cls);
@@ -39,16 +58,16 @@ export function createParts({ el, glyph, genreAr }) {
   const text = (tag, cls, s) => { const n = el(tag, cls, s ?? ''); n.dir = 'auto'; return n; };
 
   /** صورة تظهر حين تكتمل، ولها بديل. الفاشلة تختفي ويبقى سطحها، فلا إطار مكسور. */
-  function pic(src, cls = '', { eager = false, fallback = null, at = null } = {}) {
+  function pic(src, cls = '', { eager = false, fallback = null, official = null, at = null } = {}) {
     const i = el('img', `dw-img ${cls}`.trim());
     i.alt = '';
     i.decoding = 'async';
     if (!eager) i.loading = 'lazy';
     i.referrerPolicy = 'no-referrer';
     if (at) i.style.objectPosition = at;
-    const list = [src, fallback].filter(Boolean);
+    const list = [...new Set([shownCover(src), src, fallback, official])].filter(Boolean);
     i.onload = () => whenSeen(i, () => i.classList.add('in'));
-    i.onerror = () => { list.shift(); if (list[0]) i.src = list[0]; else if (!healImage(i, [src, fallback])) i.remove(); };
+    i.onerror = () => { list.shift(); if (list[0]) i.src = list[0]; else if (!healImage(i, [src, fallback, official])) i.remove(); };
     if (list[0]) i.src = list[0];
     if (i.complete && i.naturalWidth) i.classList.add('in');
     return i;
@@ -92,7 +111,7 @@ export function createParts({ el, glyph, genreAr }) {
     if (key) b.dataset.join = `${key}:${x.ref}`;
     const art = el('span', 'dw-art2');
     art.dataset.joinArt = '';
-    art.append(pic(x.cover, '', { fallback: x.small }));
+    art.append(pic(x.cover, '', { fallback: x.small, official: x.official }));
     const sub = el('span', 'dw-sub');
     if (x.score) sub.append(star(x.score));
     // كلمة واحدة بعد التقييم تكفي تحت غلاف ضيق: النوع حين تختلط الأنواع، وإلا السنة

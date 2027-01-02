@@ -1794,7 +1794,9 @@ html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; 
   padding: var(--sp-6) var(--gutter) 0;
 }
 .v35 #detail[data-look='page'] .detail-cover {
-  width: auto;
+  /* بعرض عموده دائمًا: عنوان من أربعة أسطر كان يمدّ الغلاف طولًا، ونسبته تزيد عرضه، فيركب فوق الاسم والعدد (صورة المالك، 2 يناير 2027) */
+  width: 100%;
+  align-self: start;
   border-radius: var(--m-r);
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line-strong);
 }

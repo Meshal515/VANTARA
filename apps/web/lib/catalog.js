@@ -431,6 +431,19 @@ export function titleTwins(a, b) {
 	return wa.every((w, i) => w === wb[i] || singular(w) === singular(wb[i]));
 }
 
+/** «copy» و«copying»، و«grimoire» و«grimoires»: الكلمة نفسها بتصريف آخر. */
+const sameRoot = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+const LINKING = new Set(['with', 'via', 'by', 'in', 'on', 'to', 'for', 'from', 'my', 'i', 'is', 'at', 'through']);
+/**
+ * كم يقرب عنوان من اسم عمل، من 0 إلى 1: كلمتان مميِّزتان مشتركتان فأكثر، وهي أغلب الأطول منهما («Copying Skills via Favorability» و«Copying
+ * Skills with Affinity!» ثلثان). يستحق أن تُفتح صفحته ليُسأل عن أسمائه، وليس دليلًا وحده أبدًا.
+ */
+export function titleNear(a, b) {
+	const [wa, wb] = [a, b].map((t) => keyWords(t).filter((w) => !LINKING.has(w)));
+	const shared = wa.filter((w) => wb.some((x) => sameRoot(w, x))).length, near = shared / Math.max(wa.length, wb.length, 1);
+	return shared >= 2 && near >= 0.6 ? near : 0;
+}
+
 /**
  * اسم العمل من رابطه في المصدر، لعنوانٍ غير لاتيني فقط: مانجا تايم يسمّي
  * العمل «المرتزق العائد لديه خطة» ورابطه `/manhwa/the-regressed-mercenarys-machinations#…`.

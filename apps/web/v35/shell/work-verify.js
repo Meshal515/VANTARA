@@ -16,11 +16,13 @@ export function createWorkVerify(ctx) {
     const failed = full._failedSources ?? [];
     const [challenged] = challengedOf(full);
     const stopped = challenged ? null : failed.find((f) => f.networkBlocked);
+    const none = !full._work?.editions?.length, { answered = 0, unanswered = 0 } = full._replies ?? {}; // لم نجده عند أحد: غير «وجدناه بلا فصول»
     emptyState(q('chapterPanel'), {
-      icon: 'offline',
-      error: true,
-      title: 'تعذّر جلب الفصول',
-      text: failed.length
+      icon: none && answered ? 'search' : 'offline',
+      error: !(none && answered),
+      title: !none ? 'تعذّر جلب الفصول' : answered ? 'لم نجده في مصادرك' : 'تعذّر الوصول إلى المصادر الآن',
+      text: none && answered ? (unanswered ? `ردّ ${answered} من ${answered + unanswered} من مصادرك، وليس عندها. أعد المحاولة لنسأل البقية.` : 'سألنا مصادرك كلها بكل أسمائه، وليس عندها الآن.')
+        : none && !failed.length ? 'لم يردّ أي مصدر. تحقّق من الاتصال ثم أعد المحاولة.' : failed.length
         ? failed.map((f) => `${displayName(f.label, f.sourceId)}: ${f.reason ?? 'لم يرد في الوقت'}`).join(' · ')
         : 'ردّت المصادر، ولا فصول فيها لهذا العمل الآن.',
       // «أعد المحاولة» لا تفيد مع التحقق: الموقع سيرد بالصفحة نفسها

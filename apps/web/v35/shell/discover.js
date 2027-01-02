@@ -14,7 +14,7 @@ import { createSearchPage } from '../discover/search.js';
 import { createDiscoverWorld } from '../discover/world.js';
 import { glyph } from '../icons.js';
 import { haptic } from '../dock.js';
-import { available, browseLive, isAdult } from '../works.js';
+import { available, browseLive, confirmSameWork, isAdult } from '../works.js';
 
 /** المرجع بلا موسم: «cinema:tt1:2» و«cinema:tt1» عمل واحد هنا. */
 export const baseRef = (ref) => { const [kind, id] = String(ref ?? '').split(':'); return kind === 'cinema' ? `cinema:${id}` : String(ref ?? ''); };
@@ -77,6 +77,8 @@ export function createDiscoverShell(ctx) {
     addonRuntime: getAddonRuntime,
     /** أغلفة المانجا بمحمّلها في بقية التطبيق: ترويسة المصدر، والبدائل، والمحفوظ على الجهاز. صورة عادية تفشل مع أغلب المصادر. */
     mangaCover: (node, x) => { void ctx.mountImage(node, x.raw ?? x.work ?? ctx.workFromRef(String(x.ref), x.title, x.cover)); },
+    /** الغلاف الذي حُسم لهذا العمل في بقية التطبيق (lib/art.js، ثم غلاف الخادم)، أو null لعمل لم يُفتح بعد. */
+    decidedCover: (x) => { const id = String(x.work?.id ?? x.ref); return ctx.art?.get(id)?.cover ?? ctx.serverWork?.(id)?.cover_url ?? null; },
     recent: recentStore('vantara.unified.recent.v1'),
     owned: () => new Set(['library', 'work_views', 'completions'].flatMap((t) => rows(t).map((r) => baseRef(r.series_ref)))),
     /** بذور الترشيح: آخر ما فتحته ثم ما أضفته، من صفوف الجهاز. */
@@ -123,6 +125,7 @@ export function createDiscoverShell(ctx) {
       const r = await browseLive({ query: term }, ({ items }) => { const list = cards(items); if (list.length) onPart(list); }, { shouldContinue: alive });
       return !r?.items?.length && !r?.okSources ? null : cards(r.items);
     },
+    confirmSame: (x, s) => confirmSameWork(mangaWork(x), s.work),
     openSearch: () => search.open({ world: world.state().world }),
   };
   let search = null;

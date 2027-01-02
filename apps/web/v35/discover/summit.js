@@ -1,6 +1,7 @@
 /**
  * القمة: منصة واحدة وقائمة أسماء. حين تختار اسمًا يظهر عمله فوق السابق في مكانه، والسابق تحته حتى يكتمل: لا فراغ بينهما.
  */
+import { shownCover } from './parts.js';
 import { ratioOf } from '../shared-element.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
 
@@ -20,10 +21,10 @@ export function createSummit({ el, parts, open, onMore }) {
   /** صورة العمل بطبقة واحدة: مشهد يملأ، أو كتاب أمام ضوئه. */
   function shot(x) {
     const manga = x.kind === 'manga', src = manga ? x.cover : x.wide ?? x.cover;
-    const layer = el('span', 'dw-shot'), pic = Object.assign(el('img', manga ? 'dw-stagebook' : 'dw-full'), { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', src });
+    const layer = el('span', 'dw-shot'), pic = Object.assign(el('img', manga ? 'dw-stagebook' : 'dw-full'), { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', src: shownCover(src) });
     if (src === x.cover && !manga) pic.style.objectPosition = '50% 20%';
     if (manga) layer.append(parts.light(x.small ?? x.cover));
-    pic.onerror = () => { const small = x.small ?? x.cover; if (pic.src !== small && small) pic.src = small; };
+    pic.onerror = () => { const small = x.official ?? x.small ?? x.cover; if (pic.src !== small && small) pic.src = small; };
     layer.append(pic);
     return { layer, ready: pic.decode?.().catch(() => {}) ?? Promise.resolve() };
   }

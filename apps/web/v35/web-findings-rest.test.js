@@ -60,14 +60,15 @@ describe('بنر المانجا على سحب نظام الحركة', () => {
     b.end();
   });
 
-  it('سحبة طويلة تقلب بعدد الأغلفة، والقصيرة البطيئة ترجع، والتمرير الرأسي (cancel) لا يقلب', () => {
+  // كانت المسافة تعدّ الأغلفة، فلفّة عادية تقفز غلافًا وتقف على الذي بعده (بلاغ المالك، 2 يناير 2027): سحبة واحدة غلاف واحد مهما طالت
+  it('سحبة طويلة تقلب غلافًا واحدًا، والقصيرة البطيئة ترجع، والتمرير الرأسي (cancel) لا يقلب', () => {
     const b = make();
     b.fire('pointerdown', 50, 0); b.fire('pointermove', 180, 400); b.fire('pointerup', 306, 400);
-    expect(b.state.heroIndex).toBe(2);
+    expect(b.state.heroIndex).toBe(1);
     b.fire('pointerdown', 200, 100); b.fire('pointermove', 180, 400); b.fire('pointerup', 175, 400);
-    expect(b.state.heroIndex).toBe(2);
+    expect(b.state.heroIndex).toBe(1);
     b.fire('pointerdown', 200, 100); b.fire('pointermove', 280, 400); b.fire('pointercancel', 280, 10);
-    expect(b.state.heroIndex).toBe(2);
+    expect(b.state.heroIndex).toBe(1);
     b.end();
   });
 

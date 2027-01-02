@@ -56,7 +56,7 @@ export function createPick(ctx) {
       c.dataset.join = `reel:${i - mid}`;
       c.dataset.joinArt = '';
       c.dataset.kind = x.kind;
-      if (!keep[i]) c.append(parts.pic(x.cover, '', { eager: true, fallback: x.small }));
+      if (!keep[i]) c.append(parts.pic(x.cover, '', { eager: true, fallback: x.small, official: x.official }));
       Object.assign(c.style, reelPose(i - mid));
       return c;
     }));

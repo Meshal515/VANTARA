@@ -945,7 +945,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * بطاقة من كتالوج («الأكثر شهرة»، «موصى به») أو بُنيت قبل وصول وصف العمل: بلا نسخ، ونسخه قد تكون محفوظة منذ فتحته. تُضم إليها قبل
    * أي شيء، فيُقرأ محفوظه من لحظة اللمسة. كانت تُضم بعد إطار الجواب، فلا يبدأ شيء إلا بعد بناء الصفحة.
    */
-  const withEditions = (work) => (!work._work?.editions?.length && String(work.id).startsWith('ext:') ? workFromRef(String(work.id), titleOf(work), work.coverImage?.large) : work);
+  const withEditions = (work) => {
+    if (work._work?.editions?.length || !String(work.id).startsWith('ext:')) return work;
+    const known = workFromRef(String(work.id), titleOf(work), work.coverImage?.large);
+    // أسماؤه الأخرى تبقى معه: «Hogamdoro Skill Boksa!» اسمه عند المصادر «Copying Skills with Affinity». كانت تسقط هنا منذ 31 ديسمبر، فيجد
+    // البحث العمل ولا يعرف أنه هو، وتقول الصفحة «لا فصول متاحة» (بلاغ المالك، 2 يناير 2027)
+    return { ...known, title: { ...work.title, ...known.title }, synonyms: work.synonyms, _metaId: work._metaId };
+  };
   async function openWork(work, { readNumber = null, readLanguage = null, expectedChapter = null, autoRead = false, local = null } = {}) {
     // كيان داخلي (فحص/اختبار) لا يُفتح كعمل أبدًا
     if (/^__/.test(String(work?.id ?? ''))) return;
@@ -958,8 +964,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (String(work?.id ?? '').startsWith('cinema:')) return openCinemaRef(String(work.id), { title: titleOf(work), cover: work.coverImage?.large ?? null });
     if (!local) work = withEditions(work);
     // المصادر تُسأل من لحظة الضغطة، والإطار الأول جوابها، ثم تُبنى الصفحة والجواب في الطريق
-    const early = !local && work?._work?.editions?.length ? startWork(work, { requestedChapter: expectedChapter ?? readNumber, arabicOnly: readLanguage === 'ar', pinnedSource: work._pinnedSource ?? null, fresh: true }) : null;
-    const answered = answerTap('detail', early?.reading);
+    const bare = !work?._work?.editions?.length; // بلا نسخة معروفة: تُسأل المصادر كلها بأسمائه من اللمسة نفسها
+    const early = !local ? startWork(work, { requestedChapter: expectedChapter ?? readNumber, arabicOnly: readLanguage === 'ar', pinnedSource: work._pinnedSource ?? null, fresh: true }) : null;
+    const answered = answerTap('detail', bare ? undefined : early?.reading);
     if (answered && !(await answered)) return;
     const opening = ++mangaWorkOpen;
     const isCurrentWork = () => opening === mangaWorkOpen && state.current?.id === work.id;
@@ -984,7 +991,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const shown = { key: String(work.id), full: known, again: () => void openWork(shown.full ?? work) };
     // الغلاف والفصول المحفوظة معًا قبل أن تدخل الصفحة (وللانتظار مهلة البوابة): عمل تعرفه يدخل كاملًا
     // وعمل بلا نسخ معروفة لا شيء له على الجهاز: لا يُنتظر. كان ينتظر مهلة البوابة كاملة (280ms) في كل أول فتح من كتالوج
-    state.storedPending = Boolean(early) && !known;
+    state.storedPending = Boolean(early) && !bare && !known;
     state.coverReady = false;
     state.sourcesSettled = false; // مصدر زر القراءة يُكتب حين يُحسم (chapter-translation.js: readLine)
     const build = () => {
@@ -1003,37 +1010,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       showPage('detail', { work: shown });
       build();
     }
-    if (!work._work?.editions?.length) {
-      // عملٌ من المكتبة على جهاز آخر: نُسخه لم تُحفظ هنا، فيُبحث عنه بعنوانه
-      try {
-        const { items } = await browse({ query: titleOf(work), keepWestern: true });
-        const found = matchingWork(items, work);
-        if (found && state.current === work) {
-          // المرجع يبقى مرجعك: مكتبتك وتقدّمك مربوطان به لا بمفتاح النتيجة
-          const kept = { ...found, id: work.id, _work: { ...found._work, key: work._work.key } };
-          // مرجع «الأكثر قراءة» (اسم AniList) ومرجع المصادر عمل واحد: المكتبة والتقدّم يُقرآن من الاثنين
-          if (String(found.id) !== String(work.id)) noteRefAliases([[String(work.id), String(found.id)]]);
-          work = kept;
-          state.current = kept;
-          rememberWork(kept);
-        }
-      } catch {
-        // يبقى العمل بلا نُسخ ويقول ذلك أدناه
-      }
-    }
+    if (bare && await showAddMangaSource(q('chapterPanel'))) { setReadCta(null); return; }
     if (state.current !== work && state.current !== opened) return;
-    if (!work._work?.editions?.length) {
-      if (await showAddMangaSource(q('chapterPanel'))) { setReadCta(null); return; }
-      if (state.current !== work) return;
-      emptyState(q('chapterPanel'), {
-        icon: 'search',
-        title: 'تعذّر الوصول إلى المصادر الآن',
-        text: 'نحاول من جديد بعد لحظة، أو المسها الآن.',
-        action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void openWork(work, { readNumber, readLanguage, expectedChapter }) },
-      });
-      setReadCta(null);
-      return;
-    }
     // VANTARA: الفصول المحفوظة فورًا، وكل مصدر يردّ يضيف ما عنده بصمت
     let wanted = readNumber;
     const tryWanted = (w, final) => {
@@ -1050,6 +1028,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     let deferredWork = null;
     const show = (full, { settled }) => {
       if (!isCurrentWork()) return;
+      // بطاقة كتالوج وُجدت نسخها باسم آخر: مكتبتك وتقدّمك تحت ذلك الاسم يُقرآن هنا من أول رسم
+      if (bare) noteRefAliases((full._work?.editions ?? []).map((e) => [String(work.id), `ext:${normalizeTitle(e.manga?.title)}`]).filter(([a, b]) => b !== 'ext:' && a !== b));
       state.sourcesSettled = Boolean(settled);
       if (!full._chapters?.length && !settled) return;
       // والقارئ مفتوح: تُحفظ النسخة الأحدث (يقرؤها القارئ بـgetWork) بلا رسم الصفحة التي خلفه
@@ -1099,7 +1079,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const full = early ? await early.attach(sink) : await loadWork(work, { ...sink, requestedChapter: expectedChapter??readNumber, arabicOnly: readLanguage==='ar', pinnedSource: work._pinnedSource ?? null, fresh: true });
       if (!isCurrentWork()) return;
       // ما عُرف من نسخ وغلاف يُحفظ للبطاقات وللأجهزة الأخرى
-      rememberWork(full);
+      if (full._work?.editions?.length) rememberWork(full);
       if (!full._chapters?.length) workVerify.paintNoChapters(work, full);
     } catch {
       if (state.current?.id !== work.id) return;
@@ -2138,7 +2118,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var discoverShell$;
   function discoverShell() {
     return (discoverShell$ ??= createDiscoverShell({
-      get mountImage() { return mountImage; }, get workFromRef() { return workFromRef; },
+      get mountImage() { return mountImage; }, get workFromRef() { return workFromRef; }, get art() { return art; }, get serverWork() { return serverWork; },
       get el() { return el; }, get glyph() { return glyph; }, get q() { return q; }, get root() { return root; }, get sync() { return sync; }, get me() { return me; },
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
