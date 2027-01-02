@@ -32,6 +32,12 @@ describe('«اكتشف»: بيانات العالم', () => {
       expect(asks.length, f).toBeGreaterThan(0);
     }
   });
+  // «My Favorite VTuber is Scary IRL… غلافه وسخ» (المالك، 2 يناير 2027): يسمّيه AniList كوميديا ورومانسية
+  it('عمل غلافه مثير يُحجب كالإيتشي، وBleach بوسم أقوى منه يبقى', () => {
+    const body = (rank, genres) => am(1, { type: 'MANGA', genres, tags: [{ name: 'Large Breasts', rank }] });
+    const verdict = (m) => mangaContentVerdict('Work', [{ ...m, title: { english: 'Work' } }]);
+    expect([body(53, ['Comedy', 'Romance']), body(71, ['Action', 'Adventure']), body(40, ['Comedy'])].map((m) => [Boolean(fromAnilist(m)), Boolean(fromAnilist(m, { search: true })), verdict(m)])).toEqual([[false, false, 'ecchi'], [true, true, 'clean'], [true, true, 'clean']]);
+  });
   // حقل واحد زائد جعل AniList يرد 400 على كل دفعة أغلفة كاملة (2 يناير 2027). الحد 500، والعدّ كما يعدّه: كل حقل مرة لكل عنوان
   it('دفعة من 20 عنوانًا تبقى تحت حد كلفة AniList', async () => {
     let query = '';

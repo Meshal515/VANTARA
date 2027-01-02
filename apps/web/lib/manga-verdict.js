@@ -3,7 +3,9 @@ import { normalizeTitle } from './catalog.js';
  * أحكام المحتوى الرسمية للعناوين (lib/manga-meta.js `mangaContentVerdict`)، محفوظة على الجهاز: عمل إنجليزي من مصدر
  * آمن لا يظهر في البحث حتى يُعرف أنه نظيف (قرار المالك، 22 نوفمبر). `unknown` يُعاد سؤاله بعد مدة، والباقي ثابت.
  */
-const KEY = 'vantara.manga.verdict.v1';
+/** v2 (2 يناير 2027): الحكم صار يقرأ الوسوم (BL وGL والأغلفة المثيرة)، و«نظيف» القديم ثابت لا يُعاد سؤاله، فيُنسى كله مرة. */
+const KEY = 'vantara.manga.verdict.v2';
+try { globalThis.localStorage?.removeItem('vantara.manga.verdict.v1'); } catch { /* لا مخزن */ }
 const MAX = 8000;
 export const UNKNOWN_RETRY_MS = 3 * 86_400_000;
 let cache = null;

@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { adultMedia, ecchiGenre } from '../../lib/adult-filter.js';
+import { adultMedia, suggestiveMedia } from '../../lib/adult-filter.js';
 import { anilistFetch } from '../../lib/anilist.js';
 import { isAnimeRef } from '../anime-account.js';
 
@@ -32,7 +32,7 @@ export function createWorkGallery(ctx) {
           }),
         });
         const nodes = (await res.json())?.data?.Media?.recommendations?.nodes ?? [];
-        return nodes.map((n) => n.mediaRecommendation).filter((m) => m && m.type === 'MANGA' && !adultMedia(m) && !ecchiGenre(m.genres) && m.coverImage?.large)
+        return nodes.map((n) => n.mediaRecommendation).filter((m) => m && m.type === 'MANGA' && !adultMedia(m) && !suggestiveMedia(m) && m.coverImage?.large)
           .map((m) => ({ id: `al:${m.id}`, title: m.title, coverImage: m.coverImage, bannerImage: m.bannerImage ?? null, genres: m.genres ?? [], status: m.status, averageScore: m.averageScore, chapters: m.chapters }));
       })().catch(() => []);
       similarCache.set(key, { list: null, job });

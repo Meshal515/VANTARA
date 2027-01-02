@@ -86,6 +86,13 @@ const ECCHI_COMPANIONS = new Set([
   'حريم', 'هاريم', 'خيانة', 'خيانة زوجية', 'محارم', 'ناضج', 'ناضجة',
 ]);
 export const ecchiGenre = (genre) => tags(genre).some((t) => ECCHI.has(t));
+/**
+ * إيتشي في AniList، أو غلافه ورسمه كذلك ولو سمّاه «كوميديا» («My Favorite VTuber is Scary IRL… غلافه وسخ»، المالك، 2 يناير 2027): وسم الجسد قوي وليس في
+ * العمل غير الرومانسية والكوميديا. قيس على كل ما يحمل الوسم: يحجب نحو 24 عملًا أغلبها صغير، ويبقي Bleach وBakemonogatari.
+ */
+const STORY_GENRES = new Set(['action', 'adventure', 'sports', 'thriller', 'horror', 'mystery']);
+export const suggestiveMedia = (media) => ecchiGenre(media?.genres)
+  || ((media?.tags ?? []).some((t) => String(t?.name).toLowerCase() === 'large breasts' && (t.rank ?? 100) >= 50) && !(media.genres ?? []).some((g) => STORY_GENRES.has(String(g).toLowerCase())));
 /** إيتشي مع تصنيف يوحي بوساخة: يُعامل كمحتوى للكبار. */
 export const dirtyEcchiGenre = (genre) => { const t = tags(genre); return t.some((x) => ECCHI.has(x)) && t.some((x) => ECCHI_COMPANIONS.has(x)); };
 /** تصنيف الكبار الصريح في MangaDex (`Content rating: Erotica` كما تكتبه الإضافة). */

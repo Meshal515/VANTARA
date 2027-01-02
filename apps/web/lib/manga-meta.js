@@ -2,7 +2,7 @@
 import { anilistFetch } from './anilist.js';
 import { normalizeTitle } from './catalog.js';
 import { dexFetch } from './dex-fetch.js';
-import { adultGenre, adultMedia, dirtyEcchiGenre, ecchiGenre } from './adult-filter.js';
+import { adultGenre, adultMedia, dirtyEcchiGenre, suggestiveMedia } from './adult-filter.js';
 
 
 const MANGA_GENRES = new Set(['Action','Adventure','Comedy','Drama','Ecchi','Fantasy','Horror','Mahou Shoujo','Mecha','Music','Mystery','Psychological','Romance','Sci-Fi','Slice of Life','Sports','Supernatural','Thriller']);
@@ -48,7 +48,7 @@ export async function fetchMangaGenre(genre, { page = 1, fetchImpl = anilistFetc
     if (!Array.isArray(data?.media)) throw new Error('anilist_genre_no_data');
     const seen = new Set();
     const items = data.media
-      .filter((m) => !adultMedia(m) && !ecchiGenre(m.genres) && m.format !== 'NOVEL')
+      .filter((m) => !adultMedia(m) && !suggestiveMedia(m) && m.format !== 'NOVEL')
       .map(mangaMetadata).filter((m) => m && !seen.has(m.id) && seen.add(m.id));
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } finally { clearTimeout(timer); }
@@ -70,7 +70,7 @@ export async function fetchMangaPopular({ page = 1, fetchImpl = anilistFetch, ti
     const data = (await response.json())?.data?.Page;
     if (!data?.media) throw new Error('anilist_no_popularity');
     // الرواية الخفيفة ليست بطاقة مانجا: باسم مانجاها نفسه كانت تصير بطاقة ثانية بمرجع واحد
-    const items = data.media.filter((m) => !adultMedia(m) && !ecchiGenre(m.genres) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
+    const items = data.media.filter((m) => !adultMedia(m) && !suggestiveMedia(m) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } catch (primaryError) {
     // A provider outage must not turn global popularity back into source ranking.
@@ -98,6 +98,7 @@ export function matchMangaRating(title, candidates) {
       .some((candidate) => normalizeTitle(candidate) === key));
   // العمل نفسه (بالاسم، بلا لبس) للكبار في AniList: البطاقة تُحجب لا تُقيَّم
   if (named.length === 1 && adultMedia(named[0])) return { id: named[0].id, adult: true };
+  if (named.length === 1 && suggestiveMedia(named[0])) return { id: named[0].id, suggestive: true };
   const matches = named.filter((m) => !m.isAdult);
   if (matches.length !== 1) return null;
   const m = matches[0];
@@ -177,7 +178,7 @@ export function mangaContentVerdict(title, candidates) {
   if (!named.length) return 'unknown';
   const dirty = (m) => adultMedia(m) || dirtyEcchiGenre(m.genres);
   if (named.some(dirty)) return named.length === 1 ? 'adult' : 'unknown';
-  return named.some((m) => ecchiGenre(m.genres)) ? 'ecchi' : 'clean';
+  return named.some((m) => suggestiveMedia(m)) ? 'ecchi' : 'clean';
 }
 
 /**

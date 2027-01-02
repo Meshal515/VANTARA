@@ -80,8 +80,8 @@ describe('AniList manga rating', () => {
     // عمل للكبار بالاسم نفسه: لا تقييم، بل علامة حجب
     expect(matchMangaRating('Nano Machine', [{ ...row, isAdult: true }])).toEqual({ id: row.id, adult: true });
     expect(matchMangaRating('Nano Machine', [{ ...row, genres: ['Romance', 'Hentai'] }])).toEqual({ id: row.id, adult: true });
-    // الإيتشي يبقى: يُقيَّم كأي عمل
-    expect(matchMangaRating('Nano Machine', [{ ...row, genres: ['Romance', 'Ecchi'] }])).toEqual({ id: 2, score: 8.4 });
+    // تغيّر عن قصد (المالك، 2 يناير 2027: «نبعد الوساخة في المانجا أبدًا»): كان يُقيَّم كأي عمل، والآن يُعلَّم فيختفي من القوائم لا من المكتبة
+    expect(matchMangaRating('Nano Machine', [{ ...row, genres: ['Romance', 'Ecchi'] }])).toEqual({ id: 2, suggestive: true });
     expect(matchMangaRating('Nano Machine', [{ ...row, averageScore: null }])).toBeNull();
   });
   it('requests manga in a batch and leaves an unmatched title unrated', async () => {

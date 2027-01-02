@@ -5,7 +5,7 @@
  * ساعات. فتح الصفحة يرسم المحفوظ فورًا ولا يطلب شيئًا ما دام طازجًا. «لأنك تتابع» طلب واحد في اليوم لكل بذرة.
  */
 import { anilistFetch } from './anilist.js';
-import { adultGenre, adultMedia, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
+import { adultGenre, adultMedia, adultTitle, isBlockedKey, suggestiveMedia } from './adult-filter.js';
 import { unreachable } from './reach.js';
 import { isNudeWork } from './nudity-gate.js';
 import { searchSecond } from './second-index.js';
@@ -100,7 +100,7 @@ export function brief(text, max = 190) {
 export function fromAnilist(m, { search = false } = {}) {
   if (!m || adultMedia(m) || !m.coverImage) return null;
   const title = m.title?.english || m.title?.romaji || m.title?.native;
-  if (!title || (m.type === 'MANGA' ? ecchiGenre(m.genres) : isNudeWork(m, { animated: true, anilist: m.id }))) return null;
+  if (!title || (m.type === 'MANGA' ? suggestiveMedia(m) : isNudeWork(m, { animated: true, anilist: m.id }))) return null;
   const manga = m.type === 'MANGA';
   const meta = manga ? mangaMetadata(m) : null;
   if (manga && (!meta || m.format === 'NOVEL' || isBlockedKey(meta._work.key))) return null;

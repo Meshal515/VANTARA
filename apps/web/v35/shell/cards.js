@@ -7,6 +7,7 @@ import { normalizeTitle } from '../../lib/catalog.js';
 import { announceCover, cachedCover, coverCandidates, coverPreview, coverSources, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
 import { fetchAnimeDetail } from '../../lib/anime-meta.js';
 import { fetchMangaDexIdentity, fetchMangaMatches } from '../../lib/manga-meta.js';
+import { noteVerdicts } from '../../lib/manga-verdict.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
 import { kitsuArt } from '../../lib/kitsu-art.js';
 import { blockKey } from '../../lib/adult-filter.js';
@@ -544,6 +545,7 @@ export function createCards(ctx) {
     if (ratingQueue.length) ratingTimer = setTimeout(flushRatings, 0);
     try {
       const matches = await fetchMangaMatches(batch.map((b) => b.title));
+      noteVerdicts([...matches].filter(([, m]) => m?.verdict && m.verdict !== 'unknown').map(([title, m]) => [title, m.verdict]));
       batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); const m = matches.get(title); resolveArt(m?.art ? { ...m.art, genres: m.genres ?? [] } : null); });
       // الهوية الرسمية المؤكدة تُتعلَّم (ID1، ID2): المعرّف دليل دمج، وأسماء AniList البديلة أسماء للعمل نفسه. تُستعمل في بناء
       // الفهرس التالي لا في البطاقات الظاهرة الآن (لا يتبدل شيء تحت عينك). الحارسان في matchMangaIdentity وفي الدمج نفسه
@@ -691,6 +693,8 @@ export function createCards(ctx) {
         if (!a.isConnected || !rated) return;
         // AniList يعرف العمل للكبار (هنتاي، إيتشي…): يُحجب ويختفي من هنا ومن كل قائمة بعدها
         if (rated.adult) { for (const k of [work._work?.key, ...(work._work?.keys ?? [])]) blockKey(k); hideBlockedCard(a); return; }
+        // غلافه أو رسمه مثير: يختفي من القوائم، ويبقى في مكتبة من أضافه
+        if (rated.suggestive) { if (!libraryEntry(String(work.id))) hideBlockedCard(a); return; }
         whenSeen(a, () => {
           score.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${rated.score.toFixed(1)}</b>`;
           score.title = `تقييم AniList: ${rated.score.toFixed(1)} من 10`;

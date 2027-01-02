@@ -801,11 +801,14 @@ const listingSources = async ({ query = '' } = {}) => {
 export function surfaceAllows(work, { search = false, query = '' } = {}) {
   const editions = work?.editions ?? [];
   if (editions.some((e) => ecchiManga(e.manga))) return false;
+  // ما عرفه AniList من قبل مثيرًا أو للكبار لا يعود إلى قائمة، ولو سكت عنه مصدره العربي
+  const verdict = officialVerdict(work);
+  if (verdict === 'adult' || verdict === 'ecchi') return false;
   if (!search) return editions.some((e) => buildsLibrary(e.sourceId));
   if (!editions.some((e) => searchable(e.sourceId))) return false;
   if (editions.some((e) => buildsLibrary(e.sourceId))) return true;
-  const verdict = officialVerdict(work), page = vouched.get(work.key);
-  if (verdict === 'adult' || verdict === 'ecchi' || page === 'dirty') return false;
+  const page = vouched.get(work.key);
+  if (page === 'dirty') return false;
   return verdict === 'clean' || page === 'clean' || (page === 'silent' && named(work, query));
 }
 const officialVerdict = (work) => workVerdict((work.editions ?? []).map((e) => e.manga?.title).filter(Boolean));
