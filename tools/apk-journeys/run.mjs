@@ -785,13 +785,17 @@ await journey('إنجليزي فقط: النظيف الذي لا عربي له �
   const tap = async (p) => { await device.shell(`input tap ${px(p.x)} ${px(p.y + at.inset)}`); await wait(700); };
   const until = async (ok, ms) => { const end = Date.now() + ms; let v = await look(); const over = new Set(); while (Date.now() < end) { for (const t of v.titles) over.add(t); if (ok(v)) break; await wait(250); v = await look(); } seen.ever = [...over]; return v; };
   try {
-    seen.list = await until((v) => v.titles.length >= 5 && v.covers >= 4 && v.heroDrawn, 45_000);
+    seen.list = await until((v) => v.titles.length >= 5 && v.heroDrawn, 45_000);
     if (seen.ever.some((t) => !clean.includes(t))) fail('ظهر عمل وسخ أو له عربي');
-    if (seen.list.titles.length !== 5 || seen.list.hero !== clean[0] || seen.list.covers !== 4 || !/75 فصلًا، مستمر/.test(seen.list.facts ?? '')) fail('القائمة النظيفة ناقصة أو بلا صورها');
+    if (seen.list.titles.length !== 5 || !seen.list.heroDrawn || seen.list.hero !== clean[0] || !/75 فصلًا، مستمر/.test(seen.list.facts ?? '')) fail('القائمة النظيفة ناقصة أو بطلها بلا صورته');
     await page.screenshot({ path: join(OUT, 'english-only.png') }).catch(() => {});
     if (!seen.list.go || !seen.list.save) fail('أزرار البطل مغطاة');
     await tap(seen.list.save); seen.saved = await look(); if (seen.saved.saved !== 'true') fail('«مكتبتي» لم تُحفظ');
     await tap(seen.saved.go); seen.read = (await look()).read; if (seen.read !== clean[0]) fail('«اقرأ» لم يبدأ العمل');
+    // الشبكة تحت البطل: تُرى حين ينزل إليها، وأغلفتها تُحمَّل معه
+    const size = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+    for (let i = 0; i < 4 && (seen.grid?.covers ?? 0) < 4; i += 1) { await device.shell(`input swipe ${px(size.w / 2)} ${px(size.h * 0.8)} ${px(size.w / 2)} ${px(size.h * 0.35)} 400`); await wait(1200); seen.grid = await look(); }
+    if (seen.grid.covers !== 4) fail('أغلفة الشبكة لا تُرى');
     await page.evaluate(() => window.__english.card()); await wait(900);
     seen.door = (await look()).door; if (!seen.door || seen.door.pictures !== 2 || !/إنجليزي فقط/.test(seen.door.words)) fail('باب «اكتشف» لم يُرسم');
     await page.screenshot({ path: join(OUT, 'english-door.png') }).catch(() => {});
