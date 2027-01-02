@@ -19,6 +19,7 @@ import { RANK, editionKey } from '../lib/work-identity.js';
 import { detailEvidence, detailNames, isPartName, listingEvidence, namesPointElsewhere, officialConflict, ownNames, pickEdition } from '../lib/work-evidence.js';
 import { twinAliases } from '../lib/manga-twins.js';
 import { coverCandidates, pickCover } from '../lib/manga-cover.js';
+import { isOfficialArt } from '../lib/art.js';
 import { aliasesFromText } from '../lib/manga-aliases.js';
 import { knownEmpty, noteEditionChapters, withMangaDexNames } from '../lib/manga-evidence.js';
 import { outcomeOf, reportSource } from '../lib/source-report.js';
@@ -1027,7 +1028,7 @@ export async function arabicEditionOf(v35work, { any = false } = {}) {
   let answered = 0;
   for (let i = 0; i < list.length; i += 4) {
     const found = await discoverEditions(v35work, { arabicOnly: !any, only: new Set(list.slice(i, i + 4).map((s) => String(s.id))) });
-    if (found.length) return { found: true, sure: true };
+    if (found.length) return { found: true, sure: true, editions: found };
     answered += found.answered?.length ?? 0;
   }
   return { found: false, sure: answered * 10 >= list.length * 6 };
@@ -1199,7 +1200,7 @@ export function mergeWorkPages(items) {
     const prior = byClass.get(cls);
     if (!prior) { byClass.set(cls, entry); continue; }
     let richer = !prior.item._work?.editions?.length && entry.item._work?.editions?.length ? entry.item : prior.item;
-    // غلاف واحد للعمل: الرسمي (AniList) من أيٍّ من البطاقتين يسبق غلاف المصادر
+    // غلاف واحد للعمل: غلاف المصدر من أيٍّ من البطاقتين يسبق الرسمي
     const cover = pickCover([...coverCandidates(prior.item), ...coverCandidates(entry.item)], { rank: sourceRank });
     if (cover && cover !== richer.coverImage?.large) richer = withCover(richer, cover);
     byClass.set(cls, { position: Math.min(prior.position, entry.position), item: richer });
@@ -1497,8 +1498,9 @@ export async function detail(v35work) {
   const chapters = localizeFiller(mergeChapters(values, { rank: sourceRank }));
   const answered = new Set(values.map((v) => v.sourceId));
   // غلافٌ غاب عن القائمة وجاء مع التفاصيل يصير غلاف العمل ويُحفظ معه
-  const cover = v35work.coverImage?.large || pickCover(values.flatMap((v) => [{ url: v.detail?.thumbnailUrl, sourceId: v.sourceId }, { url: v.manga?.thumbnailUrl, sourceId: v.sourceId }]), { rank: sourceRank });
-  const covered = cover && !v35work.coverImage?.large
+  const own = v35work.coverImage?.large, kept = own && !isOfficialArt(own) ? own : null;
+  const cover = kept || pickCover(values.flatMap((v) => [{ url: v.detail?.thumbnailUrl, sourceId: v.sourceId }, { url: v.manga?.thumbnailUrl, sourceId: v.sourceId }]), { rank: sourceRank }) || own;
+  const covered = cover && cover !== own
     ? { coverImage: { extraLarge: cover, large: cover, medium: cover, color: null }, bannerImage: cover, _work: { ...work, thumbnailUrl: cover } }
     : {};
   return {
@@ -1562,7 +1564,8 @@ const FIRST_OPEN_HOLD_MS = 700;
 /** العمل كاملًا من نسخٍ بفصولها: ما تعرضه صفحة العمل ويقرؤه القارئ. */
 function assemble(v35work, editions, detail, failed = []) {
   const chapters = localizeFiller(mergeChapters(editions, { rank: sourceRank }));
-  const cover = v35work.coverImage?.large || detail?.thumbnailUrl || pickCover(editions.map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: sourceRank });
+  const own = v35work.coverImage?.large, kept = own && !isOfficialArt(own) ? own : null;
+  const cover = kept || detail?.thumbnailUrl || pickCover(editions.map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: sourceRank }) || own;
   const base = v35work._work ?? { key: String(v35work.id).replace(/^ext:/, ''), title: v35work.title?.english, editions: [] };
   const work = {
     ...base,
@@ -1571,7 +1574,7 @@ function assemble(v35work, editions, detail, failed = []) {
   };
   return {
     ...v35work,
-    ...(cover && !v35work.coverImage?.large ? { coverImage: { extraLarge: cover, large: cover, medium: cover, color: null }, bannerImage: cover } : {}),
+    ...(cover && cover !== own ? { coverImage: { extraLarge: cover, large: cover, medium: cover, color: null }, bannerImage: cover } : {}),
     ...(detail ? detailFields(detail) : {}),
     _work: work,
     chapters: countMainChapters(chapters) || null,
@@ -2398,7 +2401,7 @@ export function describe(v35work) {
       ...work,
       ...detailFields(out.manga),
       _work: { ...work._work, thumbnailUrl: thumb },
-      ...(thumb && !work.coverImage?.large ? { coverImage: { extraLarge: thumb, large: thumb, medium: thumb, color: null }, bannerImage: thumb } : {}),
+      ...(thumb && (!work.coverImage?.large || isOfficialArt(work.coverImage.large)) ? { coverImage: { extraLarge: thumb, large: thumb, medium: thumb, color: null }, bannerImage: thumb } : {}),
       _chapterCount: out.chapters ? countMainChapters(out.chapters) : null,
     };
   })();

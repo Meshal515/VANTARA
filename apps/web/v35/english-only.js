@@ -24,11 +24,11 @@ const blank = () => ({ v: RULES, page: 0, more: true, at: 0, seen: {}, shown: []
 
 /** العمل كما يُعرض: نسخه من المصدر، وفنّه ومعلوماته الرسمية من AniList. */
 export function dressed(item, media, at) {
-  const cover = media.coverImage?.extraLarge ?? media.coverImage?.large ?? item.coverImage?.large ?? null;
+  const cover = item.coverImage?.large ?? media.coverImage?.extraLarge ?? media.coverImage?.large ?? null;
   return {
     ...item, title: { ...item.title, english: media.title?.english ?? nameOf(item) }, countryOfOrigin: media.countryOfOrigin ?? null, genres: media.genres ?? [], status: media.status ?? item.status ?? null,
     chapters: media.chapters ?? null, averageScore: media.averageScore ?? null, popularity: media.popularity ?? null, startDate: { year: media.startDate?.year ?? null },
-    coverImage: { extraLarge: cover, large: cover, medium: media.coverImage?.large ?? cover, color: media.coverImage?.color ?? null }, wideBanner: media.bannerImage ?? null, _checkedAt: at,
+    coverImage: { extraLarge: cover, large: cover, medium: cover, color: media.coverImage?.color ?? null }, wideBanner: media.bannerImage ?? null, _checkedAt: at,
   };
 }
 

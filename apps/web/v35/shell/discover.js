@@ -147,7 +147,8 @@ export function createDiscoverShell(ctx) {
   function reachable() {
     if (!available()) return;
     const feed = savedFeed() ?? {}, list = ['mTrend', 'mTop', 'mKr', 'mDone', 'mGems'].flatMap((k) => feed[k] ?? []).map((x) => ({ ref: x.ref, work: mangaWork(x) }));
-    void probe([...list, ...(ctx.state.home?.trending ?? []).map((w) => ({ ref: w.id, work: w }))], { ask: (w) => arabicEditionOf(w, { any: true }), rest: still, onChange: () => { ctx.homeChanged(); world.refreshNews(); } });
+    void probe([...list, ...(ctx.state.home?.trending ?? []).map((w) => ({ ref: w.id, work: w }))], { ask: (w) => arabicEditionOf(w, { any: true }), rest: still,
+      onFound: (w, editions) => ctx.decideArt?.({ ...w, _work: { ...w._work, editions } }), onChange: () => { ctx.homeChanged(); world.refreshNews(); } });
   }
   const offSources = onSourcesChanged(forgetMissing);
   const world = createDiscoverWorld(deps);

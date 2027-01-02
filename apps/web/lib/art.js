@@ -114,14 +114,18 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
       const settle = (m) => {
         if (winner) return;
         // سياسة أغلفة المانجا (Section 03): لا يُستبدل غلاف عالي الجودة قائم بغلاف أقل جودة
-        if (known?.cover && known.w >= 400 && m.width < known.w * 0.75) {
+        // غلاف AniList القائم ليس حدًّا: غلاف المصدر يحل محله ولو كان أصغر
+        const official = isOfficialArt(m.url);
+        if (known?.cover && known.w >= 400 && m.width < known.w * 0.75 && (official || !isOfficialArt(known.cover))) {
           winner = { url: known.cover, width: known.w, height: known.h ?? Math.round(known.w * 1.45), sid: known.sid ?? null };
           resolveJob(known);
           return;
         }
         winner = m;
         // البنر لا ينتظر: الغلاف بطريقة الغلاف الآن، والبنر العريض يُكمَّل إن وصل (الغلاف ثابت)
-        resolveJob(save({ cover: m.url, w: m.width, h: m.height, banner: m.url, wide: false, bw: m.width, bh: m.height, sid: m.sid ?? null }));
+        resolveJob(save({ cover: m.url, w: m.width, h: m.height, ...(known?.wide ? { banner: known.banner, wide: true, bw: known.bw ?? null, bh: known.bh ?? null } : { banner: m.url, wide: false, bw: m.width, bh: m.height }),
+          // `tried`: سُئلت أغلفة مصادره ولم تصلح، فلا يُعاد السؤال في كل رسم
+          sid: m.sid ?? null, ...(official && cands.length ? { tried: 1 } : {}) }));
       };
       const consider = (m) => {
         if (!m) return;

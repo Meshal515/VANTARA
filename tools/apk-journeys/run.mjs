@@ -1711,7 +1711,7 @@ await journey('المستودع: المصدر المختلط يُعثر عليه
   } finally { await page.evaluate(closeAddons).catch(() => {}); await page.reload().catch(() => {}); }
 });
 
-await journey('بحث واحد (2 يناير): العربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، والمجهول تحكم فيه صفحته', async () => {
+await journey('بحث واحد (2 يناير): الغلاف من مصدرك لا من AniList، والعربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، والمجهول تحكم فيه صفحته', async () => {
   const page = await mangaHome();
   try { return await searchJourney({ page, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });

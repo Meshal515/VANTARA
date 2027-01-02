@@ -25,7 +25,9 @@ export async function plantCatalogue() {
   };
   const plugins = new Proxy(real.capacitor?.Plugins ?? {}, { get: (t, k) => (k === 'ExtensionEngine' ? engine : t[k]) });
   globalThis.Capacitor = new Proxy(real.capacitor ?? {}, { get: (t, k) => (k === 'Plugins' ? plugins : t[k]) });
-  globalThis.fetch = async (url, init) => (/graphql\.anilist\.co|api\.mangadex\.org/.test(String(url)) ? new Response('{}', { status: 429, headers: { 'retry-after': '60' } }) : real.fetch.call(globalThis, url, init));
+  // `__anilistKnows`: AniList يرد على البحث بالعمل نفسه وبغلافه هو (رحلة «الغلاف من مصدرك»)، وما عداه بلا نتيجة
+  const answer = (body) => { const all = { data: {} }; if (String(body).includes('SEARCH_MATCH')) Object.assign(all.data, { a: { media: [] }, m: { media: [globalThis.__anilistKnows] } }); return new Response(JSON.stringify(all), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  globalThis.fetch = async (url, init) => (globalThis.__anilistKnows && /graphql\.anilist\.co/.test(String(url)) ? answer(init?.body) : /graphql\.anilist\.co|api\.mangadex\.org/.test(String(url)) ? new Response('{}', { status: 429, headers: { 'retry-after': '60' } }) : real.fetch.call(globalThis, url, init));
   const { noteSourceTiers } = await import('/lib/source-policy.js'); noteSourceTiers(list.sources);
   const { resetSources } = await import('/v35/works.js'); resetSources();
   const { patchAppearance } = await import('/v35/appearance.js'); patchAppearance((a) => ({ ...a, style: { ...(a.style ?? {}), manga: 'page' } }));
@@ -35,7 +37,7 @@ export async function clearCatalogue() {
   globalThis.Capacitor = real.capacitor; globalThis.fetch = real.fetch;
   if (real.look === null) localStorage.removeItem('vantara.appearance.v1'); else localStorage.setItem('vantara.appearance.v1', real.look);
   const { resetSources } = await import('/v35/works.js'); resetSources();
-  delete globalThis.__catalogueReal; delete globalThis.__cloudAnswered; delete globalThis.__catalogueCover;
+  delete globalThis.__catalogueReal; delete globalThis.__cloudAnswered; delete globalThis.__catalogueCover; delete globalThis.__anilistKnows;
 }
 /** بطاقة حقيقية من الصفحة تُعطى عمل الكتالوج ثم تُلمس. */
 export async function tapCatalogueCard([work, sel]) {
@@ -103,12 +105,26 @@ export async function searchFor(term) {
 export function readSearch() {
   return [...document.querySelectorAll('#search.active .dw-results .dw-best-b, #search.active .dw-results .dw-po[data-ref]')].map((n) => {
     const word = n.querySelector('.dw-lang'), r = word?.getBoundingClientRect(), img = n.querySelector('img'), hit = r?.width ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
-    return { title: n.querySelector('.dw-best-t, .dw-t')?.textContent ?? null, lang: word?.textContent ?? null, seen: Boolean(r && r.left >= 0 && r.right <= innerWidth && word.scrollWidth <= word.clientWidth + 1 && (hit === word || n.contains(hit))), cover: Boolean(img?.complete && img.naturalWidth) };
+    return { title: n.querySelector('.dw-best-t, .dw-t')?.textContent ?? null, lang: word?.textContent ?? null, seen: Boolean(r && r.left >= 0 && r.right <= innerWidth && word.scrollWidth <= word.clientWidth + 1 && (hit === word || n.contains(hit))), own: Boolean(globalThis.__catalogueCover && img?.src === globalThis.__catalogueCover), cover: Boolean(img?.complete && img.naturalWidth) };
   });
+}
+/**
+ * «خل الأغلفة تجي من مصادرك، هذا أنظف» (المالك، 2 يناير 2027): AniList يعرف العمل ويرد بغلافه، والمصدر العربي عنده العمل وغلافه. بطاقة واحدة، وعليها غلاف المصدر.
+ */
+export function anilistKnows() {
+  const cover = 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx990001-journey.jpg';
+  globalThis.__anilistKnows = { id: 990001, type: 'MANGA', format: 'MANGA', status: 'RELEASING', isAdult: false, genres: ['Action'], tags: [], synonyms: [], popularity: 90000, averageScore: 82, countryOfOrigin: 'KR',
+    title: { english: 'The Last Gatekeeper of the Black Tower', romaji: 'The Last Gatekeeper of the Black Tower', native: null }, coverImage: { extraLarge: cover, large: cover, color: null }, bannerImage: null, description: '' };
 }
 export async function searchJourney({ page, shot = async () => {} }) {
   await page.evaluate(plantCatalogue);
   try {
+    await page.evaluate(anilistKnows); await page.evaluate(searchFor, 'Black Tower');
+    await page.waitForFunction(() => [...document.querySelectorAll('#search.active .dw-results img')].some((i) => i.src === globalThis.__catalogueCover && i.complete && i.naturalWidth), null, { timeout: 15_000 }).catch(() => {});
+    await page.waitForTimeout(900); const worn = await page.evaluate(readSearch); await shot('search-source-cover');
+    const same = worn.filter((c) => c.title === 'The Last Gatekeeper of the Black Tower');
+    if (same.length !== 1 || !same[0].own || !same[0].cover) throw new Error(`الغلاف ليس غلاف المصدر: ${JSON.stringify(worn)}`);
+    await page.evaluate(() => { delete globalThis.__anilistKnows; });
     await page.evaluate(searchFor, 'tower');
     // المجهول آخر ما يصل: بعد رد AniList ثم صفحته في مصدره
     await page.waitForFunction(() => [...document.querySelectorAll('#search.active .dw-results .dw-lang')].some((x) => x.closest('button')?.textContent.includes('Velvet')), null, { timeout: 25_000 }).catch(() => {});
@@ -131,6 +147,6 @@ export async function searchJourney({ page, shot = async () => {} }) {
     await page.waitForFunction(() => document.querySelectorAll('#detail.active .mw-ch:not(.mw-ch--skel), #detail.active [data-chapter-row]').length > 5, null, { timeout: 25_000 }).catch(() => {});
     await page.waitForTimeout(800); const open = await page.evaluate(readCatalogueWork, ''); await shot('search-english-work');
     if (open.rows < 6 || open.off) throw new Error(`العمل الإنجليزي لا يُفتح بفصوله: ${JSON.stringify(open)}`);
-    return { cards, typed, open: { rows: open.rows, cta: open.cta } };
+    return { worn: same[0], cards, typed, open: { rows: open.rows, cta: open.cta } };
   } finally { await page.evaluate(clearCatalogue); }
 }

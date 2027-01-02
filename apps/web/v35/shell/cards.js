@@ -8,7 +8,7 @@ import { announceCover, cachedCover, coverCandidates, coverPreview, coverSources
 import { fetchAnimeDetail } from '../../lib/anime-meta.js';
 import { fetchMangaDexIdentity, fetchMangaMatches } from '../../lib/manga-meta.js';
 import { noteVerdicts } from '../../lib/manga-verdict.js';
-import { artRatio, isLocalArt } from '../../lib/art.js';
+import { artRatio, isLocalArt, isOfficialArt } from '../../lib/art.js';
 import { kitsuArt } from '../../lib/kitsu-art.js';
 import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
@@ -115,8 +115,10 @@ export function createCards(ctx) {
   function decideArt(work) {
     const id = String(work?.id ?? '');
     if (!id) return Promise.resolve(null);
-    const known = ctx.art.get(id);
-    if (known?.w) return Promise.resolve(known);
+    const known = ctx.art.get(id), cands = artSources(work), own = cands.filter((c) => !isOfficialArt(c.url));
+    // حُسم من AniList قبل أن تُعرف له نسخة عند مصدر: يُحسم مرة من غلاف المصدر (المالك، 2 يناير 2027)
+    const late = Boolean(known && own.length && isOfficialArt(known.cover) && !known.tried);
+    if (known?.w && !late) return Promise.resolve(known);
     return new Promise((resolve) => {
       const run = async () => {
         artActive += 1;
@@ -124,14 +126,15 @@ export function createCards(ctx) {
           // سياسة أغلفة المانجا (Section 03): أغلفة المصادر الأصلية أولًا (مصدرين على الأكثر بلا ضغط على مصدر واحد)،
           // وAniList/Kitsu احتياطي كسول يُطلب فقط عند فشل المصادر أو عدم توفر أغلفة لديها
           const title = work?._work?.title || work?.title?.english || titleOf(work);
-          const official = id.startsWith('ext:') && title ? () => artFor(title).then(async (a) => {
+          const mine = cands.find((c) => isOfficialArt(c.url))?.url ?? null;
+          const official = mine ? async () => ({ cover: mine, banner: null }) : id.startsWith('ext:') && title ? () => artFor(title).then(async (a) => {
             if (!a?.id) return a;
             const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
             return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
           }) : null;
           // لكل غلاف مرشّحان يتسابقان: الرابط الأصلي، وجلب المحرّك بترويسات مصدره. كان الجلب الذي تأخر عن 3.5 ث
           // يُستبدل بالرابط الخام (يرفضه المصدر) فيضيع نجاحه المتأخر؛ الآن ينتظره القرار حتى ميزانيته.
-          const sources = artSources(work).flatMap((c) => [
+          const sources = own.flatMap((c) => [
             ...(c.sourceId ? [{
               url: nativeCover(c.url, c.sourceId, { timeoutMs: 10_000 }),
               // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
@@ -141,7 +144,7 @@ export function createCards(ctx) {
             { url: c.url, origin: null, sid: c.sourceId },
           ]);
           const wideHint = work?.wideBanner || (work?.bannerImage && work.bannerImage !== work.coverImage?.large ? work.bannerImage : null);
-          resolve(await ctx.art.decide(id, { official, sources, wideHint }));
+          resolve(await ctx.art.decide(id, { official, sources, wideHint, refresh: late }));
         } catch { resolve(null); } finally {
           artActive -= 1;
           artWaiting.shift()?.();

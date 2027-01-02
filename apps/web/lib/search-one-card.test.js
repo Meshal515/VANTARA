@@ -20,7 +20,8 @@ it.each([
 ])('%s: بطاقة واحدة رسمية تُفتح بفصول المصدر', (_n, off, src) => {
   const out = withSources([off], [src]);
   expect(titles(out)).toEqual([off.title]);
-  expect(out[0]).toMatchObject({ ref: off.ref, cover: 'C', work: { id: src.work.id } });
+  // الغلاف من مصدرك والرسمي احتياطه (المالك، 2 يناير 2027: «خل الأغلفة تجي من مصادرك، هذا أنظف»)؛ كان الرسمي هو المعروض
+  expect(out[0]).toMatchObject({ ref: off.ref, cover: 's', official: 'C', work: { id: src.work.id } });
   // أسماؤه الرسمية ترافق عمل المصدر، فتُعرف بها بقية نسخه حين يُفتح
   expect(out[0].work.synonyms).toEqual(expect.arrayContaining([off.title, off.names.native]));
 });

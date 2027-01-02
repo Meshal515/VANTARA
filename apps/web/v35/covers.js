@@ -16,6 +16,7 @@
 import engine from '../lib/extension-engine.js';
 import { outcomeOf, reportSource } from '../lib/source-report.js';
 import { normalizeTitle } from '../lib/catalog.js';
+import { isOfficialArt } from '../lib/art.js';
 
 const INDEX_KEY = 'vantara.covers.v1';
 const MAX_INDEX = 3000;
@@ -43,11 +44,14 @@ function save() {
   }, 500);
 }
 
+/** غلاف مصدرك قبل غلاف AniList أيًّا كان موضعه (المالك، 2 يناير 2027: «خل الأغلفة تجي من مصادرك»)؛ والرسمي احتياط لما لا غلاف له عند مصدر. */
+const sourceFirst = (urls) => [...urls.filter((u) => !isOfficialArt(u)), ...urls.filter(isOfficialArt)];
+
 /** كل أغلفة العمل، ومصدر كل واحد: الغلاف المعروض أولًا، ثم غلاف كل نسخة. */
 export function coverCandidates(work) {
   const editions = work?._work?.editions ?? [];
   const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? work?._coverSource ?? editions[0]?.sourceId ?? null;
-  const urls = [work?.coverImage?.extraLarge, work?.coverImage?.large, work?.bannerImage, ...editions.map((e) => e.manga?.thumbnailUrl)];
+  const urls = sourceFirst([work?.coverImage?.extraLarge, work?.coverImage?.large, work?.bannerImage, ...editions.map((e) => e.manga?.thumbnailUrl)]);
   const seen = new Set();
   const out = [];
   for (const url of urls) {
@@ -189,7 +193,7 @@ export function onCoverKnown(fn) {
 export function coverSources(work, { canonical = null, canonicalSource = null, known = null, limit = 4 } = {}) {
   const editions = work?._work?.editions ?? [];
   const own = [work?.coverImage?.extraLarge, work?.coverImage?.large, work?._work?.thumbnailUrl];
-  const urls = [canonical, known, ...own, ...editions.map((e) => e.manga?.thumbnailUrl)];
+  const urls = sourceFirst([canonical, known, ...own, ...editions.map((e) => e.manga?.thumbnailUrl)]);
   const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId
     ?? (url === canonical ? canonicalSource : null)
     ?? work?._coverSource ?? editions[0]?.sourceId ?? null;

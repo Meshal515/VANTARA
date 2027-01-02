@@ -91,7 +91,12 @@ export const ecchiGenre = (genre) => tags(genre).some((t) => ECCHI.has(t));
  * العمل غير الرومانسية والكوميديا. قيس على كل ما يحمل الوسم: يحجب نحو 24 عملًا أغلبها صغير، ويبقي Bleach وBakemonogatari.
  */
 const STORY_GENRES = new Set(['action', 'adventure', 'sports', 'thriller', 'horror', 'mystery']);
-export const suggestiveMedia = (media) => ecchiGenre(media?.genres)
+/**
+ * أعمال فُحصت بالعين (أشهر 674 عملًا، 2 يناير 2027) ولا وسم يكشفها: My Girlfriend Returned as a Dragon، Waiting in the Wheat Field، Isekai Renai Manual،
+ * Chou Nankan Dungeon de 10-man nen، Gouman Datta Joou-sama، My Meddler in Love، Firefly Wedding، Onani Master Kurosawa. بأرقام AniList.
+ */
+const REVIEWED = new Set([217515, 214900, 186898, 179116, 187656, 202383, 159142, 38967]);
+export const suggestiveMedia = (media) => REVIEWED.has(media?.id) || ecchiGenre(media?.genres)
   || ((media?.tags ?? []).some((t) => String(t?.name).toLowerCase() === 'large breasts' && (t.rank ?? 100) >= 50) && !(media.genres ?? []).some((g) => STORY_GENRES.has(String(g).toLowerCase())));
 /** إيتشي مع تصنيف يوحي بوساخة: يُعامل كمحتوى للكبار. */
 export const dirtyEcchiGenre = (genre) => { const t = tags(genre); return t.some((x) => ECCHI.has(x)) && t.some((x) => ECCHI_COMPANIONS.has(x)); };

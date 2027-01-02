@@ -149,7 +149,7 @@ export const almostSame = (list) => (list ?? []).filter((s) => s.work && s.n == 
 /**
  * نتائج مصادرك مع نتائج AniList في قائمة واحدة، والعمل الواحد بطاقة واحدة. كانت المقارنة بالمرجع وحده، وهو العنوان، فعمل
  * اسمه عند المصدر «Demonic Emperor» وعند AniList «The Devil Butler» ظهر مرتين. البطاقة تبقى الرسمية في مكانها، وتأخذ عمل
- * المصدر (فتُفتح بفصوله) ومعه أسماؤها، فتنضم إليه بقية نسخه حين يُفتح.
+ * المصدر (فتُفتح بفصوله) وغلافه ومعه أسماؤها، فتنضم إليه بقية نسخه حين يُفتح.
  *
  * عنوان المصدر يسبق أسماءه البديلة: قصة جانبية تذكر سلسلتها الأم في أسمائها ولا تصير هي.
  */
@@ -164,7 +164,7 @@ export function withSources(official, found) {
     if (i < 0 && alt.length) i = names.findIndex((n) => shareName(alt, n));
     if (i < 0) { out.push(s); names.push([...namesOf(s), ...alt]); continue; }
     const x = out[i];
-    if (!x.work && s.work && x !== s) out[i] = { ...x, work: { ...s.work, synonyms: [...new Set([...(s.work.synonyms ?? []), ...names[i]])] } };
+    if (!x.work && s.work && x !== s) out[i] = { ...x, ...(s.cover ? { cover: s.cover, small: s.small ?? s.cover, official: x.cover ?? null } : {}), work: { ...s.work, synonyms: [...new Set([...(s.work.synonyms ?? []), ...names[i]])] } };
   }
   return out;
 }

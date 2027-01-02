@@ -13,18 +13,20 @@ export const unreachable = (ref) => known(ref) === 'no';
 /** مصدر أُضيف أو أُزيل: «لا» لم تعد حكمًا. */
 export function forgetMissing() { for (const [k, e] of load()) if (e.v === 'no') book.delete(k); save(); dropped = true; }
 /**
- * @param works `[{ ref, work }]`، و`ask(work)` ⇐ `{ found, sure }`، و`rest()` ⇐ false حين ينشغل التطبيق.
+ * @param works `[{ ref, work }]`، و`ask(work)` ⇐ `{ found, sure, editions }`، و`onFound(work, editions)` يحسم غلافه من مصدره مرة، و`rest()` ⇐ false حين ينشغل التطبيق.
  */
-export function probe(works, { ask, rest = async () => true, onChange = () => {} }) {
+export function probe(works, { ask, rest = async () => true, onChange = () => {}, onFound = null }) {
   running ??= (async () => {
     let gone = 0;
     for (const { ref, work } of works) {
-      if (!work || known(ref)) continue;
+      const was = known(ref);
+      if (!work || was === 'no' || (was === 'yes' && (!onFound || load().get(String(ref)).c))) continue;
       if (!(await rest())) break;
       dropped = false;
       const r = await ask(work).catch(() => null);
       if (!r || dropped || (!r.found && !r.sure)) continue; // أكثر المصادر لم يرد، أو تغيّرت وهو يُسأل: لا حكم
-      load().set(String(ref), { v: r.found ? 'yes' : 'no', at: Date.now() });
+      if (r.found && onFound) await Promise.resolve(onFound(work, r.editions ?? [])).catch(() => {});
+      load().set(String(ref), { v: r.found ? 'yes' : 'no', at: Date.now(), ...(r.found && onFound ? { c: 1 } : {}) });
       if (!r.found) gone += 1;
       save();
     }
