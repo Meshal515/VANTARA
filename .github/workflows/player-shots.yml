@@ -66,6 +66,8 @@ jobs:
             tar -xf player-shots/shots.tar -C player-shots || true
             ls -la player-shots/files/player-shots || true
             adb logcat -d -t 400 > player-shots/logcat.txt || true
+            # `am instrument` يخرج بصفر ولو سقط اختبار: كان هذا الفحص أخضر دائمًا ويخفي السقوط (2 يناير 2027)
+            grep -qE '^OK \(' player-shots-instrument.txt && ! grep -qE 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' player-shots-instrument.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

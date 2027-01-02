@@ -69,7 +69,8 @@ class LetteringDeviceTest {
         val style = PageLettering.styles(img, listOf(PageLettering.Item("a", "speech", "I HEARD ABOUT YOUR SITUATION MEET AND TALK", box, listOf(box), LetterStyleProbe.of(img, ink, 0, 0, listOf(box))))).values.first()
         assertEquals("tilt", -18f, style.rotate, 2.5f); assertEquals("white stays white", LetterStyleProbe.WHITE, style.fill); assertNotNull("its outline", style.stroke)
         val fit = catalog.fit(Letters(style, Tone("system"), "battle", 900), "سمعتُ بما تمرّ به. لنتقابل ونتحدث."); assertNotNull(fit)
-        val out = Bitmap.createBitmap(900, 620, Bitmap.Config.ARGB_8888); catalog.draw(Canvas(out), fit!!, false); out.getPixels(px, 0, 900, 0, 0, 900, 620); out.recycle()
+        val out = Bitmap.createBitmap(900, 620, Bitmap.Config.ARGB_8888); // كما يرسمها Pipeline: سطوع الحبر من لون الخطة نفسها
+        catalog.draw(Canvas(out), fit!!, FontCatalog.isLight(fit.plan!!.fill)); out.getPixels(px, 0, 900, 0, 0, 900, 620); out.recycle()
         val drawn = ByteMask(900, 620); var white = 0; var dark = 0
         for (i in px.indices) if (px[i] ushr 24 > 200) { if (px[i] and 0xFFFFFF == 0xFFFFFF) { white++; drawn.data[i] = 1 } else if ((px[i] shr 16 and 255) < 70 && (px[i] and 255) < 90) dark++ }
         assertTrue("white letters were drawn: $white", white > 4000); assertTrue("no grey body: $dark of $white", dark * 4 < white)
