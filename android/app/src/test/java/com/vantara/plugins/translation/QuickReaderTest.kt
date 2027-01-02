@@ -57,12 +57,13 @@ class QuickReaderTest {
     // وجه أرنب على ورق أبيض حُسب فقاعة وعيناه حروفًا، وجاء له عربي: مُسحت عيناه. كاشف الحروف نظر فلم يرَ كلامًا، فيبقى الوجه كما رُسم
     @Test fun `a face the letter detector sees no words in is never erased, whatever Arabic came for it`() {
         val box = Box(500, 2000, 600, 2060); val eyes = ByteMask(100, 60).apply { fillRect(10, 20, 30, 40); fillRect(70, 20, 90, 40) }; val w = Box(400, 1900, 700, 2160)
-        fun q(confidence: Float, seen: Boolean) = QuickRegion("r", box, "text_bubble", box, null, .5f, "speech", "", confidence, 0, 3, "pending", false, box, false,
+        fun q(confidence: Float, seen: Boolean, flat: Boolean = false) = QuickRegion("r", box, "text_bubble", box, null, .5f, "speech", "", confidence, 0, 3, "pending", flat, box, false,
             intArrayOf(254, 246, 247), intArrayOf(0, 0, 0), false, 20, emptyList(), 0, "share", MaskBlob.of(eyes, 500, 2000), null, null, crop = if (seen) RgbImage(4, 4, ByteArray(48)) else null)
         fun final(q: QuickRegion, art: ByteMask?) = QuickRegions.regions(QuickRegions.Window(w, listOf(q)), if (art == null) emptyMap() else mapOf("r" to art)).single()
         fun status(q: QuickRegion, art: ByteMask?) = final(q, art).status
         val none = ByteMask(w.w, w.h); val words = ByteMask(w.w, w.h).apply { fillRect(110, 120, 190, 140) }; val specks = ByteMask(w.w, w.h).apply { fillRect(145, 102, 155, 110) }
         assertTrue("the detector is asked about it, on paper or not", QuickRegions.unproven(q(0f, true)))
+        assertFalse("a flat bubble holds no art, and loads no model", QuickRegions.unproven(q(0f, true, flat = true)))
         assertEquals(QuickRegions.NOT_TEXT, status(q(0f, true), none)); assertEquals(QuickRegions.NOT_TEXT, status(q(0f, true), specks))
         // كلام حقيقي لا تُقرأ حروفه على الجهاز، أو لم يُسأل عنه الكاشف: يُرسم عربيّه كما كان
         assertEquals("pending", status(q(0f, true), words)); assertEquals("pending", status(q(0f, true), null)); assertEquals("pending", status(q(.9f, false), none))

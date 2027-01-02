@@ -65,8 +65,11 @@ internal object QuickRegions {
 
     /** كلام فوق رسم: حبره من كاشف الحروف. */
     fun onArt(q: QuickRegion) = q.paper == null && !q.veiled
-    /** لم يُقرأ منه حرف واحد: وجه على ورق أبيض يشبه الفقاعة (عينا أرنب مُسحتا). كاشف الحروف يشهد قبل أن يُمسح. */
-    fun unproven(q: QuickRegion) = q.needsEyes && q.confidence <= 0f
+    /**
+     * لم يُقرأ منه حرف واحد: وجه على ورق أبيض يشبه الفقاعة (عينا أرنب مُسحتا). كاشف الحروف يشهد قبل أن يُمسح. والفقاعة السادة حولها إطارها وداخلها
+     * لون واحد: لا رسم فيها يُخاف عليه، فلا يُحمَّل لها نموذج.
+     */
+    fun unproven(q: QuickRegion) = q.needsEyes && q.confidence <= 0f && (!q.flat || q.kind == "free")
 
     /** كاشف الحروف لم يرَ كلامًا حيث حسبنا حبرًا: لا شيء، أو نقاط قليلة في غير مكانه. الكلام الحقيقي يتفقان على نصف حبره أو أكثر. */
     private fun wordless(art: ByteMask, quick: ByteMask, q: QuickRegion): Boolean {
