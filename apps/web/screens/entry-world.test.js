@@ -6,6 +6,7 @@ import { parseHTML } from 'linkedom';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 import { openWindow } from './entry-ui.js';
 import { pinPad } from './pin-pad.js';
+import { CLEAN_RULES } from '../lib/adult-filter.js';
 
 let document;
 beforeEach(() => {
@@ -38,7 +39,7 @@ describe('عالم الدخول', () => {
   // «اللي أرسلتها لك هذيك احذفها من شاشة تسجيل الدخول، هي فقط للعرض» (المالك، 31 ديسمبر 2026)
   it('الجدار أغلفة أعمال حقيقية وحدها، وغلاف لم يُحمّل يبدله غلاف من عموده لا صورة عرض', () => {
     const of = (s) => Array.from({ length: 6 }, (_, i) => `https://art.example/${s}${i}.jpg`);
-    localStorage.setItem('vantara.entry.art.v1', JSON.stringify({ manga: of('m'), anime: of('a'), cinema: of('c') }));
+    localStorage.setItem('vantara.entry.art.v1', JSON.stringify({ rules: CLEAN_RULES, manga: of('m'), anime: of('a'), cinema: of('c') }));
     const hold = holdWorld('welcome'), images = () => [...document.querySelectorAll('.eworld__tile img')].map((i) => i.getAttribute('src'));
     expect(images().length).toBeGreaterThan(30);
     expect(images().filter((s) => !s.startsWith('https://art.example/'))).toEqual([]);
