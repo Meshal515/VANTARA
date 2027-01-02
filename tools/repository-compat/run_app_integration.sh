@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-trap 'timeout 15s adb logcat -d VantaraRuntime:V AndroidRuntime:E ActivityManager:I TestRunner:I "*:S" > runtime-app-logcat.txt 2>&1 || true' EXIT
+# media: اختبارات المشغّل والمحرك. webview: شاشة التطبيق وبياناته بعد إعادة التشغيل. لكل مرحلة محاكيها (runtime-app-debug.yml).
+phase="${1:?media or webview}"
+case "$phase" in media) log=runtime-app-logcat.txt;; webview) log=runtime-webview-logcat.txt;; *) echo "unknown phase: $phase" >&2; exit 2;; esac
+trap 'timeout 15s adb logcat -d VantaraRuntime:V AndroidRuntime:E ActivityManager:I TestRunner:I "*:S" > "$log" 2>&1 || true' EXIT
 if ! adb logcat -c; then printf '%s\n' 'Unable to clear old logs; still running the required integration test.' >&2; fi
 # Render a realistic phone-size surface (360dp x 640dp) on the 2-vCPU hosted runner.
 # This changes only the disposable emulator display; never player quality,
@@ -9,6 +12,7 @@ adb shell wm size 540x960
 adb shell wm density 240
 adb shell wm size
 adb shell wm density
+if [ "$phase" = media ]; then
 # The VANTARA repository is private: raw.githubusercontent.com/vu1a/VANTARA
 # is NOT a public HTTPS fixture, even when the test job can check out the repo.
 # Use public, independently hosted samples to exercise the real HTTPS transport.
@@ -18,6 +22,8 @@ bash android/gradlew -p android :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.vantara.runtime.RuntimeAppIntegrationTest,com.vantara.addons.PreparedHttpPlaybackDeviceTest,com.vantara.addons.NativeAddonHttpPlaybackDeviceTest,com.vantara.anime.player.CandidateExternalAudioDeviceTest,com.vantara.anime.player.PlayerStartupDeviceTest \
   "-Pandroid.testInstrumentationRunnerArguments.addonHttpFixtureUrl=$video_fixture" \
   "-Pandroid.testInstrumentationRunnerArguments.addonSubtitleFixtureUrl=$subtitle_fixture" --no-daemon --stacktrace
+exit 0
+fi
 # Same candidate APK throughout: these phases prove bootstrap/UI/process restart,
 # not an upgrade from another signed APK. No account authentication is simulated.
 export DEBUG_EVIDENCE=runtime-app-webview
