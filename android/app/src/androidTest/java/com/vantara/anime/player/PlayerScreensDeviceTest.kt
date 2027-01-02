@@ -166,7 +166,8 @@ class PlayerScreensDeviceTest {
             for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
                 val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, x, y, 0)
                 event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
-                instrumentation.uiAutomation.injectInputEvent(event, true); event.recycle()
+                // كإصبع حقيقي: اللمسة التالية لا تنتظر أن يفرغ التطبيق من سابقتها. كان محاكٍ بطيء يباعدهما عن مهلة الضغطتين (300ms)
+                instrumentation.uiAutomation.injectInputEvent(event, false); event.recycle()
             }
             Thread.sleep(80)
         }
