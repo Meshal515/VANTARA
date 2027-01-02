@@ -125,9 +125,12 @@ class QuickPageDeviceTest {
         val store = ModelStore(context); store.requireInstalled()
         val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
         try {
-            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" }; assertTrue("the words are read", wanted.isNotEmpty())
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" }; val said = wanted.filter { r -> listOf("GRAND", "MAGE").any { it in r.source.uppercase() } }; assertTrue("the words are read: ${wanted.map { it.source }}", said.isNotEmpty())
             val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
-            val done = render.finish(file, read, wanted.associate { it.id to "ساحر أعظم" }, dir, Perf(), emptySet(), Lettering(), cleanOnly = true); assertEquals("${done.failed}", wanted.size, done.translated)
+            val done = render.finish(file, read, wanted.associate { it.id to "ساحر أعظم" }, dir, Perf(), emptySet(), Lettering(), cleanOnly = true); 
+            // شكل من الزخرفة حُسب كلامًا يتركه المحرك كما هو («ليس كلامًا»)، أما الكلام نفسه فلا يُترك
+            for (r in said) assertNull("the words were left: ${done.failed}", done.failed[r.id])
+            assertTrue("${done.failed}", done.failed.values.all { it == QuickRegions.NOT_TEXT })
             val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; File(dir, "ornament-clean.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
             var letter = 0; var left = 0; for (y in 0 until page.height) for (x in 0 until page.width) { if (Color.green(page.getPixel(x, y)) < 40) letter++; if (Color.green(out.getPixel(x, y)) < 60) left++ }
             assertTrue("the page has letters: $letter", letter > 5_000); assertTrue("$left of $letter letter pixels still on the page", left < letter * 0.005)
