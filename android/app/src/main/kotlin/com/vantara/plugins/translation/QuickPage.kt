@@ -91,6 +91,7 @@ internal class QuickRegion(
     /** ورق متدرّج: لونه تحت الحروف شبكةً صغيرة تُمدّ على [coverBox]؛ [paper] عندها null والمسح النهائي كما هو فوق رسم. */
     val cover: RgbImage? = null,
     val coverBox: Box? = null,
+    val coverRim: Int = 0,
 ) {
     val needsEyes get() = crop != null
     /** الصورة النهائية تمسح بـ[cover] نفسه. نص بهالة أو حدّ فوق رسم: ما حول حروفه لوح تحت العربي يكفي الطبقة، والنهائية تزيله بمسارها الكامل. */

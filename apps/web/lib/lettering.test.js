@@ -107,6 +107,11 @@ describe('التنضيد داخل الفقاعة', () => {
     const tight = set(texts.long, { rows: area(540, 600, 260, 200) });
     expect(tight.cramped).toBe(true); expect(dp(tight)).toBeLessThan(10.5);
   });
+  // لقطة المالك (1 يناير 2027): حجم مقترح أكبر من الفقاعة بكثير قفز من آخر درجة إلى أصغر حجم، فصغر الكلام في فقاعة واسعة
+  it('حجم مقترح مبالغ فيه ينزل إلى ما يملأ الفقاعة، لا إلى أصغر حجم', () => {
+    const rows = area(540, 600, 420, 280); const fair = set(texts.talk, { rows, flat: false });
+    for (const size of [160, 300, 600, 1000]) { const p = set(texts.talk, { rows, size, flat: false }); expect(p.size, String(size)).toBeGreaterThanOrEqual(fair.size * 0.9); expect(p.cramped, String(size)).toBe(false); }
+  });
   it('الطول الذي تعطيه roomFor يدخل مقروءًا، وضعفه لا يدخل', () => {
     const word = 'كلام '; const say = (n) => word.repeat(Math.ceil(n / 5)).slice(0, n).trim();
     for (const { id } of packs) for (const [w, h] of [[200, 160], [260, 220], [150, 300], [420, 180], [520, 420]]) for (const shape of ['ellipse', 'rect']) {
@@ -327,6 +332,7 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     add('torn/quiet', texts.shout, { torn: true }, { pack: 'drama~', mood: 'shout' }); add('torn/mine', texts.shout, { torn: true }, { pack: 'murim!shout=rubik,110,b', mood: 'shout' });
     for (const [i, recipe] of [{ peak: true, ink: ['#7bd13a', '#12501a'], flow: 'down' }, { weight: 9, ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] }, { peak: true, fx: [{ k: 'flame', amt: 0.6 }] }, { weight: 9, peak: false, ink: ['#d40c12'] }].entries()) for (const mood of ['inhuman', 'vow', 'shout']) add(`peak/${i}/${mood}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'hunter', mood, recipe });
     add('cramped', texts.long, { rows: area(540, 600, 260, 200) }, { pack: 'street' }); for (const w of [150, 180]) add(`narrow voice/${w}`, 'ابتعدوا عنه الآن!', { rows: area(540, 600, w, 130) }, { pack: 'hunter', mood: 'shout' });
+    for (const size of [160, 600]) add(`oversized/${size}`, texts.talk, { size }, { pack: 'hunter' });
     add('null', texts.long, { rows: area(540, 600, 130, 90) }, { pack: 'hunter' });
     add('tiny', 'ومن يحضر الجعة عند زيارة مريض في المستشفى؟', { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) }, { pack: 'hunter' });
     add('raw', 'ماذا , فعلت !? أيـــها ... الحقير « نعم »', {}, { pack: 'school', mood: 'angry' });

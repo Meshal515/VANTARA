@@ -31,9 +31,14 @@ class Region(
     var fillColor: IntArray? = null
     /** ما تحت الحروف كما عرضته الطبقة السريعة (cleanMode == "veil"). */
     var veil: Veil? = null
+    var veilRim: Int = 0
+    /** قناع النص الخام كما رآه نموذج الحروف: يشمل لونًا آخر في الحرف نفسه (تدرّج، باطن، حدّ) يسقطه [glyph] المقطوع بلون واحد. */
+    var wash: ByteMask? = null
     var reconstruction: Cleaner.Reconstruction? = null
     /** E2b evidence window (see [SmoothFill]); only set when cleanMode == "smooth". */
     var smooth: SmoothFill.Support? = null
+    /** قطع تُكمل من نقش جوارها ([TextureFill])، وما بقي منها للترميم. */
+    internal var texture: TextureFill.Plan? = null
     /** Why a cheaper erase tier was refused (telemetry only). */
     var eraseNote: String? = null
     var layout: TextLayout? = null

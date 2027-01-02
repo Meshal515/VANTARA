@@ -201,3 +201,9 @@ describe('the first rule: words without a bubble, and not everything written is 
     expect([leftOf({ kind: 'sfx', arabic: null }), leftOf({ kind: 'sign', arabic: null, left: 'logo' }), leftOf({ kind: 'credit', arabic: null }), leftOf({ kind: 'speech', arabic: null }), leftOf({ kind: 'sign', arabic: 'لافتة' }), leftOf(null)]).toEqual(['effect', 'logo', 'credit', null, null, null]);
   });
 });
+
+// المالك، 1 يناير 2027: لا جملة فيها تعظيم لغير الله، ولو على لسان شخصية. التهديد يبقى
+it('a villain keeps his threat and loses the act of worship', () => {
+  for (const [said, kept] of [['اركعوا أمام ملككم!', 'اخضعوا أمام ملككم!'], ['اسجدوا لي.', 'اخضعوا لي.'], ['واسجد لي الآن', 'واخضع لي الآن'], ['اعبدوني', 'أطيعوني'], ['فاركعي!', 'فاخضعي!']]) expect(tidyArabic(said)).toBe(kept);
+  for (const plain of ['اسجدوا لله شكرًا.', 'اعبدوا الله وحده.', 'ركع على ركبتيه.', 'المسجد قريب', 'سجّل هدفًا', 'يا إلهي!']) expect(tidyArabic(plain)).toBe(plain);
+});

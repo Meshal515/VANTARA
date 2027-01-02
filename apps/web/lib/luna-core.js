@@ -69,7 +69,8 @@ export const LUNA_EXAMPLES = `Reference translations from the team's style sheet
 - "We meet again, Jin. It's been ten years." → «نلتقي مجددًا يا جين. مرّت عشر سنوات.»
 - "Just try it. I dare you." → «جرّب فحسب. أتحداك.»
 - "If you enjoyed the show, even the smallest coin helps." → «إن أعجبكم العرض، فحتى أصغر قطعة نقدية تُعيننا.»
-God rule: Whenever the source contains the English word God (any case or possessive), translate it ONLY as حاكم or ملك. Gods ONLY as حكام or ملوك. Never use إله, الإله, رب, الرب, آلهة, الآلهة or possessive forms for these words. Do not apply this to Godfather, good or unrelated text.
+God rule: Whenever the source contains the English word God (any case or possessive), translate it ONLY as حاكم or ملك. Gods ONLY as حكام or ملوك. Never use إله, الإله, رب, الرب, آلهة, الآلهة or possessive forms for these words. Do not apply this to Godfather, good or unrelated text. The one exception is the bare cry of shock ("Oh my God", "My God!", "Good God"): that is «يا إلهي».
+Reverence rule, from any source language (deity, goddess, divine being, 神, 신): the readers are Muslim, and no line may give a creature what belongs to Allah alone. Such a being is سيد، حاكم، ملك or its own name in this work. A command or vow to kneel, bow down, prostrate, worship or pray to a person or a being keeps all its menace without the act of worship: «اخضعوا لي»، «أطيعوا أمري»، «انحنِ أمامي»؛ never اسجدوا، اركعوا، اعبدوني. "I am a god" is «لا أحد يقف في وجهي» or the like. Someone praying to Allah or thanking Him stays as it is.
 
 `;
 
@@ -102,16 +103,19 @@ const tokens = (s) => strip(s).match(/[\p{L}]+/gu) ?? [];
 const banned = /^([وف]?)([بكل]?)(ال|ل)?(اله|رب|الهة|الهت)(ا|ي|نا|ك|كم|كما|كن|ه|ها|هم|هما|هن)?$/u;
 const singular = /^(?:[وفبكل])?(?:ال)?(?:حاكم|ملك)(?:ا|ي|نا|ه|ها|هم|كم)?$/u;
 const plural = /^(?:[وفبكل])?(?:ال)?(?:حكام|ملوك)(?:ا|ي|نا|ه|ها|هم|كم)?$/u;
-const need = (source) => ({ single: /\bgod\b/i.test(source), many: /\bgods\b/i.test(source) });
+/** صيحة دهشة لا كلام عن أحد: «Oh my God». «يا إلهي» كلمة عادية (المالك، 1 يناير 2027). */
+const CRY = /\b(?:oh|ah|aw|my|good|dear|sweet|holy)\b[\s,.…!-]*(?:my\b[\s,]*)?god\b(?!['’]s|\s+(?:is|was|of|has|will|king|emperor)\b)/gi;
+const need = (source) => { const said = String(source ?? '').replace(CRY, ' '); return { single: /\bgod\b/i.test(said), many: /\bgods\b/i.test(said), cry: said !== String(source ?? '') }; };
 export function validateGodTranslation(source, arabic) {
-  const { single, many } = need(source);
-  if (!single && !many) return true;
-  const words = tokens(arabic ?? '');
+  const { single, many, cry } = need(source);
+  const words = tokens(arabic ?? '').filter((w, i, all) => !(cry && w === 'الهي' && all[i - 1] === 'يا'));
+  if (!single && !many) return !cry || !words.some((w) => banned.test(w));
   return !words.some(w => banned.test(w)) && (!single || words.some(w => singular.test(w))) && (!many || words.some(w => plural.test(w)));
 }
 export function safeGodTranslation(source, arabic) {
-  const { single, many } = need(source);
-  if (!single && !many || validateGodTranslation(source,arabic)) return arabic;
+  const { single, many, cry } = need(source);
+  if (validateGodTranslation(source,arabic)) return arabic;
+  if (cry && !single && !many) return 'يا إلهي!';
   const replaced = (arabic ?? '').replace(/[\p{L}\p{M}]+/gu, token => {
     const clean = strip(token);
     if (!banned.test(clean)) return token;
@@ -635,9 +639,21 @@ export function cryArabic(source) {
 const trimmed = (v, max = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 /** علامات عربية، ونقاط ثلاث في حرف واحد ملتصق بما قبله، وسطر واحد: التفاف الأسطر عمل الرسم. */
+/**
+ * أمر بعبادة على لسان شخصية: «اسجدوا لي»، «اركعوا أمامي»، «اعبدوني». يبقى التهديد ويذهب لفظ العبادة، ولو فات النموذجَ توجيهه. أمر بعبادة الله
+ * («اعبدوا الله»، «اسجدوا لربكم») لا يُمس، ووصف الفعل («ركع على ركبتيه») ليس أمرًا.
+ */
+const SUBMIT = { 'اسجد': 'اخضع', 'اركع': 'اخضع', 'اعبد': 'أطع' };
+function noWorship(text) {
+  return text.replace(/(?<![\p{L}\p{M}])([وف]?)(اسجد|اركع|اعبد)(وا|ي|ن|وني|وه|وها|ني|ه|ها)?(?![\p{L}\p{M}])(?!\s+(?:لله|الله|لربكم?|ربكم?|لربي|ربي)(?!\p{L}))/gu, (_all, and, verb, tail = '') => {
+    const base = tail && verb === 'اعبد' ? 'أطيع' : SUBMIT[verb];
+    return and + base + tail;
+  });
+}
+
 export function tidyArabic(value, layers = false) {
   if (!value) return value;
-  return value
+  return noWorship(value)
     .replace(layers ? /[^\S\n]+/g : /\s+/g, ' ').replace(/ـ/g, '')
     .replace(/\.{2,}/g, '…').replace(/ +…/g, '…')
     .replace(/\?/g, '؟').replace(/;/g, '؛')
@@ -719,6 +735,16 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     return all.some((b) => b !== a && Math.abs(b.i - a.i) <= 4 && lastWord(b.region.source) === got);
   };
 
+  /**
+   * مقصوصة لا تُقرأ (رأس مؤثر يلامس الفقاعة) يكتب لها النموذج كلام الفقاعة التي بجانبها، فيُرسم على المؤثر. جملة طويلة لا تتكرر حرفًا
+   * بحرف في صفحتها أو التي تليها؛ والصيحة القصيرة تتكرر وهي كلام.
+   */
+  const letters = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const echoed = (a) => {
+    const said = letters(a.region.source);
+    return said.length >= 12 && all.some((b) => b !== a && Math.abs(b.page.number - a.page.number) <= 1 && letters(b.region.source) === said);
+  };
+
   async function ask(asked, { note = '', replace = false, drafts = null, beside = [], onLines = () => {} } = {}) {
     const byNumber = new Map(asked.map((a) => [a.i, a]));
     // المطبوع بجانب المقصوصة هو ما يعود به النموذج، ورقم المنطقة عندنا غيره
@@ -745,7 +771,8 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
         if (cropOf(a)) {
           a.read = true;
           a.region.source = trimmed(item.last) ?? '';
-          // رسم ظنه الكاشف نصًا، أو «!!!» وحدها: جواب، لا نقص. وعربي جاء معها هو لجارتها
+          // رسم ظنه الكاشف نصًا، أو «!!!» وحدها: جواب، لا نقص. وعربي جاء معها هو لجارتها، وكذلك كلام الجارة نفسه عاد باسمها
+          if (echoed(a)) a.region.source = '';
           if (!/[\p{L}\p{N}]/u.test(a.region.source)) { answers.set(item.i, { kind: 'sign', left: 'empty', mood: 'calm', arabic: null, emphasis: [], source: null }); emit(a, answers.get(item.i)); return; }
         }
         else if (drifted(a, item.last)) return;

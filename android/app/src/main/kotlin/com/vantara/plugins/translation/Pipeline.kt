@@ -256,12 +256,13 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
             Ort.checkBudget()
             val w = group.window
             val original = perf.time("windowPixels") { rgb(out, w) }
-            val art = artGlyphs(original, group, arabicById.keys, page.width, perf)
-            val regions = perf.time("unpack") { QuickRegions.regions(group, art) }
+            val wash = HashMap<String, ByteMask>(); val art = artGlyphs(original, group, arabicById.keys, page.width, perf, wash)
+            val regions = perf.time("unpack") { QuickRegions.regions(group, art) }; for (r in regions) r.wash = wash[r.id]
             for (r in regions) {
                 val ar = arabicById[r.id]?.trim()
                 // وصل عربيّها: تُرسم مهما ظنّ الجهاز بها أولًا (مراجعة، أو ضغطة على ما عُدّ رقمًا)
                 if (ar.isNullOrEmpty()) { if (r.status == "pending") r.status = "skipped:untranslated"; continue }
+                if (r.status == QuickRegions.NOT_TEXT) { perf.count("notText"); continue }
                 r.arabic = ar; r.status = "translated"; r.letters = (lettering.styles[r.id] ?: page.regions.first { it.id == r.id }.style)?.let { Letters(it.shift(-w.x1, -w.y1), lettering.tones[r.id] ?: Tone(), lettering.pack, page.width) }
             }
             val sibs = Regions.siblings(regions)
@@ -279,22 +280,23 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
     }
 
     /** قناع CTD لنصوص الرسم في النافذة: حروف صغيرة أو بلا تباين كافٍ يفوت بعضها عزل الحبر بالإضاءة وحدها. */
-    private fun artGlyphs(img: RgbImage, group: QuickRegions.Window, wanted: Set<String>, pageWidth: Int, perf: Perf): Map<String, ByteMask> {
-        val art = group.regions.filter { it.paper == null && !it.veiled && it.id in wanted }
+    private fun artGlyphs(img: RgbImage, group: QuickRegions.Window, wanted: Set<String>, pageWidth: Int, perf: Perf, wash: MutableMap<String, ByteMask>): Map<String, ByteMask> {
+        val art = group.regions.filter { it.id in wanted && (QuickRegions.onArt(it) || QuickRegions.unproven(it)) }
         if (art.isEmpty()) return emptyMap()
         val boxes = art.map { r -> Detection(QuickRegions.local(r.box, group.window), r.score, r.label) }
-        val masks = glyphMask(img, boxes, pageWidth, perf)
+        val raw = ArrayList<ByteMask>(); val masks = glyphMask(img, boxes, pageWidth, perf, raw)
+        for (i in art.indices) if (QuickRegions.onArt(art[i])) wash[art[i].id] = raw[i]
         perf.count("ctdRoi", art.size)
         return art.indices.associate { art[it].id to masks[it] }
     }
 
     /** حبر كل صندوق كما يراه CTD (بمقياس الصفحة لا النافذة)، مقطوعًا ببكسلات الحبر الفعلية. */
-    private fun glyphMask(img: RgbImage, boxes: List<Detection>, pageWidth: Int, perf: Perf): List<ByteMask> {
+    private fun glyphMask(img: RgbImage, boxes: List<Detection>, pageWidth: Int, perf: Perf, raw: MutableList<ByteMask>? = null): List<ByteMask> {
         val gs = glyphs(perf)
         val mask = perf.time("glyphs") { gs.maskAtlas(img, HeavyRoi.plan(img.width, img.height, boxes), .3f, pageWidth) }
         perf.count("ctdCalls", gs.tiles)
         val gray = img.gray()
-        return boxes.map { (b) -> Regions.refineGlyph(img, gray, mask.clipped(b.x1 - 10, b.y1 - 10, b.x2 + 10, b.y2 + 10), b) }
+        return boxes.map { (b) -> Regions.refineGlyph(img, gray, mask.clipped(b.x1 - 10, b.y1 - 10, b.x2 + 10, b.y2 + 10).also { raw?.add(it) }, b) }
     }
 
     internal class Final(val file: File, val translated: Int, val failed: Map<String, String>)
@@ -349,7 +351,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         // ما قالت Luna إنه مؤثر أو حقوق أو لافتة (`leave`) ليس نقصًا
         keepWholeBubbles(regions, sibs, leave, perf)
         // ٢. المسح
-        perf.time("plan") { for (r in regions) if (r.status == "translated") Cleaner.planErase(img, r, sibs[r.id]) }
+        perf.time("plan") { for (r in regions) if (r.status == "translated") Cleaner.planErase(img, r, regions.filter { it !== r }) } // كل من في النافذة، لا من في فقاعتها وحدها: فقاعتان ملتصقتان ورقهما واحد
         val lama = if (Cleaner.needsInpaint(regions)) inpainter(perf) else null
         recordPlan(perf, regions)
         val eraseStats = perf.time("erase") { Cleaner.applyErase(img, regions, lama) }

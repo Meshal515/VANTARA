@@ -27,6 +27,8 @@ object Cleaner {
         var smoothChangedPixels: Int = 0,
         var smoothRegions: Int = 0,
         var smoothFailed: Int = 0,
+        var textureRegions: Int = 0,
+        var textureChangedPixels: Int = 0,
     )
 
     /** E2b switch (A/B on device; the report shows which tier each pixel took). */
@@ -279,6 +281,7 @@ object Cleaner {
 
     fun planErase(img: RgbImage, region: Region, siblings: List<Region>?) {
         region.smooth = null
+        region.texture = null
         region.eraseNote = null
         val gh = glyphHeight(region.glyph, region.box)
         val core = region.glyph.close(2)
@@ -287,14 +290,30 @@ object Cleaner {
 
         // ما رآه القارئ تحت عربي الطبقة هو ما تراه الصورة النهائية: لا قفزة، ولا CTD ولا LaMa
         if (region.veil != null) {
-            region.eraseMask = core.dilate(maxOf(2, gh / 7) + 1).also { m -> for (i in m.data.indices) if (others.data[i].toInt() != 0) m.data[i] = 0 }
-            region.cleanMode = "veil"
+            region.eraseMask = LetterMask.of(img, core, gh, maxOf(2, gh / 7, region.veilRim)).also { m ->
+                // ما يُمسح داخل الفقاعة: إطارها قرب حرف طرفي ليس منه
+                val inside = region.bubble?.mask?.let { innerOf(it, 2) }
+                for (i in m.data.indices) if (others.data[i].toInt() != 0 || inside != null && inside.data[i].toInt() == 0) m.data[i] = 0
+            }
             region.reconstruction = null
+            // الغطاء قيس بين الحروف: توهّج أوسع مما حُسب يعطيه لونه هو، فيرسم لطخة مكان الكلام. ما حول القناع كله هو الشاهد
+            val glow = LetterMask.halo(img, core, gh)
+            if (glow > maxOf(3, region.veilRim) || drifts(img, region.eraseMask!!, region.veil!!)) {
+                val mask = region.eraseMask!!
+                if (!trySmooth(img, region, mask, null, others.dilate(maxOf(3, gh / 4)))) restore(img, region, mask, others, gh)
+                return
+            }
+            region.cleanMode = "veil"
+            region.texture = TextureFill.plan(img, region.eraseMask!!, others.takeIf { it.any() }?.dilate(3), gh) { x, y, c -> region.veil!!.at(x, y, c) }
+            // التدرّج لا يصدق على ما حول الكلام (إطار لوحة يمر تحته، رسم دقيق خلفه) ولا مثيل له: للترميم، لا لطخة بلونين
+            if (region.texture!!.rest.any() && (strays(img, region.texture!!.rest, region.veil!!) || crossed(img, region.texture!!.rest))) region.cleanMode = "lama"
             return
         }
 
         var bubbleMask: ByteMask? = region.bubble?.mask
         if (bubbleMask == null && region.bubbleBox != null) bubbleMask = Regions.flatBoxMask(img, region.bubbleBox, region.box)
+        // ورق لا يحوي الكلام كله ليس فقاعته (مربع من شبكة نافذة، لوحة يعبر الكلام إطارها): القصّ عليه كان يمسح نصف الجملة ويترك نصفها
+        if (bubbleMask != null) { var held = 0; var all = 0; for (i in core.data.indices) if (core.data[i].toInt() != 0) { all++; if (bubbleMask!!.data[i].toInt() != 0) held++ }; if (held < all * 0.93f) bubbleMask = null }
 
         if (bubbleMask != null) {
             val erode = maxOf(3, (gh * 0.25).toInt())
@@ -319,12 +338,14 @@ object Cleaner {
                 val boxPad = maxOf(2, (gh * 0.60).toInt())
                 box.fillRect(region.box.x1 - boxPad, region.box.y1 - boxPad, region.box.x2 + boxPad, region.box.y2 + boxPad)
                 region.eraseMask = mask.open(1).or(near.and(inner)).or(box.and(inner)).or(enclosedInk(img, color, bubbleMask, near.and(inner), region.box, gh, others))
+                own(region.eraseMask!!, core)
+                if (siblings != null) { val keep = others.dilate(2); val m = region.eraseMask!!; for (i in m.data.indices) if (keep.data[i].toInt() != 0) m.data[i] = 0 }
                 region.cleanMode = "fill"
                 region.fillColor = color
                 region.reconstruction = null
                 return
             }
-            val localMask = near.and(inner)
+            val localMask = own(near.and(inner), core)
             val reconstruction = fitReconstruction(img, inner, core.or(others).dilate(grow * 2))
             if (reconstruction != null && localMask.any()) {
                 region.eraseMask = localMask
@@ -333,27 +354,75 @@ object Cleaner {
                 return
             }
             if (trySmooth(img, region, localMask, inner, others.dilate(maxOf(3, grow / 2)))) return
-            region.eraseMask = localMask
-            region.cleanMode = "lama"
-            region.reconstruction = null
+            restore(img, region, localMask, others, gh)
             return
         }
-        val grow = maxOf(9, (gh * 0.5).toInt())
-        val allow = ByteMask(img.width, img.height)
-        val m = grow + 4
+        // على قدّ الحرف وحدّه. نصف طول الحرف كان يطمس شعرًا ووجهًا وحافة جوال حول كل سطر
+        val letters = LetterMask.only(region.glyph, gh); val size = letters.height
+        val m = maxOf(9, maxOf(gh, size) / 2) + 4; val allow = ByteMask(img.width, img.height)
         allow.fillRect(region.box.x1 - m, region.box.y1 - m, region.box.x2 + m, region.box.y2 + m)
-        val freeMask = core.dilate(grow).and(allow)
-        // Free text over a smooth panel background (sky, gradient, soft light) does not
-        // need a 200MB generative model. Textured art still goes to LaMa.
-        if (trySmooth(img, region, freeMask, null, others.dilate(maxOf(3, grow / 2)))) return
-        region.eraseMask = freeMask
+        val shape = letters.mask.close(2); val near = others.dilate(maxOf(3, size / 4))
+        val tight = LetterMask.of(img, shape, size).also { region.wash?.let { w -> LetterMask.stain(it, w, size) } }.and(allow)
+        // توهّج يذوب في خلفيته لا يُعرف له حدّ: يُوسَّع القناع حيث لا شيء يضيع، خلفية ناعمة أو نقش يكمل نفسه. فوق الرسم يبقى ضيقًا
+        val wide = shape.or(tight).dilate(maxOf(6, size / 3)).and(allow)
+        for (mask in listOf(tight, wide)) {
+            // ما يزيده التوسيع فيه خط مرسوم (حافة لصقة، إطار): ليس توهّجًا، فلا يُمسح
+            if (mask === wide && drawnIn(img, wide, tight)) return
+            // حدّ حادّ يدخل تحت الكلام (إطار لوحة، حافة جدار) يكمل خطًا، لا يذوب تدرّجًا
+            val hard = crossed(img, mask)
+            if (!hard && trySmooth(img, region, mask, null, near)) { region.texture = null; return }
+            val plan = TextureFill.plan(img, mask, others.takeIf { it.any() }?.dilate(3), size)
+            if (!plan.rest.any() || mask === tight) { region.eraseMask = mask; region.cleanMode = "lama"; region.reconstruction = null; region.texture = plan; if (!plan.rest.any()) return }
+            if (hard && trySmooth(img, region, mask, null, near)) { region.texture = null; return }
+        }
+    }
+
+    /** لون الغطاء في محيط القناع غير لون الصفحة فيه، في أغلبه. */
+    private fun drifts(img: RgbImage, mask: ByteMask, veil: Veil): Boolean {
+        val b = mask.bounds() ?: return false; val w = img.width; val a = mask.dilate(1); val ring = mask.dilate(4); val hist = IntArray(256); var n = 0
+        for (y in maxOf(0, b[1] - 4) until minOf(img.height, b[3] + 4)) for (x in maxOf(0, b[0] - 4) until minOf(w, b[2] + 4)) { val i = y * w + x; if (ring.data[i].toInt() == 0 || a.data[i].toInt() != 0) continue
+            n++; hist[(0..2).maxOf { Math.abs((img.data[i * 3 + it].toInt() and 255) - veil.at(x, y, it)) }.coerceAtMost(255)]++ }
+        var left = n / 2; var v = 0; while (v < 255) { left -= hist[v]; if (left < 0) break; v++ }
+        return n > 0 && v > 12
+    }
+
+    /** نسبة ما يخطئه التدرّج بوضوح في محيط القناع. */
+    private fun strays(img: RgbImage, mask: ByteMask, veil: Veil): Boolean {
+        val b = mask.bounds() ?: return false; val w = img.width; val a = mask.dilate(1); val ring = mask.dilate(4); var n = 0; var off = 0
+        for (y in maxOf(0, b[1] - 4) until minOf(img.height, b[3] + 4)) for (x in maxOf(0, b[0] - 4) until minOf(w, b[2] + 4)) { val i = y * w + x; if (ring.data[i].toInt() == 0 || a.data[i].toInt() != 0) continue
+            n++; if ((0..2).any { Math.abs((img.data[i * 3 + it].toInt() and 255) - veil.at(x, y, it)) > 40 }) off++ }
+        return n > 0 && off > n * 0.05f
+    }
+
+    private fun drawnIn(img: RgbImage, wide: ByteMask, tight: ByteMask): Boolean {
+        val w = img.width; var n = 0; var hard = 0; val b = wide.bounds() ?: return false; val near = tight.dilate(1)
+        for (y in b[1] until minOf(b[3], img.height - 1)) for (x in b[0] until minOf(b[2], w - 1)) { val i = y * w + x; if (wide.data[i].toInt() == 0 || near.data[i].toInt() != 0) continue; n++
+            for (j in intArrayOf(i + 1, i + w)) if (near.data[j].toInt() == 0 && (0..2).any { Math.abs((img.data[i * 3 + it].toInt() and 255) - (img.data[j * 3 + it].toInt() and 255)) > 22 }) { hard++; break } }
+        return hard > maxOf(3, n / 150)
+    }
+
+    /** في محيط القناع مباشرة انتقال حادّ. */
+    private fun crossed(img: RgbImage, mask: ByteMask): Boolean {
+        val b = mask.bounds() ?: return false; val w = img.width; val a = mask.dilate(1); val ring = mask.dilate(3); var hard = 0
+        for (y in maxOf(1, b[1] - 3) until minOf(img.height - 1, b[3] + 3)) for (x in maxOf(1, b[0] - 3) until minOf(w - 1, b[2] + 3)) { val i = y * w + x; if (ring.data[i].toInt() == 0 || a.data[i].toInt() != 0) continue
+            for (j in intArrayOf(i + 1, i + w)) if (a.data[j].toInt() == 0 && (0..2).any { Math.abs((img.data[i * 3 + it].toInt() and 255) - (img.data[j * 3 + it].toInt() and 255)) > 45 }) { hard++; break } }
+        return hard >= 4
+    }
+
+    /** كل حبر الجملة في قناعها، ولو لامس إطار الفقاعة: لا يبقى حرف أو نصفه. */
+    private fun own(mask: ByteMask, core: ByteMask): ByteMask { val ink = core.dilate(1); for (i in mask.data.indices) if (ink.data[i].toInt() != 0) mask.data[i] = 1; return mask }
+
+    /** رسم أو نقش تحت الحروف: ما يتكرر يكمل من جواره، وما لا مثيل له وحده للترميم. */
+    private fun restore(img: RgbImage, region: Region, mask: ByteMask, others: ByteMask, gh: Int) {
+        region.eraseMask = mask
         region.cleanMode = "lama"
         region.reconstruction = null
+        region.texture = TextureFill.plan(img, mask, others.takeIf { it.any() }?.dilate(3), gh)
     }
 
     /** E3 only: LaMa is a rescue engine, never the default for an unknown mode. */
     fun needsInpaint(regions: List<Region>): Boolean =
-        regions.any { it.status == "translated" && it.cleanMode == "lama" && it.eraseMask?.any() == true }
+        regions.any { it.status == "translated" && it.cleanMode == "lama" && (it.texture?.rest ?: it.eraseMask)?.any() == true }
 
     /**
      * ينفّذ المسح المخطَّط على `img` في مكانها. `inpainter` لازم متى [needsInpaint].
@@ -407,8 +476,10 @@ object Cleaner {
             } else if (r.cleanMode == "veil") {
                 val veil = r.veil!!
                 val w = mask.scanWindow() ?: continue
-                var changed = 0
-                for (y in w[1] until w[3]) for (x in w[0] until w[2]) if (mask[x, y].toInt() != 0) {
+                var changed = r.texture?.let { TextureFill.apply(img, it) } ?: 0
+                if (changed > 0) { stats.textureRegions++; stats.textureChangedPixels += changed; stats.changedPixels += changed }
+                val veiled = r.texture?.rest ?: mask
+                for (y in w[1] until w[3]) for (x in w[0] until w[2]) if (veiled[x, y].toInt() != 0) {
                     val i = (y * img.width + x) * 3; var moved = false
                     for (q in 0..2) { val v = veil.at(x, y, q).toByte(); if (img.data[i + q] != v) { img.data[i + q] = v; moved = true } }
                     stats.maskPixels++
@@ -439,14 +510,18 @@ object Cleaner {
                 stats.smoothChangedPixels += changed
                 if (changed == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
             } else if (r.cleanMode == "lama") {
-                val b = mask.bounds() ?: continue
+                val own = r.texture
+                val copied = own?.let { TextureFill.apply(img, it) } ?: 0
+                val left = own?.rest ?: mask
+                if (copied > 0) { stats.textureRegions++; stats.textureChangedPixels += copied; stats.maskPixels += own!!.patches.sumOf { it.pixels.size }; stats.changedPixels += copied }
+                val b = left.bounds() ?: run { if (copied == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }; null } ?: continue
                 stats.inpaintRegions++
-                val s = (inpainter ?: error("lama not loaded")).inpaint(img, mask, Box(b[0], b[1], b[2], b[3]))
+                val s = (inpainter ?: error("lama not loaded")).inpaint(img, left, Box(b[0], b[1], b[2], b[3]))
                 stats.maskPixels += s.maskPixels
                 stats.inpaintMaskPixels += s.maskPixels
                 stats.changedPixels += s.changedPixels
                 stats.inpaintChangedPixels += s.changedPixels
-                if (s.changedPixels == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
+                if (s.changedPixels + copied == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
                 if (s.scaled) stats.scaledInpaintRegions++
             } else {
                 r.status = "skipped:no_erase"

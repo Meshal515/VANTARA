@@ -8,13 +8,13 @@ vi.mock('./chapter-store.js', () => ({
   writeKv: async (key, value) => { kv.set(key, structuredClone({ value, at: Date.now() })); return key; },
 }));
 const { createPageLine } = await import('./translate-line.js');
-const { PAGE_CACHE_TTL_MS, forgetPage, keptArabic, pageCacheKey, pageHashOf } = await import('./translate.js');
+const { CLEANER, PAGE_CACHE_TTL_MS, forgetPage, keptArabic, pageCacheKey, pageHashOf } = await import('./translate.js');
 
 const SRC = 'http://localhost/_capacitor_file_/c/1.jpg';
 const meta = { seriesRef: 'ext:w', sourceId: 's', chapterKey: 'c', pageIndex: 0, sourceLang: 'en' };
 const TEXT = { a: "I'll never forgive you.", b: 'Then come at me!' };
 const region = (id, source) => ({ id, source, kind: 'speech', status: 'pending', box: [0, 0, 90, 40], area: [0, 0, 90, 40], shape: 'rect', flat: true, fill: '#ffffff', ink: '#000000', glyphHeight: 12 });
-const old = (over = {}) => ({ image: '/files/old.webp', translated: 2, engine: 'gpt-6-luna:t4', at: Date.now(), pipelineVersion: 4, incomplete: false, tries: 0,
+const old = (over = {}) => ({ image: '/files/old.webp', translated: 2, engine: 'gpt-6-luna:t4', at: Date.now(), pipelineVersion: 4, cleaner: CLEANER, incomplete: false, tries: 0,
   regions: [{ id: 'old-1', status: 'pending', kind: 'speech', source: "I'LL NEVER FORGIVE YOU", arabic: 'لن أسامحك أبدًا.', box: [1, 1, 80, 30] }, { id: 'old-2', status: 'pending', kind: 'speech', source: 'THEN COME AT ME!', arabic: 'إذن واجهني!', box: [1, 50, 80, 80] }], ...over });
 let calls;
 let lines = [];
@@ -36,12 +36,12 @@ const open = (over = {}) => {
     ask: async (_s, page) => { calls.ask.push(page.regions.map((r) => r.id)); return { status: 200, body: { engine: 'gpt-6-luna:s1:t4', regions: page.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: `جديد ${r.id}` })) } }; } });
   lines.push(line);
   const seen = { finals: [], bubbles: [], fail: null };
-  line.add({ key: 'k', chapterKey: 'c', index: 0, meta: { ...meta, ...over.meta }, sync: {}, load: async () => over.src ?? SRC, again: over.again, on: { final: (r) => seen.finals.push(r), bubbles: (s) => seen.bubbles.push(s), text: () => {}, fail: (c) => { seen.fail = c; } } });
+  line.add({ key: 'k', chapterKey: 'c', index: 0, meta: { ...meta, ...over.meta }, sync: {}, load: async () => over.src ?? SRC, again: over.again, ...(over.via ? { via: over.via } : {}), on: { final: (r) => seen.finals.push(r), bubbles: (s) => seen.bubbles.push(s), text: () => {}, fail: (c) => { seen.fail = c; } } });
   return seen;
 };
 const settle = () => new Promise((r) => setTimeout(r, 60));
 
-describe('a complete saved page is shown as it is, and never redone on its own', () => {
+describe('a complete saved page is shown as it is, and never paid for again', () => {
   it.each([['the current name', 'tl4'], ['the name before the rename', 'tl3']])('saved under %s', async (_n, prefix) => {
     kv.set(`${prefix}:${await pageHashOf(SRC)}`, { value: old(), at: 1 });
     const seen = open();
@@ -147,6 +147,30 @@ describe('what was paid for is not paid again', () => {
     const seen = open();
     expect(await until(() => seen.finals.length > 0)).toBe(true);
     expect(calls.ask).toEqual([['n1', 'n2']]);
+  });
+});
+
+// التبييض القديم كان يترك نصف كلمات ويطمس رسمًا. ما دُفع ثمنه يُبيَّض من جديد بعربيه نفسه مرة واحدة، والمعروض يبقى حتى تجهز
+describe('a page saved with the older cleaning', () => {
+  const page = async (over = {}) => { const value = old({ cleaner: undefined, ...over }); kv.set(`tl4:${await pageHashOf(SRC)}`, { value, at: 1 }); return value; };
+  it('stays on screen, is cleaned again with its own Arabic, and nobody is asked', async () => {
+    await page(); const seen = open();
+    expect(await until(() => seen.finals.length === 2)).toBe(true);
+    expect(seen.finals.map((f) => f.image)).toEqual(['/files/old.webp', expect.stringContaining('/new.webp')]);
+    expect(seen.bubbles).toEqual([]); expect(calls.ask).toEqual([]);
+    expect(calls.render[0].regions.map((r) => [r.id, r.arabic])).toEqual([['n1', 'لن أسامحك أبدًا.'], ['n2', 'إذن واجهني!']]);
+    await settle(); const again = open(); expect(await until(() => again.finals.length > 0)).toBe(true); await settle();
+    expect([calls.render.length, calls.ask.length, again.finals.length]).toEqual([1, 0, 1]);
+  });
+  it('a page whose words no longer match is left exactly as it was, and not tried again', async () => {
+    await page({ regions: [{ id: 'x', status: 'pending', kind: 'speech', source: 'Something else entirely', arabic: 'شيء آخر تمامًا.', box: [1, 1, 80, 30] }] }); const seen = open();
+    expect(await until(() => calls.quick === 1)).toBe(true); await settle();
+    expect([calls.render.length, calls.ask.length, seen.finals.length]).toEqual([0, 0, 1]);
+    open(); await settle(); expect(calls.quick).toBe(1);
+  });
+  it('a page being prepared in the background is not cleaned for nobody', async () => {
+    await page(); const seen = open({ via: 'job' }); expect(await until(() => seen.finals.length > 0)).toBe(true); await settle();
+    expect([calls.quick, calls.render.length]).toEqual([0, 0]);
   });
 });
 

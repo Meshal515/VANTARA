@@ -16,7 +16,7 @@ const LINE = {
   it: 'Non mi arrendo ora.', pt: 'Não vou desistir agora.', ru: 'Я не сдамся.', hi: 'मैं हार नहीं मानूँगा।', fa: 'الان تسلیم نمی‌شوم.', ur: 'میں ہار نہیں مانوں گا۔', id: 'Aku takkan menyerah.',
 };
 /** جملة تُسمع بصوتها: [النص، النبرة، نوع الفقاعة، دورها]. */
-const BUBBLE = { speech: ['سأعود قبل الغروب، لا تنتظروني.', 'calm', 'speech', 'speech'], thought: ['لماذا أشعر أنني رأيته من قبل؟', undefined, 'thought', 'speech'], narration: ['بعد ثلاث سنوات، في العاصمة.', undefined, 'narration', 'narration'], shout: ['ابتعدوا عنه الآن!', 'shout', 'speech', 'speech'], rage: ['لن أسامحك أبدًا!', 'rage', 'speech', 'speech'], whisper: ['لا ترفع صوتك.', 'whisper', 'speech', 'speech'], fun: ['من أكل نصيبي؟', 'playful', 'speech', 'speech'], dread: ['اركعوا أمام ملككم.', 'lord', 'speech', 'speech'] };
+const BUBBLE = { speech: ['سأعود قبل الغروب، لا تنتظروني.', 'calm', 'speech', 'speech'], thought: ['لماذا أشعر أنني رأيته من قبل؟', undefined, 'thought', 'speech'], narration: ['بعد ثلاث سنوات، في العاصمة.', undefined, 'narration', 'narration'], shout: ['ابتعدوا عنه الآن!', 'shout', 'speech', 'speech'], rage: ['لن أسامحك أبدًا!', 'rage', 'speech', 'speech'], whisper: ['لا ترفع صوتك.', 'whisper', 'speech', 'speech'], fun: ['من أكل نصيبي؟', 'playful', 'speech', 'speech'], dread: ['لا أحد يقف في وجهي.', 'lord', 'speech', 'speech'] };
 const DEVICE_FACE = 'system-ui, sans-serif';
 /**
  * قائمة خطوط كاملة لخط ترجمة، ويُحمَّل عند أول حاجة. كانت تنتهي بـ`inherit`، وهي كلمة لا تُقبل داخل قائمة: يرمي المتصفح السطر كله

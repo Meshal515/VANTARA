@@ -64,11 +64,31 @@ class WhiteningTierTest {
 
     @Test
     fun `complex texture remains LaMa rescue instead of aggressive local reconstruction`() {
+        val rnd = java.util.Random(11); val cells = IntArray(40 * 40) { 40 + rnd.nextInt(200) }
+        val r = textured { x, y -> cells[y / 5 * 40 + x / 5] }.second
+        assertEquals("lama", r.cleanMode)
+        assertTrue(Cleaner.needsInpaint(listOf(r)))
+    }
+
+    /** نقش يتكرر لا يحتاج نموذجًا منذ [TextureFill]: يُكمل من جواره، والشرط أن يعود كما كان بكسلًا ببكسل. */
+    @Test
+    fun `a repeating texture comes back exactly, without the model`() {
+        val (img, r) = textured { x, y -> if (((x / 7) + (y / 7)) % 2 == 0) 75 else 230 }
+        val before = img.data.copyOf()
+        for (y in 50 until 66) for (x in 60 until 75) for (k in 0..2) img.data[(y * img.width + x) * 3 + k] = 0
+        Cleaner.planErase(img, r, null)
+        assertEquals("never a flat colour or a plane", "lama", r.cleanMode)
+        assertTrue(!Cleaner.needsInpaint(listOf(r)))
+        Cleaner.applyErase(img, listOf(r), null)
+        assertTrue(before.contentEquals(img.data))
+    }
+
+    private fun textured(value: (Int, Int) -> Int): Pair<RgbImage, Region> {
         val w = 180
         val h = 130
         val img = RgbImage(w, h, ByteArray(w * h * 3))
         for (y in 0 until h) for (x in 0 until w) {
-            val v = if (((x / 7) + (y / 7)) % 2 == 0) 75 else 230
+            val v = value(x, y)
             val i = (y * w + x) * 3
             img.data[i] = v.toByte()
             img.data[i + 1] = (255 - v / 2).toByte()
@@ -77,11 +97,8 @@ class WhiteningTierTest {
         val bubble = ByteMask(w, h).also { it.fillRect(30, 25, 150, 105) }
         val glyph = ByteMask(w, h).also { it.fillRect(60, 50, 75, 66) }
         val r = region(glyph, bubble)
-
         Cleaner.planErase(img, r, null)
-
-        assertEquals("lama", r.cleanMode)
-        assertTrue(Cleaner.needsInpaint(listOf(r)))
+        return img to r
     }
 
     @Test

@@ -37,6 +37,13 @@ export const MAX_REPAIRS = 3;
 /** «ذكية» والمحفوظ «سريعة» كاملة: تُرقّى لأنك طلبت الأدق، ما لم تُجرَّب حتى الحد ولم تنجح. */
 export const wantsUpgrade = (local, meta) => meta?.speed !== 'fast' && String(local?.engine ?? '').endsWith(':fast') && (Number(local.tries) || 0) < MAX_REPAIRS;
 
+/** نسخة التبييض على الجهاز. 2 (1 يناير 2027): الحبر وحده يُمسح، والنقش يكمل بنقشه، والفقاعات الملتصقة لا يمسح بعضها بعضًا. */
+export const CLEANER = 2;
+/**
+ * محفوظة بتبييض أقدم: تُبيَّض مرة واحدة من جديد حين تُفتح، بعربيها المدفوع نفسه وبلا أي نداء، والمعروض يبقى حتى تنجح. ما لم يتطابق نصه يُترك كما هو.
+ */
+export const wantsRedraw = (local) => Number(local?.cleaner ?? 1) < CLEANER && Boolean(local?.image) && Number(local?.translated) > 0 && Boolean(local?.regions?.some((r) => r?.arabic));
+
 /** محفوظة كاملة تصح للعرض (لا ناقصة، ولا من نسخة stable-124 المعطوبة). */
 export const showable = (local) => typeof local?.translated === 'number' && !local.incomplete && Number(local.pipelineVersion) !== 2;
 
@@ -126,6 +133,14 @@ export function keptArabic(regions, saved = []) {
     const { arabic, kind, mood, emphasis, recipe, speaker } = r;
     return { id: r.id, kept: true, source: r.source, arabic: arabic.trim(), kind: kind ?? 'speech', speaker: speaker ?? null, ...(mood ? { mood } : {}), ...(emphasis ? { emphasis } : {}), ...(recipe ? { recipe } : {}) };
   });
+}
+
+/** عربي الصفحة نفسها لإعادة تبييضها: المنطقة بمعرّفها كما حُفظت (ولو كانت «لا كلام فيها»)، وما تبدّل معرّفه بنصه. */
+export function savedFor(regions, saved = []) {
+  const ids = new Map(saved.map((r) => [r?.id, r]));
+  const same = regions.filter((r) => ids.has(r.id)).map((r) => ({ ...ids.get(r.id), kept: true }));
+  const left = saved.filter((s) => !same.some((k) => k.id === s?.id));
+  return [...same, ...keptArabic(regions.filter((r) => !ids.has(r.id)), left)];
 }
 
 // ───────────────────────── الصورة ─────────────────────────

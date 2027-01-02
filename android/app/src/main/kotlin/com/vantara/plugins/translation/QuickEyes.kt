@@ -59,6 +59,36 @@ internal object QuickEyes {
         return minOf(u.x2, box.x2) - maxOf(u.x1, box.x1) < box.w * 0.82f || minOf(u.y2, box.y2) - maxOf(u.y1, box.y1) < box.h * 0.7f
     }
 
+    /**
+     * نصف فقاعة قطعها طرف الصورة وكلامها كله في الصورة الأخرى: ورق متصل بالطرف ولا حبر داخله. كان يُرسل إلى Luna مقصوصةً لا تُقرأ فتكتب له
+     * جملة الفقاعة نفسها، فيُرسم عربيها مرتين أو في غير مكانه (لقطات المالك، 1 يناير 2027). [top]: الطرف الأعلى، وإلا الأسفل.
+     */
+    fun hollow(img: RgbImage, box: Box, top: Boolean): Boolean {
+        val pad = maxOf(6, box.w / 8)
+        val w = Box(maxOf(0, box.x1 - pad), if (top) 0 else maxOf(0, box.y1 - pad), minOf(img.width, box.x2 + pad), if (top) minOf(img.height, box.y2 + pad) else img.height)
+        if (w.w < 24 || w.h < 8) return false
+        val row = if (top) 0 else w.h - 1; val sx = ((box.x1 + box.x2) / 2 - w.x1).coerceIn(0, w.w - 1)
+        val seed = intArrayOf(img.r(w.x1 + sx, w.y1 + row), img.g(w.x1 + sx, w.y1 + row), img.b(w.x1 + sx, w.y1 + row))
+        fun paper(x: Int, y: Int) = maxOf(Math.abs(img.r(w.x1 + x, w.y1 + y) - seed[0]), Math.abs(img.g(w.x1 + x, w.y1 + y) - seed[1]), Math.abs(img.b(w.x1 + x, w.y1 + y) - seed[2])) <= 30
+        // 1 ورق الفقاعة من الطرف، و2 ما يُوصل إليه من خارجها. ما بقي داخلها: حبر
+        val mark = ByteArray(w.w * w.h); val stack = IntArray(w.w * w.h); var n = 0
+        fun fill(x: Int, y: Int, v: Byte) { if (x in 0 until w.w && y in 0 until w.h && mark[y * w.w + x].toInt() == 0 && (v.toInt() == 2 || paper(x, y))) { mark[y * w.w + x] = v; stack[n++] = y * w.w + x } }
+        fun spread(v: Byte): Int { var c = 0; while (n > 0) { val i = stack[--n]; c++; val x = i % w.w; val y = i / w.w; fill(x - 1, y, v); fill(x + 1, y, v); fill(x, y - 1, v); fill(x, y + 1, v) }; return c }
+        fill(sx, row, 1); val body = spread(1)
+        // فقاعة مسننة يقصّها الحد عند رؤوسها: ورقها قليل من الصندوق، لكن وترها عند الطرف متصل وعريض. حرف قطعه الحد يكسر الوتر
+        val chord = (0 until w.w).filter { mark[row * w.w + it].toInt() == 1 }
+        val whole = chord.size >= (chord.last() - chord.first() + 1) * 0.97f && chord.size >= box.w * 0.5f && body >= chord.size * 4
+        if (body < box.w * box.h * 0.4f && !whole) return false
+        // فقاعة لها حدّ: ورق يبلغ جانبي النافذة هامش أو خلفية
+        if ((0 until w.h).count { mark[it * w.w].toInt() == 1 || mark[it * w.w + w.w - 1].toInt() == 1 } > w.h / 8) return false
+        for (y in 0 until w.h) { fill(0, y, 2); fill(w.w - 1, y, 2) }
+        for (x in 0 until w.w) fill(x, if (top) w.h - 1 else 0, 2)
+        // ما بجانب الفقاعة على الطرف نفسه خارجها أيضًا، أما بين طرفي وترها فحرف قطعه الحد
+        for (x in 0 until w.w) if (x < chord.first() || x > chord.last()) fill(x, row, 2)
+        spread(2)
+        return mark.count { it.toInt() == 0 } <= maxOf(10, body / 900)
+    }
+
     private fun wordlike(w: String): Float {
         val s = w.filter { it != '\'' && it != '’' && it != '-' && it != '.' && it != ',' }
         if (s.all { it.isDigit() }) return if (s.length >= 2) 1f else 0.5f

@@ -22,15 +22,23 @@ internal object QuickReader {
         return Box(d.x1 - pad, d.y1 - pad, d.x2 + pad, d.y2 + pad)
     }
 
+    /** ما زاده الامتداد يقع خارج ورق الكلام. */
+    private fun beyond(ink: QuickInk.Result, box: Box, whole: Box): Boolean {
+        val m = ink.bubble ?: return true; var out = 0; var all = 0
+        for (y in whole.y1 until whole.y2 step 2) for (x in whole.x1 until whole.x2 step 2) { if (x in box.x1 until box.x2 && y in box.y1 until box.y2) continue; all++; val i = x - ink.x0; val j = y - ink.y0; if (i !in 0 until m.width || j !in 0 until m.height || m[i, j].toInt() == 0) out++ }
+        return all > 0 && out > all * 0.5f
+    }
+
     /** حبر كل صندوق نص وأسطره. صندوقان لجملة واحدة في الورق نفسه يُدمجان قبل القراءة. */
     fun drafts(img: RgbImage, dets: List<Detection>): List<Draft> {
         val holders = dets.filter { it.label == "bubble" && it.score >= 0.30f }
         fun make(d: Detection, others: List<Box>): Draft {
             val holder = holders.filter { it.box.contains(d.box) >= 0.8f }.minByOrNull { it.box.area }
             var ink = QuickInk.of(img, d.box, window(d.box, holder?.box), others, holder != null || d.label == "text_bubble")
-            if (holder == null && ink.paper == null) {
+            if (holder == null) {
                 val whole = QuickInk.reach(img, d.box, ink, others)
-                if (whole.area > d.box.area * 1.08f) {
+                // فوق الورق يكفي ما فيه؛ إلا جملة تعبر إطار اللوحة إلى ما بعده: الكاشف يقصّها عنده، فيبقى آخرها بالإنجليزية
+                if (whole.area > d.box.area * 1.08f && (ink.paper == null || beyond(ink, d.box, whole))) {
                     val more = QuickInk.of(img, whole, window(whole, null), others, d.label == "text_bubble")
                     if (more.lines.size >= ink.lines.size) return Draft(d.copy(box = if (more.tone != null) more.lines.reduce { a, b -> a.union(b) } else whole), null, more)
                 }
@@ -217,8 +225,9 @@ internal object QuickReader {
 
     /** [dy]: موضع الشريحة في الصفحة. المعرّف من موضع الصندوق في الصفحة كلها. */
     fun regions(img: RgbImage, pageHash: String, pageW: Int, pageH: Int, drafts: List<Draft>, reads: List<Read>, dy: Int = 0): List<QuickRegion> {
-        val verdicts = drafts.indices.map { i -> val k = drafts[i].ink
-            if (k.paper == null && k.tone == null && QuickEyes.partial(k.lines, drafts[i].det.box)) QuickEyes.Verdict.EYES
+        val verdicts = drafts.indices.map { i -> val k = drafts[i].ink; val b = drafts[i].det.box
+            if (reads[i].lines.none { l -> l.text.any { it.isLetterOrDigit() } } && (dy == 0 && b.y1 <= 3 && QuickEyes.hollow(img, b, true) || dy + img.height >= pageH && b.y2 >= img.height - 3 && QuickEyes.hollow(img, b, false))) QuickEyes.Verdict.NOTHING
+            else if (k.paper == null && k.tone == null && QuickEyes.partial(k.lines, drafts[i].det.box)) QuickEyes.Verdict.EYES
             else QuickEyes.judge(reads[i].lines, k.paper != null && QuickInk.onlyDots(k.ink), drafts[i].holder != null) }
         val layouts = drafts.indices.map { i -> if (verdicts[i] == QuickEyes.Verdict.EYES) drafts[i].ink.let { QuickEyes.layout(it.ink, it.x0, it.y0, it.glyphHeight) } else null }
         val styles = styles(img, drafts, reads, verdicts, layouts)
@@ -240,7 +249,7 @@ internal object QuickReader {
             lineReads = if (lay != null) lay.lines.map { OcrLine(it.down(dy), "", 0f) } else read.lines.map { OcrLine(it.box.down(dy), it.text, it.confidence) }, unclaimed = ink.unclaimed, note = ink.note,
             ink = MaskBlob.of(ink.ink, ink.x0, ink.y0 + dy), bubble = ink.bubble?.let { MaskBlob.of(it, ink.x0, ink.y0 + dy) },
             style = styles[i.toString()]?.shift(0, dy),
-            cover = ink.tone, coverBox = ink.toneBox?.down(dy),
+            cover = ink.tone, coverBox = ink.toneBox?.down(dy), coverRim = ink.rim,
             crop = if (eyes) QuickEyes.crop(img, ink, d.det.box, lay) else null,
         )
         }
@@ -312,16 +321,17 @@ internal object QuickReader {
         if (w != belowPx.width || !QuickSeam.edges(above).bottom && !QuickSeam.edges(below).top) return null
         val up = perf.time("quickPixels") { abovePx.window(Box(0, abovePx.height - QuickSeam.reach(w, abovePx.height), w, abovePx.height)) }
         val down = perf.time("quickPixels") { belowPx.window(Box(0, 0, w, QuickSeam.reach(w, belowPx.height))) }
-        if (!QuickSeam.continues(up, down)) { perf.count("seamApart"); return null }
+        if (!QuickSeam.continues(up, down) && !QuickSeam.sameBubble(up, down, above.detections.map { it.box }.filter { it.y2 >= above.height - 3 }, below.detections.map { it.box }.filter { it.y1 <= 3 })) { perf.count("seamApart"); return null }
         perf.count("seams")
         val img = QuickSeam.strip(up, down)
         val found = perf.time("detect") { det.detect(img) }
         val near = up.height - (w * 0.7f).toInt()..up.height + (w * 0.7f).toInt()
         // ما يلامس الحد أو يجاوره وحده: بقية الشريط قُرئت في صفحتها
-        val drafts = perf.time("quickInk") { drafts(img, found.filter { it.box.y2 >= near.first && it.box.y1 <= near.last }) }.filter { d -> val ls = d.ink.lines; d.det.box.y1 < up.height && d.det.box.y2 > up.height || ls.any { it.y1 < up.height } && ls.any { it.y2 > up.height } }
-        if (drafts.isEmpty()) return null
-        val reads = perf.time("quickOcr") { Ort.reading { read(img, drafts, ocr) } }
-        return QuickSeam.join(above, below, regions(img, above.pageHash, w, img.height, drafts, reads), up.height, apart)
+        val drafts = perf.time("quickInk") { drafts(img, found.filter { it.box.y2 >= near.first && it.box.y1 <= near.last }) }
+        val (crossing, beside) = drafts.partition { d -> val ls = d.ink.lines; d.det.box.y1 < up.height && d.det.box.y2 > up.height || ls.any { it.y1 < up.height } && ls.any { it.y2 > up.height } }
+        val reads = perf.time("quickOcr") { Ort.reading { read(img, crossing, ocr) } }
+        return QuickSeam.join(above, below, regions(img, above.pageHash, w, img.height, crossing, reads), up.height, apart,
+            QuickSeam.Seen(found.filter { it.label == "bubble" }.map { it.box }, beside.map { it.det.box }))
     }
 
     /**
@@ -351,7 +361,7 @@ internal object QuickReader {
         val lay = QuickEyes.layout(mask, 0, 0, glyphHeight)
         val local = QuickInk.Result(0, 0, mask, null, paper, lines.map { QuickRegions.local(it, w) }, glyphHeight, 0, inkLight)
         return QuickRegion(id, detected, label, box, holder, score, kind, "", confidence, 0, retriedLines, "pending", (paper != null || cover != null) && unclaimed == 0, area, ellipse, paper, inkColor, inkLight, glyphHeight,
-            lineReads.map { OcrLine(it.box, "", 0f) }, unclaimed, note, ink, bubble, style, shared, QuickEyes.crop(img, local, QuickRegions.local(box, w), lay), cover, coverBox)
+            lineReads.map { OcrLine(it.box, "", 0f) }, unclaimed, note, ink, bubble, style, shared, QuickEyes.crop(img, local, QuickRegions.local(box, w), lay), cover, coverBox, coverRim)
     }
 
     /** نص تحت الإصبع لم يُكشف: الحبر حوله بأسطره. null = لا حبر منتظم هناك. */
@@ -453,6 +463,6 @@ internal object QuickReader {
         return QuickRegion(id, detected, label, box, holder, score, kind, read?.text ?: source, read?.confidence ?: confidence, if (read != null) 0 else failedLines, read?.retriedLines ?: retriedLines,
             if (read != null) "pending" else status, (onPaper || cover != null && read == null && !stained) && !open && (read != null || status == "pending"), area, ellipse, if (onPaper) paper else null, inkColor, inkLight, gh, reads, if (open) unclaimed else 0, if (stained) "stained" else note,
             // نص تغيّر: مساحته وأسلوبه يُقاسان من جديد عند الرسم
-            base, if (onPaper) bubble else null, if (read == null) style else null, shared, crop, if (open || read != null) null else cover, coverBox)
+            base, if (onPaper) bubble else null, if (read == null) style else null, shared, crop, if (open || read != null) null else cover, coverBox, coverRim)
     }
 }

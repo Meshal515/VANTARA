@@ -68,12 +68,14 @@ object PageLettering {
     fun styles(img: RgbImage, items: List<Item>): Map<String, BubbleStyle> {
         if (items.isEmpty()) return emptyMap()
         val talk = items.filter { it.source.count(Char::isLetter) >= 2 }.ifEmpty { items }
-        val cap = median(talk.map { it.ink.cap.toFloat() })
-        val heft = median(talk.map { it.ink.heft })
-        val lean = median(talk.map { it.ink.slant })
+        // متن الصفحة من حوارها: مؤثر بعرض نصف الصفحة قُرئ منه حرفان ليس حرف حوار. كان يرفع المتن إلى مئات البكسلات فيصغر كلام الصفحة كله
+        val plain = talk.filter { it.ink.cap <= img.width * LARGEST }.ifEmpty { talk }
+        val cap = min(median(plain.map { it.ink.cap.toFloat() }), img.width * LARGEST)
+        val heft = median(plain.map { it.ink.heft })
+        val lean = median(plain.map { it.ink.slant })
         val areas = items.associate { it.id to area(img, it, items) }
         // المتن: حجم يتسع له معظم الفقاعات، بين مرة ونصف من حرف الأصل ومرتين وثلاثة أرباع، ومقروء على شاشة 360
-        val rooms = talk.map { min(room(it, areas[it.id]!!), it.ink.cap * 3.2f) }.sorted()
+        val rooms = plain.map { min(room(it, areas[it.id]!!), it.ink.cap * 3.2f) }.sorted()
         // والأدنى بمقاس شاشة عرضها 360 لا بحرف الأصل: 13.7 بكسل عليها
         val body = rooms[(rooms.size - 1) * 2 / 5].coerceIn(cap * 1.6f, cap * 3.2f)
             .coerceIn(img.width * BODY, max(img.width * 0.070f, cap * 1.25f))
@@ -85,6 +87,8 @@ object PageLettering {
         val lines = linesOf(r.glyph, r.box); Item(r.id, r.kind, r.source, r.box, lines, LetterStyleProbe.of(img, r.glyph, 0, 0, lines)) })
 
     private const val BODY = 0.038f
+    /** أكبر حرف حوار من عرض الصفحة. ما فوقه عنوان أو مؤثر مرسوم. */
+    private const val LARGEST = 0.09f
 
     private fun style(it: Item, area: TextArea, body: Float, cap: Float, heft: Float, lean: Float): BubbleStyle {
         val i = it.ink

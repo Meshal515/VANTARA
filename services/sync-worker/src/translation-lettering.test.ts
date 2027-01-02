@@ -32,4 +32,10 @@ describe('God rule applies only to matching English words', () => {
     expect(safeGodTranslation('Gods','الآلهة عادوا')).toBe('الملوك عادوا');
     expect(safeGodTranslation('God','هو قوي')).toBe('حاكم');
   });
+  // المالك، 1 يناير 2027: «كلمة يا إلهي عادية»
+  it('a cry of shock is an ordinary cry, and a ruler is still a ruler', () => {
+    for (const source of ['Oh my God!', 'My God...', 'Good God, look at it.', 'Oh, God!']) { expect(validateGodTranslation(source,'يا إلهي!')).toBe(true); expect(validateGodTranslation(source,'يا للهول!')).toBe(true); expect(safeGodTranslation(source,'يا رب!')).toBe('يا إلهي!'); }
+    expect(validateGodTranslation('My god is angry','يا إلهي')).toBe(false); expect(validateGodTranslation('Oh my God, the God of War is here','يا إلهي، حاكم الحرب هنا')).toBe(true);
+    expect(validateGodTranslation('Oh my God, the God of War is here','يا إلهي، إله الحرب هنا')).toBe(false);
+  });
 });

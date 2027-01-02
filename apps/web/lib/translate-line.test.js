@@ -371,6 +371,18 @@ describe('what cannot be translated is said, and what was shown stays', () => {
     expect(shown(seen.bubbles.at(-1))).toBe(2); // وعربيها يبقى معروضًا في طبقته
   });
 
+  // عينا أرنب حُسبتا كلامًا وجاء لهما عربي: الجهاز يرفض مسحهما، والصفحة تامة بما فيها من كلام
+  it('a face the phone refuses to erase is not a missing bubble: the page is finished, and the face has no Arabic', async () => {
+    device.render = async () => ({ translated: 1, failed: [{ id: 'b', status: 'skipped:not_text' }] });
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+    expect(calls.render).toHaveLength(1);
+    expect(seen.final.regions.find((r) => r.id === 'a').arabic).toBeTruthy();
+    expect(seen.final.regions.find((r) => r.id === 'b').arabic ?? null).toBe(null);
+  });
+
   it('a phone with no room left: the reader still shows the page, and a page prepared ahead is not counted as saved', async () => {
     full = true;
     try {

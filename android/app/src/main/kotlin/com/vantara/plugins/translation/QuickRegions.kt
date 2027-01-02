@@ -63,17 +63,37 @@ internal object QuickRegions {
 
     fun local(b: Box, w: Box) = Box(b.x1 - w.x1, b.y1 - w.y1, b.x2 - w.x1, b.y2 - w.y1)
 
+    /** كلام فوق رسم: حبره من كاشف الحروف. */
+    fun onArt(q: QuickRegion) = q.paper == null && !q.veiled
+    /** لم يُقرأ منه حرف واحد: وجه على ورق أبيض يشبه الفقاعة (عينا أرنب مُسحتا). كاشف الحروف يشهد قبل أن يُمسح. */
+    fun unproven(q: QuickRegion) = q.needsEyes && q.confidence <= 0f
+
+    /** كاشف الحروف لم يرَ كلامًا حيث حسبنا حبرًا: لا شيء، أو نقاط قليلة في غير مكانه. الكلام الحقيقي يتفقان على نصف حبره أو أكثر. */
+    private fun wordless(art: ByteMask, quick: ByteMask, q: QuickRegion): Boolean {
+        val n = art.count(); if (n >= WORD || n >= Regions.MIN_GLYPH_PIXELS && q.confidence > 0f) return false
+        for (i in quick.data.indices) if (quick.data[i].toInt() != 0 && art.data[i].toInt() != 0) return false
+        return true
+    }
+    const val NOT_TEXT = "skipped:not_text"
+    private const val WORD = 150
+
     private fun region(q: QuickRegion, w: Box, bubble: Bubble?, art: ByteMask?): Region {
         // قناع CTD إن وُجد ولم يخرج فارغًا؛ وإلا الحبر المعزول في المرحلة السريعة
-        val glyph = art?.takeIf { it.count() >= Regions.MIN_GLYPH_PIXELS } ?: q.ink.into(ByteMask(w.w, w.h), w.x1, w.y1)
+        val quick = q.ink.into(ByteMask(w.w, w.h), w.x1, w.y1)
+        // ما قُرئ كلامًا من حبره حبره كلام: القناع الأدق يفوته آخر جملة عبرت إطار لوحة («HERE?!»)، فيُجمع الاثنان
+        // لم يُقرأ منه حرف، وكاشف الحروف نظر في المكان نفسه ولم يرَ كلامًا: وجه أو شعر أو زخرفة. يبقى كما رُسم ولو جاء له عربي
+        val drawing = q.needsEyes && art != null && wordless(art, quick, q)
+        val glyph = art?.takeIf { onArt(q) && it.count() >= Regions.MIN_GLYPH_PIXELS }?.let { if (q.source.isNotEmpty() && !q.needsEyes) it.or(quick) else it }
+            // على ورق ولم يُقرأ: يُضم ما رآه كاشف الحروف وفات المرحلة السريعة (آخر حرف من «EXPECTING» بقي وحده)
+            ?: art?.takeIf { !onArt(q) && !drawing }?.or(quick) ?: quick
         // فحص البقايا يشمل صندوق الفقاعة كله كما رآه الكاشف، لا الورق المعزول وحده
         val holder = if (bubble == null) null else (q.holder?.let { local(it, w) } ?: bubble.box).let { Box(maxOf(0, it.x1), maxOf(0, it.y1), minOf(w.w, it.x2), minOf(w.h, it.y2)) }
         val r = Region(q.id, local(q.box, w), q.score, q.kind, bubble, holder, glyph, glyph.count(), q.inkLight)
         r.source = q.source
         r.ocr = OcrResult(q.source, q.confidence, q.lineReads, q.failedLines, q.retriedLines)
-        r.status = q.status
+        r.status = if (drawing) NOT_TEXT else q.status
         r.shared = q.shared
-        if (q.veiled) r.veil = Veil(q.cover!!, local(q.coverBox!!, w))
+        if (q.veiled) { r.veil = Veil(q.cover!!, local(q.coverBox!!, w)); r.veilRim = q.coverRim }
         return r
     }
 }

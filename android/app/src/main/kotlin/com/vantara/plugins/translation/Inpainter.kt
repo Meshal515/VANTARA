@@ -67,7 +67,16 @@ class Inpainter(file: File, private val edgeLimit: () -> Int = { 1024 }) {
             for (y in 0 until sh) for (x in 0 until sw) smallMask[x, y] = cmask[(x / scale).toInt().coerceIn(0, crop.width - 1), (y / scale).toInt().coerceIn(0, crop.height - 1)]
             forward(crop.resize(sw, sh), smallMask).resize(crop.width, crop.height)
         } else forward(crop, cmask)
+        if (gray(crop, cmask)) for (i in 0 until filled.width * filled.height) { val p = i * 3; val v = ((299 * (filled.data[p].toInt() and 255) + 587 * (filled.data[p + 1].toInt() and 255) + 114 * (filled.data[p + 2].toInt() and 255)) / 1000).toByte()
+            filled.data[p] = v; filled.data[p + 1] = v; filled.data[p + 2] = v }
         return Stats(maskPixels, img.paste(filled, cx1, cy1, mask), scaled)
+    }
+
+    /** صفحة أبيض وأسود: النموذج تدرّب على الملوّن فيرجع زرقة حيث يتردد. */
+    private fun gray(img: RgbImage, hole: ByteMask): Boolean {
+        var tinted = 0; var n = 0
+        for (i in hole.data.indices) if (hole.data[i].toInt() == 0) { val p = i * 3; val r = img.data[p].toInt() and 255; val g = img.data[p + 1].toInt() and 255; val b = img.data[p + 2].toInt() and 255; n++; if (maxOf(r, g, b) - minOf(r, g, b) > 14) tinted++ }
+        return n > 0 && tinted < n * 0.02f
     }
 
     fun close() = session.close()

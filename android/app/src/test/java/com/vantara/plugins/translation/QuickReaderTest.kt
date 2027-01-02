@@ -54,6 +54,22 @@ class QuickReaderTest {
         assertEquals(2, kept.size)
     }
 
+    // وجه أرنب على ورق أبيض حُسب فقاعة وعيناه حروفًا، وجاء له عربي: مُسحت عيناه. كاشف الحروف نظر فلم يرَ كلامًا، فيبقى الوجه كما رُسم
+    @Test fun `a face the letter detector sees no words in is never erased, whatever Arabic came for it`() {
+        val box = Box(500, 2000, 600, 2060); val eyes = ByteMask(100, 60).apply { fillRect(10, 20, 30, 40); fillRect(70, 20, 90, 40) }; val w = Box(400, 1900, 700, 2160)
+        fun q(confidence: Float, seen: Boolean) = QuickRegion("r", box, "text_bubble", box, null, .5f, "speech", "", confidence, 0, 3, "pending", false, box, false,
+            intArrayOf(254, 246, 247), intArrayOf(0, 0, 0), false, 20, emptyList(), 0, "share", MaskBlob.of(eyes, 500, 2000), null, null, crop = if (seen) RgbImage(4, 4, ByteArray(48)) else null)
+        fun final(q: QuickRegion, art: ByteMask?) = QuickRegions.regions(QuickRegions.Window(w, listOf(q)), if (art == null) emptyMap() else mapOf("r" to art)).single()
+        fun status(q: QuickRegion, art: ByteMask?) = final(q, art).status
+        val none = ByteMask(w.w, w.h); val words = ByteMask(w.w, w.h).apply { fillRect(110, 120, 190, 140) }; val specks = ByteMask(w.w, w.h).apply { fillRect(145, 102, 155, 110) }
+        assertTrue("the detector is asked about it, on paper or not", QuickRegions.unproven(q(0f, true)))
+        assertEquals(QuickRegions.NOT_TEXT, status(q(0f, true), none)); assertEquals(QuickRegions.NOT_TEXT, status(q(0f, true), specks))
+        // كلام حقيقي لا تُقرأ حروفه على الجهاز، أو لم يُسأل عنه الكاشف: يُرسم عربيّه كما كان
+        assertEquals("pending", status(q(0f, true), words)); assertEquals("pending", status(q(0f, true), null)); assertEquals("pending", status(q(.9f, false), none))
+        // حرف فات الحبر السريع ورآه الكاشف («G» من «EXPECTING» بقيت وحدها) يُمسح مع جملته
+        assertEquals(1, final(q(0f, true), words).glyph[150, 130].toInt()); assertEquals(1, final(q(0f, true), words).glyph[112, 122].toInt())
+    }
+
     private fun page(vararg r: QuickRegion) = QuickPage("h", 800, 3000, r.toList(), emptyList(), 0)
 
     @Test fun `only regions with arabic open a final window`() {
@@ -197,6 +213,48 @@ class QuickReaderTest {
         Cleaner.planErase(img, r, null); assertEquals("veil", r.cleanMode); assertFalse(Cleaner.needsInpaint(listOf(r)))
         Cleaner.applyErase(img, listOf(r), null); assertEquals("translated", r.status)
         for (y in 0 until img.height) for (x in 0 until img.width) assertTrue("ink left at $x,$y", img.r(x, y) > 60)
+    }
+
+    private fun cleaned(s: Scene, page: QuickPage): RgbImage {
+        val g = QuickRegions.windows(page, setOf(page.regions[0].id)).single(); val r = QuickRegions.regions(g, emptyMap()).single(); r.status = "translated"
+        val img = s.img.crop(g.window.x1, g.window.y1, g.window.x2, g.window.y2); Cleaner.planErase(img, r, null)
+        assertFalse("no model is needed", Cleaner.needsInpaint(listOf(r))); Cleaner.applyErase(img, listOf(r), null)
+        return s.img.also { for (y in 0 until img.height) for (x in 0 until img.width) for (k in 0..2) it.data[((g.window.y1 + y) * it.width + g.window.x1 + x) * 3 + k] = img.data[(y * img.width + x) * 3 + k] }
+    }
+
+    /** لقطة المالك: فقاعة بيضاء شفافة يبان الرسم خلفها. متوسطها لون واحد، فكانت تُمسح بمستطيل أبيض يقطع الرسم. */
+    @Test fun `faint art seen through a white bubble survives the erase`() {
+        val s = Scene(400, 300).apply { rect(0, 0, 400, 300, 40); oval(Box(20, 20, 380, 280))
+            for (y in 20 until 280) for (x in 250 until 380) { val i = (y * 400 + x) * 3; if ((data[i].toInt() and 255) == 255) for (k in 0..2) data[i + k] = 236.toByte() }
+            line(130, 110, 9); line(130, 140, 9) }
+        val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(125, 105, 258, 168))); val r = page.regions.single()
+        assertNotNull("still known as a bubble", r.paper); assertNotNull(r.note, r.cover)
+        val out = cleaned(s, page)
+        for (y in 100 until 175) for (x in 110 until 245) assertTrue("ink at $x,$y", out.r(x, y) > 225)
+        for (y in 100 until 175) assertTrue("the art keeps its edge at $y: ${out.r(290, y)}", out.r(290, y) in 230..242)
+    }
+
+    @Test fun `a plain white bubble keeps its one colour`() {
+        val s = Scene(400, 300).apply { rect(0, 0, 400, 300, 40); oval(Box(20, 20, 380, 280)); line(130, 110, 9); line(130, 140, 9) }
+        val r = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(125, 105, 258, 168))).regions.single(); assertNotNull(r.paper); assertNull(r.cover)
+    }
+
+    /** كرة «INFERNAL ARSENAL.»: حروف غامقة بحدّ أبيض على تدرّج غامق. كان محرك الترميم يمسح الكرة كلها بإطارها. */
+    @Test fun `dark letters inside a white outline over a dark gradient leave the gradient behind`() {
+        val s = Scene(500, 400).apply { for (y in 0 until 400) rect(0, y, 500, y + 1, 30 + y / 5)
+            for (y in intArrayOf(130, 200)) for (i in 0 until 7) { val x = 130 + i * 34; rect(x - 3, y - 3, x + 25, y + 49, 250); rect(x, y, x + 22, y + 46, 34 + y / 9) } }
+        val page = deepPage(s, bubble(Box(30, 30, 470, 370)), text(Box(122, 122, 365, 255))); val r = page.regions.single()
+        assertTrue(r.note, r.flat); assertNotNull(r.cover); val out = cleaned(s, page)
+        for (y in 125 until 255 step 3) for (x in 125 until 360 step 3) { val want = 30 + y / 5; assertTrue("$x,$y: ${out.r(x, y)} for $want", Math.abs(out.r(x, y) - want) <= 14) }
+    }
+
+    /** «WASTED?»: التدرّج يغمقّ تحت آخر سطر عن لون الورق، فكان آخر السطر يُملأ أبيض ويبقى حدّ حروفه خيطًا. */
+    @Test fun `a bubble that darkens downwards is cleaned to its last line`() {
+        val s = Scene(400, 300).apply { rect(0, 0, 400, 300, 20); for (y in 20 until 280) for (x in 20 until 380) { val dx = (x - 200) / 180f; val dy = (y - 150) / 130f
+                if (dx * dx + dy * dy <= 1) for (k in 0..2) data[(y * 400 + x) * 3 + k] = (if (y < 150) 255 else 255 - (y - 150) / 2).toByte() }
+            for (y in intArrayOf(110, 140, 170, 200)) { for (i in 0 until 9) rect(130 + i * 13 - 2, y - 2, 130 + i * 13 + 10, y + 22, 255); line(130, y, 9) } }
+        val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(126, 106, 258, 224))); val out = cleaned(s, page)
+        for (y in 105 until 228) for (x in 122 until 262) { val want = if (y < 150) 255 else 255 - (y - 150) / 2; assertTrue("$x,$y: ${out.r(x, y)} for $want", Math.abs(out.r(x, y) - want) <= 7) }
     }
 
     /** «한 / 청장님.»: سطر من مقطع واحد فوق فقاعة متدرّجة. */

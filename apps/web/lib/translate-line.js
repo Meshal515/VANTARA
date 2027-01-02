@@ -24,14 +24,14 @@
  * وضغطة مطوّلة (`touch`) تترجم ما تحت الإصبع أيًا كان، ولو بعد اكتمال الصفحة.
  *
  * الحفظ: الفقاعات بمواضعها وعربيها تُحفظ لحظة اكتمال رد Luna، فالعودة للصفحة تعرضها بلا جهاز ولا شبكة، وبلا دفع ثانٍ،
- * والرسم النهائي يكمل من عربيها. ومحفوظ أقدم من هذا الخط: الكامل يُعرض كما هو ولا يُعاد من تلقاء نفسه، والناقص (أو ما
+ * والرسم النهائي يكمل من عربيها. ومحفوظ أقدم من هذا الخط: الكامل يُعرض كما هو ولا يُسأل عنه ثانية (يُبيَّض مرة من جديد إن كان بتبييض أقدم، [wantsRedraw])، والناقص (أو ما
  * نظّف أندرويد صورته) يؤخذ عربيه بنصه، ويُسأل عن الباقي وحده.
  */
 
 import { readKv, writeKv } from './chapter-store.js';
 import {
-  MAX_REPAIRS, askLuna, classifyTranslationError, expectLuna, filePathFromSrc, incompleteReasonsOf, keptArabic, leftAsIs, logPage, otherPages, pageCacheKey,
-  pageHashOf, pageIdentity, readPageCache, rememberPageFile, renderPlan, settleLuna, showable, unansweredIds, wantsUpgrade, wireMeta, writePageCache,
+  CLEANER, MAX_REPAIRS, askLuna, classifyTranslationError, expectLuna, filePathFromSrc, incompleteReasonsOf, keptArabic, leftAsIs, logPage, otherPages, pageCacheKey,
+  pageHashOf, pageIdentity, readPageCache, rememberPageFile, renderPlan, savedFor, settleLuna, showable, unansweredIds, wantsRedraw, wantsUpgrade, wireMeta, writePageCache,
 } from './translate.js';
 import { analyzePage, nativeFileSrc, quickEyes, quickEyesAvailable, quickPage, quickSeam, renderPage, stagedPathFromSrc } from './translation-native.js';
 import { canAcceptTranslationRepair } from './translation-repair-admission.js';
@@ -210,7 +210,7 @@ export function createPageLine({
     const early = page.again ? null : await saved(meta);
     if (early?.final && page.alive) {
       if (!page.points) tell([page], 'final', early.final);
-      if (!page.points && !wantsUpgrade(early.final, meta)) {
+      if (!page.points && !wantsUpgrade(early.final, meta) && !redrawn(page, early.final)) {
         logPage({ via: page.via, runId: meta.runId }, meta, early.final.hash, stopwatch(), { from: 'cache', cacheKind: 'page', cacheKey: early.final.cacheKey, textless: !early.final.translated && !(early.final.regions ?? []).length, regions: (early.final.regions ?? []).length, translated: early.final.translated, incomplete: false, engine: early.final.engine ?? null });
         return closeSaved(page, early.final, early.final.hash);
       }
@@ -232,6 +232,7 @@ export function createPageLine({
     const found = await readPageCache(hash, meta);
     const local = found.value;
     let refresh = false;
+    let redraw = false;
     let shownFinal = false;
     if (showable(local) && !(await repack(local, hash, meta))) {
       if (!early?.final && !page.points) tell([page], 'final', { ...local, hash, cacheKey: found.cacheKey, from: 'device', saved: true });
@@ -239,6 +240,7 @@ export function createPageLine({
       // «ذكية» بعد «سريعة»: تُعاد بعد كل ما ينتظر، والمعروض يبقى حتى تنجح. غير ذلك لا يُعاد دفع صفحة كاملة
       if (!page.points && wantsUpgrade(local, meta)) refresh = true;
       else if (page.points) shownFinal = true;
+      else if (redrawn(page, local)) { refresh = true; redraw = true; }
       else return closeSaved(page, local, hash);
     }
     const id = `${hash}|${meta.speed === 'fast' ? 'fast' : 'smart'}`;
@@ -248,7 +250,7 @@ export function createPageLine({
       work.clock.stages.image = now() - from;
       paused.delete(id);
       if (shownFinal) Object.assign(work, { shownFinal, local });
-      if (refresh) Object.assign(work, { refresh: true, local, step: 'quick', reply: null });
+      if (refresh) Object.assign(work, { refresh: true, local, step: 'quick', reply: null, ...(redraw ? { redraw, paid: local } : {}) });
       else if (!work.reply) {
         const record_ = await readQuick(hash);
         // «سريعة» محفوظة والمطلوب «ذكية»: المعروض يبقى كاملًا حتى تكتمل الذكية، لا تحل محله فقاعة فقاعة
@@ -362,9 +364,18 @@ export function createPageLine({
       const readable = sendable(work).sort((a, b) => Boolean(a.needsEyes) - Boolean(b.needsEyes));
       if (!readable.length) return;
       // ما دُفع قبل هذا الخط يُعرض الآن، ولا يُسأل عنه
-      const kept = work.paid ? keptArabic(readable, work.paid.regions) : [];
-      if (kept.length && !work.hold) { work.arabic = { ...work.arabic, ...arabicOf({ regions: kept }) }; work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
+      const kept = work.redraw ? savedFor(readable, work.paid.regions) : work.paid ? keptArabic(readable, work.paid.regions) : [];
+      if (kept.length && !work.hold && !work.refresh) { work.arabic = { ...work.arabic, ...arabicOf({ regions: kept }) }; work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
       const rest = unkept(readable, kept);
+      // تبييض من جديد لما دُفع ثمنه: نص لا يعرفه المحفوظ لا يُسأل عنه، والمعروض يبقى
+      if (work.redraw && rest.length) {
+        const left = { ...work.local, cleaner: CLEANER };
+        await writePageCache(work.hash, work.meta, left).written;
+        const subs = [...work.subs];
+        end(work);
+        for (const p of subs) closeSaved(p, left, work.hash); // ومراجعته الصامتة كما كانت
+        return;
+      }
       const from = now();
       const at = orderOf(work);
       settleLuna(work.hash);
@@ -525,15 +536,18 @@ export function createPageLine({
       capacity?.observePerf?.(drawn.perf, 'render');
       work.native.render = drawn.perf ?? null;
       const failed = drawn.failed ?? [];
+      // ما قال الجهاز إنه رسم لا كلام (وجه، زخرفة) يبقى كما رُسم: ليس نقصًا تُعاد له الصفحة، ولا عربيّ له
+      const drawing = new Set(failed.filter((f) => f.status === 'skipped:not_text').map((f) => f.id));
+      const meant = drawing.size ? plan.filter((p) => !drawing.has(p.id)) : plan;
       if (failed.length) work.native.failed = failed;
       void write(work, failed.flatMap((f) => { const region = regions.find((r) => r.id === f.id); return region && hasArabic(work.arabic[f.id]) ? [{ region, why: 'draw', outcome: 'left', source: region.source, arabic: work.arabic[f.id].arabic }] : []; }));
       // المرسوم فعلًا كما يقوله الجهاز: عربي لم يدخل أو لم يظهر يبقى أصله، وصفحة لم يُرسم فيها شيء تبقى صورتها لا نسخة مبيّضة
       const count = Number.isFinite(drawn.translated) ? drawn.translated : plan.length - failed.length;
       const shown = plan.filter((p) => !failed.some((f) => f.id === p.id));
-      const lost = work.quick && !work.noQuick ? lostBubbles(work.quick, work.arabic, regions.map((r) => ({ ...r, ...(shown.find((p) => p.id === r.id) ?? { arabic: null }) }))) : 0;
-      const reasons = incompleteReasonsOf({ ...about, drawn: count, planned: plan.length, renderCounts: drawn.perf?.counts });
-      const why = lost && count >= plan.length ? { ...reasons, lostBubbles: lost } : reasons;
-      return done(work, { ...base, image: count ? nativeFileSrc(drawn.path) : null, translated: count, incomplete: Boolean(why), incompleteReasons: why, regions: regions.map((r) => ({ ...r, ...(plan.find((p) => p.id === r.id) ?? {}) })) });
+      const lost = work.quick && !work.noQuick ? lostBubbles(drawing.size ? { ...work.quick, regions: work.quick.regions.filter((r) => !drawing.has(r.id)) } : work.quick, work.arabic, regions.map((r) => ({ ...r, ...(shown.find((p) => p.id === r.id) ?? { arabic: null }) }))) : 0;
+      const reasons = incompleteReasonsOf({ ...about, drawn: count, planned: meant.length, renderCounts: drawn.perf?.counts });
+      const why = lost && count >= meant.length ? { ...reasons, lostBubbles: lost } : reasons;
+      return done(work, { ...base, image: count ? nativeFileSrc(drawn.path) : null, translated: count, incomplete: Boolean(why), incompleteReasons: why, regions: regions.map((r) => ({ ...r, ...(meant.find((p) => p.id === r.id) ?? {}) })) });
     },
   };
 
@@ -559,9 +573,12 @@ export function createPageLine({
     for (const page of subs) if (page.via !== 'job' && !page.gone) { debts.set(page.key, { page, work, at: 0, tries: 0 }); schedule(); return; }
   }
   /** صورتها محفوظة ومعروضة: هل بقي فيها شيء؟ يُعرف حين يفرغ الخط، لا الآن. */
+  const owesReview = (final) => !final.reviewed && (final.regions ?? []).some((r) => !hasArabic(r)) && mayReview();
+  /** تبييض من جديد لمن يقرؤها الآن. صفحة تنتظر مراجعتها الصامتة ترسمها المراجعة بنفسها. */
+  const redrawn = (page, final) => page.via !== 'job' && wantsRedraw(final) && !owesReview(final);
   function closeSaved(page, final, hash) {
     close(page);
-    if (page.via !== 'job' && hash && !final.reviewed && (final.regions ?? []).some((r) => !hasArabic(r)) && mayReview()) { debts.set(page.key, { page, final, hash, at: 0, tries: 0 }); schedule(); }
+    if (page.via !== 'job' && hash && owesReview(final)) { debts.set(page.key, { page, final, hash, at: 0, tries: 0 }); schedule(); }
   }
   /** لا عمل جارٍ، ولا صفحة قريبة تنتظر، والقارئ واقف. */
   function idle() {
@@ -773,7 +790,7 @@ export function createPageLine({
     const leftOnly = drawn.incomplete && drawn.image && Object.keys(drawn.incompleteReasons ?? { none: 1 }).every((k) => LEFT_AS_IS.has(k));
     const result = leftOnly ? { ...drawn, incomplete: false } : drawn;
     if (work.refresh && !canAcceptTranslationRepair(work.local, result)) {
-      await writePageCache(hash, meta, { ...work.local, tries: (Number(work.local.tries) || 0) + 1 }).written;
+      await writePageCache(hash, meta, { ...work.local, tries: (Number(work.local.tries) || 0) + 1, ...(work.redraw ? { cleaner: CLEANER } : {}) }).written;
       logPage({ via: 'repair', runId: meta.runId, imagePath: work.path }, meta, hash, work.clock, { from: 'repair', accepted: false, error: null, incomplete: Boolean(result.incomplete), translated: result.translated ?? 0, regions: (result.regions ?? []).length, native: result.native });
       return end(work);
     }
@@ -788,7 +805,7 @@ export function createPageLine({
       if (work.noQuick) { keep(work); return end(work, 'fail', 'incomplete'); }
       return end(work, 'text', paint(work));
     }
-    const value = { image: result.image ?? null, regions: result.regions ?? [], translated: result.translated ?? 0, engine: result.engine ?? null, incomplete: false, ...(result.unread ? { unread: result.unread } : {}), ...(work.reviewed ? { reviewed: true } : {}), at: now(), tries: 0, pack: packFixed(work) };
+    const value = { image: result.image ?? null, regions: result.regions ?? [], translated: result.translated ?? 0, engine: result.engine ?? null, incomplete: false, cleaner: CLEANER, ...(result.unread ? { unread: result.unread } : {}), ...(work.reviewed ? { reviewed: true } : {}), at: now(), tries: 0, pack: packFixed(work) };
     const written = writePageCache(hash, meta, value);
     const persisted = (await written.written).every((k) => typeof k === 'string');
     logPage(deps, meta, hash, work.clock, { from: result.cached ? 'friends' : 'model', cacheKey: written.cacheKey, ...log, saved: persisted });

@@ -42,6 +42,32 @@ internal object QuickSeam {
         return step(above, h - 1, below, 0) <= 7f + natural * 1.6f
     }
 
+    /**
+     * فقاعة يقطعها الحد تثبت الاتصال ولو وقع على إطار لوحة (صف أسود كامل يجعل الصفين مختلفين): وترها على آخر صف من العليا هو نفسه على أول
+     * صف من السفلى، بطرفيه ولون ورقه. [cutAbove] و[cutBelow]: كشوف تلامس الحد من كل جهة.
+     */
+    fun sameBubble(above: RgbImage, below: RgbImage, cutAbove: List<Box>, cutBelow: List<Box>): Boolean {
+        if (above.width != below.width || cutAbove.isEmpty() || cutBelow.isEmpty()) return false
+        val w = above.width; val off = maxOf(6, w / 80)
+        val up = chords(above, above.height - 1).filter { c -> cutAbove.any { it.x1 - off <= c.a && it.x2 + off >= c.z } }
+        val down = chords(below, 0).filter { c -> cutBelow.any { it.x1 - off <= c.a && it.x2 + off >= c.z } }
+        return up.any { a -> down.any { b -> Math.abs(a.a - b.a) <= off && Math.abs(a.z - b.z) <= off && (0..2).all { Math.abs(a.paper[it] - b.paper[it]) <= 16 } } }
+    }
+
+    private class Chord(val a: Int, val z: Int, val paper: IntArray)
+
+    /** قطع من صف بلون واحد، محدودة من جانبيها. حرف قطعه الحد فجوة ضيقة داخل الوتر لا طرف له. */
+    private fun chords(img: RgbImage, y: Int): List<Chord> {
+        val out = ArrayList<Chord>(); val w = img.width; var x = 0
+        while (x < w) {
+            val p = intArrayOf(img.r(x, y), img.g(x, y), img.b(x, y)); var z = x; var k = x + 1; var miss = 0
+            while (k < w && miss <= w / 12) { if (maxOf(Math.abs(img.r(k, y) - p[0]), Math.abs(img.g(k, y) - p[1]), Math.abs(img.b(k, y) - p[2])) <= 14) { z = k; miss = 0 } else miss++; k++ }
+            if (z - x >= w * 0.12f && x > 2 && z < w - 3) out.add(Chord(x, z, p))
+            x = maxOf(z, x) + 1
+        }
+        return out
+    }
+
     /** متوسط فرق صفين، كل بكسل عن أقرب جاراته الثلاث: خط مائل ينزاح بكسلًا بين صف وصف. */
     private fun step(a: RgbImage, ya: Int, b: RgbImage, yb: Int): Float {
         var sum = 0L
@@ -66,24 +92,28 @@ internal object QuickSeam {
 
     class Joined(val above: QuickPage, val below: QuickPage, val shared: List<String>)
 
+    /** ما رآه الكاشف في الشريط: فقاعاته، ونصوصه التي لا تعبر الحد. */
+    class Seen(val bubbles: List<Box>, val texts: List<Box>)
+
     /**
-     * [strip]: مناطق الشريط بإحداثياته، و[cut] موضع الحد فيه. null = لا منطقة تعبر الحد. [apart]: الصورتان تُعرضان
+     * [strip]: مناطق الشريط بإحداثياته، و[cut] موضع الحد فيه. null = لا منطقة تعبر الحد ولا نصف فارغ يُسقط. [apart]: الصورتان تُعرضان
      * منفصلتين، فالعربي كله في الجزء الأوسع، والآخر يُبيَّض بلا نص فيه.
      */
-    fun join(above: QuickPage, below: QuickPage, strip: List<QuickRegion>, cut: Int, apart: Boolean = false): Joined? {
+    fun join(above: QuickPage, below: QuickPage, strip: List<QuickRegion>, cut: Int, apart: Boolean = false, seen: Seen = Seen(emptyList(), emptyList())): Joined? {
         val crossing = strip.filter { r -> r.status == "pending" && r.box.y1 < cut - 2 && r.box.y2 > cut + 2 }
-        if (crossing.isEmpty()) return null
         val lift = above.height - cut
         val shared = ArrayList<String>()
-        var top = above.regions; var low = below.regions
+        var top = above.regions.filterNot { empty(it, above.height, "bottom", -lift, strip, cut, seen) }
+        var low = below.regions.filterNot { empty(it, below.height, "top", cut, strip, cut, seen) }
+        if (crossing.isEmpty() && top.size == above.regions.size && low.size == below.regions.size) return null
         for (c in crossing) {
             // المعرّف من موضعها في الصورتين: نفسه كلما قُرئ الحد من جديد
             val id = Regions.stableId(above.pageHash + "+" + below.pageHash, c.detected, above.width, cut * 2)
             val room = if (apart) half(c, cut) else c.area to c.style
             val up = place(c, id, room, lift, above.height)
             val down = place(c, id, room, -cut, below.height)
-            top = top.filterNot { same(it, up) } + up
-            low = low.filterNot { same(it, down) } + down
+            top = top.filterNot { same(it, up) || remnant(it, up, above.height, "bottom", strip, -lift, seen) } + up
+            low = low.filterNot { same(it, down) || remnant(it, down, below.height, "top", strip, cut, seen) } + down
             shared.add(id)
         }
         return Joined(page(above, top), page(below, low), shared)
@@ -105,6 +135,29 @@ internal object QuickSeam {
     /** نصف سابق للمنطقة نفسها: معظمه داخلها. */
     private fun same(old: QuickRegion, r: QuickRegion) = old.id == r.id || r.box.contains(old.box) >= 0.5f || old.box.contains(r.box) >= 0.8f
 
+    /**
+     * بقية الفقاعة كما قُرئت وحدها: تلامس الحد، وكلها داخل مساحة الموصولة، ولا نص مستقل لها في الشريط. سطر مقصوص يُقرأ خربشة («OVEK IN PAVOR
+     * OP») بصندوق يمتد إلى أسفل الفقاعة، فكان يبقى ويُترجم فوق الجملة كاملة.
+     */
+    private fun remnant(old: QuickRegion, r: QuickRegion, height: Int, side: String, strip: List<QuickRegion>, dy: Int, seen: Seen): Boolean {
+        if (old.id == r.id || edgeOf(old, height) != side || r.area.contains(old.box) < 0.6f) return false
+        val here = Box(old.box.x1, old.box.y1 + dy, old.box.x2, old.box.y2 + dy)
+        fun on(b: Box) = b.contains(here) >= 0.5f || here.contains(b) >= 0.5f
+        return seen.texts.none(::on) && strip.none { s -> s.status == "pending" && s.source.isNotEmpty() && s.source != r.source && on(s.box) }
+    }
+
+    /**
+     * منطقة لم تُقرأ على الحد ظنها الكاشف نصًا لأنه رأى نصف فقاعة: الشريط يرى الفقاعة كاملة، ولا كلام له في هذا النصف (كله في الصورة
+     * الأخرى)، أو ما يعبر الحد علامات وحدها. لا تُسأل عنها Luna ولا يُرسم عليها. ما قُرئ لا يُسقط هنا.
+     */
+    private fun empty(old: QuickRegion, height: Int, side: String, dy: Int, strip: List<QuickRegion>, cut: Int, seen: Seen): Boolean {
+        if (!old.needsEyes || old.source.isNotEmpty() || edgeOf(old, height) != side) return false
+        val here = Box(old.box.x1, old.box.y1 + dy, old.box.x2, old.box.y2 + dy)
+        fun on(b: Box) = b.contains(here) >= 0.3f || here.contains(b) >= 0.5f
+        if (seen.texts.any(::on) || strip.any { it.status != "skipped:no_text" && on(it.box) }) return false
+        return strip.any { on(it.box) } || seen.bubbles.any { it.y1 < cut - 2 && it.y2 > cut + 2 && it.contains(here) >= 0.5f }
+    }
+
     private fun page(p: QuickPage, regions: List<QuickRegion>) =
         QuickPage(p.pageHash, p.width, p.height, regions.sortedWith(compareBy({ it.box.y1 / 60 }, { -it.box.x1 })), p.detections, regions.sumOf { it.unclaimed })
 
@@ -120,7 +173,7 @@ internal object QuickSeam {
             id = id, detected = r.detected.moved(), label = r.label, box = r.box.cut(), holder = r.holder?.cut(), score = r.score, kind = r.kind, source = r.source, confidence = r.confidence,
             failedLines = r.failedLines, retriedLines = r.retriedLines, status = r.status, flat = r.flat, area = room.first.moved(), ellipse = r.ellipse, paper = r.paper, inkColor = r.inkColor,
             inkLight = r.inkLight, glyphHeight = r.glyphHeight, lineReads = r.lineReads.mapNotNull { l -> l.box.cut().takeIf { it.h > 0 }?.let { OcrLine(it, l.text, l.confidence) } },
-            unclaimed = r.unclaimed, note = r.note, ink = r.ink.cut(), bubble = r.bubble?.cut(), style = room.second?.shift(0, dy), shared = true, crop = r.crop, cover = r.cover, coverBox = r.coverBox?.moved(),
+            unclaimed = r.unclaimed, note = r.note, ink = r.ink.cut(), bubble = r.bubble?.cut(), style = room.second?.shift(0, dy), shared = true, crop = r.crop, cover = r.cover, coverBox = r.coverBox?.moved(), coverRim = r.coverRim,
         )
     }
 }

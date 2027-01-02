@@ -71,6 +71,12 @@ export const RELEASE = Object.freeze({
 
   releases: Object.freeze([
     {
+      version: '0.4.2', date: '2027-01-02',
+      items: [
+        { kind: 'improve', platforms: ['apk'], icon: 'translate', title: 'تبييض أدق', text: 'يذهب حبر الكلام وحده، ويبقى ورق اللافتات والتنقيط والرسم تحته. وما ترجمته من قبل يُبيَّض من جديد حين تفتحه، بلا صرف' },
+      ],
+    },
+    {
       version: '0.4.1', date: '2027-01-01',
       items: [
         { kind: 'fix', platforms: ['shared'], icon: 'image', title: 'البنرات بلا وميض', text: 'تقلب وترجع بسرعة فلا تظهر صورة عمل آخر لحظة، في الرئيسيات واكتشف' },

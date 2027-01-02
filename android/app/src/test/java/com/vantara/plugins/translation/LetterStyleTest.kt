@@ -147,4 +147,14 @@ class LetterStyleTest {
         val s = PageLettering.styles(p.img, listOf(item(p, "a", "WORDS ONE", a), item(p, "b", "WORDS TWO", b), item(p, "c", "STOP!", c)))
         assertEquals(s["a"]!!.size, s["b"]!!.size, 0f); assertTrue(s["c"]!!.size > s["a"]!!.size * 1.4f); assertEquals("shout", s["c"]!!.role); assertEquals("speech", s["a"]!!.role)
     }
+
+    // صفحة المالك (1 يناير 2027): مؤثر بعرض نصف الصفحة قُرئ حرفين فصار «متن الصفحة» 468 بكسل، فصغر كلام فقاعتها إلى 9
+    @Test fun `a huge sound effect read as a word does not set the size of the page's speech`() {
+        val p = Page(870, 1400, 0xffffff); val fx = p.letters(20, 40, 2, 560, 110, 0); val a = p.letters(300, 900, 9, 30, 6, 0)
+        val s = PageLettering.styles(p.img, listOf(item(p, "fx", "CRACK", fx), item(p, "a", "IS THIS SORCERY?!", a)))
+        assertTrue("${s["a"]!!.size}", s["a"]!!.size < 870 * 0.09f)
+        assertTrue("the effect keeps its own size", s["fx"]!!.size > s["a"]!!.size)
+        val alone = Page(870, 1400, 0xffffff); val only = alone.letters(20, 40, 2, 560, 110, 0)
+        assertTrue(PageLettering.styles(alone.img, listOf(item(alone, "fx", "CRACK", only)))["fx"]!!.size > 0)
+    }
 }

@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -42,6 +45,70 @@ class QuickPageDeviceTest {
     }
 
     @Test fun realPageIsReadWithoutHeavyModelsAndNoEnglishRemains() = readsThenErases(fixture("source-real-magician.jpg"), listOf("MAGICIAN", "TRUTH"), "quick-magician.png")
+
+    /** صفحة يُعرف أصلها تحت الكلام: لوحة بتنقيط شاشي فوقها كلام بحدّ أبيض، وفقاعتان ملتصقتان. [words]: يُكتب الكلام أم يبقى الأصل. */
+    private fun drawn(words: Boolean): Bitmap = Bitmap.createBitmap(900, 1300, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); c.drawColor(Color.WHITE)
+        p.color = Color.rgb(120, 120, 120); for (y in 40 until 640 step 8) for (x in 40 until 860 step 8) c.drawCircle(x + 3f, y + 3f, 2f, p)
+        p.color = Color.BLACK; p.style = Paint.Style.STROKE; p.strokeWidth = 5f; c.drawRect(40f, 40f, 860f, 640f, p); c.drawRect(40f, 690f, 860f, 1240f, p)
+        val one = RectF(90f, 760f, 500f, 1120f); val two = RectF(430f, 800f, 820f, 1180f); c.drawOval(one, p); c.drawOval(two, p)
+        p.style = Paint.Style.FILL; p.color = Color.WHITE; for (o in listOf(one, two)) c.drawOval(RectF(o).apply { inset(2f, 2f) }, p)
+        if (!words) return@also
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD); p.textAlign = Paint.Align.CENTER
+        fun say(lines: List<String>, x: Float, y: Float, size: Float, rim: Float) { p.textSize = size; lines.forEachIndexed { i, t -> val at = y + i * size * 1.28f
+            if (rim > 0) { p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.strokeWidth = rim * 2; p.color = Color.WHITE; c.drawText(t, x, at, p) }
+            p.style = Paint.Style.FILL; p.color = Color.BLACK; c.drawText(t, x, at, p) } }
+        say(listOf("WE HAVE TO LEAVE", "BEFORE THE SUN", "RISES TOMORROW"), 450f, 300f, 48f, 7f)
+        say(listOf("DID YOU HIT", "YOUR HEAD", "JUST NOW?"), 285f, 905f, 35f, 0f); say(listOf("OF COURSE", "I DID NOT!"), 635f, 975f, 35f, 0f)
+    }
+
+    /**
+     * التبييض يزيل الكلام وحده: تحته يعود ما رُسم، نقطة نقطة، والفقاعتان الملتصقتان تُمسحان معًا. كان التنقيط يصير بقعة، ومسح فقاعة يأخذ كلام جارتها
+     * فترجع الاثنتان بالإنجليزية.
+     */
+    @Test fun wordsGoAndTheArtUnderThemComesBack() {
+        val file = File(context.cacheDir, "drawn.png"); val page = drawn(true); file.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }; val clean = drawn(false)
+        val store = ModelStore(context); store.requireInstalled()
+        val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
+        try {
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" }
+            assertTrue("three texts expected: ${wanted.map { it.source }}", wanted.size >= 3)
+            val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }; val perf = Perf()
+            val done = render.finish(file, read, wanted.associate { it.id to "علينا الرحيل" }, dir, perf, emptySet(), Lettering(), cleanOnly = true)
+            assertEquals("${done.failed}", wanted.size, done.translated)
+            val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; File(dir, "drawn-clean.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            fun far(a: Int, b: Int) = maxOf(Math.abs(Color.red(a) - Color.red(b)), Math.abs(Color.green(a) - Color.green(b)), Math.abs(Color.blue(a) - Color.blue(b)))
+            var words = 0; var wrong = 0; var hurt = 0
+            for (y in 0 until page.height) for (x in 0 until page.width) { val t = clean.getPixel(x, y); val word = far(page.getPixel(x, y), t) > 12; val off = far(out.getPixel(x, y), t) > 48
+                if (word) { words++; if (off) wrong++ } else if (off) hurt++ }
+            assertTrue("$wrong of $words pixels under the words are not the art", wrong < words * 0.04); assertTrue("$hurt pixels of art beside the words changed", hurt < words * 0.02)
+            out.recycle()
+        } finally { probe.unload(); render.unload(); page.recycle(); clean.recycle() }
+    }
+
+    /**
+     * عينا أرنب حسبهما الجهاز كلامًا، وجاء لهما عربي، فمُسحتا. هنا وجه حقيقي من صفحة حقيقية يُقدَّم على أنه كلام لم يُقرأ: كاشف الحروف على الجهاز لا
+     * يرى فيه حرفًا، فيبقى بكسلًا بكسلًا، وجملة الصفحة تُترجم.
+     */
+    @Test fun aFaceTakenForWordsIsNeverErased() {
+        val file = fixture("source-real-magician.jpg"); val page = BitmapFactory.decodeFile(file.absolutePath)!!
+        val store = ModelStore(context); store.requireInstalled(); val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
+        try {
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val said = read.regions.filter { it.source.uppercase().contains("MAGICIAN") }
+            assertEquals("the sentence is read: ${read.regions.map { it.source }}", 1, said.size)
+            val at = Box(768, 810, 937, 947); val ink = ByteMask(at.w, at.h); for (y in 0 until at.h) for (x in 0 until at.w) if (Color.red(page.getPixel(at.x1 + x, at.y1 + y)) < 120) ink[x, y] = 1
+            val face = QuickRegion("rface", at, "text_bubble", at, null, .52f, "speech", "", 0f, 0, 3, "pending", false, at, false, intArrayOf(254, 246, 247), intArrayOf(30, 30, 30), false, 50, emptyList(), 0, "share",
+                MaskBlob.of(ink, at.x1, at.y1), null, null, crop = RgbImage(8, 8, ByteArray(192)))
+            val both = QuickPage(read.pageHash, read.width, read.height, said + face, read.detections, read.coverageUnknown)
+            val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
+            val done = render.finish(file, both, listOf(said[0].id, "rface").associateWith { "وحده ساحرنا يعرف الحقيقة." }, dir, Perf(), emptySet(), Lettering())
+            assertEquals("skipped:not_text", done.failed["rface"]); assertEquals("${done.failed}", 1, done.translated)
+            val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; var changed = 0
+            for (y in at.y1 until at.y2) for (x in at.x1 until at.x2) if (Math.abs(Color.red(out.getPixel(x, y)) - Color.red(page.getPixel(x, y))) > 24) changed++
+            File(dir, "face-kept.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }; out.recycle()
+            assertTrue("$changed pixels of the face changed", changed < at.w * at.h / 100)
+        } finally { probe.unload(); render.unload(); page.recycle() }
+    }
 
     /** شريط أطول من 4096: كان يُصغَّر حتى لا يُقرأ. هنا يُقرأ ويُحفظ بمقاسه. */
     @Test fun tallStripKeepsItsTextAndItsSize() {

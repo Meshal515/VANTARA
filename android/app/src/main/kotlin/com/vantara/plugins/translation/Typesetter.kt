@@ -365,7 +365,9 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         private val SMALL_VOICE = setOf("whisper", "system", "title")
         /** فراغ الأمان حول المساحة (من هامش القياس نفسه): حرف أو حركة قد تدخله، ولا تتجاوزه إلى إطار الفقاعة. */
         private const val EASE_IN = 0.10
-        private val STEPS = doubleArrayOf(1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46, 0.40, 0.34, 0.28, 0.0)
+        private val STEPS: DoubleArray = (listOf(1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46, 0.40, 0.34, 0.28) +
+            // كما في lettering.js: لا قفزة من آخر درجة إلى أصغر حجم
+            generateSequence(0.28 * 0.94) { it * 0.94 }.takeWhile { it > 0.01 } + 0.0).toDoubleArray()
         private val RIGID = setOf("system", "title", "whisper", "scream", "broken")
         /** نبرات يمد فيها الناس أصواتهم. */
         private val DRAWN = setOf("angry", "rage", "vow", "shout", "epic", "lord", "playful")

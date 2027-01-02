@@ -22,7 +22,7 @@ internal object RenderSafety {
   do {
    var changed=false
    for(r in regions) if(r.status=="translated") {
-    val conflict=regions.any {other->other!==r && other.status!="translated" && overlaps(r,retainedBounds.getOrPut(other) {
+    val conflict=regions.any {other->other!==r && other.status!="translated" && overlaps(r,other,retainedBounds.getOrPut(other) {
      val bounds=other.glyph.bounds()
      if(bounds==null) other.box else other.box.union(Box(bounds[0],bounds[1],bounds[2],bounds[3]))
     })}
@@ -30,13 +30,21 @@ internal object RenderSafety {
    }
   } while(changed)
  }
- private fun overlaps(r:Region,box:Box):Boolean {
+ /**
+  * يتلف [r] ما بقي على أصله؟ يُحكم بحبره لا بمربعه: رسمة ظنها الكاشف نصًا ومربعها يلامس فقاعة كانت تُبقي الفقاعة وجاراتها بالإنجليزية.
+  * ما لا حبر معلوم له يُحمى مربعه كله.
+  */
+ private fun overlaps(r:Region,other:Region,box:Box):Boolean {
+  val ink=other.glyph;val known=ink.any()
+  fun held(x:Int,y:Int)=!known || ink[x,y].toInt()!=0
   r.eraseMask?.let {m->
-   for(y in maxOf(0,box.y1) until minOf(m.height,box.y2)) for(x in maxOf(0,box.x1) until minOf(m.width,box.x2)) if(m[x,y].toInt()!=0) return true
+   for(y in maxOf(0,box.y1) until minOf(m.height,box.y2)) for(x in maxOf(0,box.x1) until minOf(m.width,box.x2)) if(m[x,y].toInt()!=0 && held(x,y)) return true
   }
   r.layout?.let {l->
    val pad=(l.size/2).toInt();val b=l.bounds
-   if(b.x1-pad<box.x2 && b.x2+pad>box.x1 && b.y1-pad<box.y2 && b.y2+pad>box.y1) return true
+   if(b.x1-pad>=box.x2 || b.x2+pad<=box.x1 || b.y1-pad>=box.y2 || b.y2+pad<=box.y1) return false
+   if(!known) return true
+   for(y in maxOf(0,box.y1,b.y1-pad) until minOf(ink.height,box.y2,b.y2+pad)) for(x in maxOf(0,box.x1,b.x1-pad) until minOf(ink.width,box.x2,b.x2+pad)) if(ink[x,y].toInt()!=0) return true
   }
   return false
  }

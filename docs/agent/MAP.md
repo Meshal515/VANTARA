@@ -197,7 +197,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `UserExtensions.kt` ~700L — exports: RepoIndex, NativeSourcePolicy, UserRepo, UserSource, UserVersion, UserExtension, UserExtensionState, UserExtensionStore +2
 
 ## android/app/src/main/kotlin/com/vantara/plugins/translation/
-- `Cleaner.kt` ~450L — exports: Cleaner
+- `Cleaner.kt` ~550L — exports: Cleaner
 - `CtdDynamicModel.kt` ~80L — exports: CtdDynamicModel
 - `CtdSegMapper.kt` ~50L — exports: CtdSegMapper
 - `Detector.kt` ~150L — exports: Box, Detection, Detector
@@ -213,6 +213,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `InpaintPolicy.kt` ~10L — exports: InpaintPolicy
 - `Inpainter.kt` ~80L — exports: Inpainter
 - `Layout.kt` ~30L — exports: TextLayout, ArabicLayout
+- `LetterMask.kt` ~200L — exports: LetterMask
 - `LetterStyleProbe.kt` ~250L — exports: LetterInk, LetterStyleProbe
 - `Masks.kt` ~350L — exports: ByteMask, PackedMask
 - `MissingTextSweep.kt` ~50L — exports: MissingTextSweep
@@ -225,19 +226,20 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `Perf.kt` ~30L — exports: Perf
 - `Pipeline.kt` ~500L — exports: Pipeline, NoPixels, BitmapPixels, RegionPixels
 - `PriorityGate.kt` ~200L — exports: PriorityGate
-- `QuickEyes.kt` ~250L — exports: QuickEyes
-- `QuickInk.kt` ~550L — exports: QuickInk, Veil
+- `QuickEyes.kt` ~300L — exports: QuickEyes
+- `QuickInk.kt` ~700L — exports: QuickInk, Veil
 - `QuickPage.kt` ~150L — exports: MaskBlob, QuickRegion, QuickPage, PagePixels
 - `QuickReader.kt` ~450L — exports: QuickReader
-- `QuickRegions.kt` ~80L — exports: QuickRegions
-- `QuickSeam.kt` ~150L — exports: QuickSeam
+- `QuickRegions.kt` ~100L — exports: QuickRegions
+- `QuickSeam.kt` ~200L — exports: QuickSeam
 - `Regions.kt` ~150L — exports: Bubble, Region, Regions
-- `RenderSafety.kt` ~40L — exports: RenderSafety
+- `RenderSafety.kt` ~50L — exports: RenderSafety
 - `ResidualLatin.kt` ~60L — exports: ResidualLatin
 - `RoiAtlas.kt` ~200L — exports: RoiAtlas
 - `RoiMaskComposer.kt` ~80L — exports: RoiMaskComposer
 - `RoiProbabilities.kt` ~20L — exports: RoiProbabilities
 - `SmoothFill.kt` ~300L — exports: SmoothFill
+- `TextureFill.kt` ~100L — exports: TextureFill
 - `TranslationJobService.kt` ~150L — exports: TranslationJobService
 - `TranslationPlugin.kt` ~550L — exports: TranslationPlugin
 - `Typesetter.kt` ~450L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
@@ -642,7 +644,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `translate-perf.js` ~400L — سجل أداء الترجمة على الجوال نفسه: لكل صفحة زمن كل مرحلة من دخولها الطابور — exports: PERF_LIMIT, readPerf, recordPerf, clearPerf, stopwatch, summarize, readerStall, quickText +4 — tests: reader-v3.test.js, translate-perf.test.js
 - `translate-review.js` ~100L — ما بقي أجنبيًا في صفحة اكتمل نصها، ولماذا. القاعدة الأولى: ليس كل شيء يُترجم. ما قالت Luna إنه مؤثر أو لافت… — exports: stillForeign, leftovers, LEFT_LIMIT, WHY, readLeft, recordLeft, clearLeft, leftReport +1 — tests: translate-review.test.js
 - `translate-settings.js` ~100L — إعدادات الترجمة — على هذا الجهاز. — exports: translationLocked, setTranslationLocked, readTranslateSettings, normalize, writeTranslateSettings, onTranslateSettings, translateEnabled, translateMode +6 — tests: capabilities.test.js, lettering.test.js, reader-translate.test.js, scope.test.js +1
-- `translate.js` ~350L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, showable, pageCacheKey, otherPages, pageIdentity +27 — tests: lettering.test.js, luna-device.test.js, reader-translate.test.js, translate-faces.test.js +4
+- `translate.js` ~400L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, CLEANER, wantsRedraw, showable, pageCacheKey +30 — tests: lettering.test.js, luna-device.test.js, reader-translate.test.js, translate-faces.test.js +4
 - `translation-native.js` ~300L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +21 — tests: translation-native.test.js
 - `translation-repair-admission.js` ~40L — exports: canAcceptTranslationRepair — tests: translation-repair-admission.test.js
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js

@@ -43,4 +43,11 @@ class RenderSafetyTest {
   RenderSafety.protectRetained(listOf(a,b),Perf());assertEquals("skipped:overlap",a.status)
  }
 
+ // رسمة 27×45 ظنها الكاشف نصًا، ومربعها يلامس فقاعة: كانت تُبقي ثلاث جمل حولها بالإنجليزية
+ @Test fun `a drawing mistaken for text does not hold its neighbours back`() {
+  val a=region("a",Box(10,10,30,30)).also {it.status="translated";it.eraseMask=ByteMask(100,100).also {m->m.fillRect(8,8,34,32)}}
+  val b=region("b",Box(30,10,50,40)).also {it.status="skipped:no_fit";it.glyph.fill(0);it.glyph.fillRect(40,12,44,36)}
+  RenderSafety.protectRetained(listOf(a,b),Perf());assertEquals("translated",a.status)
+  a.eraseMask!!.fillRect(8,8,42,32);RenderSafety.protectRetained(listOf(a,b),Perf());assertEquals("its real ink is still guarded","skipped:overlap",a.status)
+ }
 }

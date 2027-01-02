@@ -121,4 +121,36 @@ class QuickEyesTest {
         assertTrue(far(QuickEyes.print(ink(4, 5)), QuickEyes.print(ink(7, 90))) <= 6)
         assertTrue(far(QuickEyes.print(ink(4, 5)), QuickEyes.print(ByteMask(400, 200).apply { fillRect(5, 60, 90, 70); fillRect(40, 10, 50, 70) })) > 30)
     }
+
+    private class Art(val w: Int, val h: Int) {
+        val data = ByteArray(w * h * 3); fun put(x: Int, y: Int, c: Int) { if (x in 0 until w && y in 0 until h) for (k in 0..2) data[(y * w + x) * 3 + k] = (c shr (16 - 8 * k)).toByte() }
+        fun fill(inside: (Int, Int) -> Boolean, c: Int) { for (y in 0 until h) for (x in 0 until w) if (inside(x, y)) put(x, y, c) }
+        val img get() = RgbImage(w, h, data)
+    }
+    /** رسم داكن تقطعه فقاعة بيضاء عند آخر الصورة (أو أولها). [jag]: أسنان حدّها. */
+    private fun half(top: Boolean, jag: Int = 0) = Art(600, 400).apply {
+        fill({ x, y -> (x / 9 + y / 7) % 2 == 0 }, 0x304860)
+        fill({ x, y -> val dx = (x - 300) / 200.0; val dy = (if (top) y + 30 else 430 - y) / 150.0; dx * dx + dy * dy < 1 - (if (jag > 0) (x / jag % 2) * 0.35 else 0.0) }, 0xffffff)
+    }
+
+    // صفحات المالك: قُصّت الفقاعة وكلامها كله في الصورة الأخرى، فكان نصفها الفارغ يُرسل إلى Luna فتكتب له جملة جارتها
+    @Test fun `half a bubble with no ink inside is not text`() {
+        val low = Box(110, 285, 490, 400); val high = Box(110, 0, 490, 115)
+        assertTrue(QuickEyes.hollow(half(false).img, low, false)); assertTrue(QuickEyes.hollow(half(true).img, high, true))
+        assertTrue("a spiky shout", QuickEyes.hollow(half(false, 24).img, Box(100, 250, 500, 400), false))
+    }
+    @Test fun `half a bubble holding any letter stays text`() {
+        val a = half(false); a.fill({ x, y -> y in 350 until 380 && x in 240 until 360 && x / 8 % 3 == 0 }, 0x101010)
+        assertFalse("a line inside", QuickEyes.hollow(a.img, Box(110, 285, 490, 400), false))
+        val cut = half(false); cut.fill({ x, y -> y >= 385 && x in 240 until 360 && x / 8 % 3 == 0 }, 0x101010)
+        assertFalse("letter tops on the very edge", QuickEyes.hollow(cut.img, Box(110, 285, 490, 400), false))
+        val low = half(true); low.fill({ x, y -> y < 12 && x in 240 until 360 && x / 8 % 3 == 0 }, 0x101010)
+        assertFalse("letter feet on the very edge", QuickEyes.hollow(low.img, Box(110, 0, 490, 115), true))
+    }
+    @Test fun `a page margin and a drawn effect are not half a bubble`() {
+        val page = Art(600, 400).apply { fill({ _, _ -> true }, 0xffffff) }
+        assertFalse(QuickEyes.hollow(page.img, Box(110, 300, 490, 400), false))
+        val fx = Art(600, 400).apply { fill({ x, y -> (x / 9 + y / 7) % 2 == 0 }, 0x304860); fill({ x, y -> y > 250 && (x in 150 until 200 || x in 300 until 350 || x in 430 until 470) }, 0xffffff) }
+        assertFalse(QuickEyes.hollow(fx.img, Box(150, 250, 470, 400), false))
+    }
 }

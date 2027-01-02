@@ -584,6 +584,21 @@ describe('any language: what the device cannot read, Luna reads', () => {
     expect(JSON.stringify(db.prepare('SELECT * FROM translation_pages').all())).not.toContain(SHEET.data);
   });
 
+  // لقطة المالك (1 يناير 2027): فقاعة فارغة، وكلامها صغير رمادي على رأس المؤثر الكوري تحتها. المقصوصة رأس حرف لا يُقرأ، فكتب
+  // النموذج لها كلام الفقاعة التي فوقها
+  it("a crop answered with its neighbour's words is not a bubble: nothing is drawn on the effect, and the neighbour keeps its Arabic", async () => {
+    const { env } = setup();
+    const mixed = page(0, ["BECAUSE WE'RE THE GREEN FANG CORPS...", 'RUN!'], { sheet: SHEET });
+    mixed.regions.push(...([crop('tip', 1, 400), crop('cry', 2, 600)] as unknown as typeof mixed.regions));
+    const events = await run(env, [mixed], eyes(reader(), { 1: "Because we're the Green Fang Corps…", 2: 'RUN!' }));
+    const got = Object.fromEntries(pagesOf(events)[0]!.body!.regions!.map((r) => [r.id, r.arabic]));
+    expect(got.tip).toBeNull();
+    expect(got.r0).toMatch(/Green Fang/i);
+    expect(regionsOf(events).some((e) => e.id === 'tip' && e.arabic)).toBe(false);
+    // صيحة قصيرة تتكرر في الصفحة كلام حقيقي
+    expect(got.cry).toBe('عربي 4');
+  });
+
   it('another device that names the crop differently finds it by its place; the same words elsewhere on the page do not', async () => {
     const { env } = setup();
     const gpt = reader();
