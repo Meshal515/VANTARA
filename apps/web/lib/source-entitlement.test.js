@@ -126,11 +126,18 @@ describe('حالات القبول (BUNDLED_SOURCE_SEPARATION.md)', () => {
     expect(choicesOf('{bad json').added.size).toBe(0);
   });
 
-  it('وضع «اقرأ بلا حساب» يبقى كما كان قبل الفصل (المدمجة ظاهرة)، وإزالته المحلية تُحترم', () => {
-    const d = decide({ standalone: true });
-    expect(d.state).toBe('unknown');
-    expect(builtins.every((s) => visible(s, d))).toBe(true);
-    expect(visible({ id: DILAR }, decide({ standalone: true, settings: settingsWith(choicePatch(DILAR, false)) }))).toBe(false);
+  // تغيّر عن قصد (المالك، 2 يناير 2027: «لقيت مصادر جاهزة… مصيبة»): كان «بلا خادم» يُعامل كمستخدم قديم، وكل جهاز جديد يبدأ بلا خادم
+  it('بلا خادم، بحساب محلي جديد أو بلا حساب: صفر مصادر، وما يضيفه يظهر', () => {
+    for (const account of [null, { created_at: Date.UTC(2027, 0, 2) }]) {
+      const d = decide({ standalone: true, account });
+      expect(d.state).toBe('clean');
+      expect(builtins.some((s) => visible(s, d))).toBe(false);
+      expect(visible({ id: DILAR }, decide({ standalone: true, account, settings: settingsWith(choicePatch(DILAR, true)) }))).toBe(true);
+    }
+  });
+  it('حساب محلي أقدم من الفصل: له ما يستعمله وحده', () => {
+    const d = decide({ standalone: true, account: { created_at: Date.UTC(2026, 9, 1) }, used: [DILAR] });
+    expect([d.state, ...builtins.filter((s) => visible(s, d)).map((s) => s.id)]).toEqual(['legacy', DILAR]);
   });
 
   it('فوج الحساب بحدّ الفصل', () => {

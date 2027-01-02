@@ -87,6 +87,8 @@ export function renderSourceMode({
   onVerify = null,
   trackRequests = false,
   pulse = null,
+  /** مانجا: `(items, late) ⇒ items` بلا ما عُرف أنه وسخ؛ `late` ما عُرف بعد الرسم (works.js: cleanListing). */
+  clean = null,
 }) {
   const root = node("div", "addon-hub addon-source"),
     tabs = node("div", "addon-catalog-tabs"),
@@ -336,7 +338,7 @@ export function renderSourceMode({
     const at = choices.findIndex(([tab]) => tab === state.tab);
     for (const [tab] of choices.slice(at + 1, at + 3)) void tabFetch(tab, 1).catch(() => {});
   };
-  const seen = new Set();
+  const seen = new Set(), cards = new Map();
   const workKey = (work) => {
     const id = work.id ?? work.url;
     return id == null ? null : JSON.stringify([work.type ?? addon.contentTypes?.[0] ?? null, id]);
@@ -435,7 +437,11 @@ export function renderSourceMode({
       const sent = out.mangas ?? out.items ?? (Array.isArray(out) ? out : []);
       // صفحة المصدر أو الكتالوج نفسه: ما في سجل العري لا يظهر فيها أيضًا
       // والمانجا: ما يصنّفه الموقع نفسه إباحيًا لا يظهر من أي مصدر (22 نوفمبر)، وبقية المصدر الآمن كما هي (المالك، 2 يناير 2027: «عادي آمن»)
-      const items = kind === "manga" ? sent.filter((w) => !adultManga(w)) : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      let items = kind === "manga" ? sent.filter((w) => !adultManga(w)) : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      if (kind === "manga" && clean) {
+        items = await clean(items, (gone) => { for (const w of gone) cards.get(w)?.remove(); });
+        if (run !== generation || activeController.signal.aborted) return;
+      }
       if (trackRequests && didFetch && addon.key) pulse?.record?.(addon.key, sent.length ? "ok" : "empty", {
         ms: performance.now() - started, items: sent.length, version: addon.version ?? null,
       });
@@ -464,6 +470,7 @@ export function renderSourceMode({
           title = node("b", "up-title", work.title ?? work.name ?? "عمل");
         card.type = "button";
         title.dir = "auto";
+        cards.set(work, card);
         // الفتح قد يطول (تفاصيل وحلقات من الإضافة): البطاقة تُظهر أنها تعمل، ولا تُفتح مرتين
         card.onclick = async () => {
           if (card.dataset.opening) return;

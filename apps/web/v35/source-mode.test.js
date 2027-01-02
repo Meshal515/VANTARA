@@ -80,6 +80,24 @@ it("the source's own page hides what the site itself tags as explicit, and keeps
   view.close();
 });
 
+it("the source's own page waits for what is known about its works, and drops what is learnt later", async () => {
+  globalThis.document = parseHTML("<html><body></body></html>").document;
+  let late;
+  const works = ["Clean Work", "Known Dirty", "Learnt Later"].map((title, i) => ({ url: `${i}`, title }));
+  const view = renderSourceMode({
+    addon: { name: "Source", capabilities: ["home"], contentTypes: ["manga"] },
+    adapter: { home: async () => ({ items: works }) },
+    clean: async (items, gone) => { late = gone; await new Promise((r) => setTimeout(r, 20)); return items.filter((w) => w.title !== "Known Dirty"); },
+  });
+  await new Promise((r) => setTimeout(r, 5));
+  expect(view.textContent).not.toContain("Known Dirty"); // لا يُرسم ثم يُسحب
+  await new Promise((r) => setTimeout(r, 40));
+  expect([...view.querySelectorAll(".up-title")].map((n) => n.textContent)).toEqual(["Clean Work", "Learnt Later"]);
+  late([works[2]]);
+  expect([...view.querySelectorAll(".up-title")].map((n) => n.textContent)).toEqual(["Clean Work"]);
+  view.close();
+});
+
 it("distinguishes a missing source cover from a failed download", async () => {
   globalThis.document = parseHTML("<html><body></body></html>").document;
   const view = renderSourceMode({

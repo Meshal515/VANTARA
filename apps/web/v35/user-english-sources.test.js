@@ -17,7 +17,7 @@ const VERDICTS = { Vagabond: 'clean', 'Secret Taste.Zip': 'adult' };
 
 import engine from '../lib/extension-engine.js';
 import { _resetVerdicts } from '../lib/manga-verdict.js';
-import { browse, resetSources } from './works.js';
+import { browse, cleanListing, resetSources } from './works.js';
 
 const EN = 'eu.kanade.tachiyomi.extension.en.mangasee@en';
 const AR = 'eu.kanade.tachiyomi.extension.ar.teamx';
@@ -95,5 +95,19 @@ describe('user-installed non-Arabic extensions', () => {
     expect(rows[1].langLabel).toBeUndefined();
     expect(foreignLangName('x.extension.pt-br.y@pt-br')).toBe('برازيلي');
     expect(foreignLangName(AR)).toBeNull();
+  });
+
+  it('a safe source page hides what AniList knows is dirty, keeps what nobody knows, and never waits for a silent AniList', async () => {
+    vi.mocked(engine.sources).mockResolvedValue([{ id: AR, label: 'Team X', lang: 'ar' }, { id: EN, label: 'MangaSee', lang: 'en', filler: true, user: true, warning: 'SAFE' }]);
+    const items = ['Vagabond', 'Secret Taste.Zip', 'Unheard Of Work'].map((title, i) => ({ title, url: `/${i}` }));
+    expect((await cleanListing(EN, items)).map((w) => w.title)).toEqual(['Vagabond', 'Unheard Of Work']);
+    _resetVerdicts();
+    let answer; const late = vi.fn(), again = items.map((w) => ({ ...w, title: `${w.title} II` }));
+    const shown = await cleanListing(EN, again, late, { waitMs: 10, fetchMatches: () => new Promise((r) => { answer = r; }) });
+    expect(shown).toHaveLength(3);
+    answer(new Map([['Secret Taste.Zip II', { verdict: 'adult' }], ['Vagabond II', { verdict: 'clean' }]]));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith([again[1]]));
+    // والعربي الآمن لا يُسأل عنه أحد
+    expect(await cleanListing(AR, [{ title: 'أي عمل', url: '/x' }], late, { fetchMatches: () => { throw new Error('asked'); } })).toHaveLength(1);
   });
 });

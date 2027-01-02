@@ -927,7 +927,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `work-menu.js` ~60L — قائمة ⋮ في صفحة العمل: ترتيب واحد وأسماء واحدة للأقسام الثلاثة (قرار المالك، 9 نوفمبر). — exports: workKind, libraryLabel, previousLabel, markLabel, workMenuEntries, workOptionEntries — tests: sure.test.js, work-menu.test.js
 - `work-polish.css` ~300L — ═════════════ صقل أنماط صفحة العمل (30 ديسمبر 2026) ═════════════
 - `work-ref.js` ~90L — هوية العمل الواحدة: مرجعه، واسمه المعروض، ونسخه في المصادر. — exports: isInternalRef, refForTitle, titleFromRef, displayTitle, compactEditions, serverEditions, mergeEditions, describesMore — tests: work-local-editions.test.js
-- `works.js` ~2.5kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +62 — tests: batch8-engineering-loop.test.js, catalogue-open.test.js, field-fixes-20261207.test.js, filler-search.test.js +26
+- `works.js` ~2.5kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +63 — tests: batch8-engineering-loop.test.js, catalogue-open.test.js, field-fixes-20261207.test.js, filler-search.test.js +26
 
 ## apps/web/v35/anime/
 - `bits.js` ~70L — (section of anime.js createAnime) — exports: progress, rail, seasonNumber, swapWhenReady, tint — tests: anime-bits.test.js

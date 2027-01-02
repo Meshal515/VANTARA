@@ -102,12 +102,13 @@ export function choicesOf(settings) {
 
 /**
  * القرار الكامل: `{ state: 'legacy' | 'clean' | 'unknown', added, removed }`.
- * `standalone`: بلا خادم مزامنة ولا حساب (وضع «اقرأ بلا حساب»): لا حساب يثبت أنه جديد، فيبقى كما كان
- * قبل الفصل (المدمجة ظاهرة)، واختياراته محلية.
+ * `standalone`: بلا خادم (الترحيب، والحساب المحلي). كان يُعامل كالقديم، والتطبيق صار يأتي بلا خادم (5 ديسمبر 2026)، فكل جهاز جديد ثُبّتت فيه 19
+ * إضافة وحدها من أول فتح (بلاغ المالك، 2 يناير 2027: «لقيت مصادر جاهزة… مصيبة»). الآن يبدأ بصفر، إلا حسابًا محليًا أقدم من الفصل: له ما يستعمله.
+ * ما ثُبّت على جهاز من قبل يبقى: صار إضافة صاحبه (`user`)، ولا يمر من هنا.
  */
 export function decide({ account = null, settings = null, standalone = false, used = null } = {}) {
   const { added, removed } = choicesOf(settings);
-  const state = standalone ? 'unknown' : cohortOf(account) ?? 'unknown';
+  const state = cohortOf(account) ?? (standalone ? 'clean' : 'unknown');
   return { state, added, removed, standalone: Boolean(standalone), used: used ? new Set(used) : null };
 }
 

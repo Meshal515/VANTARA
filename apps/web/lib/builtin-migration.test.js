@@ -44,10 +44,14 @@ it('new account: only what it added, and never the repository', async () => {
   expect(plugin.migrateBuiltins).toHaveBeenLastCalledWith({ pkgs: [DILAR], keepRepository: false });
 });
 
-it('no account (read without an account) is treated like an old one', async () => {
-  await load({ standalone: true });
-  await vi.waitFor(() => expect(plugin.migrateBuiltins).toHaveBeenCalled());
-  expect(plugin.migrateBuiltins).toHaveBeenLastCalledWith({ pkgs: [AZORA, DILAR].sort(), keepRepository: true });
+// تغيّر عن قصد (المالك، 2 يناير 2027): كان أول فتح بلا خادم يثبّت كل المدمج سابقًا ومستودعه
+it('a fresh device with no server installs nothing by itself, before or after a local account is made', async () => {
+  for (const createdAt of [null, NEW]) {
+    await load({ standalone: true, createdAt });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(plugin.migrateBuiltins).not.toHaveBeenCalled();
+    expect(plugin.addRepo ?? vi.fn()).not.toHaveBeenCalled();
+  }
 });
 
 it('an account whose row has not arrived yet is not migrated (sync delay hides nothing)', async () => {

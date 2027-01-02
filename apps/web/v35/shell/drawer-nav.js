@@ -9,7 +9,7 @@ import { resolveSourceIdentity, withOfficialIdentity } from '../source-identity.
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { sourceWorkModel } from '../../addons/work-view.js';
 import { glyph } from '../icons.js';
-import { mangaSourceTier, resetSources } from '../works.js';
+import { cleanListing, mangaSourceTier, resetSources } from '../works.js';
 import engine from '../../lib/extension-engine.js';
 import { repositories as animeRepositories, withPhaseDeadline } from '../../lib/anime-engine.js';
 import { adultManga } from '../../lib/adult-filter.js';
@@ -420,7 +420,7 @@ export function createDrawerNav(ctx) {
     };
     // صفحة المصدر واحدة (source-mode.js): بحث وأعمال المصدر، والرجوع إلى الإضافات من شريط الصفحة
     ctx.sourceView?.close?.();
-    ctx.sourceView = renderSourceMode({ addon, adapter, pulse: addons.pulse, state: sourceState ?? {}, onBack: openAddons, onOpenWork: (item) => openSelectedWork(item), onVerify: verify, trackRequests: Boolean(nativeAdapter) });
+    ctx.sourceView = renderSourceMode({ addon, adapter, clean: addon.sourceId ? (items, late) => cleanListing(addon.sourceId, items, late) : null, pulse: addons.pulse, state: sourceState ?? {}, onBack: openAddons, onOpenWork: (item) => openSelectedWork(item), onVerify: verify, trackRequests: Boolean(nativeAdapter) });
     ctx.q('utilityBody').replaceChildren(ctx.sourceView);
     }catch(error){if(active() && error?.name!=='AbortError')addonSourceError(error,()=>openAddonSource(addon,sourceState,{adapter:nativeAdapter}));}
     finally{lookup.finish();}

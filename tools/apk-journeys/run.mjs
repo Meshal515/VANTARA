@@ -228,6 +228,18 @@ await journey('تثبيت جديد: شاشة الترحيب تظهر للمست�
   return { visibleMs };
 });
 
+// المالك، 2 يناير 2027: «لقيت مصادر جاهزة… هذه مصيبة». أول فتح بلا خادم كان يثبّت 19 إضافة ومستودعها وحده. يُسأل المحرك الأصلي نفسه، بعد مهلة يكفيه فيها
+await journey('جهاز جديد: صفر إضافات وصفر مستودعات، ولا شيء يُثبَّت وحده', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForTimeout(12_000);
+  const seen = await page.evaluate(async () => {
+    const engine = globalThis.Capacitor.Plugins.ExtensionEngine, { default: api } = await import('/lib/extension-engine.js'), { repos = [], installed = [] } = await engine.repos();
+    return { repos: repos.length, installed: installed.map((x) => x.pkg), shown: (await api.sources()).map((x) => x.id) };
+  });
+  if (seen.repos || seen.installed.length || seen.shown.length) throw new Error(`جهاز جديد وفيه مصادر: ${JSON.stringify(seen)}`);
+  return seen;
+});
+
 await journey('الرجوع من الشاشة الأولى: ضغطة واحدة لا تطرد المستخدم من التطبيق (13 ديسمبر)', async () => {
   const front = async () => (await device.shell('dumpsys activity activities')).toString().split('\n').filter((l) => /topResumedActivity|mResumedActivity/.test(l)).join(' ');
   await device.shell('input keyevent KEYCODE_BACK');

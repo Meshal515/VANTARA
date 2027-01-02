@@ -84,15 +84,15 @@ onEntitlementChange(async (decision) => {
 /**
  * المرحلة 2 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): ما يراه الحساب من المدمجة يصير
  * إضافات مثبّتة على الجهاز (BuiltinMigration.kt)، مرة واحدة وبالمعرّفات نفسها. فقط لفوج معروف: الحساب القديم
- * والجديد و«بلا حساب». حساب لم يصل صفه بعد لا يُرحَّل (يبقى كما هو حتى يصل)، فتأخر المزامنة لا يخفي شيئًا.
- * الحساب القديم و«بلا حساب» يُحفظ لهما مستودع Keiyoushi فيستمر التحديث؛ الجديد لا (قرار المالك 21 نوفمبر).
+ * والجديد. حساب لم يصل صفه بعد لا يُرحَّل (يبقى كما هو حتى يصل)، فتأخر المزامنة لا يخفي شيئًا.
+ * الحساب القديم يُحفظ له مستودع Keiyoushi فيستمر التحديث؛ الجديد لا (قرار المالك 21 نوفمبر).
  */
 export async function migrateBuiltins(plugin, decision, pkgs) {
 	if (typeof plugin?.migrateBuiltins !== 'function' || !pkgs.length) return null;
-	if (decision.state === 'unknown' && !decision.standalone) return null;
+	if (decision.state === 'unknown') return null;
 	// الحساب القديم قبل معرفة استعماله (المزامنة لم تكتمل): لا ترحيل، وإلا ثُبّت كل المدمج («لا 19 جاهزة»)
 	if (decision.state === 'legacy' && !decision.used) return null;
-	const out = await plugin.migrateBuiltins({ pkgs, keepRepository: decision.state === 'legacy' || decision.standalone === true });
+	const out = await plugin.migrateBuiltins({ pkgs, keepRepository: decision.state === 'legacy' });
 	for (const pkg of out?.migrated ?? []) installedPackages.add(String(pkg));
 	if (out?.migrated?.length) sourcesChanged();
 	// آلية الترحيل الآمنة (قرار المالك 27 نوفمبر): حزمة تعذّر ترحيلها بنسختها المثبّتة (Keiyoushi يحذف الإصدارات القديمة)
@@ -115,7 +115,7 @@ const desktopRetryAt = new Map();
  */
 export async function migrateDesktopBuiltins(plugin, decision, pkgs, list = [], now = Date.now()) {
 	if (typeof plugin?.installExtension !== 'function' || typeof plugin?.addRepo !== 'function' || !pkgs.length) return null;
-	if (decision.state === 'unknown' && !decision.standalone) return null;
+	if (decision.state === 'unknown') return null;
 	if (decision.state === 'legacy' && !decision.used) return null;
 	const installed = new Set((list ?? []).filter((s) => s?.user).map((s) => packageOf(s.id)));
 	const todo = pkgs.filter((pkg) => !installed.has(pkg) && (desktopRetryAt.get(pkg) ?? 0) <= now);

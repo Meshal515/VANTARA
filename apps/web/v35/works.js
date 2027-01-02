@@ -26,7 +26,7 @@ import { isSourceChallenge } from '../lib/source-verification.js';
 import { readKv, readWork, writeKv, writeWork } from '../lib/chapter-store.js';
 import { noteListed, topChapters } from '../lib/update-engine.js';
 import { adultManga, adultSource, blockKey, ecchiManga, isBlockedKey } from '../lib/adult-filter.js';
-import { FOREIGN, buildsLibrary, enrichOnly, noteSourceTiers, searchable, tierOf } from '../lib/source-policy.js';
+import { ARABIC, FOREIGN, buildsLibrary, enrichOnly, noteSourceTiers, searchable, tierOf } from '../lib/source-policy.js';
 import { needsVerdict, noteVerdicts, workVerdict } from '../lib/manga-verdict.js';
 import { fetchMangaDexNames, fetchMangaMatches } from '../lib/manga-meta.js';
 
@@ -823,6 +823,23 @@ export async function verifyForeignWorks(works, { fetchMatches = fetchMangaMatch
     noteVerdicts([...found].map(([title, m]) => [title, m?.verdict ?? 'unknown']));
   }
   for (const w of works) if (workVerdict((w.editions ?? []).map((e) => e.manga?.title).filter(Boolean)) === 'adult') for (const k of [w.key, ...(w.keys ?? [])]) blockKey(k);
+}
+const PAGE_WAIT_MS = 2500;
+/**
+ * أعمال صفحة مصدر: ما عُرف أنه وسخ لا يظهر فيها، ولو سكت عنه الموقع. العربي بالمحفوظ وحده. والإنجليزي يُسأل AniList عن عناوينه قبل الرسم بمهلة
+ * قصيرة، ولا إيتشي فيه؛ وما حُكم عليه بعدها يُبلَّغ به (`late`) فيُرفع. المجهول يبقى: المصدر آمن، فلا يُضيَّق عليه (المالك، 2 يناير 2027).
+ */
+export async function cleanListing(sourceId, items, late = () => {}, { waitMs = PAGE_WAIT_MS, fetchMatches = fetchMangaMatches } = {}) {
+  const arabic = (await mangaSourceTier(sourceId)) === ARABIC, keyOf = (w) => normalizeTitle(w?.title ?? w?.name);
+  const dirty = (w) => { const v = arabic ? null : workVerdict([w?.title ?? w?.name].filter(Boolean)); return isBlockedKey(keyOf(w)) || v === 'adult' || v === 'ecchi' || (!arabic && ecchiManga(w)); };
+  if (arabic) return items.filter((w) => !dirty(w));
+  const works = items.filter((w) => keyOf(w)).map((w) => ({ key: keyOf(w), editions: [{ sourceId, manga: { title: w.title ?? w.name } }] }));
+  const asked = verifyForeignWorks(works, { fetchMatches }).catch(() => {});
+  let drawn = false;
+  void asked.then(() => { if (drawn) { const gone = items.filter(dirty); if (gone.length) late(gone); } });
+  await Promise.race([asked, new Promise((r) => setTimeout(r, waitMs))]);
+  drawn = true;
+  return items.filter((w) => !dirty(w));
 }
 /**
  * فصول التكملة تُعرض كأي فصل: «الفصل 23» لا «Chapter 23»، وبلا اسم مصدرها.

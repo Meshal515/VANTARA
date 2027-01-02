@@ -162,13 +162,15 @@ const nativeLinksReady = sync.attachNativeLinkBridge(globalThis.Capacitor?.Plugi
  * من يرى مصادر المانجا التي كانت مدمجة في التطبيق (lib/source-entitlement.js): القرار من صف
  * الحساب المتزامن (`created_at`) واختياراته في `settings`، لا من مخزن الجهاز.
  */
+/** الحساب المحلي لا صف له في خادم: تاريخ إنشائه على الجهاز هو ما يقول أقديم هو أم جديد. */
+const localCohort = (userId) => { const at = userId ? getLocalAccount(userId)?.createdAt : null; return at ? { created_at: at } : null; };
 function refreshSourceEntitlement() {
   const standalone = !syncConfigured();
   const userId = sync.user?.userId;
   setChoiceOwner(standalone ? 'standalone' : userId ? `account:${userId}` : null);
   setEntitlement(decide({
     standalone,
-    account: userId ? sync.rows('accounts', (row) => row.user_id === userId)[0] ?? null : null,
+    account: standalone ? localCohort(userId) : userId ? sync.rows('accounts', (row) => row.user_id === userId)[0] ?? null : null,
     settings: standalone ? readLocalChoices() : userId ? sync.row('settings', userId)?.data ?? null : null,
     // ما يستعمله الحساب فعلًا، بعد اكتمال المزامنة فقط (قبلها «غير معروف» فلا يختفي شيء لحظة الإقلاع)
     used: syncLoaded && userId ? usedPackagesFrom({
