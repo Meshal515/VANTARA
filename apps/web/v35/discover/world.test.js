@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNewsPage, sharpCover } from './news.js';
 import { createSearchPage } from './search.js';
 import { createDiscoverWorld, oncePerShow } from './world.js';
+import { createEnglishPage } from './english.js';
 import { reelFrames, reelPose } from './pick.js';
 
 vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null, askAnimeLogo: async () => null }));
@@ -39,6 +40,63 @@ function setup() {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('vantara.discover.feed.v1', JSON.stringify({ v: 1, at: Date.now(), aTrend: many('anime', 1, 8), aTop: many('anime', 20, 8), aired: many('anime', 40, 4).map((x) => ({ ...x, unit: 3, at: Date.now() })), mTrend: many('manga', 1, 8), mTop: many('manga', 20, 8), movies: many('cinema', 1, 6), series: [], topMovies: many('cinema', 20, 6), topSeries: [], faces: {} }));
+});
+
+describe('«إنجليزي فقط» (المالك، 2 يناير 2027)', () => {
+  const work = (n, o = {}) => ({ id: `ext:w${n}`, title: { english: `Work ${n}` }, coverImage: { extraLarge: 'data:,', large: 'data:,' }, countryOfOrigin: n % 2 ? 'KR' : 'JP', genres: ['Action'], chapters: n * 10, status: 'RELEASING', popularity: 100 - n, _work: { key: `w${n}` }, ...o });
+  function page(list, state = { sources: true, busy: false, done: true }) {
+    document.body.innerHTML = '<section id="discoverEnglish"></section>';
+    const wants = [], ctx = { el, glyph: () => '<svg></svg>', q: (id) => document.getElementById(id), genreAr: (g) => g, currentPage: () => 'discoverEnglish', showPage() {}, goBack() {}, openItem: vi.fn(), read: vi.fn(), inList: () => false, toggleList: vi.fn(), addSource: vi.fn(), works: () => list, want: (n) => wants.push(n), state: () => state };
+    return { ctx, wants, ui: createEnglishPage(ctx), root: document.getElementById('discoverEnglish') };
+  }
+  it('بابه في «اكتشف» داخل المانجا و«الكل» وحدهما، بين آخر التحديثات والتصنيفات', async () => {
+    const { world, root, ctx } = setup();
+    ctx.englishCard = null;
+    world.destroy();
+    for (const [w, shown] of [['all', true], ['manga', true], ['anime', false], ['cinema', false]]) {
+      localStorage.setItem('vantara.discover.world.v1', w);
+      const s = setup(); s.ctx.englishCard = () => el('section', 'dw-sec dw-eng-sec');
+      const again = createDiscoverWorld(s.ctx); again.show();
+      const kinds = [...s.root.querySelectorAll('.dw-body > .dw-sec')].map((n) => n.className);
+      const at = kinds.findIndex((c) => c.includes('dw-eng-sec'));
+      expect(at >= 0).toBe(shown);
+      if (shown) expect(at).toBeLessThan(kinds.findIndex((c) => c.includes('dw-genres')));
+      again.destroy(); s.world.destroy();
+    }
+    expect(root).toBeTruthy();
+  });
+  it('لا باب قبل أربعة أعمال', () => {
+    expect(page([work(1), work(2), work(3)]).ui.card()).toBe(null);
+    expect(page([work(1), work(2), work(3), work(4)]).ui.card().textContent).toContain('إنجليزي فقط');
+  });
+  it('البطل أولًا ثم البقية بالأكثر قراءة، والنوع يرشّح، و«اقرأ» يبدأ القراءة', () => {
+    const { ui, root, ctx } = page([work(3), work(1), work(2), work(4)]);
+    ui.open();
+    expect(root.querySelector('.dw-eng-hero-t').textContent).toBe('Work 1');
+    expect([...root.querySelectorAll('.dw-grid .dw-t')].map((n) => n.textContent)).toEqual(['Work 2', 'Work 3', 'Work 4']);
+    root.querySelector('.dw-btn--go').click();
+    expect(ctx.read.mock.calls[0][0].id).toBe('ext:w1');
+    [...root.querySelectorAll('.dw-eng-kind')].find((n) => n.textContent === 'مانجا').click();
+    expect([root.querySelector('.dw-eng-hero-t').textContent, ...[...root.querySelectorAll('.dw-grid .dw-t')].map((n) => n.textContent)]).toEqual(['Work 2', 'Work 4']);
+    expect([...root.querySelectorAll('.dw-eng-kind')].filter((n) => !n.hidden).map((n) => n.textContent)).toEqual(['الكل', 'مانهوا', 'مانجا']);
+  });
+  it('ما يكتمل فحصه وأنت في الصفحة يدخل في آخرها، فلا يتحرك ما تحت إصبعك', () => {
+    const list = [work(5), work(6), work(7), work(8)], { ui, root } = page(list);
+    ui.open();
+    const before = [...root.querySelectorAll('.dw-grid .dw-po')];
+    list.push(work(1));
+    ui.paint();
+    const now = [...root.querySelectorAll('.dw-grid .dw-po')];
+    expect(now.slice(0, before.length)).toEqual(before);
+    expect(now.at(-1).textContent).toContain('Work 1');
+  });
+  it('بلا مصدر إنجليزي: يقول ذلك ومعه بابه، ولا «نراجع» بلا نهاية', () => {
+    const { ui, root, ctx } = page([], { sources: false, busy: false, done: false });
+    ui.open();
+    expect(root.querySelector('.dw-note strong').textContent).toBe('لا مصدر إنجليزي عندك');
+    root.querySelector('.dw-note .dw-btn').click();
+    expect(ctx.addSource).toHaveBeenCalled();
+  });
 });
 
 describe('«اكتشف» الواحد', () => {

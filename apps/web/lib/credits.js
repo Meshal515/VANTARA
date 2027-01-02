@@ -90,4 +90,4 @@ export const ARTISTS = Object.freeze([
   { name: 'Morevna Project', license: 'CC BY 4.0', url: 'https://morevnaproject.org' },
   { name: 'Blender Foundation', license: 'CC BY 3.0 / 4.0', url: 'https://studio.blender.org' },
 ]);
-export const ART_NOTE = 'رسوم معاينات «المظهر» مقصوصة ومعالجة من أعمال:';
+export const ART_NOTE = 'رسوم معاينات «المظهر» وبطاقة «إنجليزي فقط» مقصوصة ومعالجة من أعمال:';

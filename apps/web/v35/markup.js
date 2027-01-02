@@ -169,6 +169,7 @@ export const SHELL_HTML = `<div class="app">
   <section class="page dw dw-list" id="discoverList"></section>
   <section class="page dw dw-pick" id="discoverPick"></section>
   <section class="page dw dw-news" id="discoverNews"></section>
+  <section class="page dw dw-news dw-english" id="discoverEnglish"></section>
 
   <section class="page" id="search">
     <div id="worldSearch"></div>

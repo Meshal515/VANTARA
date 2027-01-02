@@ -28,6 +28,7 @@ export const HOME_ROWS = Object.freeze({
     { id: 'pick', title: 'مكتمل، اقرأه دفعة واحدة', note: 'عمل واحد يُختار لك' },
     { id: 'trending', title: 'الأكثر قراءة', note: 'الرائج الآن', shape: 'ranked', hero: true },
     { id: 'recent', title: 'آخر التحديثات', note: 'خمسة أعمال نزلت فصولها', hero: true },
+    { id: 'english', title: 'إنجليزي فقط', note: 'أعمال لم تصل للعربية في مصادرك', shape: 'covers' },
     { id: 'mangaSources', title: 'مصادرك', note: 'جديد كل مصدر أضفته' },
   ],
   anime: [
@@ -62,6 +63,7 @@ export const HOME_ROWS = Object.freeze({
     { id: 'updates', title: 'آخر التحديثات', note: 'فصول وحلقات وأفلام نزلت' },
     { id: 'anime', title: 'الأنمي الرائج', note: 'الأشهر الآن', shape: 'covers', hero: true },
     { id: 'manga', title: 'المانجا الرائجة', note: 'الأكثر قراءة', shape: 'covers', hero: true },
+    { id: 'english', title: 'إنجليزي فقط', note: 'أعمال لم تصل للعربية في مصادرك', shape: 'covers' },
     { id: 'series', title: 'مسلسلات', note: 'الأشهر اليوم', shape: 'covers', hero: true },
     { id: 'movie', title: 'أفلام', note: 'الأشهر اليوم', shape: 'covers', hero: true },
   ],

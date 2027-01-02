@@ -289,7 +289,7 @@
   .v35.v35 .cn-chart-copy b, .v35.v35.v35 #mangaHome .card-strip--chart .work-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 
   /* الصفحات التي تملؤها البطاقات تأخذ الشاشة كلها: كانت تقف عند 1880 وحولها سواد نصف الشاشة في 3440 */
-  .v35 :is(#home, #library, #search, #discover, #discoverList, #discoverNews, #collection, #animeCollection) { --wide-max: 3200px; }
+  .v35 :is(#home, #library, #search, #discover, #discoverList, #discoverNews, #discoverEnglish, #collection, #animeCollection) { --wide-max: 3200px; }
 
   /* ───── الحالات: كلمة أو رمز صغير فوق الغلاف، ويختفي حين تحيا البطاقة ───── */
   .v35 .cl-mark {

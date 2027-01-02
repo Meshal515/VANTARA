@@ -9,6 +9,7 @@ import { recentStore } from '../../lib/recent-searches.js';
 import { anilistIdOf } from '../../lib/addon-anime.js';
 import { libraryShelves } from '../library-model.js';
 import { createNewsPage } from '../discover/news.js';
+import { createEnglishShell } from './english.js';
 import { createSearchPage } from '../discover/search.js';
 import { createDiscoverWorld } from '../discover/world.js';
 import { glyph } from '../icons.js';
@@ -126,6 +127,14 @@ export function createDiscoverShell(ctx) {
   };
   let search = null;
   const news = createNewsPage(deps);
+  const english = createEnglishShell({
+    get root() { return root; }, get handsDown() { return ctx.handsDown; }, get handsAt() { return ctx.handsAt; },
+    changed: () => { ctx.homeChanged(); world.refreshNews(); },
+    page: { ...deps, read: (w) => void openRead(w), addSource: () => ctx.addSource() },
+  });
+  /** «اقرأ» يبدأ القراءة نفسها، كزر الرئيسية. */
+  function openRead(w) { if (root.dataset.section !== 'manga') { ctx.writeSection('manga'); ctx.applySection('manga'); } return ctx.openWork(w, { autoRead: true }); }
+  deps.englishCard = () => english.card();
   const world = createDiscoverWorld(deps);
   search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node), browse: (spec) => world.browse(spec) });
 
@@ -153,12 +162,12 @@ export function createDiscoverShell(ctx) {
   }
   const shelfSizes = (worlds) => Object.fromEntries(['favorite', 'later', 'following'].map((id) => [id, libraryItems({ shelf: id }).filter((x) => worlds.includes(x.kind)).length]));
   return {
-    ...world, openFrom, libraryItems, shelfSizes,
+    ...world, openFrom, libraryItems, shelfSizes, english,
     /** يفتح على ما كنت فيه: عالم «اكتشف» الظاهر، وإلا قسم التطبيق، و«الكل» حين يكون المحتوى موحّدًا. */
     search: (o) => search.open({ world: ctx.currentPage() === 'discover' ? world.state().world : ctx.root.dataset.content === 'unified' ? 'all' : ctx.root.dataset.section, ...o }),
     /** صفحة «آخر التحديثات» لكل الأقسام، من أي مكان كان يفتحها. */
     news: (section) => { news.open(section); return true; },
-    destroy() { world.destroy(); search.destroy(); news.destroy(); },
-    show() { world.show(); void Promise.resolve(ctx.refreshMovieUpdates()).then(() => world.refreshNews(), () => {}); },
+    destroy() { world.destroy(); search.destroy(); news.destroy(); english.destroy(); },
+    show() { english.start(); world.show(); void Promise.resolve(ctx.refreshMovieUpdates()).then(() => world.refreshNews(), () => {}); },
   };
 }

@@ -28,6 +28,7 @@ import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, r
 import { farRows, foldStories, healPictures, readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, quickReturn, readDiscover, searchOnSection, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
+import { closeEnglish, mountEnglish, readEnglish } from './english-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
@@ -771,6 +772,29 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   seen.quick = await page.evaluate(quickReturn, [180, 260, 340]);
   if (seen.quick.runs.some((r) => r.jump > 0.3) || seen.quick.left !== 1) fail('قلبة ورجوع سريع: صورة عمل آخر ومضت');
   await page.evaluate(closeDiscover);
+  return seen;
+});
+
+// المالك، 2 يناير 2027: «إنجليزي فقط… مابي عمل وسخ نهائي أبدًا». المحرك والبوابة كما هما في هذا الـWebView، وخمسة أعمال وسخة أو لها عربي
+// يرفض كل واحد منها باب مختلف. ما يُقاس: ما يراه على الشاشة، لا ما حكم به الكود
+await journey('إنجليزي فقط: النظيف الذي لا عربي له وحده يظهر، و«اقرأ» و«مكتبتي» والأنواع وباب «اكتشف» تعمل', async () => {
+  const clean = ['Ash of the Ninth', 'Two-Faced Witch', 'Tidekeeper', 'Raven Mark', 'The Last Threshold'], seen = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const at = await page.evaluate(mountEnglish), look = () => page.evaluate(readEnglish), px = (v) => Math.round(v * at.dpr);
+  const tap = async (p) => { await device.shell(`input tap ${px(p.x)} ${px(p.y + at.inset)}`); await wait(700); };
+  const until = async (ok, ms) => { const end = Date.now() + ms; let v = await look(); const over = new Set(); while (Date.now() < end) { for (const t of v.titles) over.add(t); if (ok(v)) break; await wait(250); v = await look(); } seen.ever = [...over]; return v; };
+  try {
+    seen.list = await until((v) => v.titles.length >= 5 && v.covers >= 4 && v.heroDrawn, 45_000);
+    if (seen.ever.some((t) => !clean.includes(t))) fail('ظهر عمل وسخ أو له عربي');
+    if (seen.list.titles.length !== 5 || seen.list.hero !== clean[0] || seen.list.covers !== 4 || !/75 فصلًا، مستمر/.test(seen.list.facts ?? '')) fail('القائمة النظيفة ناقصة أو بلا صورها');
+    await page.screenshot({ path: join(OUT, 'english-only.png') }).catch(() => {});
+    if (!seen.list.go || !seen.list.save) fail('أزرار البطل مغطاة');
+    await tap(seen.list.save); seen.saved = await look(); if (seen.saved.saved !== 'true') fail('«مكتبتي» لم تُحفظ');
+    await tap(seen.saved.go); seen.read = (await look()).read; if (seen.read !== clean[0]) fail('«اقرأ» لم يبدأ العمل');
+    await page.evaluate(() => window.__english.card()); await wait(900);
+    seen.door = (await look()).door; if (!seen.door || seen.door.pictures !== 2 || !/إنجليزي فقط/.test(seen.door.words)) fail('باب «اكتشف» لم يُرسم');
+    await page.screenshot({ path: join(OUT, 'english-door.png') }).catch(() => {});
+  } finally { await page.evaluate(closeEnglish).catch(() => {}); }
   return seen;
 });
 

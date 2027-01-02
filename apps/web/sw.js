@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '20aad6fa146aae1eacad305994e8497e8bf3e158c89227b18d9685d82992145a';
+const SHELL_DIGEST = '55b3159da494267840ead5bf4588726f2a16e48e0bc02ac2097557edce62e1b8';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -273,6 +273,7 @@ const SHELL = [
   '/v35/shell/links.js',
   '/v35/shell/preview-facts.js',
   '/v35/shell/manga-scene.js',
+  '/v35/shell/english.js',
   '/v35/addon-navigation.js',
   '/v35/sheet-lifecycle.js',
   '/v35/markup.js',
@@ -502,6 +503,7 @@ const SHELL = [
   '/v35/discover/parts.js',
   '/v35/discover/news.js',
   '/v35/discover/browse.js',
+  '/v35/discover/english.js',
   '/v35/shared-element.js',
   '/v35/home-catalogs.js',
   '/v35/card-life.js',
@@ -516,6 +518,7 @@ const SHELL = [
   '/v35/insights-person.js',
   '/v35/live-listing.js',
   '/v35/visitor.js',
+  '/v35/english-only.js',
   '/v35/profile/seal.js',
   '/v35/profile/shelves.js',
   '/v35/extras/filler.js',
@@ -618,6 +621,7 @@ const SHELL = [
   '/lib/message-crypto.js',
   '/lib/message-keys.js',
   '/lib/update-mark.js',
+  '/lib/spotless.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

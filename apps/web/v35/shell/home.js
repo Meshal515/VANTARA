@@ -47,6 +47,7 @@ export function createHome(ctx) {
     history: { kicker: '', layout: 'resume', limit: 12 },
     libraryReading: { kicker: '', layout: 'covers', limit: 14 },
     friends: { kicker: '', layout: 'covers', limit: 14 },
+    english: { kicker: '', layout: 'covers', limit: 14 },
     trending: { kicker: '', layout: 'chart', limit: 12 },
     recent: { kicker: '', layout: 'grid', limit: 5 },
     sourcesNow: { kicker: '', layout: 'grid', limit: 5 },
@@ -372,7 +373,7 @@ export function createHome(ctx) {
     }
   }
 
-  const HOME_ORDER = ['browse', 'history', 'libraryReading', 'friends', 'pick', 'trending', 'recent', 'mangaSources'];
+  const HOME_ORDER = ['browse', 'history', 'libraryReading', 'friends', 'pick', 'trending', 'recent', 'english', 'mangaSources'];
   let lastHomeRenderSig = '';
   function computeHomeSig(specs, sourcesSec) {
     const parts = [
@@ -412,6 +413,8 @@ export function createHome(ctx) {
     if (ctx.state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', ctx.state.home.trending]);
     // قسم «آخر التحديثات» الأصلي من محرك VANTARA 600 + SQLite فقط (5 أعمال، دون السقوط إلى «في المصادر الآن»)
     if (ctx.state.home.updates?.length) specs.push(['آخر التحديثات', 'recent', ctx.state.home.updates]);
+    const english = ctx.englishRow();
+    if (english.length) specs.push(['إنجليزي فقط', 'english', english]);
     const plan = planOf();
     const sourcesSec = plan.shows('mangaSources') ? ensureMangaSourcesSection() : null;
     if (!specs.length && !sourcesSec) return;

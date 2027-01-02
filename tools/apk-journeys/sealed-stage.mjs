@@ -118,7 +118,7 @@ export function readSealed() {
     plain: JSON.stringify(window.__sealed.server.tables.conversation_messages ?? []),
     // وجه من قرأ: تحت أي رسالة، وما تقوله ورقته
     faces: [...stage.querySelectorAll('.mt-seen')].filter(seen).map((n) => ({ at: box(n), under: n.closest('.mt-item').querySelector('.mt-text')?.textContent ?? null, n: n.querySelectorAll('.ms-face').length })),
-    readers: [...stage.querySelectorAll('#ssBody .ms-person')].filter((n) => n.getBoundingClientRect().width).map((n) => n.textContent.trim()),
+    readers: [...stage.querySelectorAll('#ssBody .ms-person')].filter((n) => n.getBoundingClientRect().width).map((n) => `${n.querySelector('.ms-person-name').textContent} ${n.querySelector('.ms-person-line').textContent}`),
   };
 }
 export function unmountSealed() { window.__sealed?.stop(); window.__sealedSara?.chat.stop(); document.getElementById('sealedStage')?.remove(); delete window.__sealed; delete window.__sealedSara; delete window.__sealedServer; }

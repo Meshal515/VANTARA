@@ -245,7 +245,8 @@ export function createDiscoverWorld(ctx) {
     whenStill(q('discover'), () => { for (const [k] of WORLDS) if (k !== world) scene.warm(heroOf(worldOf(feed, k))[0]); });
     // تحديثات الجهاز تدخل في التوقيع: وصلت بعد الرسم الأول فتُرسم في مكانها (refreshNews)، لا تغيب حتى فتح آخر
     const own = ctx.updates(world);
-    const sig = `${world}|${feed?.at ?? 0}|${own.map((x) => `${x.ref}#${x.unit}`).join()}`;
+    const english = world === 'manga' || world === 'all' ? ctx.englishCard?.() ?? null : null;
+    const sig = `${world}|${feed?.at ?? 0}|${Boolean(english)}|${own.map((x) => `${x.ref}#${x.unit}`).join()}`;
     if (sig === bodySig && ui.body.childElementCount) return;
     bodySig = sig;
     const slotFor = [el('i', 'dw-slot'), el('i', 'dw-slot')], slotAdd = el('i', 'dw-slot');
@@ -254,7 +255,7 @@ export function createDiscoverWorld(ctx) {
     const lead = news.indexOf(news.filter((x) => x.wide).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0]);
     if (lead > 0) news.unshift(...news.splice(lead, 1));
     const top = w.top.filter((x) => x.score).slice(0, 7);
-    const first = () => [news.length >= 3 ? latest(news) : null, genres()], below = () => [
+    const first = () => [news.length >= 3 ? latest(news) : null, english, genres()], below = () => [
       ...(world === 'manga' ? mangaKinds() : []), top.length ? summit.node : null, slotFor[0],
       w.pool.length > 6 ? chance(unique([...w.top, ...w.pool]).slice(0, 14)) : null, slotFor[1], catalogs(), slotAdd,
     ];

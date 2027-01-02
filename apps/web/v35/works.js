@@ -26,7 +26,7 @@ import { isSourceChallenge } from '../lib/source-verification.js';
 import { readKv, readWork, writeKv, writeWork } from '../lib/chapter-store.js';
 import { noteListed, topChapters } from '../lib/update-engine.js';
 import { adultManga, adultSource, blockKey, ecchiManga, isBlockedKey } from '../lib/adult-filter.js';
-import { buildsLibrary, enrichOnly, noteSourceTiers, searchable, tierOf } from '../lib/source-policy.js';
+import { FOREIGN, buildsLibrary, enrichOnly, noteSourceTiers, searchable, tierOf } from '../lib/source-policy.js';
 import { needsVerdict, noteVerdicts, workVerdict } from '../lib/manga-verdict.js';
 import { fetchMangaDexArabicNames, fetchMangaMatches } from '../lib/manga-meta.js';
 
@@ -934,6 +934,51 @@ export async function browse({ kind = 'catalogue', page = 1, query = '', genre =
   return { items: ranked(index, positions, query || genre ? 'search' : kind, { keepWestern, query, also }).map(toV35Work), hasNextPage, page };
 }
 
+// ───────────────── «إنجليزي فقط» (english-only.js): أعمال بلا نسخة عربية في مصادرك ─────────────────
+
+/** المصادر الإنجليزية الآمنة وحدها. المختلط يُثري ولا يُتصفح (سياسة المصادر)، فلا يدخل هنا. */
+const englishSources = async () => collapseMirrors((await sources()).filter((s) => tierOf(s.id) === FOREIGN && chapterLang(s.id) === 'en'));
+const arabicSources = async () => collapseMirrors((await sources()).filter((s) => buildsLibrary(s.id))).sort((a, b) => sourceRank(a.id) - sourceRank(b.id));
+/** ما يتغير به القسم: مصدر إنجليزي أُضيف أو أُزيل، أو مصدر عربي جديد قد يكون فيه العمل. */
+export const englishShelf = async () => ({ english: (await englishSources()).map((s) => String(s.id)).sort(), arabic: (await arabicSources()).map((s) => String(s.id)).sort() });
+/** الأشهر في المصادر الإنجليزية، مدموجًا أعمالًا. مرشحون فقط: لا يُعرض منهم شيء قبل حكم spotless.js. */
+export async function englishCandidates(page = 1) {
+  await loadAliases();
+  const { ok } = await gather(await englishSources(), (source) => listingPage(source, { kind: 'popular', page }));
+  const index = workIndex(), positions = new Map();
+  let hasNextPage = false;
+  for (const { source, value } of ok.sort((a, b) => String(a.source.id).localeCompare(String(b.source.id)))) { hasNextPage ||= Boolean(value?.hasNextPage); addPage(index, positions, source, value); }
+  const works = index.list().filter((w) => !isWestern(w) && !isAdult(w) && !isEmptyWork(w) && foreignOnly(w) && !w.editions.some((e) => ecchiManga(e.manga)));
+  const byWork = new Map();
+  for (const [own, list] of positions) { const key = index.keyOf(own); byWork.set(key, [...(byWork.get(key) ?? []), ...list]); }
+  return { items: rankListing(works, byWork, 'popular').map(toV35Work), hasNextPage, answered: ok.length };
+}
+const arabicListeners = new Set();
+/** عمل كان بلا عربي فُتحت صفحته فوُجدت له نسخة: لم يعد «إنجليزي فقط». */
+export const onArabicFound = (fn) => { arabicListeners.add(fn); return () => arabicListeners.delete(fn); };
+/** صفحة العمل في أول مصدر إنجليزي يفتحها. */
+export async function englishDetails(v35work) {
+  let last = null;
+  for (const e of v35work?._work?.editions ?? []) {
+    try { const out = await withTimeout(engine.series(e.sourceId, e.manga), SEARCH_TIMEOUT_MS); if (out?.manga) return { ...e.manga, ...out.manga, url: e.manga.url }; } catch (error) { last = error; }
+  }
+  throw last ?? new Error('no_details');
+}
+/**
+ * هل له نسخة في مصادرك العربية؟ يُسأل كل أربعة معًا ويقف عند أول نسخة: أشهر الأعمال مترجم فيكفيه سؤال. `sure`: ردّ أكثرها، فصمت مصدر
+ * متعطل ليس «لا عربي له».
+ */
+export async function arabicEditionOf(v35work) {
+  const list = await arabicSources();
+  let answered = 0;
+  for (let i = 0; i < list.length; i += 4) {
+    const found = await discoverEditions(v35work, { arabicOnly: true, only: new Set(list.slice(i, i + 4).map((s) => String(s.id))) });
+    if (found.length) return { found: true, sure: true };
+    answered += found.answered?.length ?? 0;
+  }
+  return { found: false, sure: answered * 10 >= list.length * 6 };
+}
+
 function addPage(index, positions, source, value) {
   const mangas = value?.mangas ?? [];
   mangas.forEach((manga, pos) => {
@@ -1752,6 +1797,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
     const onFound = (edition) => {
       if (editions.some((e) => e.sourceId === edition.sourceId)) return;
       editions = unionEditions(editions, [{ ...edition, chapters: null }]);
+      if (v35work?.foreignLang && buildsLibrary(edition.sourceId)) for (const fn of arabicListeners) fn(v35work);
       chapterRequests.push(refresh([edition], true));
     };
     try {

@@ -110,7 +110,7 @@ it('الموحدة: تبويبها أول ما يُرى حين يُفعَّل ا
   await new Promise((r) => setTimeout(r, 0));
   expect([...body.querySelectorAll('.ls-section')].map((n) => n.dataset.arg)).toEqual(['unified', 'manga', 'anime', 'cinema']);
   const names = () => [...body.querySelectorAll('.hs-item[data-id] strong')].map((n) => n.textContent);
-  expect(names()).toEqual(['تصفّح', 'آخر المشاهدات', 'جدول البث', 'آخر التحديثات', 'الأنمي الرائج', 'المانجا الرائجة', 'مسلسلات', 'أفلام', 'كتالوج 0']);
+  expect(names()).toEqual(['تصفّح', 'آخر المشاهدات', 'جدول البث', 'آخر التحديثات', 'الأنمي الرائج', 'المانجا الرائجة', 'إنجليزي فقط', 'مسلسلات', 'أفلام', 'كتالوج 0']);
   body.querySelector('.hs-offer').onclick();
   expect(readAddonRows('me', storage, 'unified')).toEqual([key(0), key(1)]);
   expect(readAddonRows('me', storage)).toEqual([key(0)]);

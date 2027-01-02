@@ -840,6 +840,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get libraryWorks() { return libraryWorks; },
       get handsDown() { return handsDown; },
       get handsAt() { return handsAt; },
+      get englishRow() { return englishRow; },
       get titleOf() { return titleOf; },
       get genreAr() { return genreAr; },
       get skeletonCards() { return skeletonCards; },
@@ -2142,9 +2143,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
       get writeSection() { return writeSection; }, get applySection() { return applySection; }, get titleOf() { return titleOf; }, get genreLabel() { return librarySection().genreLabel; }, get state() { return state; },
+      get handsDown() { return handsDown; }, get handsAt() { return handsAt; }, get addSource() { return () => addSource('manga'); }, get homeChanged() { return () => { if (currentPage() !== 'home') return; if (root.dataset.content === 'unified') renderAllHome({ ifChanged: true }); else if (root.dataset.section === 'manga') repaintHomeWhenIdle(); }; },
       get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; }, get workFromRef() { return workFromRef; },
     }));
   }
+  /** صف «إنجليزي فقط» في الرئيسيتين: ما اكتمل حكمه، ويبدأ مراجعته حين تُفتح إحداهما. */
+  function englishRow() { const english = discoverShell()?.english; english?.start(); return english?.row() ?? []; }
   // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج (home-catalogs.js)
   const catalogWorks = (spec) => discoverShell()?.libraryItems(spec) ?? [];
   const openCatalog = (spec) => (discoverShell() ? discoverShell().catalog(spec) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
@@ -2236,6 +2240,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     if (kind === 'recent') return openUpdates('manga');
+    if (kind === 'english') return discoverShell()?.english.open();
     q('collectionGrid').classList.remove('up-feed');
     const c = collectionsSection().COLLECTIONS[kind] || collectionsSection().COLLECTIONS.trending;
     const initial = kind === 'sourcesNow'
@@ -4440,12 +4445,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
       animeArt: (id) => import('../lib/anime-art.js').then(({ loadAnimeArt }) => loadAnimeArt(id)),
       episodeStill: (...a) => artMod?.episodeStill(...a) ?? null,
       mangaRecent: () => (state.home.recent ?? []).map(mangaView).filter(Boolean),
+      mangaEnglish: () => englishRow().map(mangaView).filter(Boolean),
       mangaPopular: () => uniqueById([...(state.home.trending ?? []), ...(state.home.popular ?? [])]).map(mangaView).filter(Boolean),
     },
     open: {
       item: (it) => openUnified(it),
       catalog: openCatalog,
       manga: openManga,
+      english: () => { suspendUnifiedOrigin(); return discoverShell()?.english.open(); },
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
       // عمل من إضافة أنمي: صفحته بمعرّف AniList حين يُربط

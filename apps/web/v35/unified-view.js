@@ -38,7 +38,7 @@ export function readFilter(storage = globalThis.localStorage) {
   try { const v = JSON.parse(storage?.getItem(FILTER_KEY) ?? 'null'); return UNIFIED_FILTERS.some(([k]) => k === v) ? v : 'all'; } catch { return 'all'; }
 }
 function writeFilter(v, storage = globalThis.localStorage) { try { storage?.setItem(FILTER_KEY, JSON.stringify(v)); } catch { /* تفضيل لا أكثر */ } }
-const sectionOf = (kind) => (kind === 'movie' || kind === 'series' || kind === 'cinema' ? 'cinema' : kind);
+const sectionOf = (kind) => (kind === 'movie' || kind === 'series' || kind === 'cinema' ? 'cinema' : kind === 'english' ? 'manga' : kind);
 export const passes = (kind, filter) => filter === 'all' || sectionOf(kind) === filter;
 
 /** البنر: يتناوب أنمي، مانجا، سينما، بلا تكرار نوع متتاليًا إلا إن نفد غيره. */
@@ -653,9 +653,9 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
         for (const rail of previous.querySelectorAll('.uv-rail')) retainedScrolls.push([rail, rail.scrollLeft]);
         rows.push([kind, previous]); continue;
       }
-      const s = el('section', 'uv-sec'); s.append(head(title, () => open.browse(sectionOf(kind))));
+      const s = el('section', 'uv-sec'); s.append(head(title, () => (kind === 'english' ? open.english() : open.browse(sectionOf(kind)))));
       s.dataset.uvTrend = kind; s.dataset.uvFingerprint = fingerprint;
-      s.append(list?.length ? shapedRail(shape, list, kind, go) : skRail(4, 120, 180));
+      s.append(list?.length ? shapedRail(shape, list, kind === 'english' ? 'manga' : kind, go) : skRail(4, 120, 180));
       rows.push([kind, s]);
     }
     // كتالوجات إضافات المستخدم: بعد كل الصفوف، أو حيث رتّبها
@@ -670,6 +670,9 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const rows = [];
     if (passes('anime', filter)) rows.push(['الأنمي الرائج', data.animeHome()?.trending, 'anime', (x) => open.anime(x)]);
     if (passes('manga', filter)) rows.push(['المانجا الرائجة', data.mangaPopular(), 'manga', (x) => open.manga(x)]);
+    // صف بلا هيكل: يظهر حين يجتمع ما يستحقه، ولا يُعرض له مكان فارغ
+    const english = passes('english', filter) ? data.mangaEnglish?.() ?? [] : [];
+    if (english.length) rows.push(['إنجليزي فقط', english, 'english', (x) => open.manga(x)]);
     if (passes('series', filter)) rows.push(['مسلسلات', data.cinema()?.series, 'series', (x) => open.cinema(x)]);
     if (passes('movie', filter)) rows.push(['أفلام', data.cinema()?.movie, 'movie', (x) => open.cinema(x)]);
     return rows;
@@ -836,7 +839,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       top.append(back, el('h1', null, 'الرائج'));
       const k = st.trendTab ?? 'all';
       body.append(tabs(k, UNIFIED_FILTERS, (x) => { st.trendTab = x; paintSub(); }));
-      const pools = trendRows('all').filter(([, , kind]) => k === 'all' || sectionOf(kind) === k).map(([, list, kind, go]) => (list ?? []).map((x) => [x, kind, go]));
+      const pools = trendRows('all').filter(([, , kind]) => kind !== 'english' && (k === 'all' || sectionOf(kind) === k)).map(([, list, kind, go]) => (list ?? []).map((x) => [x, kind, go]));
       const grid = el('div', 'uv-grid');
       const longest = Math.max(0, ...pools.map((l) => l.length));
       for (let i = 0; i < longest; i++) for (const l of pools) if (l[i]) grid.append(poster(l[i][0], l[i][1], () => l[i][2](l[i][0])));
@@ -906,7 +909,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       .map((u) => `${u.x?.id}:${u.at}`).join(';');
     const animeEps = (data.animeUpdates?.() ?? []).slice(0, 24)
       .map((u) => `${u.x?.id}:${u.episode}:${u.at}`).join(';');
-    return [st.filter, cont, n(a?.week), n(a?.trending), n(c?.movie), n(c?.series), chapters, episodes, films, animeEps, n(data.mangaPopular?.())].join('|');
+    return [st.filter, cont, n(a?.week), n(a?.trending), n(c?.movie), n(c?.series), chapters, episodes, films, animeEps, n(data.mangaPopular?.()), (data.mangaEnglish?.() ?? []).slice(0, 12).map((w) => w.raw?.id).join()].join('|');
   }
 
   function start() {
