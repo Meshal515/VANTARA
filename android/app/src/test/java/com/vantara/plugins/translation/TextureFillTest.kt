@@ -49,6 +49,23 @@ class TextureFillTest {
         for (y in 100 until 150) for (x in 90 until 100) assertTrue("still English at $x,$y", r.eraseMask!![x, y].toInt() != 0)
     }
 
+    // «A GRAND MAGE.»: كلام غامق فوق زخرفة بيضاء. الكاشف أخذ خطوط الزخرفة وترك أسفل الحروف، فبقيت قطعها تحت العربي
+    private fun ornament(words: Boolean) = Art(560, 260) { x, y -> if ((x + y) % 70 < 7 || (x - y + 560) % 90 < 7) 0xf0e0e0 else 0xa06060 }.also { a -> if (words) for (k in 0 until 9) { a.rect(60 + k * 46 - 5, 95, 60 + k * 46 + 33, 161, 0xffe8e8); a.rect(60 + k * 46, 100, 60 + k * 46 + 28, 156, 0x300000); a.rect(60 + k * 46 + 9, 112, 60 + k * 46 + 19, 144, 0xa06060) } }
+    @Test fun `letters the detector took by halves over an ornament go whole`() {
+        val a = ornament(true); val seen = ByteMask(560, 260)
+        for (y in 90 until 168) for (x in 50 until 480) { val c = a.img.r(x, y); val g = a.img.g(x, y); if (g > 200 || c < 0x60 && y < 128) seen[x, y] = 1 }
+        val img = a.img; val r = region(a, Box(52, 90, 472, 166), ink = seen); Cleaner.planErase(img, r, null); assertEquals("lama", r.cleanMode)
+        var left = 0; for (y in 0 until 260) for (x in 0 until 560) if (img.r(x, y) < 0x60 && r.eraseMask!![x, y].toInt() == 0) left++
+        assertEquals("letter pixels still on the page", 0, left)
+    }
+    @Test fun `a drawing with dark strokes of every size is not taken for letters`() {
+        val a = ornament(false); val bars = intArrayOf(20, 46, 31, 70, 25, 58); for (k in bars.indices) a.rect(300 + k * 30, 170 - bars[k], 312 + k * 30, 170 + bars[k] / 3, 0x200000)
+        val seen = ByteMask(560, 260); for (k in 0 until 5) { a.rect(60 + k * 40, 100, 60 + k * 40 + 22, 150, 0x300000); for (y in 100 until 150) for (x in 60 + k * 40 until 82 + k * 40) seen[x, y] = 1 }
+        val img = a.img; val r = region(a, Box(52, 90, 500, 200), ink = seen); Cleaner.planErase(img, r, null)
+        var taken = 0; for (k in bars.indices) for (y in 170 - bars[k] until 170 + bars[k] / 3) for (x in 300 + k * 30 until 312 + k * 30) if (r.eraseMask!![x, y].toInt() != 0) taken++
+        assertEquals("the drawing beside the words is erased", 0, taken)
+    }
+
     // «BY USING HIS LEFT LEG»: حدّ أبيض عريض حول حروف سوداء على سواد. كان يبقى منه نقاط بيضاء
     @Test fun `a wide white outline over black goes with its letters`() {
         val a = Art(420, 260) { _, _ -> 0x000000 }; for (k in 0..2) a.line(100, 70 + k * 34, 11, 21, 0x000000, 8, 0xffffff)

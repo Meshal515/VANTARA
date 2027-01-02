@@ -172,7 +172,7 @@ object LetterStyleProbe {
      * السطرين): مسحه أسوأ من بقية نور فوقه. و[overArt] ما يليها ليس لونًا واحدًا (دم، رسم، نقش)
      * ولا تدرّجًا أملس (ذاك للتدرّج: الترميم يترك فيه أثرًا).
      */
-    internal class Glow(val reach: Int, val overArt: Boolean)
+    internal class Glow(val reach: Int, val overArt: Boolean, /** بُعد النور نفسه، رُئي الرسم خلاله أم لا. */ val light: Int)
     internal fun glowOf(img: RgbImage, ink: ByteMask, gh: Int): Glow? {
         val b = ink.bounds() ?: return null; val pad = (gh * 0.8f).toInt().coerceIn(6, 40); val wx = max(0, b[0] - pad); val wy = max(0, b[1] - pad)
         val w = min(img.width, b[2] + pad) - wx; val h = min(img.height, b[3] + pad) - wy; if (w < 12 || h < 12) return null
@@ -188,8 +188,7 @@ object LetterStyleProbe {
         val edge = min(max(3, gh / 7), pad); val lift = rings[edge].median().let { c -> (0..2).maxOf { abs(ch(c, it) - ch(art, it)) } }; val seen = IntArray(256); var n = 0
         for (i in d.indices) if (d[i] in edge..reach) { seen[far(img, wx + i % w, wy + i / w, rings[d[i]].median())]++; n++ }
         var half = n / 2; var drawn = 0; while (drawn < 255 && half >= seen[drawn]) { half -= seen[drawn]; drawn++ }
-        if (drawn > lift * 0.41f) reach = 0
-        return Glow(reach, far > tail.n * 0.1f && rough > tail.n * 0.05f)
+        return Glow(if (drawn > lift * 0.41f) 0 else reach, far > tail.n * 0.1f && rough > tail.n * 0.05f, reach)
     }
 
     /** لون الحرف من ثُمنه الأبعد عن ورقه حين يكون محايدًا: القناع يحمل معه حواف الحرف ورسمًا رماديًا قربه، فيصير وسيط الأسود رماديًا. */

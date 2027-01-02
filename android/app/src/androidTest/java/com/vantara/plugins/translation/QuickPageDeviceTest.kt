@@ -114,6 +114,27 @@ class QuickPageDeviceTest {
         } finally { probe.unload(); render.unload(); page.recycle(); clean.recycle() }
     }
 
+    /** «A GRAND MAGE.»: كلام غامق بحدّ فاتح فوق زخرفة بيضاء. كانت تبقى تحت العربي قطع من حروفه، لأن الكاشف أخذ خطوط الزخرفة معها (2 يناير 2027).
+     * هذا الرسم يحرس النتيجة على الجهاز ولا يعيد خطأ الكاشف: يعيده اختبار الوحدة `letters the detector took by halves over an ornament go whole`. */
+    @Test fun darkWordsOverAnOrnamentLeaveNoPieceOfALetter() {
+        val page = Bitmap.createBitmap(900, 1300, Bitmap.Config.ARGB_8888); val c = Canvas(page); val p = Paint(Paint.ANTI_ALIAS_FLAG); c.drawColor(Color.rgb(168, 112, 112))
+        p.style = Paint.Style.STROKE; p.strokeWidth = 9f; p.color = Color.rgb(240, 226, 226); for (k in -6 until 16) { c.drawLine(k * 90f, 0f, k * 90f + 700f, 1300f, p); c.drawLine(k * 110f + 500f, 0f, k * 110f - 200f, 1300f, p) }; for (r in 1..5) c.drawCircle(450f, 620f, r * 95f, p)
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD); p.textAlign = Paint.Align.CENTER; p.textSize = 84f
+        p.strokeWidth = 14f; p.strokeJoin = Paint.Join.ROUND; p.color = Color.rgb(255, 236, 236); c.drawText("A GRAND MAGE.", 450f, 650f, p); p.style = Paint.Style.FILL; p.color = Color.rgb(64, 4, 4); c.drawText("A GRAND MAGE.", 450f, 650f, p)
+        val file = File(context.cacheDir, "ornament.png"); file.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val store = ModelStore(context); store.requireInstalled()
+        val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
+        try {
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" }; assertTrue("the words are read", wanted.isNotEmpty())
+            val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
+            val done = render.finish(file, read, wanted.associate { it.id to "ساحر أعظم" }, dir, Perf(), emptySet(), Lettering(), cleanOnly = true); assertEquals("${done.failed}", wanted.size, done.translated)
+            val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; File(dir, "ornament-clean.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            var letter = 0; var left = 0; for (y in 0 until page.height) for (x in 0 until page.width) { if (Color.green(page.getPixel(x, y)) < 40) letter++; if (Color.green(out.getPixel(x, y)) < 60) left++ }
+            assertTrue("the page has letters: $letter", letter > 5_000); assertTrue("$left of $letter letter pixels still on the page", left < letter * 0.005)
+            out.recycle()
+        } finally { probe.unload(); render.unload(); page.recycle() }
+    }
+
     /**
      * عينا أرنب حسبهما الجهاز كلامًا، وجاء لهما عربي، فمُسحتا. هنا وجه حقيقي من صفحة حقيقية يُقدَّم على أنه كلام لم يُقرأ: كاشف الحروف على الجهاز لا
      * يرى فيه حرفًا، فيبقى بكسلًا بكسلًا، وجملة الصفحة تُترجم.

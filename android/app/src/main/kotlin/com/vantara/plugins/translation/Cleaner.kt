@@ -298,7 +298,7 @@ object Cleaner {
             val glow = if (cut) null else LetterStyleProbe.glowOf(img, letters.mask, size)
             if (glow != null && glow.reach > 0) { val lit = letters.mask.dilate(glow.reach); for (i in lit.data.indices) if (lit.data[i].toInt() != 0) mask.data[i] = 1 }
             if (!cut && (overDrawing(img, mask) || glow?.overArt == true)) {
-                spill(img, letters.mask, mask, region.box, size)
+                rows(img, mask, region.box)
                 if (others.any()) { val keep = others.dilate(2); for (i in mask.data.indices) if (keep.data[i].toInt() != 0) mask.data[i] = 0 }
                 region.veil = null; region.eraseMask = mask; region.cleanMode = "lama"; region.reconstruction = null; return
             }
@@ -425,21 +425,36 @@ object Cleaner {
         return hard >= 4
     }
 
-    /** كلمة في السطر سقطت من القناع («THE» من «THE NINTH CIRCLE: DEMIGOD») فكانت تبقى إنجليزية: قطع بلون الحروف وطولها داخل صندوق الكلام. */
-    private fun spill(img: RgbImage, letters: ByteMask, mask: ByteMask, box: Box, size: Int) {
-        val w = img.width; val tone = Array(3) { IntArray(256) }; var n = 0
-        for (i in letters.data.indices) if (letters.data[i].toInt() != 0) { n++; for (q in 0..2) tone[q][img.data[i * 3 + q].toInt() and 255]++ }; if (n < 60) return
-        fun at(part: Float) = IntArray(3) { q -> var left = (n * part).toInt(); var v = 0; while (v < 255) { left -= tone[q][v]; if (left < 0) break; v++ }; v }
-        // القناع قد يشمل الهالة: لون الحرف المضيء أسطع ما فيه لا وسيطه
-        val ink = at(0.5f).let { mid -> val top = at(0.88f); if (top.sum() - mid.sum() > 180) top else mid }
-        val x0 = maxOf(0, box.x1); val x1 = minOf(w, box.x2); val y0 = maxOf(0, box.y1); val y1 = minOf(img.height, box.y2); val left = ByteMask(w, img.height)
-        for (y in y0 until y1) for (x in x0 until x1) { val i = y * w + x; if (mask.data[i].toInt() == 0 && (0..2).all { Math.abs((img.data[i * 3 + it].toInt() and 255) - ink[it]) <= 26 }) left.data[i] = 1 }
-        val (lab, comps) = left.components(true); val keep = BooleanArray(comps.size + 1); var some = 0
-        for (c in comps) { val ch = c.y1 - c.y0; val cw = c.x1 - c.x0; if (ch >= size * 0.5f && ch <= size * 1.35f && cw <= size * 1.7f && c.area >= ch * 2 && (cw <= size * 0.45f || c.area <= ch * cw * 0.8f)) { keep[c.label] = true; some++ } }
-        // أكثر من كلمة أو اثنتين ليس سقوطًا: رسم بلون الحروف
-        if (some !in 1..10) return
-        val more = ByteMask(w, img.height); for (i in lab.indices) if (lab[i] != 0 && keep[lab[i]]) more.data[i] = 1
-        val grown = more.dilate(maxOf(4, size / 9)); for (i in grown.data.indices) if (grown.data[i].toInt() != 0) mask.data[i] = 1
+    /**
+     * صفوف الحروف كما تُرى لا كما أخذها الكاشف. فوق زخرفة («A GRAND MAGE.») أخذ خطوط الرسم وترك نصف الحروف، فبقيت قطعها تحت العربي،
+     * وسقطت «THE» كلها من «THE NINTH CIRCLE: DEMIGOD». الحرف أغمق ما في
+     * صندوقه أو أفتحه، وأربعة فأكثر بطول واحد على سطر واحد كلام لا رسم: تُضاف كلها إلى القناع بحدّها. ولا يُنقص منه شيء.
+     */
+    private fun rows(img: RgbImage, mask: ByteMask, box: Box) {
+        val w = img.width; val g = 6; val x0 = maxOf(0, box.x1 - g); val x1 = minOf(w, box.x2 + g); val y0 = maxOf(0, box.y1 - g); val y1 = minOf(img.height, box.y2 + g); if (x1 - x0 < 60 || y1 - y0 < 24) return
+        fun lum(i: Int) = ((img.data[i * 3].toInt() and 255) * 54 + (img.data[i * 3 + 1].toInt() and 255) * 183 + (img.data[i * 3 + 2].toInt() and 255) * 19) shr 8
+        var best: ByteMask? = null; var most = 0; var tall = 0
+        for (cut in intArrayOf(40, 60, 80, -232, -214, -196)) {
+            val side = ByteMask(w, img.height); for (y in y0 until y1) for (x in x0 until x1) { val v = lum(y * w + x); if (if (cut > 0) v <= cut else v >= -cut) side.data[y * w + x] = 1 }
+            val (lab, all) = side.components(true); val whole = all.filter { it.x0 > x0 && it.y0 > y0 && it.x1 < x1 && it.y1 < y1 }
+            val body = whole.filter { c -> val h = c.y1 - c.y0; val l = c.x1 - c.x0; h >= 14 && l <= h * 2.2f && c.area >= h * l * 0.16f }; if (body.size < 4) continue
+            val keep = BooleanArray(all.size + 1); var got = 0; var high = 0
+            for (one in body) { val h = one.y1 - one.y0; val line = body.filter { Math.abs((it.y1 - it.y0) - h) <= h * 0.22f && Math.abs(it.y1 - one.y1) <= h * 0.16f }
+                if (line.size < 4 || line.maxOf { it.x1 } - line.minOf { it.x0 } < h * 3) continue
+                // وما بينها على السطر نفسه: نقطة وفاصلة وعلامة
+                for (c in whole) if (!keep[c.label] && c.y0 >= one.y0 - h / 5 && c.y1 <= one.y1 + h / 3 && c.area >= 8 && c.x1 - c.x0 <= h * 2.2f) { keep[c.label] = true; if (c in line) got++ }
+                high = maxOf(high, h) }
+            if (got <= most) continue; most = got; tall = high
+            best = ByteMask(w, img.height).also { m -> for (i in lab.indices) if (lab[i] != 0 && keep[lab[i]]) m.data[i] = 1 }
+        }
+        val found = best ?: return; var n = 0; var gone = 0; for (i in found.data.indices) if (found.data[i].toInt() != 0) { n++; if (mask.data[i].toInt() != 0) gone++ }
+        // ممسوحة كلها أصلًا، أو لم يمسّ القناع منها ما يكفي ليُعرف أنها كلامه
+        if (gone >= n * 0.97f || gone < n * 0.3f) return
+        // كل حرف بحدّه، وما لم يكن ممسوحًا منها يذهب معه نوره أيضًا
+        val fresh = ByteMask(w, img.height); val (lab, all) = found.components(true); val had = IntArray(all.size + 1); for (i in lab.indices) if (lab[i] != 0 && mask.data[i].toInt() != 0) had[lab[i]]++
+        val late = BooleanArray(all.size + 1); for (c in all) late[c.label] = had[c.label] < c.area * 0.97f; for (i in lab.indices) if (lab[i] != 0 && late[lab[i]]) fresh.data[i] = 1
+        val rim = maxOf(4, tall / 8); val light = LetterStyleProbe.glowOf(img, found, tall)?.light ?: 0; val grown = found.dilate(rim); if (light > rim) { val lit = fresh.dilate(light); for (i in lit.data.indices) if (lit.data[i].toInt() != 0) grown.data[i] = 1 }
+        for (i in grown.data.indices) if (grown.data[i].toInt() != 0) mask.data[i] = 1
     }
 
     /**
