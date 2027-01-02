@@ -26,6 +26,8 @@ function manga({ installed = [{ pkg: 'eu.ext.ar.teamx', name: 'Tachiyomi: Team X
       { pkg: 'eu.ext.ar.teamx', name: 'Tachiyomi: Team X', version: '1.4.11', lang: 'ar', installed: '1.4.10', update: true },
       { pkg: 'eu.ext.ar.onma', name: 'Tachiyomi: Onma', version: '1.4.7', lang: 'ar', installed: null, update: false },
       { pkg: 'eu.ext.all.nsfwthing', name: 'Hentai Place', version: '1', lang: 'all', nsfw: true, installed: null },
+      { pkg: 'eu.ext.all.plainadult', name: 'Plain Adult', version: '1', lang: 'all', nsfw: true, installed: null },
+      { pkg: 'eu.ext.all.mangafire', name: 'Tachiyomi: MangaFire', version: '1.4', lang: 'all', nsfw: true, warning: 'MIXED', installed: null },
     ]),
     install: vi.fn(async (repo, pkg) => { inst = [...inst, { pkg, name: 'Onma', version: '1.4.7', repo }]; }),
     uninstall: vi.fn(async (pkg) => { inst = inst.filter((x) => x.pkg !== pkg); }),
@@ -50,6 +52,22 @@ it('بلا أي محرك (نسخة المتصفح للتتبع) يقول ذلك 
   const root = mount({});
   await tick();
   expect(root.textContent).toContain('نسخة المتصفح للتتبع فقط');
+  root.close();
+});
+
+// «بحثت عن مصادر مثل مانجا فاير، مانجا هير ما لقيتها أبدًا» (المالك، 2 يناير 2027): المختلط كان يُخفى كالإباحي
+it('المتاحة تعرض المختلط ووظيفته مكتوبة، ويُعثر عليه بالبحث، والإباحي لا', async () => {
+  setup();
+  const root = mount({ repositories: manga(), initialState: { stack: [{ v: 'hub' }, { v: 'mihon' }], tab: { mihon: 'avail' } } });
+  await tick(); await tick();
+  const box = (root.querySelector('[data-y="q"]') ?? (click(root.querySelector('[data-y="search"]') ?? document.querySelector('[data-y="search"]')), document.querySelector('[data-y="q"]')));
+  box.value = 'mangafire'; box.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await tick(); await tick();
+  const rows = () => [...root.querySelectorAll('.y-avail-row')].map((n) => n.textContent.replace(/\s+/g, ' ').trim());
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toContain('MangaFire');
+  expect(rows()[0]).toContain('مختلط، للإثراء');
+  expect(root.textContent).not.toMatch(/Hentai|Plain Adult/);
   root.close();
 });
 

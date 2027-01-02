@@ -45,6 +45,7 @@ export async function mountAddons(o = {}) {
       list: async () => { if (o.broken) throw new Error('تعذّر الاتصال بالمحرك'); await pause(60); return { repos: own.map((r) => ({ ...r })), installed: list.map((x) => ({ ...x })), pending: !o.empty && kind === 'cloudstream' ? [{ pkg: 'org.waiting', name: 'Dopebox', version: '2' }] : [] }; },
       extensions: async (url) => { await pause(80); if (o.offline) throw new Error('لا اتصال بالإنترنت'); return [
         ...list.filter((x) => x.repo === url).map((x, i) => ({ pkg: x.pkg, name: x.name, lang: x.lang, installed: x.version, version: i === 1 ? '1.5.0' : x.version, update: i === 1, iconUrl: x.iconUrl })),
+        ...(kind === 'mihon' ? [{ pkg: 'org.mihon.mixed', name: 'Zz Mixed Fire', lang: 'all', version: '1.4', nsfw: true, warning: 'MIXED', installed: null }, { pkg: 'org.mihon.adult', name: 'Zz Mixed Adult', lang: 'all', version: '1.4', nsfw: true, installed: null }] : []),
         ...Array.from({ length: 60 }, (_, i) => ({ pkg: `org.${kind}.${new URL(url).hostname}.n${i}`, name: `${['Manga', 'Anime', 'Scan', 'Cima'][i % 4]} ${String(i + 1).padStart(2, '0')}`, lang: i % 2 ? 'ar' : 'en', version: '1.2.3', iconUrl: i % 5 ? icon(i) : null })),
       ]; },
       add: async (url) => { await call('addRepo', url); own.push({ url, name: 'مستودع جديد' }); return { repo: { url } }; }, remove: (url) => call('removeRepo', url),
@@ -100,4 +101,13 @@ export async function switchRealSource({ id, pkg }) {
     await api.enable(pkg, true);
     return { off, on: { opened: await open(), listed: (await api.list()).installed.find((x) => x.pkg === pkg)?.enabled } };
   } finally { await api.enable(pkg, true).catch(() => {}); }
+}
+
+/** ما تجده كلمة في «متاحة»: نص كل صف، وهل يُرى زر تثبيته ولا شيء فوقه. */
+export async function searchAvailable(word) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), seen = (sel, re) => [...document.querySelectorAll(sel)].find((n) => n.checkVisibility() && (!re || re.test(n.textContent)));
+  seen('button, [role="tab"]', /^متاحة/)?.click(); await wait(600);
+  if (!seen('[data-y="q"]')) { seen('[data-y="search"]')?.click(); await wait(500); }
+  const box = seen('[data-y="q"]'); if (!box) return { rows: null }; box.value = word; box.dispatchEvent(new Event('input', { bubbles: true })); await wait(900);
+  return { rows: [...document.querySelectorAll('.y-avail-row')].map((n) => { const b = n.querySelector('button'), r = b?.getBoundingClientRect(), hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { text: n.textContent.replace(/\s+/g, ' ').trim(), install: Boolean(hit && (b === hit || b.contains(hit))) }; }) };
 }

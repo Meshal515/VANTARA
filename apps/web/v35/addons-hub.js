@@ -212,7 +212,7 @@ export function renderAddonsHub({
     const b = S.busy[it.id], k = `${p}|${it.id}`;
     return b ? `<span class="y-get busy" role="status" aria-label="يثبّت ${esc(it.name)}">${g('spin', 22)}</span>` : `<button class="y-get" data-y="install" data-id="${esc(k)}" aria-label="تثبيت ${esc(it.name)}" ${D ? 'data-tip="تثبيت"' : ''}>${g('install', 22)}</button>`;
   };
-  const availRow = (p, it) => `<div class="y-row y-avail-row" data-k="${p}-a-${esc(it.id)}" data-id="${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${S.busy[it.id] ? `<span class="y-up">${busyWord(S.busy[it.id])}</span>` : `${esc(it.lang)}${it.ver ? ` · v${esc(it.ver)}` : ''} · <span dir="auto">${esc(repoName(p, it))}</span>`}</div></div>${getBtn(p, it)}${prog(it.id)}</div>`;
+  const availRow = (p, it) => `<div class="y-row y-avail-row" data-k="${p}-a-${esc(it.id)}" data-id="${esc(it.id)}">${itLogo(it)}<div class="y-tx"><div class="y-nm" dir="auto">${esc(it.name)}</div><div class="y-mt">${S.busy[it.id] ? `<span class="y-up">${busyWord(S.busy[it.id])}</span>` : `${esc(it.lang)}${it.ver && !it.mixed ? ` · v${esc(it.ver)}` : ''} · ${it.mixed ? 'مختلط، للإثراء' : `<span dir="auto">${esc(repoName(p, it))}</span>`}`}</div></div>${getBtn(p, it)}${prog(it.id)}</div>`;
 
   // ── مكوّنات الكمبيوتر (عمود واحد، إجراءات ظاهرة) ──
   // `none`: لا فعل هنا لهذا الصف. مكانه يبقى فارغًا فتتحاذى الأعمدة، ولا زر باهت لا يعمل
@@ -414,10 +414,13 @@ export function renderAddonsHub({
     const prev = new Map(S.items[p].map((x, i) => [x.id, i]));
     const saved = new Map((pref.order[p] || []).map((id, i) => [id, i])), rk = (id) => saved.get(id) ?? 1e9;
     S.items[p] = pinFirst([...have.values()].sort((a, b) => rk(a.id) - rk(b.id) || (prev.get(a.id) ?? 1e9) - (prev.get(b.id) ?? 1e9) || a.name.localeCompare(b.name)));
+    // المحرك يرسل `nsfw` للمختلط أيضًا، فكان كل مختلط (MangaFire وMangaHere وMangaDex) يُخفى كالإباحي ولا يُثبَّت على جهاز جديد، والإثراء يعيش عليه
+    // (المالك، 2 يناير 2027: «بحثت عن مانجا فاير، مانجا هير ما لقيتها أبدًا»). الإباحي وBL وGL يحجبه المحرك وadultSource قبل هذا
+    const isMixed = (x) => String(x.warning ?? '').toUpperCase() === 'MIXED', adultOnly = (x) => Boolean(x.nsfw) && !isMixed(x);
     const wrong = (x) => (store.kind === 'manga' && x.anime === true) || (store.kind === 'anime' && p === 'aniyomi' && x.anime === false);
-    S.avail[p] = [...byPkg.values()].filter(({ x }) => !have.has(nativePackage(x)) && !x.installed && !x.builtin && !adultSource(x) && !x.nsfw && !wrong(x)).map(({ x, url }) => ({
+    S.avail[p] = [...byPkg.values()].filter(({ x }) => !have.has(nativePackage(x)) && !x.installed && !x.builtin && !adultSource(x) && !adultOnly(x) && !wrong(x)).map(({ x, url }) => ({
       id: nativePackage(x), pkg: nativePackage(x), name: String(x.name || nativePackage(x)).replace(/^(Tachiyomi|Aniyomi|Mihon):\s*/i, ''), ver: String(x.version ?? ''), lang: langName(x.lang ?? x.language),
-      repoId: url, imgs: iconCandidates(p, x, url), content: p === 'cloudstream' ? cloudstreamContent(x) : x.content, raw: x, url,
+      repoId: url, imgs: iconCandidates(p, x, url), content: p === 'cloudstream' ? cloudstreamContent(x) : x.content, mixed: isMixed(x), raw: x, url,
     })).map((it) => ({...it, searchName: it.name.toLowerCase()})).sort((a, b) => Number(b.lang === 'العربية') - Number(a.lang === 'العربية') || collator.compare(a.name, b.name));
     // أول مرة: العربية مختارة إن وُجدت، وإلا كل اللغات
     if (!pref.langs[p] && S.avail[p].length && !S.langs[p].size && S.avail[p].some((x) => x.lang === 'العربية')) S.langs[p] = new Set(['العربية']);

@@ -382,8 +382,12 @@ export function repositories() {
 			if (isBlockedSource({ id: pkg, pkg })) {
 				throw Object.assign(new Error('هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته.'), { code: 'SOURCE_BLOCKED_BY_POLICY' });
 			}
-			if (formerlyBundled.has(pkg)) return installFormer(plugin, pkg);
+			if (formerlyBundled.has(pkg)) {
+				// نسختها المثبّتة في التطبيق قد يكون المستودع حذفها: يُثبَّت أحدث إصدار موقّع منه كأي إضافة، والمحرك يبقي المعرّف القديم (LegacySourceIds)
+				try { return await installFormer(plugin, pkg); } catch (error) { if (!repo || repo === READY_REPOSITORY || error?.code === 'ACCOUNT_CHANGED') throw error; }
+			}
 			const out = await plugin.installExtension({ repo, pkg });
+			formerlyBundled.delete(pkg);
 			localChange({ type: 'ext', on: true, pkg, repo });
 			return out;
 		}),

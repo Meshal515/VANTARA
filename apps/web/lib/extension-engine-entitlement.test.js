@@ -103,6 +103,18 @@ it('مستودع Keiyoushi: الحزمة المدمجة سابقًا لا تُث
   expect(plugin.installExtension).toHaveBeenCalledWith({ repo: 'https://repo', pkg: OTHER });
 });
 
+it('نسخة قديمة حذفها المستودع: يُثبَّت أحدث إصدار منه بدل «تعذّر»، ثم تُحذف كأي إضافة', async () => {
+  await load(NEW);
+  plugin.prepare = vi.fn(async () => { throw new Error('HTTP 404'); });
+  plugin.uninstallExtension ??= vi.fn(async () => ({}));
+  const repos = engine.repositories();
+  await repos.extensions('https://repo');
+  await repos.install('https://repo', DILAR);
+  expect(plugin.installExtension).toHaveBeenCalledWith({ repo: 'https://repo', pkg: DILAR });
+  await repos.uninstall(DILAR);
+  expect(plugin.uninstallExtension).toHaveBeenCalledWith({ pkg: DILAR });
+});
+
 it('المحرك الأصلي يُبلَّغ بالحزم الظاهرة فقط ليحمّلها مسبقًا', async () => {
   await load(EXISTING);
   await vi.waitFor(() => expect(plugin.setVisibleBuiltins).toHaveBeenCalled());

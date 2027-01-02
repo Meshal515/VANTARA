@@ -29,7 +29,7 @@ export function extensionRows(list, { filter = "arabic", query = "", kind = "man
   const rows = [];
   let adult = 0;
   for (const ext of list) {
-    if (ext.nsfw) { adult++; continue; }
+    if (ext.nsfw && String(ext.warning ?? '').toUpperCase() !== 'MIXED') { adult++; continue; }
     if (filter === "arabic" && !ext.arabic) continue;
     if (q && !`${ext.name} ${ext.pkg} ${(ext.sources ?? []).join(" ")}`.toLowerCase().includes(q)) continue;
     const foreign = kind === "anime" ? !ext.anime : ext.anime;

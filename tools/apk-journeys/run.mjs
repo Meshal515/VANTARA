@@ -37,7 +37,7 @@ import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntr
 import { mountReturn, readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { SET_JOURNEY, arrangeHome, closeSetOrder, forgetArranged, leaveLook, mountPicks, mountSetOrder, openLook, openRights, pickLook, placeSet, placeTile, readArranged, readPick, readSetOrder, seeSet, seeTile } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
-import { closeAddons, mountAddons, readAddonSwitch, switchRealSource } from './ag2-addons-stage.mjs';
+import { closeAddons, mountAddons, readAddonSwitch, searchAvailable, switchRealSource } from './ag2-addons-stage.mjs';
 import { closeStats, mountStats, readStats } from './ag2-history-stage.mjs';
 import { clearDownloads, plantDownloads, readDownloads } from './ag2-downloads-stage.mjs';
 import { coverBand, sceneBand } from './band-stage.mjs';
@@ -1696,6 +1696,19 @@ await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح �
 await journey('بطاقة الكتالوج (2 يناير): اسمها كوري ومصدرها يسمّيها بالإنجليزي وAniList لا يرد: تُفتح بفصولها وبغلافها نفسه، والغلاف لا يركب الاسم', async () => {
   const page = await mangaHome();
   try { return await catalogueJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK'), shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
+});
+
+// المالك، 2 يناير 2027: «بحثت عن مصادر مثل مانجا فاير، مانجا هير ما لقيتها أبدًا». المختلط كان يُخفى كالإباحي، فلا يُثبَّت ما يقوم عليه الإثراء
+await journey('المستودع: المصدر المختلط يُعثر عليه ويُثبَّت ووظيفته مكتوبة، والإباحي لا يظهر', async () => {
+  const page = await mangaHome();
+  try {
+    await page.evaluate(() => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith('الإضافات')).click());
+    await page.waitForFunction(() => document.querySelector('#utility.active [data-y-root]'), null, { timeout: 15_000 });
+    await page.evaluate(mountAddons, { start: 'mihon', tab: 'avail', wait: 1200 });
+    const seen = await page.evaluate(searchAvailable, 'zz mixed'); await page.screenshot({ path: join(OUT, 'addons-mixed.png') }).catch(() => {});
+    if (seen.rows?.length !== 1 || !/Zz Mixed Fire.*مختلط، للإثراء/.test(seen.rows[0].text) || !seen.rows[0].install) throw new Error(JSON.stringify(seen));
+    return seen;
+  } finally { await page.evaluate(closeAddons).catch(() => {}); await page.reload().catch(() => {}); }
 });
 
 await journey('بحث واحد (2 يناير): العربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، والمجهول تحكم فيه صفحته', async () => {
