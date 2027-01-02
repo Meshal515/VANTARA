@@ -181,6 +181,13 @@ class TranslationPlugin : Plugin() {
      * المرحلة السريعة: كشف وقراءة، ومعها مكان العربي ولونه وأسلوبه. تُفك الصفحة قبل دور المعالج، فصفحتان معًا
      * ([QUICK_PARALLEL]) تُبقيان النموذج مشغولًا بلا تزاحم. النتيجة تبقى هنا ليبني عليها renderPage.
      */
+    /** القارئ يُفتح أو صفحة عمل تُترجم: المحرك والاتصال يجهزان بينما تصل قائمة الصفحات. ما تعذّر هنا يقوله أول طلب حقيقي. */
+    @PluginMethod
+    fun warmUp(call: PluginCall) {
+        scope.launch { runCatching { deviceLuna.connect() } }
+        scope.launch { val perf = Perf(); runCatching { quickGate.run(PriorityGate.BACKGROUND, perf) { probePipeline.warm(perf) } }; call.resolve(JSObject().put("loadMs", perf.millis()["load"] ?: 0.0)) }
+    }
+
     @PluginMethod
     fun quickPage(call: PluginCall) {
         val path = call.getString("path") ?: return call.reject("path required")
@@ -290,7 +297,7 @@ class TranslationPlugin : Plugin() {
         val style = BubbleStyle.from(call.getObject("style"), MAX_SIDE, MAX_SIDE) ?: return call.reject("style required")
         val recipe = Recipe.from(call.getObject("recipe"))?.takeIf { it.pressed } ?: return call.resolve(JSObject().put("image", org.json.JSONObject.NULL))
         val pull = call.getArray("emphasis"); val width = (call.getInt("pageWidth") ?: 1080).coerceIn(64, MAX_SIDE)
-        val tone = Tone(call.getString("mood"), if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, recipe, call.getString("kind")); val pack = call.getString("pack")
+        val tone = Tone(call.getString("mood"), if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, recipe, call.getString("kind"), (call.getDouble("force") ?: 1.0).coerceIn(0.0, 1.0)); val pack = call.getString("pack")
         scope.launch {
             try {
                 val key = ModelStore.sha256Hex(listOf(style.json(), arabic, tone.mood, tone.emphasis, call.getObject("recipe"), tone.kind, pack, width, INK_VERSION).joinToString("\u0001").toByteArray()).take(32)
@@ -317,17 +324,18 @@ class TranslationPlugin : Plugin() {
         scope.launch {
             try {
                 val byId = HashMap<String, String>()
-                val styles = HashMap<String, BubbleStyle>(); val tones = HashMap<String, Tone>()
+                val styles = HashMap<String, BubbleStyle>(); val tones = HashMap<String, Tone>(); val told = HashMap<String, String>()
                 for (i in 0 until regions.length()) {
                     val o = regions.getJSONObject(i)
                     val id = o.optString("id", "")
                     val ar = o.optString("arabic", "")
                     if (id.isNotEmpty() && ar.isNotEmpty()) {
                         byId[id] = ar
+                        o.optString("source").takeIf { it.isNotBlank() }?.let { told[id] = it }
                         // كما خرج من quickPage؛ أي قيمة خارج مداها تُسقطه فيُقاس من الصفحة. ونبرة المشهد مع العربي
                         BubbleStyle.from(o.optJSONObject("style"), MAX_SIDE, MAX_SIDE)?.let { styles[id] = it }
                         val pull = o.optJSONArray("emphasis")
-                        tones[id] = Tone(o.optString("mood").takeIf { it.isNotEmpty() }, if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, Recipe.from(o.optJSONObject("recipe")), o.optString("kind").takeIf { it.isNotEmpty() })
+                        tones[id] = Tone(o.optString("mood").takeIf { it.isNotEmpty() }, if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, Recipe.from(o.optJSONObject("recipe")), o.optString("kind").takeIf { it.isNotEmpty() }, o.optDouble("force", 1.0).coerceIn(0.0, 1.0))
                     }
                 }
                 val lettering = Lettering(call.getString("pack"), styles, tones)
@@ -340,7 +348,7 @@ class TranslationPlugin : Plugin() {
                 // الذاكرة أُفرغت أو الصفحة من ترجمة محفوظة: القراءة السريعة تُعاد هنا بالمعرّفات نفسها
                 val quick = quickly(file, perf, pageOf(call))
                 val done = renderGate.run(if (high(call)) PriorityGate.RENDER_READER else PriorityGate.RENDER_JOB, perf, pageOf(call)) {
-                    renderPipeline.finish(file, quick, byId, outDir, perf, leave, lettering)
+                    renderPipeline.finish(file, quick, byId, outDir, perf, leave, lettering, told = told)
                 }
                 val failed = JSArray()
                 for ((id, status) in done.failed) failed.put(JSObject().put("id", id).put("status", status))

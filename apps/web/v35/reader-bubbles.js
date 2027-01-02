@@ -11,7 +11,7 @@ import { bubbleShown } from '../lib/translate-line.js';
 import { letterArt } from '../lib/translation-native.js';
 import { coverPath, linesPath } from './reader-cover.js';
 import { DUR, EASE, cancel, run } from './motion-system.js';
-import { letterBubble, letterSvg, lettersReady, moodReady } from '../lib/lettering.js';
+import { letterBubble, letterSvg, lettersReady, moodReady, spokenAs } from '../lib/lettering.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** متن الحزمة لم يصل: لا يُقاس نص بخط ويُرسم بآخر. وبعد هذه المهلة يُرسم بخط التطبيق: لا نص يختفي بسبب ملف خط. */
@@ -106,10 +106,12 @@ export function paintLayer(frame, img, state, again = () => {}) {
   for (const [id, { nodes }] of layer.drawn) if (!ids.has(id)) { nodes.forEach((n) => n.remove()); layer.drawn.delete(id); }
   const [covers, texts] = layer.children;
   for (const region of state.regions) {
-    const hit = state.arabic[region.id];
+    const told = state.arabic[region.id];
+    // الصوت من شكل الأصل ومن القصة معًا، ومن خطّاط هذا الموقع (lettering.js `voiceOf`)
+    const hit = told && { ...told, ...spokenAs(region, told) };
     const arabic = bubbleShown(region, hit) ? hit.arabic.trim() : null;
     // النص نفسه قد يعود بنبرة أو وصفة (نظرة المحرّر): الفقاعة تأخذها
-    const said = arabic && JSON.stringify([arabic, hit.kind, hit.mood, hit.emphasis, hit.recipe]);
+    const said = arabic && JSON.stringify([arabic, hit.kind, hit.mood, hit.force, hit.emphasis, hit.recipe]);
     const old = layer.drawn.get(region.id);
     if ((old && old.said === said && !(old.plain && faceReady(pack, hit, region.style, again))) || (!old && !arabic)) continue;
     old?.nodes.forEach((n) => n.remove());
@@ -117,7 +119,7 @@ export function paintLayer(frame, img, state, again = () => {}) {
     if (!arabic) continue;
     if (!packReady(pack, again)) continue;
     const plain = !faceReady(pack, hit, region.style, again);
-    const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, emphasis: hit.emphasis, recipe: hit.recipe });
+    const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, force: hit.force, emphasis: hit.emphasis, recipe: hit.recipe });
     const glyph = Number(region.glyphHeight) || (plan?.size ?? 0) * 0.5;
     const own = layer;
     if (plan && !region.cover && !layer.asked.has(region.id)) {
@@ -131,7 +133,7 @@ export function paintLayer(frame, img, state, again = () => {}) {
     if (!plan || (!region.cover && inside === null)) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
     const cover = region.cover ? gradientCover(region, hash, glyph) : svg('path', { fill: region.fill ?? '#ffffff', d: inside });
     // لون وميل: من الطبقة وحدها. حافة أو أثر (`plan.art`): الحبر يُضغط على الجهاز ويصل في مكانه، والنص الملوّن معروض قبله
-    const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;
+    const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, force: hit.force, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;
     const text = letterSvg(plan, `${hash.slice(0, 8)}-${region.id}`, press ? { press } : {});
     text.dataset.id = region.id;
     // الخطّاط يضع الكلمات واحدة واحدة: قارئ الشاشة يقرأ الجملة كما هي

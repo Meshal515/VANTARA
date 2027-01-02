@@ -7,7 +7,7 @@ import { reveal } from '../motion-system.js';
 import { KINDS } from '../english-only.js';
 import { createParts } from './parts.js';
 
-/** أقل من هذا لا يستحق بابًا في الرئيسية ولا في «اكتشف». */
+/** أقل من هذا لا يستحق صفًا في الرئيسية. */
 export const ENOUGH = 4;
 /** رسم حر برخصة CC BY 4.0، صاحبه مذكور في «المصادر والتراخيص» (lib/credits.js). عمل من مصدر لا يصلح: البطاقة ثابتة للجميع. */
 const ART = '/v35/demo/manga2-wide.webp';
@@ -25,7 +25,7 @@ export function englishCard(w) {
 
 /**
  * @param ctx أدوات «اكتشف» (shell/discover.js)، ومعها `works()` ما اكتمل حكمه، و`want(n)` اطلب المزيد في الخلفية، و`state()`:
- *   `{ sources, busy, done }`، و`read(work)`، و`addSource()`.
+ *   `{ sources, busy, done, checked, unsure }`، و`read(work)`، و`addSource()`.
  */
 export function createEnglishPage(ctx) {
   const { el, glyph, q, genreAr, works, want, state } = ctx;
@@ -34,7 +34,6 @@ export function createEnglishPage(ctx) {
 
   /** بطاقة «اكتشف»: صفحة واحدة بلغتين، يسارها كما نُشر ويمينها بعد أن يُترجم. */
   function card() {
-    if (works().length < ENOUGH) return null;
     const s = el('section', 'dw-sec dw-eng-sec'), b = parts.btn('dw-eng', null, () => open());
     const art = el('span', 'dw-eng-art'), copy = el('span', 'dw-eng-copy');
     art.setAttribute('aria-hidden', 'true');
@@ -76,7 +75,7 @@ export function createEnglishPage(ctx) {
 
   function paint() {
     if (!ui || ctx.currentPage() !== 'discoverEnglish') return;
-    const all = shown(), list = kind === 'all' ? all : all.filter((x) => x.origin === kind), { sources, busy, done } = state();
+    const all = shown(), list = kind === 'all' ? all : all.filter((x) => x.origin === kind), { sources, busy, done, checked = 0, unsure = 0 } = state();
     ui.tabs.hidden = all.length < ENOUGH;
     for (const b of ui.tabs.children) { b.hidden = b.dataset.kind !== 'all' && !all.some((x) => x.origin === b.dataset.kind); const on = b.dataset.kind === kind; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     const first = list.find((x) => x.wide) ?? list[0] ?? null;
@@ -87,11 +86,15 @@ export function createEnglishPage(ctx) {
     nodes.forEach((n, i) => { if (ui.grid.children[i] !== n) ui.grid.insertBefore(n, ui.grid.children[i] ?? null); });
     if (held.size) reveal(nodes.filter((n) => !held.has(n.dataset.ref)));
     while (ui.grid.children.length > nodes.length) ui.grid.lastElementChild.remove();
-    const say = sources === false ? 'none' : !all.length ? 'first' : busy && !done ? 'more' : '';
-    if (ui.foot.dataset.say === say) return;
-    ui.foot.dataset.say = say;
+    // مصادرك العربية صامتة: لا يُعرف ما ليس فيها، فلا يظهر عمل. يُقال بدل انتظار بلا نهاية
+    const deaf = !all.length && unsure >= 3 && unsure * 2 >= checked;
+    const say = sources === false ? 'none' : deaf ? 'deaf' : !all.length ? (busy || !done ? 'first' : 'empty') : busy && !done ? 'more' : '';
+    if (ui.foot.dataset.say === `${say}${say === 'first' ? checked : ''}`) return;
+    ui.foot.dataset.say = `${say}${say === 'first' ? checked : ''}`;
     ui.foot.replaceChildren(...(say === 'none' ? [parts.note('لا مصدر إنجليزي عندك', 'أضف مصدرًا إنجليزيًا آمنًا، فتظهر هنا أعماله التي لم تصل للعربية.', { label: 'أضف مصدرًا', run: ctx.addSource })]
-      : say === 'first' ? [parts.note('نراجع الأعمال الآن', 'كل عمل يُفحص محتواه قبل أن يظهر هنا، ثم نتأكد أنه ليس في مصادرك العربية. يبدأ الظهور خلال دقائق.')]
+      : say === 'first' ? [parts.note('نراجع الأعمال الآن', 'كل عمل يُفحص محتواه قبل أن يظهر هنا، ثم نتأكد أنه ليس في مصادرك العربية. يظهر الأول خلال دقيقة أو اثنتين.')].concat(checked ? [el('p', 'dw-eng-more', `فُحص ${countLabel(checked, 'work')} حتى الآن`)] : [])
+        : say === 'deaf' ? [parts.note('مصادرك العربية لا ترد الآن', 'لا نعرض عملًا قبل أن نتأكد أنه ليس فيها. افتح هذه الصفحة بعد قليل.')]
+        : say === 'empty' ? [parts.note('لا عمل يناسب هذا القسم الآن', 'كل ما في مصادرك الإنجليزية وصل للعربية، أو لم يجتز فحص المحتوى.')]
         : say === 'more' ? [el('p', 'dw-eng-more', 'نراجع أعمالًا أخرى، وتظهر هنا حين تكتمل')] : []));
   }
 
@@ -121,5 +124,5 @@ export function createEnglishPage(ctx) {
     paint();
     want(Math.max(24, works().length + 12));
   }
-  return { open, card, paint, destroy() { near?.disconnect(); near = null; ui = null; } };
+  return { open, card, paint, isOpen: () => Boolean(ui) && ctx.currentPage() === 'discoverEnglish', destroy() { near?.disconnect(); near = null; ui = null; } };
 }

@@ -95,6 +95,16 @@ const saveTranslated = async (seg, i, over = {}) => {
   kv.set(`tl4:${hash}`, { value: { image: `${FILE}/files/translated-pages/saved-${i}.webp`, translated: 1, regions: [], engine: 'luna:t4', at: Date.now(), pipelineVersion: LOCAL_PIPELINE_VERSION, ...over }, at: 1 });
 };
 
+// أول صفحة وحدها كانت تدفع ثمن تحميل المحرك وفتح الاتصال: «في البداية مثلا تقعد 6-7 ثواني» (المالك، 2 يناير 2027)
+it('a foreign chapter warms the engine once before its first page is asked for, and an Arabic one never does', async () => {
+  const { resetWarmth } = await import('../lib/translation-native.js'); const order = [], plugin = globalThis.Capacitor.Plugins.Translation, read = plugin.quickPage;
+  plugin.warmUp = async () => { order.push('warm'); return {}; }; plugin.quickPage = (a) => { order.push('page'); return read(a); };
+  resetWarmth(); const ar = reader(), local = segment(1, 2); local.row.lang = 'ar'; ar.tl.attach(local); await tick(20); expect(order).toEqual([]); ar.tl.destroy();
+  const { tl } = reader(), seg = segment(2, 3); tl.attach(seg); tl.focus(seg, 0, [seg]);
+  expect(await until(() => order.includes('page'))).toBe(true); expect(order[0]).toBe('warm');
+  const next = segment(3, 2); tl.attach(next); await tick(20); expect(order.filter((x) => x === 'warm')).toHaveLength(1); tl.destroy();
+});
+
 describe('leaving a chapter', () => {
   it('pages of a chapter you jumped away from are not translated, and the chapter you opened is', async () => {
     const { tl } = reader();

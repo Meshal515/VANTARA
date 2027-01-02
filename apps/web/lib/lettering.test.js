@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { letterBubble, polish, kashidaAt, packs, packFor, packId, roomFor, MOODS, lookOf, recipeOf, contrast } from './lettering.js';
+import { parseHTML } from 'linkedom';
+import { letterBubble, letterSvg, polish, kashidaAt, packs, packFor, packId, roomFor, MOODS, lookOf, recipeOf, contrast, heardIn, voiceOf } from './lettering.js';
 import { FACES, PACKS, GENRES, CALM, FALLBACK, DIALOGUE_FACES } from './lettering-packs.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -155,14 +156,15 @@ describe('النبرة والحزمة', () => {
   });
   it('كل وسم يُرسم مختلفًا عن العادي، والمجهول عادي', () => {
     const key = (mood) => { const p = set(texts.talk, {}, { mood }); return JSON.stringify([p.family, Math.round(p.size), p.slant, !!p.gradient, !!p.shadow]); };
-    // قرار المالك (العقد 7، p06): خط الحوار ووزنه واحد داخل العمل، فالحزن والحنان والتهديد الهادئ لا يبدّلان حرف الشخص
-    const same = ['tender', 'broken', 'menace', 'angry', 'epic'];
+    // قرار المالك 2 يناير 2027 («اكتب عادية، الدموية، الغضب كذا، النظام كذا، الكتاب كذا، على حسب») نسخ قراره الأقدم (p06) في الغضب والتهديد
+    // والانكسار: لكل منها حرفه. ومتى تأتي يقرره `voiceOf`، فلا يتقلب خط الشخص من ظن المترجم وحده
+    const same = ['tender', 'epic'];
     for (const mood of same) { const p = set(texts.talk, {}, { mood }); const calm = set(texts.talk, {}, { mood: 'calm' }); expect([p.family, p.slant, p.gradient], mood).toEqual([calm.family, calm.slant, calm.gradient]); expect(p.size, mood).toBeGreaterThanOrEqual(calm.size - 1e-6); }
     for (const mood of MOODS.filter((m) => m !== 'calm' && m !== 'title' && !same.includes(m))) expect(key(mood), mood).not.toBe(key('calm'));
     expect(key('مجهول')).toBe(key('calm'));
   });
   it('وزن حبر الأصل في فقاعة وحدها لا يبدّل خط الحوار ولا وزنه', () => {
-    for (const { id } of packs) for (const role of ['speech', 'narration', 'whisper', 'sign']) for (const mood of [null, 'calm', 'tender', 'broken', 'menace', 'angry', 'whisper'])
+    for (const { id } of packs) for (const role of ['speech', 'narration', 'whisper', 'sign']) for (const mood of [null, 'calm', 'tender'])
       expect(new Set([400, 500, 700, 900].map((weight) => lookOf(style({ role, weight }), mood, id).face)), `${id} ${role} ${mood}`).toEqual(new Set([PACKS[id].speech]));
   });
   it('مكتبة الحوار: 15 خطًا فأكثر، كل حزمة بعائلتها، ولكل خط وصف للمترجم', () => {
@@ -179,7 +181,7 @@ describe('النبرة والحزمة', () => {
   it('عمل هادئ: خط واحد لكل أصواته، وصراخه من عائلته', () => {
     for (const mood of MOODS.filter((m) => m !== 'title')) for (const kind of ['speech', 'thought']) {
       const face = lookOf(style(), mood, 'legend~', kind).face;
-      expect(face, mood).toBe(['shout', 'scream', 'rage'].includes(mood) ? 'alyamama-heavy' : 'alyamama');
+      expect(face, mood).toBe(['shout', 'scream', 'rage', 'angry', 'blood'].includes(mood) ? 'alyamama-heavy' : 'alyamama');
     }
   });
   it('علامة تعجب في مشهد هادئ ليست صراخًا إلا إن ثقّلها الأصل', () => {
@@ -253,17 +255,48 @@ describe('الأصوات', () => {
   it('الحروف كما صممها مصمم الخط: كلمات السطر بحجم واحد على خط مستقيم ومحور الفقاعة', () => {
     for (const { id } of packs) for (const text of Object.values(texts)) for (const l of set(text, {}, { pack: id }).lines) { for (const w of l.words) expect(w).toMatchObject({ y: l.y, size: l.size }); expect(l.words.map((w) => w.text).join(' ')).toBe(l.text); }
   });
-  it('لكل صوت خطه في كل حزمة، والتأمل يُعرف من نوع الفقاعة وتغلبه نبرة أقوى', () => {
+  it('لكل صوت خطه في كل حزمة، والتأمل بخطه حين أماله الخطّاط ووافقه المترجم، وتغلبه نبرة أقوى', () => {
     const face = (mood, role = 'speech', pack = 'murim') => set(texts.talk, { role }, { mood, pack }).family.slice(3);
     for (const { id } of packs.filter((p) => p.id !== 'quiet')) expect(new Set(['calm', 'shout', 'rage', 'lord', 'memory', 'inhuman', 'system'].map((m) => face(m, 'speech', id)).concat(face('calm', 'thought', id))).size, id).toBe(8);
     expect(face('tender', 'thought')).toBe(face('calm', 'thought')); expect(face('shout', 'thought')).toBe(face('shout'));
     expect(packFor('murim', { quiet: true })).toBe('quiet');
-    const told = (mood) => set(texts.talk, {}, { mood, kind: 'thought', pack: 'murim' }).family.slice(3);
+    const told = (mood, slant = 8) => set(texts.talk, { slant }, { mood, kind: 'thought', pack: 'murim' }).family.slice(3);
     expect(told('calm')).toBe(PACKS.murim.thought); expect(told(undefined)).toBe(PACKS.murim.thought); expect(told('shout')).toBe(PACKS.murim.shout);
+    // «FROM THIS MOMENT ON, MY RESURRECTION / IS A SECRET» (المالك، 2 يناير 2027): حرف الأصل واحد في الفقاعتين، وظن المترجم وحده بدّل خطهما
+    expect(told('calm', 0)).toBe(PACKS.murim.speech); expect(told(undefined, 0)).toBe(PACKS.murim.speech);
   });
   it('كلمة تفتتح الجملة تُمد طويلًا حين يقصر سطرها، ومرة واحدة', () => {
     const p = set('لقد سئمتُ هذا الهراء المتكرر اغرب عن وجهي في الحال', { rows: area(540, 600, 430, 330) }, { mood: 'shout' });
     expect((p.lines.map((l) => l.text).join(' ').match(/ـ+/g) ?? []).length).toBeLessThanOrEqual(1);
+  });
+});
+
+// المالك، 2 يناير 2027: «يتعلم من الخط الإنجليزي بنسبة 99%… بس في مترجمين زقان ومحررين سيئين… نظام مريح، أهم شي جودة الترجمة والإحساس»
+describe('الأصل والقصة شاهدان على الصوت', () => {
+  const shaken = { shake: { upright: true, reach: 0.12 }, heft: 0.19 };
+  it('شكل الأصل يتكلم وحده: مهزوز غضب، ولوحة ملوّنة نظام، وورق قديم كتاب، وأحمر ثقيل دم، والعادي لا يقول شيئًا', () => {
+    expect(heardIn(style(shaken), { said: 'أتتجاهلونني؟!' })).toBe('angry'); expect(heardIn(style(shaken), { said: 'من هناك…' })).toBe('fear');
+    expect(heardIn(style({ paper: '#1a98cc', fill: '#ffffff' }))).toBe('system'); expect(heardIn(style({ paper: '#edd185' }), { kind: 'narration' })).toBe('page'); expect(heardIn(style({ paper: '#edd185' }), { kind: 'speech' })).toBeNull();
+    expect(heardIn(style({ fill: '#912424', heft: 0.3 }))).toBe('blood'); expect(heardIn(style({ fill: '#7d2241' }))).toBeNull(); expect(heardIn(style(), { said: 'حسنًا!' })).toBeNull();
+  });
+  it('خطّاط يُؤخذ برأيه: ما كتبه عاديًا يبقى عاديًا ولو ظنته القصة همسًا أو خوفًا، وما غيّر خطه فيه يأخذ صوت القصة كاملًا', () => {
+    for (const mood of ['whisper', 'broken', 'menace', 'fear']) { expect(voiceOf(style(), { mood, hand: 'good' })).toEqual({ mood: 'calm', force: 1 }); expect(voiceOf(style({ odd: true }), { mood, hand: 'good' })).toEqual({ mood, force: 1 }); }
+    expect(voiceOf(style(), { mood: 'angry', hand: 'good' }).force).toBeLessThan(0.5); expect(voiceOf(style(shaken), { mood: 'angry', said: '!', hand: 'good' })).toEqual({ mood: 'angry', force: 1 });
+  });
+  it('محرر فوضى لا يُقلَّد: لا شكله يُسمع ولا تغييره، والقصة تقرر', () => {
+    expect(voiceOf(style({ ...shaken, odd: true }), { said: '!', hand: 'poor' })).toEqual({ mood: 'calm', force: 1 }); expect(voiceOf(style({ odd: true }), { mood: 'fear', hand: 'poor' })).toEqual({ mood: 'fear', force: 0.7 });
+  });
+  it('الاهتزاز يُلمح ولا يُتعب: نسخ باهتة في اتجاه الأصل، والحرف الواضح فوقها، ولا شيء منه في الكلام العادي', () => {
+    const plan = set('أتتجاهلونني عمدًا؟!', shaken, { mood: 'angry' }); expect(plan.shake.upright).toBe(true); expect(plan.shake.reach / plan.size).toBeCloseTo(0.12, 5);
+    expect(set(texts.talk).shake).toBeNull(); expect(set(texts.talk, {}, { mood: 'angry', pack: 'drama~' }).shake).toBeNull();
+    const { document } = parseHTML('<html><body></body></html>'), real = globalThis.document; globalThis.document = document;
+    try { const layers = [...letterSvg(plan, 't').children], ghosts = layers.filter((n) => n.getAttribute('opacity')); expect(ghosts).toHaveLength(6); for (const g of ghosts) { expect(Number(g.getAttribute('opacity'))).toBeLessThan(0.2); expect(g.getAttribute('transform')).toMatch(/^translate\(0 /); } expect(layers.at(-1).getAttribute('opacity')).toBeNull(); }
+    finally { globalThis.document = real; }
+  });
+  it('العربي لا يكبر عن كتلة الأصل، ولحظة كبّرها الخطّاط تملأ مكانها', () => {
+    const rows = area(540, 600, 800, 700), wide = (p) => Math.max(...p.lines.map((l) => l.width)), tall = (p) => p.box[3] - p.box[1];
+    const small = set('هيا بنا', { rows, block: [150, 60] }, { mood: 'calm' }); expect(wide(small)).toBeLessThanOrEqual(150 * 1.25); expect(tall(small)).toBeLessThan(60 * 1.2 + small.size);
+    const big = { rows, block: [420, 300] }; expect(set('لقد خدعتني', { ...big, odd: true }, { mood: 'menace' }).size).toBeGreaterThan(set('لقد خدعتني', big, { mood: 'menace' }).size * 1.3);
   });
 });
 
@@ -314,12 +347,12 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     const cases = [];
     const add = (name, text, over, opts) => {
       const s = style(over); const p = letterBubble({ style: s }, text, { pageWidth: 1080, ...opts }, fake); const r = (v) => Math.round(v * 1000) / 1000;
-      cases.push({ name, text, style: s, ...opts, plan: p && { cramped: p.cramped, size: r(p.size), slant: p.slant, gradient: p.gradient, fill: p.fill, rotate: r(p.rotate), art: p.art, stroke: p.stroke && r(p.stroke.width), glow: p.glow && r(p.glow.size), strength: p.glow?.strength ?? 1, shadow: !!p.shadow, box: p.box.map(r), lines: p.lines.map((l) => ({ text: l.text, face: l.family.slice(3), x: r(l.x), y: r(l.y), width: r(l.width), size: r(l.size), words: l.words.map((w) => ({ text: w.text, face: w.family.slice(3), x: r(w.x), y: r(w.y), size: r(w.size) })) })) } });
+      cases.push({ name, text, style: s, ...opts, plan: p && { cramped: p.cramped, size: r(p.size), slant: p.slant, gradient: p.gradient, fill: p.fill, rotate: r(p.rotate), art: p.art, shake: p.shake && { upright: p.shake.upright, reach: r(p.shake.reach) }, stroke: p.stroke && r(p.stroke.width), glow: p.glow && r(p.glow.size), strength: p.glow?.strength ?? 1, shadow: !!p.shadow, box: p.box.map(r), lines: p.lines.map((l) => ({ text: l.text, face: l.family.slice(3), x: r(l.x), y: r(l.y), width: r(l.width), size: r(l.size), words: l.words.map((w) => ({ text: w.text, face: w.family.slice(3), x: r(w.x), y: r(w.y), size: r(w.size) })) })) } });
     };
     for (const { id } of packs) for (const [k, t] of Object.entries(texts)) add(`${id}/${k}`, t, {}, { pack: id });
     for (const mood of MOODS) { add(`mood/${mood}`, texts.talk, {}, { pack: 'murim', mood, emphasis: ['السماح'] }); add(`mood/${mood}/long`, texts.long, { rows: area(500.5, 610.25, 400, 420) }, { pack: 'royal', mood }); }
     for (const role of ['speech', 'thought', 'narration', 'shout', 'whisper', 'sign']) for (const weight of [500, 700, 900]) add(`role/${role}/${weight}`, texts.talk, { role, weight, slant: weight === 900 ? 8 : 0, rows: area(540, 600, 520, 180, 'rect') }, { pack: 'drama', mood: 'calm' });
-    add('kind/thought', texts.talk, {}, { pack: 'murim', mood: 'calm', kind: 'thought' });
+    add('kind/thought', texts.talk, {}, { pack: 'murim', mood: 'calm', kind: 'thought' }); add('kind/thought/leaning', texts.talk, { slant: 8 }, { pack: 'murim', mood: 'calm', kind: 'thought' });
     add('card', 'سيف ماحق الشياطين\nوي سانهو\nأخو وي يونهو', { rows: area(540, 600, 440, 330, 'rect') }, { pack: 'murim', mood: 'title', emphasis: ['وي سانهو'] });
     add('ink', texts.talk, { fill: '#ffffff', stroke: { color: '#111111', width: 0.1 }, glow: { color: '#bdbebd', size: 0.3 } }, { pack: 'hunter' });
     const recipes = [{ why: 'x', ink: ['#c1121f'] }, { ink: ['#1d4ed8', '#0b1020'], flow: 'down', lean: 6, rise: 4 }, { ink: ['#d80a12', '#1c0204'], edge: 'worn', fx: [{ k: 'drip', amt: 0.5 }, { k: 'glow', amt: 0.3, color: '#ffd0d0' }], grow: [0.85, 1.35], hit: 'السماح', lean: -7 }, { ink: ['rainbow'], edge: 'laser', fx: [{ k: 'confetti' }, { k: 'frost', amt: 9 }], grow: [0, 99], lean: 400 }, { why: 'لا شيء' }];
@@ -331,6 +364,10 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     for (const mood of ['calm', 'shout', 'scream', 'rage', 'vow', 'inhuman', 'lord', 'angry', 'whisper']) add(`torn/${mood}`, texts.talk, { torn: true, rows: area(540, 600, 640, 420) }, { pack: 'murim', mood });
     add('torn/quiet', texts.shout, { torn: true }, { pack: 'drama~', mood: 'shout' }); add('torn/mine', texts.shout, { torn: true }, { pack: 'murim!shout=rubik,110,b', mood: 'shout' });
     for (const [i, recipe] of [{ peak: true, ink: ['#7bd13a', '#12501a'], flow: 'down' }, { weight: 9, ink: ['#d40c12'], fx: [{ k: 'drip', amt: 0.6 }] }, { peak: true, fx: [{ k: 'flame', amt: 0.6 }] }, { weight: 9, peak: false, ink: ['#d40c12'] }].entries()) for (const mood of ['inhuman', 'vow', 'shout']) add(`peak/${i}/${mood}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'hunter', mood, recipe });
+    // الاهتزاز والكتلة والقوة واللحظة التي غيّر الخطّاط خطه فيها
+    for (const force of [1, 0.7, 0.4]) for (const mood of ['angry', 'rage', 'scream', 'fear', 'page', 'whisper']) add(`force/${mood}/${force}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'murim', mood, force });
+    add('shaken', texts.shout, { shake: { upright: false, reach: 0.3 }, heft: 0.2, beat: 2.1, jag: 0.1 }, { pack: 'hunter', mood: 'angry' });
+    for (const block of [[150, 60], [420, 300], [90, 240]]) for (const odd of [false, true]) for (const mood of ['calm', 'menace', 'shout']) add(`block/${block}/${odd}/${mood}`, texts.shout, { block, odd, rows: area(540, 600, 700, 560), paper: odd ? '#0a0a12' : '#ffffff', fill: odd ? '#ffffff' : '#111111' }, { pack: 'hunter', mood });
     add('cramped', texts.long, { rows: area(540, 600, 260, 200) }, { pack: 'street' }); for (const w of [150, 180]) add(`narrow voice/${w}`, 'ابتعدوا عنه الآن!', { rows: area(540, 600, w, 130) }, { pack: 'hunter', mood: 'shout' });
     for (const size of [160, 600]) add(`oversized/${size}`, texts.talk, { size }, { pack: 'hunter' });
     add('null', texts.long, { rows: area(540, 600, 130, 90) }, { pack: 'hunter' });

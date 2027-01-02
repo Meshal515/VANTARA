@@ -60,7 +60,7 @@ jobs:
           script: |
             adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e playerShots 1 -e class com.vantara.anime.player.PlayerScreensDeviceTest,com.vantara.anime.player.MomentStudioDeviceTest com.vantara.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee player-shots-instrument.txt
+            adb shell am instrument -w -e playerShots 1 -e class com.vantara.anime.player.PlayerScreensDeviceTest,com.vantara.anime.player.MomentStudioDeviceTest,com.vantara.plugins.translation.LetteringDeviceTest com.vantara.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee player-shots-instrument.txt
             mkdir -p player-shots
             adb exec-out run-as com.vantara.app.debug tar -cf - files/player-shots > player-shots/shots.tar || true
             tar -xf player-shots/shots.tar -C player-shots || true

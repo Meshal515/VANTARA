@@ -194,7 +194,7 @@ it('says what the owner needs from one copy: how long it ran, where the time wen
     { ...page(8, { translated: 0, unread: 2, stages: { quick: 900, analyze: 1500 } }) },
     { at: at + 21_000, from: 'draw', step: 'render', error: 'timeout', runId: 'r', chapterKey: 'c', pageIndex: 2 },
   ], null, { version: '0.0.3898', key: 'device', now: at + 62_700 });
-  for (const line of ['النسخة 0.0.3898 · المفتاح: هذا الجهاز', 'نُسخ بعد 62.7 ث من فتح الفصل (200 صفحة، بدأت من 1)', 'الصفحة التي فتحت عليها: أول عربي بعد 3.20 ث',
+  for (const line of ['النسخة 0.0.3898 · المفتاح: هذا الجهاز', 'نُسخ بعد 62.7 ث من فتح الفصل (200 صفحة، بدأت من 1)', 'الصفحة التي فتحت عليها: أول عربي بعد 3.20 ث', 'منها: قبل أن تُطلب 0.20 ث · تنزيل 0.80 ث · دور الجهاز 0.40 ث · كشف وقراءة 1.00 ث · طابورنا إلى Luna 1.30 ث · OpenAI حتى أول فقاعة 0.90 ث',
     'طابورنا إلى Luna 1.30 ث · OpenAI حتى أول فقاعة 0.90 ث · وحتى اكتمال الرد 9.70 ث', 'الصورة النهائية: 2 رُسمت · 2 تُقرأ من طبقتها', 'محاولات رسم فشلت: render:timeout×1',
     'نص لم يقرأه الجهاز وبقي أصله: 2 في صفحات 9', 'عمل الجهاز: كشف وقراءة 5.60 ث · قراءة ثانية 1.50 ث · رسم 1.80 ث', 'الجوال: دافئ (2)', 'صفحة 3: تُقرأ من طبقتها', 'صفحة 9: بقيت بأصلها']) expect(report).toContain(line);
   for (const old of ['RT-DETR', 'أطلس', '/فقاعة', 'fullRes', 'Fast']) expect(report).not.toContain(old);

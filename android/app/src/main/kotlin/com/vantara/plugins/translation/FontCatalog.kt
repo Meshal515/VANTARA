@@ -74,6 +74,7 @@ class FontCatalog(private val assets: AssetManager) {
         if (kept) p.glow?.let { g -> for ((k, o) in GLOW) veil(canvas, layout, o * g.strength, 0.0, g.dy, edge(g.color, g.width * k)) }
         if (kept) p.shadow?.let { s -> veil(canvas, layout, s.opacity, 0.0, s.dy, Paint(FLAGS).apply { color = solid(0) }) }
         if (kept) p.stroke?.let { text(canvas, p, edge(it.color, it.width)) }
+        if (kept && art == null) p.shake?.let { s -> for ((k, o) in SHAKE) for (side in SIDES) { val d = side * k * s.reach; veil(canvas, layout, o, if (s.upright) 0.0 else d, if (s.upright) d else 0.0, ink) } }
         if (art == null) text(canvas, p, ink)
         canvas.restore()
         if (art != null) { canvas.drawBitmap(art.image, null, RectF(art.x, art.y, art.x + art.width, art.y + art.height), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }
@@ -132,6 +133,8 @@ class FontCatalog(private val assets: AssetManager) {
     companion object {
         private const val FLAGS = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
         private const val MAX_ART = 2_200_000.0
+        /** نسخ الاهتزاز كما في `SHAKE` من lettering.js. */
+        private val SHAKE = listOf(1.0 to 0.07, 0.7 to 0.11, 0.4 to 0.17); private val SIDES = doubleArrayOf(-1.0, 1.0)
         private val GLOW = listOf(1.0 to 0.05, 0.88 to 0.08, 0.76 to 0.12, 0.64 to 0.17, 0.52 to 0.24, 0.4 to 0.33, 0.28 to 0.45, 0.16 to 0.6)
         internal fun readFaces(all: JSONObject): Map<String, Face> {
             val out = HashMap<String, Face>()

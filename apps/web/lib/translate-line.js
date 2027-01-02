@@ -28,6 +28,7 @@
  * نظّف أندرويد صورته) يؤخذ عربيه بنصه، ويُسأل عن الباقي وحده.
  */
 
+import { createHand } from './letter-hand.js';
 import { readKv, writeKv } from './chapter-store.js';
 import {
   CLEANER, MAX_REPAIRS, askLuna, classifyTranslationError, expectLuna, filePathFromSrc, incompleteReasonsOf, keptArabic, leftAsIs, logPage, otherPages, pageCacheKey,
@@ -37,7 +38,7 @@ import { analyzePage, nativeFileSrc, quickEyes, quickEyesAvailable, quickPage, q
 import { canAcceptTranslationRepair } from './translation-repair-admission.js';
 import { recordPerf, stopwatch } from './translate-perf.js';
 import { packOf, readTranslateSettings, rememberWork } from './translate-settings.js';
-import { roomFor } from './lettering.js';
+import { roomFor, spokenAs } from './lettering.js';
 import { leftovers, recordLeft, stillForeign, thumbOf } from './translate-review.js';
 import { runtimeCapacity } from './runtime-capacity.js';
 
@@ -165,7 +166,7 @@ export function createPageLine({
   const saveQuick = (work) => {
     const { width, height } = work.quick;
     const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge, needsEyes, crop, print, cover, confidence, tap }) => ({ id, ...(needsEyes ? { needsEyes, crop } : {}), ...(print ? { print } : {}), ...(cover ? { cover } : {}), ...(tap ? { tap } : {}), ...(Number.isFinite(confidence) ? { confidence } : {}), ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
-    const value = { hash: work.hash, width, height, ...(work.quick.edges ? { edges: work.quick.edges } : {}), regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, ...(unsent(work).length ? { partial: true } : {}), ...(work.reviewed ? { reviewed: true } : {}), ...(work.undrawn?.length ? { undrawn: work.undrawn } : {}), pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
+    const value = { hash: work.hash, look: work.oldLook ? 0 : CLEANER, width, height, ...(work.quick.edges ? { edges: work.quick.edges } : {}), regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, ...(unsent(work).length ? { partial: true } : {}), ...(work.reviewed ? { reviewed: true } : {}), ...(work.undrawn?.length ? { undrawn: work.undrawn } : {}), pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
     const alias = quickPageKey(work.meta);
     return Promise.all([writeKv(quickKey(work.hash), value), ...(alias ? [writeKv(alias, { hash: work.hash, ...pageIdentity(work.meta) })] : [])]).then((keys) => keys.every((k) => typeof k === 'string'));
   };
@@ -278,6 +279,7 @@ export function createPageLine({
     work.finalTries = record_.finalTries ?? 0;
     work.reviewed = record_.reviewed === true;
     work.undrawn = record_.undrawn ?? null;
+    work.oldLook = (record_.look ?? 0) < CLEANER;
     // ورقة المقصوصات لا تُحفظ: تُقص من جديد لما بقي منها
     work.step = record_.partial ? (record_.regions.some((r) => r.needsEyes) ? 'quick' : 'ask') : 'render';
     work.restored = true;
@@ -306,6 +308,27 @@ export function createPageLine({
   const viaOf = (work) => (work.refresh ? 'repair' : forReader(work) ? 'reader' : 'job');
 
   const unkept = (readable, regions = []) => { const ids = new Set(regions.filter((r) => r.kept).map((r) => r.id)); return readable.filter((r) => !ids.has(r.id)); };
+
+  // ── يد خطّاط الموقع (letter-hand.js) ──
+
+  const hands = new Map();
+  const handKey = (meta) => `tl-hand-v1:${meta.seriesRef}|${meta.sourceId ?? ''}`;
+  /** يد هذا العمل من هذا المصدر: من المحفوظ أول مرة، ثم تكبر مع كل صفحة. */
+  async function handOf(meta) {
+    const key = handKey(meta);
+    if (!hands.has(key)) hands.set(key, within(readKv(key), 400).then((saved) => ({ hand: createHand(Array.isArray(saved?.value) ? saved.value : []), fresh: 0 }), () => ({ hand: createHand(), fresh: 0 })));
+    return hands.get(key);
+  }
+  /** الصفحة تضيف حروفها إلى يد الخطّاط، ثم تأخذ كل فقاعة حكمه فيها. يُحفظ مع أسلوبها فلا يتبدل صوتها حين تُقرأ صفحات بعدها. */
+  async function heard(work, regions) {
+    if (!work.meta.seriesRef || !regions.some((r) => r.style?.heft > 0)) return regions;
+    const known = await handOf(work.meta), own = regions.filter((r) => r.style && (r.status ?? 'pending') === 'pending');
+    known.hand.add(own.map((r) => r.style));
+    known.fresh += own.length;
+    if (known.fresh >= 24) { known.fresh = 0; void writeKv(handKey(work.meta), known.hand.saved()); }
+    const { kind } = known.hand;
+    return regions.map((r) => (r.style ? { ...r, style: { ...r.style, odd: known.hand.odd(r.style), hand: kind } } : r));
+  }
 
   // ── المراحل ──
 
@@ -347,12 +370,12 @@ export function createPageLine({
       if (Number(out.perf?.quickParallel) >= 1) quickParallel = Math.min(3, Math.floor(Number(out.perf.quickParallel)));
       capacity?.observePerf?.(out.perf, 'quick');
       work.native.quick = out.perf ?? null;
-      work.quick = out;
+      work.quick = { ...out, regions: await heard(work, out.regions) };
       rememberPageFile(work.hash, { path: work.path, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex });
       if (!out.thumbnail && out.regions.some((r) => Number(r.confidence ?? 1) < DOUBTFUL)) {
         // الكشف والقراءة محفوظان على الجهاز: النداء الثاني يصغّر الصورة فقط، وتعثره لا يوقف الترجمة
         const seen = await engine.quickPage({ path: work.path, pageHash: work.hash, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex, priority: 'high', thumbnail: true }).catch(() => null);
-        if (seen?.thumbnail) work.quick = { ...out, thumbnail: seen.thumbnail };
+        if (seen?.thumbnail) work.quick = { ...work.quick, thumbnail: seen.thumbnail };
       }
       work.step = 'ask';
     },
@@ -525,8 +548,10 @@ export function createPageLine({
       // منطقة ضغطها القارئ في جلسة سابقة لا يعرفها الجهاز: يُدل عليها ثانية قبل الرسم
       if (work.restored) for (const r of regions) if (r.tap && hasArabic(work.arabic[r.id])) await engine.quickEyes?.({ path: work.path, pageHash: work.hash, at: r.tap, chapterKey: meta.chapterKey, pageIndex: meta.pageIndex, priority: 'high' }).catch(() => null);
       // أسلوب كل فقاعة كما رُسمت في الطبقة، فالصورة النهائية بالحجم والأسطر نفسها ولا يقفز النص عند التبديل (العقد 5)
-      const styles = new Map([...regions, ...(work.quick?.regions ?? [])].filter((r) => r.style).map((r) => [r.id, r.style]));
-      const plan = renderPlan(analysis, reply).map((r) => (styles.has(r.id) ? { ...r, style: styles.get(r.id) } : r));
+      // طبقة قيست بمقياس أقدم: الجهاز يقيسها من جديد وهو يرسم
+      const styles = new Map((work.oldLook ? [] : [...regions, ...(work.quick?.regions ?? [])]).filter((r) => r.style).map((r) => [r.id, r.style]));
+      // والصوت نفسه الذي عُرض: يُحسب من الأسلوب المحفوظ نفسه
+      const plan = renderPlan(analysis, reply).map((r) => (styles.has(r.id) ? { ...r, style: styles.get(r.id), ...spokenAs({ style: styles.get(r.id) }, r) } : r));
       // ما سكتت عنه Luna لا يعيد قراءة الصفحة على الجهاز ولا يحبس صورتها: تُرسم بما وصل، وما بقي للمراجعة أو لضغطة القارئ
       const about = { coverageUnknown: Number(analysis.coverageUnknown ?? 0), regions, unanswered: plan.length && engine.eyes && work.quick && !work.noQuick ? 0 : unansweredIds(readableRegions(regions), reply).length };
       const base = { engine: reply.engine ?? 'device', cached: Boolean(reply.cached), native: work.native, image: null, translated: 0, regions };

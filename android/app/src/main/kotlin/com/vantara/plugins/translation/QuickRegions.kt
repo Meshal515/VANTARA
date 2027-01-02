@@ -39,7 +39,7 @@ internal object QuickRegions {
     private fun meets(a: Box, b: Box) = minOf(a.x2, b.x2) > maxOf(a.x1, b.x1) && minOf(a.y2, b.y2) > maxOf(a.y1, b.y1)
 
     /** مناطق النافذة بإحداثياتها. من يتشاركون الورق يتشاركون الفقاعة: لا يُمسح حبر أحدهم للآخر، ولا تُترجم نصف فقاعة. */
-    fun regions(group: Window, art: Map<String, ByteMask>): List<Region> {
+    fun regions(group: Window, art: Map<String, ByteMask>, told: Map<String, String> = emptyMap(), img: RgbImage? = null): List<Region> {
         val w = group.window
         val papers = ArrayList<Pair<QuickRegion, Bubble>>()
         return group.regions.map { q ->
@@ -52,7 +52,7 @@ internal object QuickRegions {
                     papers[i].second
                 } else mask.bounds()?.let { b -> Bubble(Box(b[0], b[1], b[2], b[3]), q.score, mask) }?.also { papers.add(q to it) }
             }
-            region(q, w, bubble, art[q.id])
+            region(q, w, bubble, art[q.id], told[q.id], img)
         }
     }
 
@@ -80,13 +80,47 @@ internal object QuickRegions {
     const val NOT_TEXT = "skipped:not_text"
     private const val WORD = 150
 
-    private fun region(q: QuickRegion, w: Box, bubble: Bubble?, art: ByteMask?): Region {
+    /**
+     * قرأت Luna من الصورة كلمات بعدد ما في المكان من حبر: لافتة مموّهة في خلفية المشهد لا يعرف كاشف الحروف حوافها، وهي كلام. كانت ترجع
+     * «ليست نصًا» فتبقى إنجليزية بين جاراتها المترجمة (بطاقات المالك، 2 يناير 2027). الوجه لا تُقرأ منه جملة بطوله.
+     */
+    internal fun spelled(q: QuickRegion, text: String?, ink: ByteMask, w: Box): Boolean {
+        val words = text.orEmpty().split(Regex("[^A-Za-z'’]+")).filter { it.length >= 2 }; val n = words.sumOf { it.length }
+        if (words.size < 2 || n < 8) return false
+        val rows = LetterStyleProbe.split(ink, 0, 0, q.lines.map { local(it, w) }.filter { it.w > 0 && it.h > 0 }, 0); if (rows.isEmpty()) return false
+        val room = rows.sumOf { it.w } / (rows.map { it.h }.sorted()[rows.size / 2].coerceAtLeast(6) * 0.8f)
+        return n in (room * 0.45f).toInt()..(room * 2.2f).toInt()
+    }
+
+    /**
+     * حبر نص مموّه على لوحة ملوّنة: ما ابتعد عن لون صفّه نحو لون الحرف. اللوحة متدرّجة، فلكل صف لونه. وما يعبر طرف المكان إطار
+     * البطاقة لا حرف.
+     */
+    private fun soft(img: RgbImage, b: Box, s: BubbleStyle): ByteMask? {
+        if (s.rotate != 0f || LetterStyleProbe.contrast(s.fill, s.paper) < 1.8) return null
+        val pad = maxOf(3, b.h / 12); val a = Box(maxOf(0, b.x1 - pad), maxOf(0, b.y1 - pad), minOf(img.width, b.x2 + pad), minOf(img.height, b.y2 + pad))
+        if (a.w < 12 || a.h < 8) return null
+        val d = IntArray(3) { k -> ((s.fill shr (16 - 8 * k)) and 255) - ((s.paper shr (16 - 8 * k)) and 255) }; val len = d.sumOf { it * it }.coerceAtLeast(1)
+        fun at(x: Int, y: Int) = (img.r(x, y) * d[0] + img.g(x, y) * d[1] + img.b(x, y) * d[2]).toFloat() / len
+        val floor = FloatArray(a.h) { y -> val row = FloatArray(a.w) { x -> at(a.x1 + x, a.y1 + y) }; row.sort(); row[a.w / 6] }
+        val m = ByteMask(img.width, img.height)
+        for (y in 0 until a.h) { var g = 0f; var n = 0; for (k in maxOf(0, y - 2)..minOf(a.h - 1, y + 2)) { g += floor[k]; n++ }; g /= n
+            for (x in 0 until a.w) if (at(a.x1 + x, a.y1 + y) - g > 0.2f) m[a.x1 + x, a.y1 + y] = 1 }
+        val (labels, parts) = m.components(); val edge = HashSet<Int>()
+        for (p in parts) if (p.x0 <= a.x1 || p.x1 >= a.x2 - 1 || p.y0 <= a.y1 || p.y1 >= a.y2 - 1) edge += p.label
+        for (i in labels.indices) if (labels[i] in edge) m.data[i] = 0
+        return m
+    }
+
+    private fun region(q: QuickRegion, w: Box, bubble: Bubble?, art: ByteMask?, told: String?, img: RgbImage?): Region {
         // قناع CTD إن وُجد ولم يخرج فارغًا؛ وإلا الحبر المعزول في المرحلة السريعة
         val quick = q.ink.into(ByteMask(w.w, w.h), w.x1, w.y1)
         // ما قُرئ كلامًا من حبره حبره كلام: القناع الأدق يفوته آخر جملة عبرت إطار لوحة («HERE?!»)، فيُجمع الاثنان
         // لم يُقرأ منه حرف، وكاشف الحروف نظر في المكان نفسه ولم يرَ كلامًا: وجه أو شعر أو زخرفة. يبقى كما رُسم ولو جاء له عربي
-        val drawing = q.needsEyes && art != null && wordless(art, quick, q)
-        val glyph = art?.takeIf { onArt(q) && it.count() >= Regions.MIN_GLYPH_PIXELS }?.let { if (q.source.isNotEmpty() && !q.needsEyes) it.or(quick) else it }
+        val words = q.needsEyes && spelled(q, told, quick, w)
+        if (words && img != null) q.style?.let { soft(img, local(q.box, w), it)?.or(quick)?.let { m -> m.data.copyInto(quick.data) } }
+        val drawing = q.needsEyes && !words && art != null && wordless(art, quick, q)
+        val glyph = art?.takeIf { onArt(q) && it.count() >= Regions.MIN_GLYPH_PIXELS }?.let { if (q.source.isNotEmpty() && !q.needsEyes || words) it.or(quick) else it }
             // على ورق ولم يُقرأ: يُضم ما رآه كاشف الحروف وفات المرحلة السريعة (آخر حرف من «EXPECTING» بقي وحده)
             ?: art?.takeIf { !onArt(q) && !drawing }?.or(quick) ?: quick
         // فحص البقايا يشمل صندوق الفقاعة كله كما رآه الكاشف، لا الورق المعزول وحده

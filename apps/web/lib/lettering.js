@@ -32,7 +32,7 @@ const hushed = (pack) => /~(?:!|$)/.test(String(pack ?? ''));
  */
 export const VOICE_GROUPS = Object.freeze(['speech', 'thought', 'narration', 'shout', 'rage', 'whisper', 'fun', 'dread']);
 export const VOICE_SIZE = Object.freeze([80, 130]);
-const GROUP_OF = { shout: 'shout', scream: 'shout', angry: 'rage', rage: 'rage', menace: 'rage', tender: 'whisper', broken: 'whisper', whisper: 'whisper', playful: 'fun', inhuman: 'dread', lord: 'dread', epic: 'dread', system: 'narration', title: 'narration', memory: 'thought', vow: 'speech' };
+const GROUP_OF = { fear: 'dread', blood: 'rage', page: 'narration', screen: 'narration', shout: 'shout', scream: 'shout', angry: 'rage', rage: 'rage', menace: 'rage', tender: 'whisper', broken: 'whisper', whisper: 'whisper', playful: 'fun', inhuman: 'dread', lord: 'dread', epic: 'dread', system: 'narration', title: 'narration', memory: 'thought', vow: 'speech' };
 const ROLE_GROUP = { shout: 'shout', whisper: 'whisper', thought: 'thought', narration: 'narration', sign: 'narration' };
 const parsedVoices = new Map();
 function voicesOf(pack) {
@@ -54,25 +54,33 @@ export function withVoices(pack, voices) {
   return parts.length ? `${pack}!${parts.join(';')}` : pack;
 }
 const VOICES = ['rage', 'inhuman', 'lord', 'memory', 'thought', 'playful', 'system', 'epic'];
-const plain = new Map();
+const plain = new Map(), voiced = new Map();
 /** خط حوار اختاره الشخص: كل ما كان بخط الحوار يتبعه، والنبرات بخطوطها. */
 const chosenBooks = new Map();
 function spokenIn(book, face, quiet) {
   if (!chosenBooks.has(book)) chosenBooks.set(book, new Map());
   const kept = chosenBooks.get(book), key = `${face}|${quiet}`, loud = FACES[face].bold ?? face;
-  if (!kept.has(key)) kept.set(key, quiet ? { ...book, ...Object.fromEntries(['speech', ...VOICES].map((v) => [v, face])), shout: loud, scream: loud, rage: loud } : Object.fromEntries(Object.entries(book).map(([v, f]) => [v, v === 'speech' || f === book.speech ? face : f])));
+  if (!kept.has(key)) kept.set(key, quiet ? { ...book, ...Object.fromEntries(['speech', ...VOICES, ...Object.keys(COMMON)].map((v) => [v, face])), roar: loud, blood: loud, shout: loud, scream: loud, rage: loud } : Object.fromEntries(Object.entries(book).map(([v, f]) => [v, v === 'speech' || f === book.speech ? face : f])));
   return kept.get(key);
 }
+/**
+ * أصوات لا تتغير بحزمة العمل: غضب بفرشاة خشنة، وخوف بيد ترتجف، وهمس بحرف خفيف، ومكتوب (كتاب، رسالة) بنسخ، وشاشة بخط شاشات،
+ * وتهديد بكوفي بارد، ودم يسيل. حزمة حوارها من الوجه نفسه تأخذ البديل، فلا يضيع الصوت في الكلام العادي.
+ */
+const COMMON = { roar: ['roar'], fear: ['quake'], hush: ['harmattan', 'markazi'], page: ['scheherazade', 'mirza'], screen: ['plex', 'estedad'], cold: ['kufam-heavy', 'fustat'], blood: ['bleed'] };
+const common = (speech) => Object.fromEntries(Object.entries(COMMON).map(([v, list]) => [v, list.find((f) => f !== speech && FACES[speech].bold !== f) ?? list[0]]));
 /** وجوه الحزمة لكل صوت. في الهادئة كلها خط الحوار، والصراخ أثقله. */
 function bookOf(pack) {
-  const book = own(PACKS, packId(pack)) ?? PACKS[FALLBACK];
+  const plainBook = own(PACKS, packId(pack)) ?? PACKS[FALLBACK];
+  if (!voiced.has(plainBook)) voiced.set(plainBook, { ...common(plainBook.speech), ...plainBook });
+  const book = voiced.get(plainBook);
   const mine = voicesOf(pack)?.speech?.face;
   if (mine) return spokenIn(book, mine, hushed(pack));
   if (!hushed(pack)) return book;
-  if (!plain.has(book)) { const loud = FACES[book.speech].bold ?? book.speech; plain.set(book, { ...book, ...Object.fromEntries(VOICES.map((v) => [v, book.speech])), shout: loud, scream: loud, rage: loud }); }
+  if (!plain.has(book)) { const loud = FACES[book.speech].bold ?? book.speech; plain.set(book, { ...book, ...Object.fromEntries([...VOICES, ...Object.keys(COMMON)].map((v) => [v, book.speech])), roar: loud, blood: loud, shout: loud, scream: loud, rage: loud }); }
   return plain.get(book);
 }
-export const MOODS = ['calm', 'tender', 'playful', 'broken', 'angry', 'rage', 'vow', 'menace', 'shout', 'scream', 'whisper', 'inhuman', 'system', 'title', 'epic', 'lord', 'memory'];
+export const MOODS = ['fear', 'blood', 'page', 'screen', 'calm', 'tender', 'playful', 'broken', 'angry', 'rage', 'vow', 'menace', 'shout', 'scream', 'whisper', 'inhuman', 'system', 'title', 'epic', 'lord', 'memory'];
 
 const family = (face) => `VT-${face}`;
 const STACK = "'Vantara Sans', system-ui, sans-serif";
@@ -162,14 +170,19 @@ const LOOKS = {
   // حزن أو حنان أو همس في حوار عادي يبقى بخط الشخص ووزنه: الكلام نفسه يحمله، وتبدّل الوزن بين فقاعاته يُقرأ خطأ
   tender: { face: 'speech' },
   playful: { face: 'playful' },
-  broken: { face: 'speech' },
-  angry: { face: 'speech', k: 1.08 },
-  rage: { face: 'rage', k: 1.12 },
+  broken: { face: 'hush', k: 1.02 },
+  angry: { face: 'roar', k: 1.1, slant: 10, shake: 0.08 },
+  rage: { face: 'rage', k: 1.14, slant: 8, shake: 0.13, gradient: true },
+  fear: { face: 'fear', k: 1.02, shake: 0.05 },
+  blood: { face: 'blood', k: 1.14, gradient: true },
+  page: { face: 'page', k: 1.08, aged: true },
+  screen: { face: 'screen', k: 0.96 },
   vow: { face: 'speech', k: 1.12, slant: 10, gradient: true },
-  menace: { face: 'speech' },
+  menace: { face: 'cold', k: 1.02 },
+  dark: { face: 'roar', k: 1.12 },
   shout: { face: 'shout', k: 1.14 },
-  scream: { face: 'scream', k: 1.42, slant: 9 },
-  whisper: { face: 'speech', k: 0.9 },
+  scream: { face: 'scream', k: 1.42, slant: 9, shake: 0.14 },
+  whisper: { face: 'hush', k: 0.92, dim: true },
   inhuman: { face: 'inhuman', k: 1.12 },
   system: { face: 'system', shadow: true },
   title: { face: 'system' },
@@ -198,11 +211,15 @@ export function peakOf(style, mood, pack, kind, recipe) {
   return own(PEAKS, mood) ?? (style.torn ? 'slash' : null);
 }
 
+const onBlack = (style) => !light(style.paper ?? '#ffffff');
 export function lookOf(style, mood, pack, kind, recipe = null) {
   const book = bookOf(pack);
-  // التأمل يعرفه المترجم من المشهد (`kind`) أو الأصل من قوسيه
-  const role = kind === 'thought' ? 'thought' : style.role;
-  const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, mood);
+  // خط التأمل للخطّاط أولًا: قوسان في الأصل، أو حرف أماله عن حروف الصفحة ووافقه المترجم. ظن المترجم وحده كان يبدّل خط الشخص
+  // نفسه بين فقاعتين متجاورتين (المالك، 2 يناير 2027: «الخطوط ليش ما باحترافية»)
+  const role = kind === 'thought' && style.slant >= 8 ? 'thought' : style.role;
+  // تهديد من السواد بخط غيّره الخطّاط: رعب بفرشاة خشنة، لا برود كوفي
+  const cast = mood === 'menace' && style.odd && onBlack(style) ? 'dark' : mood;
+  const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, cast);
   // calm من المترجم تكسر ظن الشكل: علامة تعجب في فقاعة هادئة ليست صراخًا إلا إن كبّرها الأصل أو ثقّلها
   const base = told ?? (mood === 'calm' && role === 'shout' && style.weight < 900 ? ROLE_LOOKS.speech : own(ROLE_LOOKS, role) ?? ROLE_LOOKS.speech);
   const mine = voicesOf(pack)?.[told ? own(GROUP_OF, mood) : base === ROLE_LOOKS.speech ? 'speech' : own(ROLE_GROUP, role) ?? 'speech'];
@@ -212,6 +229,41 @@ export function lookOf(style, mood, pack, kind, recipe = null) {
   const light = mine?.face ?? book[base.face] ?? book.speech, id = mine?.bold ? FACES[light].bold ?? light : light;
   // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
   return { ...base, ...(mine && mine.k !== 1 && { k: (base.k ?? 1) * mine.k }), face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
+}
+
+// ── من يتكلم هنا؟ الأصل والقصة شاهدان ──
+
+const hsl = (c) => { const [r, g, b] = [0, 1, 2].map((k) => channel(c, k) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo; const h = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4; return { h: h * 60, s: hi ? d / hi : 0, v: hi }; };
+/** ما يقوله شكل الحرف الأصلي ومكانه وحدهما، بلا قصة: نبرة، أو null حين كُتب عاديًا. */
+export function heardIn(style, { kind, said = '' } = {}) {
+  const ink = hsl(style.fill), paper = hsl(style.paper), dark = luminance(style.fill) < luminance(style.paper), bang = /!/.test(said ?? ''), heavy = (style.heft ?? 0) >= 0.25 || style.weight >= 900;
+  if ((ink.h <= 14 || ink.h >= 342) && ink.s > 0.55 && ink.v > 0.22 && ink.v < 0.8 && (heavy || style.torn || style.fade)) return 'blood';
+  if (style.flat && paper.s > 0.35 && paper.v > 0.3 && !dark && kind !== 'thought') return 'system';
+  if (/^\s*[[【(].*[\]】)]\s*$/.test(said ?? '') && paper.s > 0.35) return 'system';
+  if (dark && paper.h >= 24 && paper.h <= 54 && paper.s >= 0.18 && paper.s <= 0.7 && paper.v > 0.6 && kind !== 'speech') return 'page';
+  if (style.shake) return heavy || bang ? 'angry' : 'fear';
+  if (style.slant >= 8 && (style.heft ?? 0) >= 0.25) return 'angry';
+  if (style.role === 'shout' && heavy) return 'shout';
+  if (style.role === 'whisper' && dark && neutral(style.fill) && ink.v > 0.3) return 'whisper';
+  return null;
+}
+const LOUD = new Set(['angry', 'rage', 'shout', 'scream', 'blood', 'vow']);
+/** نبرات هادئة تغيّر الحرف: بلا شاهد من الأصل لا تأتي إلا حين يكون خطّاط الموقع لا يقول شيئًا أصلًا. */
+const SOFT = new Set(['whisper', 'broken', 'menace', 'fear']);
+/** النبرة وقوتها لفقاعة وصل عربيها: من أسلوبها المحفوظ معها (`style.hand` و`style.odd` من letter-hand.js)، فلا يتبدل صوتها بعد أن يُرى. */
+export const spokenAs = (region, { mood, kind, arabic } = {}) => (region?.style?.paper && region.style.fill && mood !== 'title' ? voiceOf(region.style, { mood, kind, said: arabic, hand: region.style.hand }) : { mood, force: 1 });
+/**
+ * النبرة التي تُكتب بها الفقاعة، وقوتها. `hand`: هل يُؤخذ برأي خطّاط الموقع؟ `good` من غيّر خطه لسبب في هذا الفصل، فما كتبه عاديًا
+ * عادي. وغيره (`flat` كتب كل شيء بخط واحد، `poor` أحجامه وألوانه فوضى) لا يُقلَّد، وتقرر القصة.
+ */
+export function voiceOf(style, { mood = 'calm', kind, said, hand = 'flat' } = {}) {
+  const seen = hand === 'poor' ? null : heardIn(style, { kind, said }), told = mood && mood !== 'calm' ? mood : null;
+  if (seen && told) return { mood: LOUD.has(seen) && LOUD.has(told) ? told : seen === 'system' || seen === 'page' || seen === 'blood' ? seen : told, force: 1 };
+  if (seen) return { mood: seen, force: 0.85 };
+  // غيّر الخطّاط خطه عن صفحته وقالت القصة لماذا: الاثنان على لحظة واحدة
+  if (told && style.odd && hand !== 'poor') return { mood: told, force: 1 };
+  if (told && hand === 'good') return SOFT.has(told) ? { mood: 'calm', force: 1 } : { mood: told, force: LOUD.has(told) ? 0.4 : 1 };
+  return { mood: told ?? 'calm', force: told ? 0.7 : 1 };
 }
 
 // ── وصفة المخرج (العقد 6): لحظة نادرة تقررها لونا من القصة ──
@@ -444,7 +496,7 @@ const heavySet = (text, emphasis) => {
  * تخطيط فقاعة بوحدات الصورة، أو null إن لم يدخل النص بحجم يُقرأ (تبقى المنطقة أصلها).
  * `measure(word, face)` عرض الكلمة عند حجم 1؛ يُحقن في الاختبار.
  */
-export function letterBubble(region, arabic, { pageWidth, pack, mood, emphasis, kind, recipe: raw } = {}, measure = measureWord) {
+export function letterBubble(region, arabic, { pageWidth, pack, mood, force = 1, emphasis, kind, recipe: raw } = {}, measure = measureWord) {
   const text = polish(arabic);
   if (!text) return null;
   const style = region.style ?? styleFrom(region, pageWidth);
@@ -452,6 +504,8 @@ export function letterBubble(region, arabic, { pageWidth, pack, mood, emphasis, 
   const look = lookOf(style, mood, pack, kind, recipe);
   // حروف تسيل بنفسها: لا يرسم الحبر قطراته فوقها ثانية
   if (look.face === 'bleed' && recipe) recipe = { ...recipe, fx: recipe.fx.filter((f) => f.k !== 'drip') };
+  look.calm = hushed(pack); // عمل هادئ: لا اهتزاز إلا ما رسمه الأصل
+  if (force < 1) { look.force = force; if (look.slant && look.slant > (style.slant ?? 0)) look.slant = Math.round(look.slant * force); if (look.k > 1) look.k = 1 + (look.k - 1) * force; }
   if (recipe?.lean) look.slant = recipe.lean;
   const plan = place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure);
   // صوت خطه أعرض من مكانه: القراءة أولى، فيعود إلى خط الحوار
@@ -507,11 +561,15 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
   const lean = Math.abs(Math.tan((look.slant * Math.PI) / 180)) + Math.abs(Math.tan(((recipe?.rise ?? 0) * Math.PI) / 180)) * 0.5;
   let set = null;
   let size = target;
+  // لحظة خاصة كبّرها الخطّاط تملأ مكانها كما ملأته، ولا تزيد عنه
+  const staged = style.odd && mood && mood !== 'calm' && !SMALL_VOICE.has(mood) && style.block;
+  // يكبر في حدود ما كبر الأصل: كلمة صغيرة في فقاعة واسعة قصدها الخطّاط
+  const fitsBlock = (next, at) => !style.block || (next.cuts.length * next.lead <= style.block[1] * (staged ? 1 : LOUD.has(mood) ? 1.7 : 1.2) + at * 0.35 && Math.max(...next.cuts.map(([i, j]) => words.slice(i, j).reduce((a, w) => a + w.w + space, -space) * at)) <= style.block[0] * (staged ? 1.1 : LOUD.has(mood) ? 1.4 : 1.25));
   // الجملة القصيرة تأخذ راحتها: تكبر عن متن الصفحة ما بقي حولها ورق كما في فقاعات المراجع (العرض نحو 0.73 من الفقاعة والارتفاع نحو نصفها)
-  if (style.flat && !SMALL_VOICE.has(mood) && style.role !== 'whisper') for (const g of ROOMY) {
+  if ((style.flat && !SMALL_VOICE.has(mood) && style.role !== 'whisper') || staged) for (const g of staged ? [2.2, 1.9, 1.65, 1.45, 1.3, 1.15] : ROOMY) {
     const at = target * g;
     const next = setAt(words, space, at, face, rows, 1, lean);
-    if (next && next.across <= 0.82 && next.down <= 0.64 && !flawed(words, next.cuts)) { set = next; size = at; break; }
+    if (next && (staged || (next.across <= 0.82 && next.down <= 0.64)) && !flawed(words, next.cuts) && fitsBlock(next, at)) { set = next; size = at; break; }
   }
   const tries = [[1, legible], [0.93, legible], [0.87, legible], [0.9, Math.min(legible, pageWidth * SMALLEST * face.scale)]];
   if (!set) for (const [tight, floor] of tries) {
@@ -520,6 +578,8 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
     for (const s of STEPS) {
       const at = Math.max(floor, target * s);
       const next = setAt(words, space, at, face, rows, tight, lean);
+      // أكبر من كتلة الأصل وما زال فوق الحد المريح: ينزل درجة
+      if (next && at > legible * 1.02 && !fitsBlock(next, at)) continue;
       if (next && (!set || next.cost + 0.02 * spare < set.cost)) { set = next; size = at; }
       // دون الحد المريح لا ترف: أكبر ما يدخل، ولو انتهى سطر بحرف جر
       if (set && (floor < legible || (!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break;
@@ -615,6 +675,9 @@ function dress(lines, style, look, rows, size, space, recipe) {
   const free = neutral(style.fill);
   let fill = style.fill;
   let gradient = null;
+  // حبر الكتاب بني قديم، والهمس رمادي. لون الرسام يسبقهما
+  if (free && look.aged && !light(fill)) fill = '#2b1b10';
+  if (free && look.dim && !light(fill)) fill = '#4d4d4d';
   if (style.fade) gradient = { from: style.fade[0], to: style.fade[1], flow: 'down' };
   else if (free && recipe?.ink.length) { const c = recipe.ink.map((i) => readable(i, ground)); if (c.length > 1) gradient = { from: c[0], to: c[1], flow: recipe.flow }; else [fill] = c; }
   else if (free && look.gradient) gradient = light(style.fill) ? { from: '#ff5a4d', to: '#b3121a', flow: 'across' } : { from: '#d80a12', to: '#1c0204', flow: 'across' };
@@ -625,6 +688,8 @@ function dress(lines, style, look, rows, size, space, recipe) {
   return {
     family: out[0].family, weight: 400, size, fill, gradient,
     stroke: style.stroke ? { color: style.stroke.color, width: style.stroke.width * size * 2 } : null,
+    // اهتزاز الأصل بمداه واتجاهه نفسه. وما أتت به القصة وحدها يصعد وينزل بقدر قوتها
+    shake: style.shake ? { upright: style.shake.upright, reach: Math.min(0.17, style.shake.reach) * size } : look.shake && !look.calm ? { upright: true, reach: look.shake * (look.force ?? 1) * size } : null,
     glow: style.glow ? { color: style.glow.color, size: style.glow.size * size * 2 } : halo ? { color: halo.color ?? recipe.ink[0] ?? '#ffffff', size: (0.09 + 0.18 * halo.amt) * size * 2, strength: 0.55 } : look.haze && !light(fill) ? { color: '#000000', size: 0.30 * size * 2, strength: 0.07, dy: 0.10 * size } : null,
     shadow: look.shadow && light(fill) ? { dy: 0.05 * size, color: '#000000', opacity: 0.35 } : null,
     slant: look.slant, rotate: (style.rotate ?? 0) - (recipe?.rise ?? 0), center: [rows.cx, (box[1] + box[3]) / 2], box, lines: out, art: !!art,
@@ -635,6 +700,8 @@ function dress(lines, style, look, rows, size, space, recipe) {
 
 /** توهج يذوب إلى الصفر: حدود متداخلة شفافية كل منها تكمل ما تحتها إلى منحنى ناعم. */
 export const GLOW = [[1, 0.05], [0.88, 0.08], [0.76, 0.12], [0.64, 0.17], [0.52, 0.24], [0.4, 0.33], [0.28, 0.45], [0.16, 0.6]];
+/** نسخ الاهتزاز: بُعدها من المدى وشفافيتها. يُلمح ولا يُتعب: القراءة المريحة أولًا (المالك، 2 يناير 2027). */
+export const SHAKE = [[1, 0.07], [0.7, 0.11], [0.4, 0.17]];
 const NS = 'http://www.w3.org/2000/svg';
 const r1 = (v) => String(Math.round(v * 10) / 10);
 const node = (tag, attrs, kids = []) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, typeof attrs[k] === 'number' ? r1(attrs[k]) : attrs[k]); n.append(...kids); return n; };
@@ -666,6 +733,7 @@ export function letterSvg(plan, id, { press = null } = {}) {
   if (plan.glow) for (const [k, o] of GLOW) g.append(node('g', { opacity: String(Math.round(o * (plan.glow.strength ?? 1) * 1000) / 1000), ...(plan.glow.dy ? { transform: `translate(0 ${r1(plan.glow.dy)})` } : {}) }, [layer({ fill: 'none', stroke: plan.glow.color, 'stroke-width': plan.glow.size * k })]));
   if (plan.shadow) g.append(node('g', { transform: `translate(0 ${r1(plan.shadow.dy)})`, opacity: String(plan.shadow.opacity) }, [layer({ fill: plan.shadow.color })]));
   if (plan.stroke) g.append(layer({ fill: 'none', stroke: plan.stroke.color, 'stroke-width': plan.stroke.width }));
+  if (plan.shake) for (const [k, o] of SHAKE) for (const side of [-1, 1]) { const d = r1(side * k * plan.shake.reach); g.append(node('g', { transform: plan.shake.upright ? `translate(0 ${d})` : `translate(${d} 0)`, opacity: String(o) }, [layer({ fill })])); }
   const body = layer({ fill });
   g.append(body);
   if (!plan.art || !press) return g;

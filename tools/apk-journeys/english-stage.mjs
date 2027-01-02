@@ -54,6 +54,7 @@ export async function mountEnglish() {
       inList: (x) => seen.saved.has(x.ref), toggleList: (x) => { if (!seen.saved.delete(x.ref)) seen.saved.add(x.ref); }, addSource() {} },
   });
   seen.restore = () => { shell.destroy(); globalThis.Capacitor = real.capacitor; globalThis.fetch = real.fetch; return writeKv('english-only.v1', null); };
+  seen.doorAtStart = shell.card()?.textContent ?? null; // قبل أن يُفحص عمل واحد
   seen.card = () => { const c = shell.card(); if (c) { page.style.display = 'none'; door.replaceChildren(c); } return Boolean(c); };
   void repositories;
   shell.open();
@@ -70,7 +71,7 @@ export function readEnglish() {
     heroDrawn: drawn(stage.querySelector('.dw-eng-hero img')), covers: [...stage.querySelectorAll('.dw-grid .dw-po img')].filter(drawn).length, go: hit(go) ? box(go) : null, save: hit(save) ? box(save) : null, saved: save?.getAttribute('aria-pressed') ?? null,
     kinds: [...stage.querySelectorAll('.dw-eng-kind')].filter((n) => !n.hidden && n.getBoundingClientRect().width).map((n) => n.textContent), foot: stage.querySelector('.dw-eng-foot')?.textContent ?? '',
     door: door && hit(door) ? { ...box(door), words: door.innerText, pictures: [...door.querySelectorAll('img')].filter(drawn).length } : null,
-    read: window.__english.read, opened: window.__english.opened, lists: window.__english.lists, asked: window.__english.asked,
+    read: window.__english.read, opened: window.__english.opened, doorAtStart: window.__english.doorAtStart, lists: window.__english.lists, asked: window.__english.asked,
   };
 }
 export async function closeEnglish() { await window.__english?.restore(); document.getElementById('englishStage')?.remove(); delete window.__english; }

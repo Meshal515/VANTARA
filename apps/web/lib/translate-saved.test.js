@@ -31,7 +31,7 @@ const until = async (check, ms = 2500) => { const end = Date.now() + ms; while (
 let device;
 const open = (over = {}) => {
   const line = createPageLine({ capacity: null, record: () => {},
-    engine: { quickPage: async ({ pageHash }) => { calls.quick += 1; if (device.quickFails) throw new Error('boom'); return { pageHash, width: 100, height: 100, textless: false, regions: [region('n1', TEXT.a), region('n2', TEXT.b)], perf: {} }; },
+    engine: { quickPage: async ({ pageHash }) => { calls.quick += 1; if (device.quickFails) throw new Error('boom'); return { pageHash, width: 100, height: 100, textless: false, regions: device.regions ?? [region('n1', TEXT.a), region('n2', TEXT.b)], perf: {} }; },
       analyzePage: async () => ({ width: 100, height: 100, regions: [region('n1', TEXT.a), region('n2', TEXT.b), region('n3', 'A new line here')], perf: {} }), renderPage: (a) => globalThis.Capacitor.Plugins.Translation.renderPage(a) },
     ask: async (_s, page) => { calls.ask.push(page.regions.map((r) => r.id)); return { status: 200, body: { engine: 'gpt-6-luna:s1:t4', regions: page.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: `جديد ${r.id}` })) } }; } });
   lines.push(line);
@@ -161,6 +161,19 @@ describe('a page saved with the older cleaning', () => {
     expect(calls.render[0].regions.map((r) => [r.id, r.arabic])).toEqual([['n1', 'لن أسامحك أبدًا.'], ['n2', 'إذن واجهني!']]);
     await settle(); const again = open(); expect(await until(() => again.finals.length > 0)).toBe(true); await settle();
     expect([calls.render.length, calls.ask.length, again.finals.length]).toEqual([1, 0, 1]);
+  });
+  // أسلوب محفوظ قيس قبل إصلاح اللون والميل: كان يُرسم به من جديد فيبقى الرمادي رماديًا
+  it('a page read but not yet drawn is measured again when it is drawn, and a fresh one keeps its look', async () => {
+    const hash = await pageHashOf(SRC); const record = (look) => ({ hash, ...(look ? { look } : {}), width: 100, height: 100, regions: [region('n1', TEXT.a), region('n2', TEXT.b)].map((r) => ({ ...r, style: { fill: '#242728' } })), reply: { engine: 'gpt-6-luna:t4', regions: ['n1', 'n2'].map((id) => ({ id, arabic: 'عربي.', kind: 'speech' })) } });
+    const drawn = async (look) => { kv.clear(); calls.render.length = 0; kv.set(`tl-quick-v1:${hash}`, { value: record(look), at: 1 }); open(); expect(await until(() => calls.render.length === 1)).toBe(true); await settle(); return calls.render[0].regions.map((r) => r.style ?? null); };
+    expect(await drawn(0)).toEqual([null, null]); expect(await drawn(CLEANER)).toEqual([{ fill: '#242728' }, { fill: '#242728' }]);
+  });
+  // الصوت يُحسب من أسلوب الأصل ومن القصة، مرة للطبقة ومرة للصورة النهائية: لو اختلفا قفز الخط حين تصل الصورة
+  it('the final image is lettered in the very voice the layer showed, and remembers it', async () => {
+    const { spokenAs } = await import('./lettering.js'); const panel = { role: 'speech', fill: '#ffffff', paper: '#1a98cc', flat: true, weight: 700, heft: 0.2, beat: 2, slant: 0, rotate: 0 };
+    device.regions = [region('n1', TEXT.a), region('n2', TEXT.b)].map((r, i) => (i ? r : { ...r, style: panel })); const seen = open(); expect(await until(() => calls.render.length === 1)).toBe(true); await settle();
+    const layer = seen.bubbles.at(-1), shown = layer.regions.find((r) => r.id === 'n1'), drawn = calls.render[0].regions.find((r) => r.id === 'n1');
+    expect(shown.style).toMatchObject({ hand: 'flat', odd: false }); expect(spokenAs(shown, layer.arabic.n1)).toEqual({ mood: 'system', force: 0.85 }); expect(drawn).toMatchObject({ mood: 'system', force: 0.85, style: shown.style });
   });
   it('a page whose words no longer match is left exactly as it was, and not tried again', async () => {
     await page({ regions: [{ id: 'x', status: 'pending', kind: 'speech', source: 'Something else entirely', arabic: 'شيء آخر تمامًا.', box: [1, 1, 80, 30] }] }); const seen = open();

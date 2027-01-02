@@ -9,11 +9,13 @@ import { RULES, askAniList, askMangaDex, sourceStain } from '../lib/spotless.js'
 
 const DAY = 86_400_000;
 /** المرفوض لوساخته لا يُسأل عنه ثانية ما دامت القواعد نفسها. وما سواه قد يتغير. */
-const AGAIN = { unknown: 14 * DAY, unwitnessed: 14 * DAY, arabic: 30 * DAY, unsure: DAY };
+const AGAIN = { unknown: 14 * DAY, unwitnessed: 14 * DAY, arabic: 30 * DAY, unsure: DAY / 8 };
 const RECHECK = 14 * DAY; // عمل ظاهر قد يصل للعربية
 const KEPT = 120, REMEMBERED = 2500, BATCH = 10;
 /** AniList 30 طلبًا في الدقيقة للتطبيق كله: هذا القسم يأخذ ثلثها، والزحمة ينتظرها ثم يكمل. */
 const PACE = 6000, CROWDED = 65_000;
+/** أعمال تُحكم معًا: أبوابها شبكة لا جهاز، وواحدًا واحدًا كان أول عمل يتأخر دقائق (المالك، 2 يناير 2027: «حدثت وما لقيت إنجليزي فقط»). */
+const TOGETHER = 3;
 export const KINDS = Object.freeze({ KR: 'مانهوا', JP: 'مانجا', CN: 'مانها', TW: 'مانها' });
 
 const keyOf = (w) => String(w?._work?.key ?? w?.id ?? '');
@@ -34,8 +36,10 @@ export function dressed(item, media, at) {
  * @param deps `candidates(page)`، `details(w)`، `arabic(w)`، `shelf()` من works.js؛ `store` {read,write}؛ `rest(ms)` تعود حين لا يُزعج
  * العمل أحدًا، وتعود false لتتوقف الجولة؛ `allowed(w)` بوابة العرض الأخيرة (محذوف، أو كُشف بعد فتحه).
  */
-export function createEnglishOnly({ candidates, details, arabic, shelf, store, rest, allowed = () => true, ask = askAniList, witness = askMangaDex, now = () => Date.now(), onChange = () => {} }) {
+export function createEnglishOnly({ candidates, details, arabic, shelf, store, rest, allowed = () => true, hurry = () => false, ask = askAniList, witness = askMangaDex, now = () => Date.now(), onChange = () => {}, onProgress = () => {} }) {
   let state = null, running = null, want = 0, queue = [], loading = null;
+  /** ما فُحص في هذه الزيارة، وما لم يُعرف لأن مصادرك العربية لم ترد: تقوله الصفحة بدل شاشة صامتة. */
+  const tally = { checked: 0, unsure: 0 };
   const load = () => (loading ??= Promise.resolve(store.read()).catch(() => null).then((saved) => {
     // قاعدة تغيّرت: ما حُكم له بالقديمة لا يُعرض حتى يُحكم له بالجديدة
     state = saved?.v === RULES && Array.isArray(saved.shown) ? { ...blank(), ...saved } : blank();
@@ -104,16 +108,24 @@ export function createEnglishOnly({ candidates, details, arabic, shelf, store, r
       }
       const batch = queue.slice(0, BATCH);
       let verdicts;
-      try { verdicts = await ask(batch.map(nameOf)); pace = PACE; tries = 0; } catch (error) { tries += 1; pace = CROWDED; if (tries > 3) throw error; continue; }
+      try { verdicts = await ask(batch.map(nameOf)); pace = hurry() ? PACE / 2 : PACE; tries = 0; } catch (error) { tries += 1; pace = CROWDED; if (tries > 3) throw error; continue; }
       queue = queue.slice(batch.length);
-      for (const w of batch) {
-        const verdict = verdicts.get(nameOf(w));
-        if (!verdict) continue; // لم يُجب عنه: يعود مع صفحته
-        if (!verdict.why && !(await rest(250))) { await save(); return; }
-        // عمل واحد تعذّر بابه لا يوقف غيره، ولا يدخل
-        try { await judge(w, verdict); } catch { refuse(w, 'unsure'); }
-      }
+      const line = batch.filter((w) => verdicts.get(nameOf(w))); // ما لم يُجب عنه يعود مع صفحته
+      let stopped = false;
+      const clerk = async () => {
+        for (let w = line.shift(); w && !stopped; w = line.shift()) {
+          const verdict = verdicts.get(nameOf(w));
+          if (!verdict.why && !(await rest(250))) { stopped = true; return; }
+          // عمل واحد تعذّر بابه لا يوقف غيره، ولا يدخل
+          try { await judge(w, verdict); } catch { refuse(w, 'unsure'); }
+          tally.checked += 1;
+          if (state.seen[keyOf(w)]?.why === 'unsure') tally.unsure += 1;
+        }
+      };
+      await Promise.all(Array.from({ length: TOGETHER }, clerk));
       await save();
+      onProgress();
+      if (stopped) return;
     }
     await save();
   }
@@ -126,5 +138,6 @@ export function createEnglishOnly({ candidates, details, arabic, shelf, store, r
     drop: (w, why = 'arabic') => { if (state) { hide(w, why); void save(); } },
     get done() { return Boolean(state && !state.more && !queue.length); },
     get busy() { return Boolean(running); },
+    get tally() { return { ...tally }; },
   };
 }

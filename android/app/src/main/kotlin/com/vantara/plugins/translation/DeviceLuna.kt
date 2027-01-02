@@ -32,6 +32,9 @@ internal class DeviceLuna(private val key: () -> String?, private val origin: Ht
     private fun url(path: String) = origin.newBuilder().encodedPath(path).build()
     private fun Request.Builder.auth(k: String) = header("Authorization", "Bearer $k").header("User-Agent", "vantara-android")
 
+    /** يفتح الاتصال قبل أول نص، بلا مفتاح ولا سؤال ولا كلفة: أول صفحة كانت تدفع ثمن فتحه. الاتصال يبقى في مجمعه خمس دقائق. */
+    fun connect() { if (key() != null) http.newCall(Request.Builder().url(origin).header("User-Agent", "vantara-android").head().build()).execute().close() }
+
     /** يفحص المفتاح بنداء بلا كلفة. لا يحفظ شيئًا. يرمي [Rejected] بالسبب. */
     fun check(k: String) {
         val res = try { http.newCall(Request.Builder().url(url("/v1/models/$MODEL")).auth(k).build()).execute() } catch (_: IOException) { throw Rejected("key_check_failed") }

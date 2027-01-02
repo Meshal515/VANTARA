@@ -80,6 +80,72 @@ class LetterStyleTest {
         assertEquals(0xc01020, LetterStyleProbe.readable(0xc01020, 0xffffff))
     }
 
+    // بطاقات «ENHANCEMENT SUCCESSFUL» (المالك، 2 يناير 2027): الأبيض فوق الأزرق كان يُقلب رماديًا غامقًا ليبلغ التباين
+    @Test fun `white letters on a bright panel stay white and take a rim of the panel's own colour`() {
+        val p = Page(500, 160, 0x1a98cc); val s = PageLettering.styles(p.img, listOf(item(p, "a", "ENHANCEMENT SUCCESSFUL", p.letters(40, 50, 14, 40, 8, 0xffffff)))).values.first()
+        assertEquals(LetterStyleProbe.WHITE, s.fill); val rim = s.stroke!!.color
+        assertTrue(LetterStyleProbe.contrast(rim, s.fill) >= 3.5); assertTrue("the rim keeps the panel's blue", (rim and 255) > ((rim shr 16) and 255) + 40)
+    }
+    @Test fun `the artist's side of the paper is never crossed`() {
+        for (paper in listOf(0x1a98cc, 0xa9eefd, 0xb4243f, 0x808080, 0xffe060)) { assertEquals(LetterStyleProbe.WHITE, LetterStyleProbe.artist(0xffffff, paper)); assertTrue(LetterStyleProbe.luminance(LetterStyleProbe.artist(0x1b2a30, paper)) < LetterStyleProbe.luminance(paper)) }
+        assertEquals(0xc01020, LetterStyleProbe.artist(0xc01020, 0xffffff))
+    }
+    @Test fun `a soft edge is not an outline, and blurred white is white`() {
+        // حافة مموّهة: مزيج الحرف مع لوحته في ثلاثة بكسلات
+        val p = Page(500, 160, 0x2799d1); val l = p.letters(40, 50, 14, 40, 8, 0xe1f4fc); val near = p.ink.dilate(1); val far = p.ink.dilate(2)
+        for (y in 0 until 160) for (x in 0 until 500) if (p.ink[x, y].toInt() == 0) { if (near[x, y].toInt() != 0) p.put(x, y, 0x93cce8) else if (far[x, y].toInt() != 0) p.put(x, y, 0x55b0dc) }
+        val s = PageLettering.styles(p.img, listOf(item(p, "a", "ENHANCEMENT", l))).values.first()
+        assertEquals(LetterStyleProbe.WHITE, s.fill); assertTrue("a rim that parts the letter from its panel, not the blend", LetterStyleProbe.contrast(s.stroke!!.color, s.fill) >= 3.5)
+    }
+    @Test fun `black text does not turn grey because its mask carries grey art`() {
+        val p = Page(500, 160, 0xffffff); val l = p.letters(40, 50, 14, 40, 4, 0x0a0a0a)
+        for (k in 0 until 14) for (y in 50 until 90) for (x in 45 + k * 12 until 50 + k * 12) { p.put(x, y, 0x9a9a9a); p.ink[x, y] = 1 }
+        assertEquals(LetterStyleProbe.BLACK, p.probe(l).fill)
+    }
+    // الوحش في «ARE YOU DELIBERATELY IGNORING ME»: نسخ باهتة فوق الحرف وتحته. خط مطبوع، ونص مموّه من كل جانب، لا يهتزان
+    @Test fun `a letterer's shake is measured with its direction, and print or blur is not one`() {
+        fun page(up: Int, side: Int): LetterInk { val p = Page(700, 200, 0xffffff); val l = p.letters(40, 70, 16, 60, 11, 0x0a0a0a); val k = maxOf(up, side)
+            for (d in k downTo 1) for (y in 0 until 200) for (x in 0 until 700) if (p.ink[x, y].toInt() == 0) { val near = (-1..1 step 2).any { s -> (up >= d && y + s * d in 0 until 200 && p.ink[x, y + s * d].toInt() != 0) || (side >= d && x + s * d in 0 until 700 && p.ink[x + s * d, y].toInt() != 0) }
+                if (near) { val v = 40 + 200 * d / (k + 1); p.put(x, y, LetterStyleProbe.rgb(v, v, v)) } }
+            return p.probe(l) }
+        val s = page(12, 0).shake; assertNotNull("shaken", s); assertTrue(s!!.upright); assertEquals(0.17, s.reach.toDouble(), 0.07)
+        assertNull("clean print", page(0, 0).shake); assertNull("one soft pixel", page(1, 1).shake); assertNull("blur on every side", page(8, 8).shake)
+    }
+    @Test fun `a line set in another hand is known among its page`() {
+        val p = Page(900, 700, 0xffffff); val own = (0 until 5).map { k -> item(p, "t$k", "ORDINARY TALK", p.letters(40, 30 + k * 90, 14, 40, 8, 0)) }; val loud = item(p, "x", "NO", p.letters(500, 560, 5, 40, 16, 0))
+        val s = PageLettering.styles(p.img, own + loud); assertTrue(s["x"]!!.odd); assertTrue(own.none { s[it.id]!!.odd })
+    }
+    /** لوحة مائلة: أسطر مستقيمة أُديرت كلها حول وسطها، وصندوقها القائم واحد كما يصل من الكاشف. */
+    private fun panel(deg: Double, rows: Int = 3): Pair<Page, Box> {
+        val p = Page(900, 700, 0xa9eefd); val a = Math.toRadians(deg); val s = Math.sin(a); val c = Math.cos(a)
+        for (k in 0 until rows) for (i in 0 until 16) for (y in 0 until 60) for (x in 0 until 12) { val u = -300.0 + i * 38 + x; val v = -110.0 + k * 90 + y; val px = (450 + u * c - v * s).toInt(); val py = (350 + u * s + v * c).toInt()
+            for (dx in 0..1) { p.put(px + dx, py, 0xffffff); p.ink[px + dx, py] = 1 } }
+        val b = p.ink.bounds()!!; return p to Box(b[0], b[1], b[2], b[3])
+    }
+    @Test fun `a tilted panel keeps its tilt, its letter height and its own room`() {
+        for (deg in listOf(-19.0, 14.0)) { val (p, box) = panel(deg); val ink = p.probe(box)
+            assertEquals(deg.toFloat(), ink.rotate, 2f); assertEquals("the letter, not the whole block", 60.0, ink.cap.toDouble(), 8.0)
+            val s = PageLettering.styles(p.img, listOf(item(p, "a", "I HEARD ABOUT YOUR SITUATION LETS MEET AND TALK", box))).values.first()
+            assertEquals(deg.toFloat(), s.rotate, 2f); assertTrue("room is the block itself", s.area.half.max() in 290..345) }
+    }
+    @Test fun `straight text, one line or many, is not turned`() {
+        val p = Page(700, 300, 0xffffff); assertEquals(0f, p.probe(p.letters(40, 60, 18, 40, 9, 0), p.letters(90, 120, 12, 40, 9, 0), p.letters(60, 180, 15, 40, 9, 0)).rotate)
+        val (q, box) = panel(0.0); assertEquals(0f, q.probe(box).rotate)
+    }
+    @Test fun `two blurred lines in one box are two lines, and one word is one`() {
+        val p = Page(500, 200, 0x1a98cc); val a = p.letters(60, 40, 12, 36, 8, 0xffffff); val b = p.letters(80, 86, 10, 36, 8, 0xffffff); val both = a.union(b)
+        assertEquals(2, LetterStyleProbe.split(p.ink, 0, 0, listOf(both), 0).size); assertEquals(1, LetterStyleProbe.split(p.ink, 0, 0, listOf(a), 0).size)
+        assertEquals("a read word that fits its line is one line", 1, LetterStyleProbe.split(p.ink, 0, 0, listOf(both), 6).size)
+    }
+    @Test fun `a see-through bubble ends at its outline`() {
+        // الوحش في «ARE YOU DELIBERATELY IGNORING ME» : رسم باهت من وراء الفقاعة، وحدّها وحده يوقف النص
+        val p = Page(900, 500, 0xf2f2f6); for (y in 0 until 500) for (x in 0 until 900) if ((x + y) / 40 % 2 == 0) p.put(x, y, 0xb9bccb)
+        for (y in 0 until 500) for (x in 0 until 900) { val d = hypot((x - 450) / 300.0, (y - 250) / 150.0); if (d in 0.985..1.015) p.put(x, y, 0x0a0a0a) }
+        val a = p.letters(270, 190, 12, 40, 10, 0x0a0a0a); val b = p.letters(270, 260, 12, 40, 10, 0x0a0a0a); val i = p.probe(a, b)
+        val r = PageLettering.area(p.img, PageLettering.Item("a", "narration", "DELIBERATELY IGNORING ME", a.union(b), listOf(a, b), i), emptyList())
+        for (k in r.half.indices) { val y = r.top + k * r.step; val edge = 300 * Math.sqrt(maxOf(0.0, 1 - Math.pow((y - 250) / 150.0, 2.0))); assertTrue("row $y: ${r.half[k]} of $edge", r.half[k] <= edge + 4) }
+    }
+
     private fun bubble(p: Page, cx: Int, cy: Int, rx: Int, ry: Int) { for (y in 0 until p.h) for (x in 0 until p.w) { val d = hypot((x - cx).toDouble() / rx, (y - cy).toDouble() / ry); if (d < 1) p.put(x, y, 0xffffff) } }
     private fun item(p: Page, id: String, source: String, vararg lines: Box) = PageLettering.Item(id, "speech", source, lines.reduce(Box::union), lines.toList(), p.probe(*lines))
 

@@ -23,7 +23,7 @@ class TypesetterParityTest {
     @Test fun `one bubble never mixes two font families`() {
         val families = manifest.getJSONObject("faces").let { all -> all.keys().asSequence().associateWith { all.getJSONObject(it).getString("from") } }
         val area = TextArea(540f, 600f, 440, 4, IntArray(80) { 250 })
-        for (pack in packs.keys) for (mood in listOf(null, "calm", "tender", "playful", "broken", "angry", "rage", "vow", "menace", "shout", "scream", "whisper", "inhuman", "system", "epic", "lord", "memory")) for (kind in listOf("speech", "thought")) for (role in listOf("speech", "thought", "narration", "shout", "whisper", "sign")) for (weight in listOf(500, 700, 900)) {
+        for (pack in packs.keys) for (mood in listOf(null, "calm", "tender", "playful", "broken", "angry", "rage", "vow", "menace", "shout", "scream", "whisper", "inhuman", "system", "epic", "lord", "memory", "fear", "blood", "page", "screen")) for (kind in listOf("speech", "thought")) for (role in listOf("speech", "thought", "narration", "shout", "whisper", "sign")) for (weight in listOf(500, 700, 900)) {
             val style = BubbleStyle(role, 42f, 0x111111, null, null, 0f, 0f, weight, 0xffffff, true, area)
             val plan = setter.fit(style, "لا يمكنني السماح لكم بالمجيء معي هذه المرة.", Tone(mood, listOf("يمكنني"), Recipe.from(JSONObject("{\"hit\":\"السماح\"}")), kind), pack, 1080)
             assertNotNull(plan); assertEquals("$pack $mood $kind $role $weight", 1, plan!!.lines.flatMap { l -> l.words.map { families[it.face] } }.toSet().size)
@@ -37,7 +37,7 @@ class TypesetterParityTest {
             val c = cases.getJSONObject(i); val name = c.getString("name")
             val style = BubbleStyle.from(c.getJSONObject("style"), 4000, 4000); assertNotNull(name, style)
             val pull = c.optJSONArray("emphasis")?.let { a -> (0 until a.length()).map(a::getString) } ?: emptyList()
-            val plan = setter.fit(style!!, c.getString("text"), Tone(if (c.has("mood")) c.getString("mood") else null, pull, Recipe.from(c.optJSONObject("recipe")), if (c.has("kind")) c.getString("kind") else null), c.getString("pack"), 1080)
+            val plan = setter.fit(style!!, c.getString("text"), Tone(if (c.has("mood")) c.getString("mood") else null, pull, Recipe.from(c.optJSONObject("recipe")), if (c.has("kind")) c.getString("kind") else null, c.optDouble("force", 1.0)), c.getString("pack"), 1080)
             if (c.isNull("plan")) { assertNull(name, plan); continue }
             val want = c.getJSONObject("plan"); assertNotNull(name, plan); plan!!
             assertEquals(name, want.getDouble("size"), plan.size, 0.002); assertEquals(name, want.optBoolean("cramped"), plan.cramped)
@@ -45,6 +45,7 @@ class TypesetterParityTest {
             val g0 = want.optJSONObject("gradient"); assertEquals(name, g0?.let { it.getString("from") + it.getString("to") + it.getString("flow") }, plan.gradient?.let { BubbleStyle.hex(it.from) + BubbleStyle.hex(it.to) + (if (it.down) "down" else "across") })
             assertEquals(name, want.getString("fill"), BubbleStyle.hex(plan.fill)); assertEquals(name, want.getDouble("rotate"), plan.rotate, 0.002); assertEquals(name, want.getBoolean("art"), plan.recipe != null); assertEquals(name, want.getBoolean("shadow"), plan.shadow != null)
             assertEquals(name, want.optDouble("stroke", -1.0), plan.stroke?.width ?: -1.0, 0.002); assertEquals(name, want.optDouble("glow", -1.0), plan.glow?.width ?: -1.0, 0.002); assertEquals(name, want.getDouble("strength"), plan.glow?.strength ?: 1.0, 0.0)
+            val s0 = want.optJSONObject("shake"); assertEquals("$name shake", s0?.getBoolean("upright"), plan.shake?.upright); assertEquals("$name shake", s0?.getDouble("reach") ?: 0.0, plan.shake?.reach ?: 0.0, 0.002)
             val lines = want.getJSONArray("lines"); assertEquals(name, lines.length(), plan.lines.size)
             for (k in plan.lines.indices) {
                 val w = lines.getJSONObject(k); val g = plan.lines[k]

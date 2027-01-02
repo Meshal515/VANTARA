@@ -74,6 +74,20 @@ describe('English only: what enters, and what waits outside', () => {
     const e = engine(); await e.wake(); expect(e.items()).toHaveLength(14);
   });
 
+  it('three works are judged together, one shut door holds nobody, and the page is told how far it got', async () => {
+    world.list = [['A', 'B', 'C', 'D', 'E', 'F']]; world.arabic = { D: { found: false, sure: false } };
+    let now = 0, most = 0; const told = [];
+    const e = engine({ details: async (w) => { now += 1; most = Math.max(most, now); await new Promise((r) => { setTimeout(r, 5); }); now -= 1; return { title: w._work.title, genre: 'Action' }; }, onProgress: () => told.push(e.tally) });
+    await e.wake();
+    expect(most).toBe(3); expect(names(e.items()).sort()).toEqual(['A', 'B', 'C', 'E', 'F']); expect(told.at(-1)).toEqual({ checked: 6, unsure: 1 });
+  });
+
+  it('while its page is open the next ten are asked about in half the time', async () => {
+    world.list = [Array.from({ length: 14 }, (_, i) => `W${i}`)];
+    const gap = async (hurry) => { saved = null; const waits = []; await engine({ hurry: () => hurry, rest: async (ms) => { waits.push(ms); return true; } }).wake(); return Math.max(...waits); };
+    expect(await gap(true)).toBe((await gap(false)) / 2);
+  });
+
   it('stops when the hand needs the phone, and goes on from there', async () => {
     world.stop = true; const e = engine(); await e.wake(); expect(e.items()).toEqual([]);
     world.stop = false; await e.wake(); expect(e.items()).toHaveLength(3);

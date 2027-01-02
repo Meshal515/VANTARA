@@ -33,6 +33,16 @@ class DeviceKeyTest {
         val s = k.status(); assertTrue(s.set); assertEquals("WXYZ", s.last4); assertEquals(77L, s.savedAt)
     }
 
+    // أول نص كان يدفع ثمن فتح الاتصال. الفتح لا يحمل المفتاح ولا كلمة من الصفحة
+    @Test fun `warming opens the connection without the key, and the first text reuses it`() {
+        server(MockResponse().setResponseCode(421), MockResponse().setResponseCode(500)) { s, url ->
+            val luna = DeviceLuna({ fake }, url); luna.connect()
+            val first = s.takeRequest(); assertEquals("HEAD", first.method); assertNull(first.getHeader("Authorization")); assertEquals(0L, first.bodySize)
+            luna.translate("a", body()) {}; assertEquals("the same connection", 1, s.takeRequest().sequenceNumber)
+        }
+        server { s, url -> DeviceLuna({ null }, url).connect(); assertEquals("no key, no call", 0, s.requestCount) }
+    }
+
     @Test fun `a lost keystore key means no key, not a crash`() {
         val sealer = Xor(); val k = DeviceKey(File(tmp.root, "k"), sealer); k.save(fake); sealer.lost = true
         assertNull(k.reveal()); assertFalse(k.status().set)

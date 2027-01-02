@@ -261,7 +261,7 @@ internal object QuickReader {
             val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.rows(k.lines) ?: k.lines
             // نص لم يُقرأ: طوله من مساحته. مقطع كوري أو صيني بمربعه يقابل نحو حرفين عربيين
             val text = layouts[i]?.let { l -> "ㅁ".repeat((l.lines.sumOf { b -> (if (l.vertical) b.h else b.w).toDouble() } / maxOf(1, l.glyph) * 1.8).toInt().coerceIn(2, 400)) } ?: reads[i].text
-            PageLettering.Item(i.toString(), kind(d), text, d.det.box, lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, lines, k.paper))
+            PageLettering.Item(i.toString(), kind(d), text, d.det.box, lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, lines, k.paper, if (layouts[i] != null) 0 else maxOf(1, text.count(Char::isLetterOrDigit))))
         })
     }.getOrDefault(emptyMap())
 

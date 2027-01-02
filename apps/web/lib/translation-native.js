@@ -156,6 +156,16 @@ export async function quickEyes({ path, ids = null, at = null, chapterKey = null
   return p.quickEyes({ path, priority, ...(ids ? { ids } : {}), ...(at ? { at } : {}), ...where(chapterKey, pageIndex) });
 }
 
+let warmedAt = -Infinity;
+export const resetWarmth = () => { warmedAt = -Infinity; };
+/** محرك القراءة واتصال الترجمة قبل أول صفحة. مرة كل دقيقتين، وبلا كلفة: لا صفحة ولا نص يُرسل. */
+export function warmUp(now = Date.now()) {
+  const p = plugin();
+  if (typeof p?.warmUp !== 'function' || now - warmedAt < 120_000) return;
+  warmedAt = now;
+  Promise.resolve(p.warmUp()).catch(() => { warmedAt = -Infinity; });
+}
+
 /** قراءة ثانية للصفحة نفسها على الجهاز، بشكل `quickPage` ومعرّفاتها. */
 export async function analyzePage({ path, priority = 'high', chapterKey = null, pageIndex = null }) {
   const p = plugin();

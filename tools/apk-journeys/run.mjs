@@ -51,7 +51,7 @@ import { VISIBLE_FN } from './visible.mjs';
 import { oneMotion } from './ag3-motion-stage.mjs';
 import { staysSeen } from './steady-stage.mjs';
 import { openFast } from './ag3-build-stage.mjs';
-import { clearPeak, peakFaces } from './peak-stage.mjs';
+import { clearPeak, peakFaces, voiceFaces } from './peak-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -787,6 +787,7 @@ await journey('إنجليزي فقط: النظيف الذي لا عربي له �
   try {
     seen.list = await until((v) => v.titles.length >= 5 && v.heroDrawn, 45_000);
     if (seen.ever.some((t) => !clean.includes(t))) fail('ظهر عمل وسخ أو له عربي');
+    if (!/إنجليزي فقط/.test(seen.list.doorAtStart ?? '')) fail('الباب مخفي حتى تكتمل الأعمال: «حدثت ومالقيت انجليزي فقط»');
     if (seen.list.titles.length !== 5 || !seen.list.heroDrawn || seen.list.hero !== clean[0] || !/75 فصلًا، مستمر/.test(seen.list.facts ?? '')) fail('القائمة النظيفة ناقصة أو بطلها بلا صورته');
     await page.screenshot({ path: join(OUT, 'english-only.png') }).catch(() => {});
     if (!seen.list.go || !seen.list.save) fail('أزرار البطل مغطاة');
@@ -1398,6 +1399,12 @@ await journey('خطوط الذروة (31 ديسمبر): لكل لحظة خطها
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   try { return await peakFaces(page); } finally { await page.screenshot({ path: join(OUT, 'peak-faces.png') }).catch(() => {}); await clearPeak(page); }
+});
+
+await journey('أصوات الترجمة (2 يناير): الغضب المهزوز والنظام والكتاب والخوف، لكلٍّ خطه من شكل الأصل والقصة، والعادي عادي ولو ظُنّ همسًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  try { const said = await voiceFaces(page); await page.screenshot({ path: join(OUT, 'translation-voices.png') }).catch(() => {}); return said; } finally { await clearPeak(page).catch(() => {}); }
 });
 
 await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاهرة، والمفتاح المرفوض لا يُحفظ ولا يبقى في الصفحة ولا في سجل الجهاز', async () => {

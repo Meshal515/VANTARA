@@ -20,7 +20,7 @@ import { choosePack, chosenPack, forcedPack, onTranslateSettings, packOf, readTr
 import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
-import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable, quickEyesAvailable } from '../lib/translation-native.js';
+import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable, quickEyesAvailable, warmUp } from '../lib/translation-native.js';
 import { hiddenIn, layerOf, markText, paintLayer, removeLayer, unmark, warmLetters } from './reader-bubbles.js';
 import { askedLang, isForeignRow, learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
@@ -203,6 +203,7 @@ export function createReaderTranslation(deps) {
 
   function attach(seg) {
     if (!needsTranslation(seg.row)) return;
+    if (isOn()) warmUp(); // قائمة الصفحات وصلت وصورها في الطريق
     seg.tl = { results: new Map(), bubbles: new Map(), hidden: new Set(), extra: new Map(), queued: false, failed: new Set(), tries: new Map() };
   }
 

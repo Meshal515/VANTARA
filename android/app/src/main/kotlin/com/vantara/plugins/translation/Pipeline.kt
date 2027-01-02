@@ -108,6 +108,9 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
     }
 
     /** كشف وقراءة فقط: لا CTD ولا فقاعات ولا LaMa. النتيجة تُحفظ للتبييض والرسم. */
+    /** الكاشف والقارئان في الذاكرة قبل أول صفحة: تحميلهما كان من حساب أول صفحة وحدها (2.9 ث وجاراتها 0.7). */
+    internal fun warm(perf: Perf) { if (store.isInstalled()) synchronized(this) { detector(perf); readers(perf) } }
+
     internal fun quick(o: Opened, perf: Perf): QuickPage {
         o.cached?.let { return it }
         synchronized(quicks) { quicks[o.hash] }?.let { return it }
@@ -246,7 +249,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
      * نموذج. نص فوق رسم وصل عربيّه: CTD على صندوقه ثم المسح نفسه (ناعم أو LaMa). ما لم يصل عربيّه لا يُحسب له شيء.
      */
     @Synchronized
-    internal fun finish(file: File, page: QuickPage, arabicById: Map<String, String>, outDir: File, perf: Perf, leave: Set<String>, lettering: Lettering, cleanOnly: Boolean = false): Final {
+    internal fun finish(file: File, page: QuickPage, arabicById: Map<String, String>, outDir: File, perf: Perf, leave: Set<String>, lettering: Lettering, cleanOnly: Boolean = false, told: Map<String, String> = emptyMap()): Final {
         store.requireInstalled()
         val (bytes, hash) = read(file, perf)
         require(hash == page.pageHash) { "page changed" }
@@ -257,7 +260,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
             val w = group.window
             val original = perf.time("windowPixels") { rgb(out, w) }
             val wash = HashMap<String, ByteMask>(); val art = artGlyphs(original, group, arabicById.keys, page.width, perf, wash)
-            val regions = perf.time("unpack") { QuickRegions.regions(group, art) }; for (r in regions) r.wash = wash[r.id]
+            val regions = perf.time("unpack") { QuickRegions.regions(group, art, told, original) }; for (r in regions) r.wash = wash[r.id]
             for (r in regions) {
                 val ar = arabicById[r.id]?.trim()
                 // وصل عربيّها: تُرسم مهما ظنّ الجهاز بها أولًا (مراجعة، أو ضغطة على ما عُدّ رقمًا)

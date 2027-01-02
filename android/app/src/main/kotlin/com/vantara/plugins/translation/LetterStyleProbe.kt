@@ -2,9 +2,11 @@ package com.vantara.plugins.translation
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.tan
 
 /**
@@ -19,8 +21,17 @@ class LetterInk(
     val fade: Pair<Int, Int>? = null,
     /** حرف ممزّق الحافة يتطاير منه رذاذ، لا حرف نظيف. */
     val torn: Boolean = false,
+    /** كتلة النص المائل في اتجاه ميلها: المحور ونصف العرض ونصف الارتفاع. صندوقها القائم يأكل إطار لوحتها. */
+    val tilted: Tilt? = null,
+    /** اهتزاز رسمه الخطّاط: نسخ باهتة من الحرف فوقه وتحته (أو عن جانبيه). الحافة حادة في اتجاه وممطوطة في الآخر. */
+    val shake: Shake? = null,
+    /** كم ضربة في عرض يساوي ارتفاع الحرف: الخط الممشوق الضيق كثير الضربات، والعريض قليلها. */
+    val beat: Float = 0f,
 ) {
     class Edge(val color: Int, val width: Float)
+    /** [upright]: يهتز صعودًا ونزولًا. [reach] مدى الأثر من ارتفاع الحرف. */
+    class Shake(val upright: Boolean, val reach: Float)
+    class Tilt(val cx: Float, val cy: Float, val half: Float, val tall: Float)
 }
 
 /**
@@ -34,10 +45,12 @@ object LetterStyleProbe {
     private const val MAX_POINTS = 2_500
 
     /** `ink[x,y]` يقابل `img[x0+x, y0+y]`؛ `lines` و`paper` بإحداثيات الصورة وألوانها. */
-    fun of(img: RgbImage, ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, paper: IntArray? = null): LetterInk {
-        val boxes = lines.filter { it.w > 0 && it.h > 0 }
+    fun of(img: RgbImage, ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, paper: IntArray? = null, letters: Int = 0, upright: Boolean = false): LetterInk {
+        val boxes = split(ink, x0, y0, lines.filter { it.w > 0 && it.h > 0 }, letters)
         val b = ink.bounds()
         if (b == null || boxes.isEmpty()) return LetterInk(BLACK, null, null, 0f, 0f, 0.17f, 12, WHITE, true)
+        val turn = if (upright) 0 else tilt(ink, x0, y0, boxes)
+        if (turn != 0) upright(img, ink, x0, y0, boxes, turn, paper)?.let { return it }
         val cap = max(4, boxes.map { it.h }.sorted()[boxes.size / 2])
         val pad = (cap * 0.8f).toInt().coerceIn(6, 40)
         // أعرض الأسطر أولًا حتى تمتلئ النافذة، ثم مستطيل واحد يضمها
@@ -74,18 +87,21 @@ object LetterStyleProbe {
             if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && inside[i - 1] && inside[i + 1] && inside[i - w] && inside[i + w]) core.add(img, wx + x, wy + y) else edge++ }
         if (area == 0) return LetterInk(BLACK, null, null, 0f, 0f, 0.17f, cap, WHITE, true)
         val heft = (2f * area / max(1, edge)) / cap
-        if (flat) { val (slant, rotate) = angles(ink, x0, y0, boxes, area)
-            val seen = (if (core.n >= 12) core else whole).median()
+        val seen = pure(if (core.n >= 12) core else whole, back)
+        // أبيض فوق سماوي يُقرأ بحدّه وحده: حدّه يُقاس كما فوق الرسم
+        if (flat && contrast(seen, back) >= 3.0) { val slant = lean(ink, x0, y0, boxes, area)
             // حرف أرفع من بكسلين كله حافة: رماديه مزيج مع الورق لا لون
             val thin = heft * cap < 3.2f && contrast(seen, back) > 2.2
-            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) against(back) else snap(seen), null, null, slant, rotate, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && torn(ink, x0, y0, boxes, heft * cap)) }
+            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) (if (luminance(seen) > luminance(back)) WHITE else BLACK) else snap(seen), null, null, slant, 0f, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && torn(ink, x0, y0, boxes, heft * cap), shake = shake(img, snap(seen), back, win, cap), beat = beat(ink, x0, y0, boxes)) }
 
         // فوق الرسم: مسافة موقَّعة عن حافة الحرف، موجبة خارجه وسالبة داخله
         val d = distances(w, h, inside)
         val depth = IntArray(64); for (v in d) if (v < 0) depth[min(63, -v)]++
         var deep = 1; run { var seen = 0; for (k in 1..63) { seen += depth[k]; if (seen >= area * 0.55) { deep = k; break } } }
         val heart = Ring(); for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] <= -deep) heart.add(img, wx + x, wy + y)
-        val fill = snap(heart.median()); val n = outside.n
+        val n = outside.n
+        // أبيض مموّه امتزج بلون لوحته يبقى أبيض
+        val fill = snap(pure(heart, back)).let { if (between(it, WHITE, back) && contrast(it, back) >= 1.8 && diff(it, WHITE) < 90) WHITE else it }
         var stroke: LetterInk.Edge? = null; var glow: LetterInk.Edge? = null
         if (n > 0) {
             val rings = Array(pad + 1) { Ring() }
@@ -99,7 +115,12 @@ object LetterStyleProbe {
                 if (diff(r.median(), fill) > 110) { inner = 1; for (k in 2 until deep) { val q = Ring(); for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] == -k) q.add(img, wx + x, wy + y); if (diff(q.median(), fill) > 110) inner = k else break } } }
             val halo = if (pad >= 2) c[2] else back
             val contrast = diff(halo, art)
-            if (contrast > 42 && diff(halo, fill) > 90) {
+            val soft = between(halo, fill, art)
+            if (soft && contrast > 42) {
+                // الهالة مزيج الحرف مع ما تحته: حافة مموّهة أو ظل مطبوع، لا حد. وعلى الداكن وحده يكون توهجًا بلون الحرف نفسه
+                var lo = 2; while (lo < pad && diff(c[lo], art) >= contrast * 0.30f) lo++
+                if (luminance(fill) > luminance(art) && contrast(fill, art) >= 4.5 && lo > cap * 0.14f) glow = LetterInk.Edge(fill, min(lo.toFloat() / cap, 0.45f))
+            } else if (contrast > 42 && diff(halo, fill) > 90) {
                 // أين يهبط لون الحلقة إلى لون الرسم: هبوط في بكسلين حدّ، وهبوط متدرج توهج
                 var hi = 2; while (hi < pad && diff(c[hi + 1], art) >= contrast * 0.75f) hi++
                 var lo = hi; while (lo < pad && diff(c[lo], art) >= contrast * 0.30f) lo++
@@ -108,8 +129,147 @@ object LetterStyleProbe {
                 else glow = LetterInk.Edge(if (neutral(halo)) (if (luminance(halo) > luminance(art)) WHITE else BLACK) else halo, lo.toFloat() / cap)
             } else if (inner > 0) stroke = LetterInk.Edge(snap(Ring().also { r -> for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] == -1) r.add(img, wx + x, wy + y) }.median()), inner.toFloat() / cap)
         }
-        val (slant, rotate) = angles(ink, x0, y0, boxes, area)
-        return LetterInk(fill, stroke, glow, slant, rotate, heft, cap, back, false)
+        return LetterInk(fill, stroke, glow, lean(ink, x0, y0, boxes, area), 0f, heft, cap, back, flat, shake = shake(img, fill, back, win, cap), beat = beat(ink, x0, y0, boxes))
+    }
+
+    /** لون الحرف من ثُمنه الأبعد عن ورقه حين يكون محايدًا: القناع يحمل معه حواف الحرف ورسمًا رماديًا قربه، فيصير وسيط الأسود رماديًا. */
+    private fun pure(ring: Ring, back: Int): Int {
+        val mid = ring.median(); if (!neutral(mid) || ring.n < 24) return mid
+        val far = ring.at(if (luminance(mid) > luminance(back)) 0.88f else 0.12f)
+        return if (neutral(far)) far else mid
+    }
+
+    /** على القطعة الواصلة بين [a] و[b]: لون مزيج منهما، لا لون ثالث رسمه الخطّاط. */
+    private fun between(c: Int, a: Int, b: Int): Boolean {
+        var dot = 0.0; var all = 0.0
+        for (k in 0..2) { val d = ch(b, k) - ch(a, k); dot += (ch(c, k) - ch(a, k)) * d.toDouble(); all += d.toDouble() * d }
+        if (all < 400) return false
+        val t = dot / all
+        return t in 0.08..0.97 && (0..2).maxOf { k -> abs(ch(a, k) + (ch(b, k) - ch(a, k)) * t - ch(c, k)) } <= 30
+    }
+
+    /**
+     * طول الحافة بين لون الحرف ولون ورقه، أفقيًا وعموديًا: وسيط مئات العبورات. خط مطبوع حافته بكسلان أو ثلاثة في الاتجاهين، وخط
+     * مهزوز تمتد حافته في اتجاه اهتزازه وحده. بلوغ الاتجاهين معًا تمويه لا اهتزاز.
+     */
+    private fun shake(img: RgbImage, fill: Int, paper: Int, b: Box, cap: Int): LetterInk.Shake? {
+        if (cap < 14) return null
+        val d = IntArray(3) { ch(fill, it) - ch(paper, it) }; val len = d.sumOf { it * it }; if (len < 6000) return null
+        val pad = cap / 3; val x1 = max(0, b.x1 - pad); val x2 = min(img.width, b.x2 + pad); val y1 = max(0, b.y1 - pad); val y2 = min(img.height, b.y2 + pad)
+        fun ink(x: Int, y: Int) = ((img.r(x, y) - ch(paper, 0)) * d[0] + (img.g(x, y) - ch(paper, 1)) * d[1] + (img.b(x, y) - ch(paper, 2)) * d[2]).toFloat() / len
+        val most = cap * 2 / 3
+        fun edges(across: Boolean): Pair<Int, Int> {
+            val seen = IntArray(most + 1); var n = 0; val lines = if (across) y1 until y2 step 2 else x1 until x2 step 2; val from = if (across) x1 else y1; val to = if (across) x2 else y2
+            for (l in lines) { var last = -1; var side = 0
+                for (k in from until to) { val v = if (across) ink(k, l) else ink(l, k); val now = if (v > 0.8f) 1 else if (v < 0.15f) -1 else 0
+                    if (now == 0) continue
+                    if (side != 0 && now != side && k - last <= most) { seen[k - last]++; n++ }
+                    side = now; last = k } }
+            var at = 0; var sum = 0; while (at < most && sum + seen[at] < n / 2) { sum += seen[at]; at++ }
+            return at to n
+        }
+        val (wide, n) = edges(true); val (tall, m) = edges(false)
+        if (n < 40 || m < 40) return null
+        val long = max(wide, tall); val short = max(1, min(wide, tall))
+        return if (long >= max(4, (cap * 0.07f).roundToInt()) && long >= short * 2) LetterInk.Shake(tall > wide, long.toFloat() / cap) else null
+    }
+
+    private fun beat(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>): Float {
+        var runs = 0; var rows = 0f
+        for (l in lines) for (y in l.y1 + l.h * 3 / 10 until l.y2 - l.h * 3 / 10) { if (y - y0 !in 0 until ink.height) continue
+            var on = false; for (x in max(l.x1, x0) until min(l.x2, x0 + ink.width)) { val v = ink[x - x0, y - y0].toInt() != 0; if (v && !on) runs++; on = v }
+            rows += l.w.toFloat() / max(1, l.h) }
+        return if (rows < 1f) 0f else runs / rows
+    }
+
+    /** سطران مموّهان يصلان صندوقًا واحدًا، فيُقرآن حرفًا بضعف ارتفاعه: يُفصلان عند صف يكاد يخلو بين صفّين ممتلئين. */
+    /**
+     * أسطر الحرف الحقيقية: [letters] حروف النص المقروء (0: لم يُقرأ). صندوق فيه طرف سطر جاره يُقص إلى سطره، وصندوق ضم سطرين كاملين
+     * يُقسم إن لم يُقرأ نصه أو كانت حروفه أكثر مما يتسع له سطر بارتفاعه («SEE» وحدها لا تُقسم).
+     */
+    internal fun split(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, letters: Int): List<Box> {
+        val merged = letters == 0 || letters > lines.sumOf { (it.w / (it.h * 0.8f)).toDouble() } * 1.6
+        return lines.flatMap { b -> val parts = rows(ink, x0, y0, b); val tall = parts.maxOf { it.h }; val full = parts.filter { it.h >= tall * 0.6f }; if (full.size == 1 || merged) full else listOf(b) }
+    }
+
+    internal fun rows(ink: ByteMask, x0: Int, y0: Int, b: Box): List<Box> {
+        if (b.h < 24) return listOf(b)
+        val n = IntArray(b.h) { k -> val y = b.y1 + k - y0; if (y !in 0 until ink.height) 0 else (max(b.x1, x0) until min(b.x2, x0 + ink.width)).count { x -> ink[x - x0, y].toInt() != 0 } }
+        var cut = -1; var low = Int.MAX_VALUE
+        for (k in b.h / 4 until b.h * 3 / 4) if (n[k] < low) { low = n[k]; cut = k }
+        if (cut < 0) return listOf(b)
+        // فراغ بين سطرين ضيق: قلب كل سطر على بُعد ربع الارتفاع منه ممتلئ. ووسط «ALRIGHT» خفيف كله، فلا يُقسم سطر واحد
+        fun near(at: Int) = (max(0, at - 2)..min(b.h - 1, at + 2)).sumOf { n[it] } / 5f
+        val side = min(near(cut - b.h / 4), near(cut + b.h / 4))
+        if (low > side * (if (cut * 100 / b.h in 40..60) 0.5f else 0.12f)) return listOf(b)
+        return rows(ink, x0, y0, Box(b.x1, b.y1, b.x2, b.y1 + cut)) + rows(ink, x0, y0, Box(b.x1, b.y1 + cut, b.x2, b.y2))
+    }
+
+    // ── لوحة مائلة ──
+
+    /**
+     * ميل الأسطر كلها عن الأفق بالدرجات، أو 0: على الزاوية الصحيحة تجتمع نقاط كل سطر في صفوفه ويفرغ ما بينها. الأسطر الآتية من
+     * الكاشف قائمة، فلوحة مائلة تصل سطرًا واحدًا بطول النص كله؛ لذلك يُقاس الحبر نفسه لا صناديقه.
+     */
+    internal fun tilt(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>): Int {
+        // أسطر بينها فراغ أفقي صريح مستقيمة: المائل يتداخل صندوق سطره مع جاره
+        val order = lines.sortedBy { it.y1 }; val tall = order.maxOf { it.h }
+        if (order.size > 1 && order.maxOf { it.w } >= tall * 2.5f && order.zipWithNext().all { (a, b) -> b.y1 > a.y2 }) return 0
+        val pts = sample(ink, x0, y0, lines); val n = pts.n
+        if (n < 120) return 0
+        val x = pts.xs; val y = pts.ys
+        var x1 = Int.MAX_VALUE; var x2 = Int.MIN_VALUE; var y1 = Int.MAX_VALUE; var y2 = Int.MIN_VALUE
+        for (i in 0 until n) { x1 = min(x1, x[i]); x2 = max(x2, x[i]); y1 = min(y1, y[i]); y2 = max(y2, y[i]) }
+        if (x2 - x1 < 40 || x2 - x1 < (y2 - y1) * 0.7f) return 0
+        val cx = (x1 + x2) / 2; val cy = (y1 + y2) / 2; val reach = (x2 - x1) + (y2 - y1) + 8; val rows = IntArray(reach)
+        // صف بسماكة عُشر ارتفاع سطر: النقاط عيّنة، فالصف الرفيع ضجيج
+        val bin = max(1f, (y2 - y1) / 90f)
+        fun score(deg: Int): Double {
+            rows.fill(0); val a = Math.toRadians(deg.toDouble()); val s = sin(a); val c = cos(a)
+            for (i in 0 until n) { val v = ((-(x[i] - cx) * s + (y[i] - cy) * c) / bin).roundToInt() + reach / 2; if (v in rows.indices) rows[v]++ }
+            var sum = 0.0; for (r in rows) sum += r.toDouble() * r; return sum
+        }
+        // كتلة مربعة تصطف حروفها صدفة على زاوية: تحتاج دليلًا أقوى من سطر طويل
+        val level = (-2..2).maxOf(::score); var best = 0; var top = level
+        for (a in -TILT..TILT) if (abs(a) >= 4) { val s = score(a); if (s > top) { top = s; best = a } }
+        return if (abs(best) in 4 until TILT && top > level * (if (x2 - x1 >= (y2 - y1) * 1.5f) 1.12 else 1.3)) best else 0
+    }
+    private const val TILT = 32
+
+    /** الكتلة المائلة تُعدَّل قائمةً وتُقاس كأي نص: ارتفاع حرفها وحدّها ولونها، ثم تحمل ميلها وكتلتها في اتجاهه. */
+    private fun upright(img: RgbImage, ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, deg: Int, paper: IntArray?): LetterInk? {
+        val a = Math.toRadians(deg.toDouble()); val s = sin(a).toFloat(); val c = cos(a).toFloat()
+        val all = lines.reduce { p, q -> p.union(q) }; val mx = (all.x1 + all.x2) / 2f; val my = (all.y1 + all.y2) / 2f
+        var u1 = Float.MAX_VALUE; var u2 = -u1; var v1 = u1; var v2 = -u1
+        for (y in max(all.y1, y0) until min(all.y2, y0 + ink.height)) for (x in max(all.x1, x0) until min(all.x2, x0 + ink.width)) if (ink[x - x0, y - y0].toInt() != 0) {
+            val u = (x - mx) * c + (y - my) * s; val v = -(x - mx) * s + (y - my) * c
+            u1 = min(u1, u); u2 = max(u2, u); v1 = min(v1, v); v2 = max(v2, v) }
+        val pad = 24; val w = (u2 - u1).toInt() + 2 * pad; val h = (v2 - v1).toInt() + 2 * pad
+        if (w !in 48..4000 || h !in 48..4000) return null
+        val flat = ByteArray(w * h * 3); val mask = ByteMask(w, h); val count = IntArray(h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val u = u1 - pad + x; val v = v1 - pad + y; val px = (mx + u * c - v * s).roundToInt(); val py = (my + u * s + v * c).roundToInt()
+            val qx = px.coerceIn(0, img.width - 1); val qy = py.coerceIn(0, img.height - 1); val i = (y * w + x) * 3
+            flat[i] = img.r(qx, qy).toByte(); flat[i + 1] = img.g(qx, qy).toByte(); flat[i + 2] = img.b(qx, qy).toByte()
+            if (px in all.x1 until all.x2 && py in all.y1 until all.y2 && px - x0 in 0 until ink.width && py - y0 in 0 until ink.height && ink[px - x0, py - y0].toInt() != 0) { mask.data[y * w + x] = 1; count[y]++ }
+        }
+        val least = count.max() * 0.06f; val rows = ArrayList<Box>(); var from = -1
+        for (y in 0..h) { val on = y < h && count[y] > least; if (on && from < 0) from = y; if (!on && from >= 0) { rows += Box(pad, from, w - pad, y); from = -1 } }
+        val tall = rows.maxOfOrNull { it.h } ?: return null; val kept = rows.filter { it.h >= tall * 0.4f }
+        val own = of(RgbImage(w, h, flat), mask, 0, 0, kept, paper, upright = true)
+        val u = (u1 + u2) / 2; val v = (v1 + v2) / 2
+        return LetterInk(own.fill, own.stroke, own.glow, own.slant, deg.toFloat(), own.heft, own.cap, own.paper, own.flat, own.fade, own.torn, shake = own.shake, beat = own.beat, tilted =
+            LetterInk.Tilt(mx + u * c - v * s, my + u * s + v * c, (u2 - u1) / 2, (v2 - v1) / 2))
+    }
+
+    private class Points(val xs: IntArray, val ys: IntArray, val ls: IntArray, val n: Int)
+    private fun sample(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, area: Int = ink.count()): Points {
+        val xs = IntArray(MAX_POINTS); val ys = IntArray(MAX_POINTS); val ls = IntArray(MAX_POINTS)
+        val step = max(1, ceil(area.toDouble() / MAX_POINTS).toInt()) or 1
+        var n = 0; var k = 0
+        for ((i, l) in lines.withIndex()) for (y in max(l.y1, y0) until min(l.y2, y0 + ink.height)) for (x in max(l.x1, x0) until min(l.x2, x0 + ink.width))
+            if (ink[x - x0, y - y0].toInt() != 0 && k++ % step == 0 && n < MAX_POINTS) { xs[n] = x; ys[n] = y; ls[n] = i; n++ }
+        return Points(xs, ys, ls, n)
     }
 
     /**
@@ -159,36 +319,20 @@ object LetterStyleProbe {
         return if (ink == 0) 0f else thin.toFloat() / ink
     }
 
-    /** ميل الحروف (أعمدة أحدّ) وميل السطور (صفوف أحدّ): أعلى مجموع مربعات بين زوايا قليلة على عيّنة نقاط. */
-    private fun angles(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, area: Int): Pair<Float, Float> {
-        val xs = IntArray(MAX_POINTS); val ys = IntArray(MAX_POINTS); val ls = IntArray(MAX_POINTS)
-        val step = max(1, ceil(area.toDouble() / MAX_POINTS).toInt()) or 1
-        var n = 0; var k = 0
-        for ((i, l) in lines.withIndex()) for (y in max(l.y1, y0) until min(l.y2, y0 + ink.height)) for (x in max(l.x1, x0) until min(l.x2, x0 + ink.width))
-            if (ink[x - x0, y - y0].toInt() != 0 && k++ % step == 0 && n < MAX_POINTS) { xs[n] = x; ys[n] = y; ls[n] = i; n++ }
-        if (n < 60) return 0f to 0f
-        val left = lines.minOf { it.x1 }; val right = lines.maxOf { it.x2 }; val top = lines.minOf { it.y1 }; val bottom = lines.maxOf { it.y2 }
-        val tall = lines.maxOf { it.h }
-        val cols = IntArray((right - left + 2 * tall + 8) * lines.size)
-        val stride = right - left + 2 * tall + 8
-        fun lean(deg: Int): Double {
+    /** ميل الحروف: أعمدة أحدّ. أعلى مجموع مربعات بين زوايا قليلة على عيّنة نقاط. */
+    private fun lean(ink: ByteMask, x0: Int, y0: Int, lines: List<Box>, area: Int): Float {
+        val p = sample(ink, x0, y0, lines, area); val xs = p.xs; val ys = p.ys; val ls = p.ls; val n = p.n
+        if (n < 60) return 0f
+        val left = lines.minOf { it.x1 }; val right = lines.maxOf { it.x2 }; val tall = lines.maxOf { it.h }
+        val stride = right - left + 2 * tall + 8; val cols = IntArray(stride * lines.size)
+        fun score(deg: Int): Double {
             cols.fill(0); val t = tan(Math.toRadians(deg.toDouble()))
             for (i in 0 until n) { val l = lines[ls[i]]; val c = (xs[i] - left + tall + t * (ys[i] - (l.y1 + l.y2) / 2)).toInt(); if (c in 0 until stride) cols[ls[i] * stride + c]++ }
             var s = 0.0; for (v in cols) s += v.toDouble() * v; return s
         }
-        val upright = lean(0); var best = 0; var bestScore = upright
-        for (a in -8..24 step 2) { val s = lean(a); if (s > bestScore) { bestScore = s; best = a } }
-        val slant = if (bestScore > upright * 1.05) best.toFloat() else 0f
-        val span = right - left; val rows = IntArray(bottom - top + span + 8); val mid = (left + right) / 2
-        fun tilt(deg: Int): Double {
-            rows.fill(0); val t = tan(Math.toRadians(deg.toDouble()))
-            for (i in 0 until n) { val r = (ys[i] - top - t * (xs[i] - mid)).toInt() + span / 2; if (r in rows.indices) rows[r]++ }
-            var s = 0.0; for (v in rows) s += v.toDouble() * v; return s
-        }
-        if (span < 3 * tall) return slant to 0f
-        val level = tilt(0); var turn = 0; var turnScore = level
-        for (a in -24..24 step 2) { val s = tilt(a); if (s > turnScore) { turnScore = s; turn = a } }
-        return slant to (if (turnScore > level * 1.18 && abs(turn) >= 4) turn.toFloat() else 0f)
+        val upright = score(0); var best = 0; var top = upright
+        for (a in -8..24 step 2) { val s = score(a); if (s > top) { top = s; best = a } }
+        return if (top > upright * 1.05) best.toFloat() else 0f
     }
 
     private fun distances(w: Int, h: Int, inside: BooleanArray): IntArray {
@@ -210,8 +354,9 @@ object LetterStyleProbe {
         val h = IntArray(768); var n = 0
         fun add(img: RgbImage, x: Int, y: Int) { h[img.r(x, y)]++; h[256 + img.g(x, y)]++; h[512 + img.b(x, y)]++; n++ }
         fun merge(o: Ring) { for (i in h.indices) h[i] += o.h[i]; n += o.n }
-        fun median(): Int { if (n == 0) return WHITE
-            val out = IntArray(3); for (c in 0..2) { var s = 0; for (v in 0..255) { s += h[c * 256 + v]; if (s * 2 >= n) { out[c] = v; break } } }
+        fun median() = at(0.5f)
+        fun at(part: Float): Int { if (n == 0) return WHITE
+            val out = IntArray(3); for (c in 0..2) { var s = 0; for (v in 0..255) { s += h[c * 256 + v]; if (s >= n * part) { out[c] = v; break } } }
             return rgb(out[0], out[1], out[2]) }
     }
 
@@ -225,7 +370,7 @@ object LetterStyleProbe {
     /** ضجيج JPEG والتمويه لا يصنع «رماديًا غامقًا»: الأسود أسود والأبيض أبيض، واللون لونه. */
     fun snap(c: Int): Int {
         val hi = (0..2).maxOf { ch(c, it) }; val lo = (0..2).minOf { ch(c, it) }
-        return if (hi - lo > 38) c else if (hi < 84) BLACK else if (lo > 205) WHITE else c
+        return if (hi - lo > 38) c else if (hi < 58) BLACK else if (lo > 205) WHITE else c
     }
 
     private fun neutral(c: Int, by: Int = 38) = (0..2).maxOf { ch(c, it) } - (0..2).minOf { ch(c, it) } <= by
@@ -238,6 +383,29 @@ object LetterStyleProbe {
 
     /** الأسود أو الأبيض، أيهما أبعد عن اللون. */
     fun against(c: Int) = if (contrast(BLACK, c) >= contrast(WHITE, c)) BLACK else WHITE
+
+    /**
+     * لون الرسّام على خلفيته: يُدفع في جهته نفسها حتى يُقرأ، ولا يُقلب. أبيض فوق أزرق يبقى أبيض، وما نقصه من تباين يأتي به [rim].
+     * كان الأبيض فوق السماوي يخرج رماديًا غامقًا (بطاقات «ENHANCEMENT SUCCESSFUL»، المالك 2 يناير 2027).
+     */
+    fun artist(fill: Int, on: Int, need: Double = 4.5): Int {
+        if (contrast(fill, on) >= need) return fill
+        val end = if (luminance(fill) >= luminance(on)) WHITE else BLACK
+        // اللون المقصود يبقى لونًا: ثلث الطريق لا كله. والمحايد يأخذ طرفه
+        val most = if (neutral(fill)) 10 else 3
+        for (k in 1..most) { val c = blend(fill, end, k / 10.0); if (contrast(c, on) >= need) return c }
+        return blend(fill, end, most / 10.0)
+    }
+
+    /** لون الحد من لون المكان نفسه، أغمق أو أفتح حتى يفصل الحرف عنه: كحلي حول الأبيض فوق الأزرق، لا أسود. */
+    fun rim(fill: Int, on: Int, need: Double = 4.5): Int {
+        val end = if (luminance(fill) > 0.25) 0x000000 else WHITE
+        // فوق رسم محايد لا لون يُؤخذ منه: أسود أو أبيض صريح
+        if (!neutral(on)) for (k in 1..9) { val c = blend(on, end, k / 10.0); if (contrast(c, fill) >= need) return c }
+        return if (end == WHITE) WHITE else BLACK
+    }
+
+    private fun blend(a: Int, b: Int, t: Double) = rgb((ch(a, 0) + (ch(b, 0) - ch(a, 0)) * t).toInt(), (ch(a, 1) + (ch(b, 1) - ch(a, 1)) * t).toInt(), (ch(a, 2) + (ch(b, 2) - ch(a, 2)) * t).toInt())
 
     /** يغمّق اللون أو يفتّحه بصبغته نفسها حتى يُقرأ على خلفيته: التباين شرط لا يُتجاوز. */
     fun readable(fill: Int, on: Int, need: Double = 4.5): Int {

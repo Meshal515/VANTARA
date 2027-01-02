@@ -3,11 +3,11 @@
 import { chapterGroups, groupIndexOf, TABBED_LOOKS, teamName } from '../manga-work.js';
 import { glyph } from '../icons.js';
 import { displayName, editionRows, resetSources } from '../works.js';
-import { setTranslation, translationOn } from '../reader-translate.js';
+import { needsTranslation, setTranslation, translationOn } from '../reader-translate.js';
 import engine from '../../lib/extension-engine.js';
 import { chapterKeyOf, continueChapter, isChapterRead, mainChapters, sameChapterKey, startChapter } from '../reading.js';
 import { normalizeTitle } from '../../lib/catalog.js';
-import { modelsStatus, notificationPermission } from '../../lib/translation-native.js';
+import { modelsStatus, notificationPermission, warmUp } from '../../lib/translation-native.js';
 import { BLOCK_TEXT, createJob, foreignSources, estimateMinutes, finishedText, pickChapters, progressOf, readPace } from '../../lib/translate-jobs.js';
 import { isEnglishRow, isForeignRow } from '../../lib/translate-learn.js';
 import { countLabel } from '../plural.js';
@@ -378,6 +378,8 @@ export function createChapterTranslation(ctx) {
     }
     else {
       label.textContent = resume ? (started ? 'تابع الآن' : 'ابدأ الآن') : started ? 'تابع القراءة' : 'ابدأ القراءة';
+      // فصله القادم يُترجم: المحرك والاتصال يجهزان وهو في صفحة العمل
+      if (needsTranslation(next) && translationOn(String(ctx.state.current?.id))) warmUp();
       const name = next.chapter?.name || '';
       const from = teamName(next.chapter?.scanlator) || (ctx.state.current?._sources ?? []).find((x) => x.sourceId === next.sourceId)?.label || '';
       // الزر قصير وواضح: «الفصل N · المصدر» دائمًا متى عُرف الرقم؛ اسم الفصل الكامل مكانه قائمة الفصول (بلاغ المالك)

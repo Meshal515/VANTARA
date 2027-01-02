@@ -551,6 +551,33 @@
     "nick": 0,
     "seed": 57
    }
+  },
+  "roar": {
+   "source": "lalezar",
+   "tear": {
+    "wave": 6,
+    "spike": 95,
+    "ends": 0.45,
+    "along": 0.012,
+    "nick": 0.09,
+    "seed": 23
+   },
+   "note": "غضب: فرشاة ثقيلة خشنة الحافة"
+  },
+  "quake": {
+   "source": "marhey",
+   "axes": {
+    "wght": 480
+   },
+   "tear": {
+    "wave": 12,
+    "spike": 0.01,
+    "ends": 0,
+    "along": 0,
+    "nick": 0,
+    "seed": 31
+   },
+   "note": "خوف: يد ترتجف"
   }
  },
  "packs": {

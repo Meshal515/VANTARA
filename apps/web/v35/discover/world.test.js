@@ -65,9 +65,17 @@ describe('«إنجليزي فقط» (المالك، 2 يناير 2027)', () => {
     }
     expect(root).toBeTruthy();
   });
-  it('لا باب قبل أربعة أعمال', () => {
-    expect(page([work(1), work(2), work(3)]).ui.card()).toBe(null);
-    expect(page([work(1), work(2), work(3), work(4)]).ui.card().textContent).toContain('إنجليزي فقط');
+  // كان الباب يختفي حتى يكتمل أربعة أعمال: «حدثت ومالقيت انجليزي فقط» (المالك، 2 يناير 2027)
+  it('الباب ظاهر من أول يوم، ولو لم يكتمل فحص عمل واحد', () => {
+    for (const list of [[], [work(1)], [work(1), work(2), work(3), work(4)]]) expect(page(list).ui.card().textContent).toContain('إنجليزي فقط');
+  });
+  it('صفحته تقول ما يجري: كم فُحص، أو أن مصادرك العربية لا ترد، أو أن لا عمل يناسبه', () => {
+    const state = { sources: true, busy: true, done: false, checked: 0, unsure: 0 }, { ui, root } = page([], state);
+    ui.open(); const said = () => root.querySelector('.dw-eng-foot').textContent;
+    expect(said()).toContain('نراجع الأعمال الآن'); expect(said()).not.toContain('حتى الآن');
+    state.checked = 12; ui.paint(); expect(said()).toContain('حتى الآن');
+    state.unsure = 9; ui.paint(); expect(said()).toContain('مصادرك العربية لا ترد');
+    Object.assign(state, { unsure: 0, busy: false, done: true }); ui.paint(); expect(said()).toContain('لا عمل يناسب');
   });
   it('البطل أولًا ثم البقية بالأكثر قراءة، والنوع يرشّح، و«اقرأ» يبدأ القراءة', () => {
     const { ui, root, ctx } = page([work(3), work(1), work(2), work(4)]);

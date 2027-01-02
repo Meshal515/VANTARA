@@ -28,7 +28,8 @@ export function createEnglishShell(ctx) {
       if (dead || !ctx.root.isConnected || document.visibilityState === 'hidden') return false;
       const net = readNetwork();
       if (net.online === false || net.saveData) return false;
-      if (!ctx.handsDown && Date.now() - ctx.handsAt > QUIET_MS) return true;
+      // صفحته مفتوحة ينتظرها: الأبواب شبكة لا رسم، فلا تنتظر سكون إصبعه
+      if (page.isOpen() || (!ctx.handsDown && Date.now() - ctx.handsAt > QUIET_MS)) return true;
       await pause(QUIET_MS);
     }
   }
@@ -36,9 +37,9 @@ export function createEnglishShell(ctx) {
     candidates: englishCandidates, details: englishDetails, arabic: arabicEditionOf,
     shelf: async () => { const mine = await englishShelf(); sources = mine.english.length > 0; return mine; },
     store: { read: async () => (await readKv(KEY))?.value ?? null, write: (value) => writeKv(KEY, value) },
-    rest, allowed: (w) => !isAdult(w._work) && !isBlockedKey(w._work?.key), onChange: () => changed(),
+    rest, allowed: (w) => !isAdult(w._work) && !isBlockedKey(w._work?.key), hurry: () => page.isOpen(), onChange: () => changed(), onProgress: () => { if (!dead) page.paint(); },
   });
-  const page = createEnglishPage({ ...ctx.page, works: service.items, want: (n) => void wake(n), state: () => ({ sources, busy: service.busy, done: service.done }) });
+  const page = createEnglishPage({ ...ctx.page, works: service.items, want: (n) => void wake(n), state: () => ({ sources, busy: service.busy, done: service.done, ...service.tally }) });
   function changed() { if (dead) return; page.paint(); ctx.changed(); }
   const offArabic = onArabicFound((w) => service.drop(w, 'arabic'));
 
@@ -60,7 +61,9 @@ export function createEnglishShell(ctx) {
     timer = setTimeout(() => { timer = null; void wake(24); }, woke ? 1_500 : FIRST_MS);
   }
   return {
-    start, open: () => page.open(), card: () => page.card(),
+    start, open: () => page.open(),
+    /** الباب ظاهر دائمًا: كان يختفي حتى يكتمل أربعة أعمال، فيُحدَّث التطبيق ويُبحث عنه ولا يُوجد. وما يجري تقوله الصفحة نفسها. */
+    card: () => (available() ? page.card() : null),
     /** لصف الرئيسية: لا صف حتى يجتمع ما يستحقه. */
     row: () => { const list = service.items(); return list.length >= ENOUGH ? [...list].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)) : []; },
     destroy() { dead = true; clearTimeout(timer); off?.(); offArabic(); page.destroy(); },

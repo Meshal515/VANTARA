@@ -214,14 +214,14 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `Inpainter.kt` ~80L — exports: Inpainter
 - `Layout.kt` ~30L — exports: TextLayout, ArabicLayout
 - `LetterMask.kt` ~200L — exports: LetterMask
-- `LetterStyleProbe.kt` ~250L — exports: LetterInk, LetterStyleProbe
+- `LetterStyleProbe.kt` ~400L — exports: LetterInk, LetterStyleProbe
 - `Masks.kt` ~350L — exports: ByteMask, PackedMask
 - `MissingTextSweep.kt` ~50L — exports: MissingTextSweep
 - `ModelStore.kt` ~250L — exports: ModelStore, ModelDownload
 - `Ocr.kt` ~100L — exports: OcrLine, OcrResult, LineRead, LatinOcr
 - `OcrRecovery.kt` ~30L — exports: OcrRecovery
 - `Ort.kt` ~250L — exports: Ort, RgbImage
-- `PageLettering.kt` ~250L — exports: TextArea, BubbleStyle, PageLettering
+- `PageLettering.kt` ~300L — exports: TextArea, BubbleStyle, PageLettering
 - `PagePublisher.kt` ~30L — exports: PagePublisher
 - `Perf.kt` ~30L — exports: Perf
 - `Pipeline.kt` ~500L — exports: Pipeline, NoPixels, BitmapPixels, RegionPixels
@@ -230,7 +230,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `QuickInk.kt` ~700L — exports: QuickInk, Veil
 - `QuickPage.kt` ~150L — exports: MaskBlob, QuickRegion, QuickPage, PagePixels
 - `QuickReader.kt` ~450L — exports: QuickReader
-- `QuickRegions.kt` ~100L — exports: QuickRegions
+- `QuickRegions.kt` ~150L — exports: QuickRegions
 - `QuickSeam.kt` ~200L — exports: QuickSeam
 - `Regions.kt` ~150L — exports: Bubble, Region, Regions
 - `RenderSafety.kt` ~50L — exports: RenderSafety
@@ -565,8 +565,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `latest-runner.js` ~400L — تشغيل محرك «آخر التحديثات» المحلي (خطة VANTARA 600): — exports: REST_MS, BOOT_PREWARM_MS, SIGNALS_MS, latestIdentity, latestAllowed, sectionsToDiscover, installedProviders, startLatestRunner — tests: audit-sync-20261223.test.js, batch-c-stabilization.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +2
 - `latest-store.js` ~250L — مخزن «آخر التحديثات» المحلي الدائم (خطة 27 نوفمبر، المرحلة 2). — exports: SCHEMA_VERSION, normalizeEvent, mergeEvent, createIndexedDbBackend, pickBackend, openLatestStore — tests: audit-sync-20261223.test.js, digest.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js +8
 - `latest-threads.js` ~400L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, shownHere, recordLocalEvents, forgetUnsent, pushThreads, restoreBackup, syncBackup +3 — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, field-fixes-20261207.test.js, great-stabilization.integration.test.js +1
+- `letter-hand.js` ~30L — يد خطّاط الموقع: ما خطه العادي في هذا العمل، وهل يُؤخذ برأيه؟ (المالك، 2 يناير 2027: «يتعلم من الخط الإنجلي… — exports: createHand — tests: letter-hand.test.js
 - `lettering-packs.js` ~10L — مولَّد من tools/translation/fonts/packs.json بأداة build.py: لا يُحرَّر باليد. النسخة نفسها في manifest.jso… — exports: FACES, PACKS, GENRES, CALM, FALLBACK, DIALOGUE_FACES — tests: lettering.test.js, reader-bubbles.test.js
-- `lettering.js` ~700L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, packId, VOICE_GROUPS, VOICE_SIZE, withVoices, MOODS, polish +15 — tests: lettering.test.js, translate-settings.test.js
+- `lettering.js` ~800L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, packId, VOICE_GROUPS, VOICE_SIZE, withVoices, MOODS, polish +19 — tests: lettering.test.js, translate-saved.test.js, translate-settings.test.js
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
 - `luna-core.js` ~1.4kL — نواة Luna المشتركة: البرومبت، المخطط، محلّل البث، وقواعد التصحيح. يعمل بها الخادم — exports: LUNA_MODEL, LUNA_RESPONSES_URL, LUNA_PRICE_PER_M, LUNA_EFFORTS, LUNA_KINDS, leftOf, LUNA_MOODS, LUNA_TERM_KINDS +53 — tests: luna-core.test.js
 - `luna-device.js` ~250L — الترجمة بمفتاح «هذا الجهاز» (العقد 4): النداء من الطبقة الأصلية إلى OpenAI مباشرة، ولا يمر على أي خادم — exports: deviceSpendKey, createDeviceStream — tests: luna-device.test.js
@@ -646,7 +647,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `translate-review.js` ~100L — ما بقي أجنبيًا في صفحة اكتمل نصها، ولماذا. القاعدة الأولى: ليس كل شيء يُترجم. ما قالت Luna إنه مؤثر أو لافت… — exports: stillForeign, leftovers, LEFT_LIMIT, WHY, readLeft, recordLeft, clearLeft, leftReport +1 — tests: translate-review.test.js
 - `translate-settings.js` ~100L — إعدادات الترجمة — على هذا الجهاز. — exports: translationLocked, setTranslationLocked, readTranslateSettings, normalize, writeTranslateSettings, onTranslateSettings, translateEnabled, translateMode +6 — tests: capabilities.test.js, lettering.test.js, reader-translate.test.js, scope.test.js +1
 - `translate.js` ~400L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, CLEANER, wantsRedraw, showable, pageCacheKey +30 — tests: lettering.test.js, luna-device.test.js, reader-translate.test.js, translate-faces.test.js +4
-- `translation-native.js` ~300L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +21 — tests: translation-native.test.js
+- `translation-native.js` ~300L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +23 — tests: reader-translate.test.js, translation-native.test.js
 - `translation-repair-admission.js` ~40L — exports: canAcceptTranslationRepair — tests: translation-repair-admission.test.js
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js
 - `update-decision.js` ~60L — عقل قرار «آخر التحديثات» المشترك (المرحلة 1 من docs/plans/2026-11-26-local-latest-updates.ar.md): الخادم — exports: JUMP, eventId, isAbove, decide — tests: latest-engine-rootcause.test.js, latest-engine.test.js, update-decision.test.js

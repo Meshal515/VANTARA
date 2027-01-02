@@ -71,6 +71,19 @@ class QuickReaderTest {
         assertEquals(1, final(q(0f, true), words).glyph[150, 130].toInt()); assertEquals(1, final(q(0f, true), words).glyph[112, 122].toInt())
     }
 
+    // بطاقات «ENHANCEMENT SUCCESSFUL» المموّهة (المالك، 2 يناير 2027): كاشف الحروف لا يرى حوافها، وLuna قرأتها كاملة، فكانت تبقى إنجليزية
+    @Test fun `blurred words Luna read in full are drawn, and a face she put words on is not`() {
+        val box = Box(500, 2000, 700, 2040); val w = Box(400, 1900, 800, 2140); val none = ByteMask(w.w, w.h)
+        val words = ByteMask(200, 40).apply { for (k in 0 until 20) fillRect(k * 10, 0, k * 10 + 5, 16); for (k in 0 until 18) fillRect(k * 10 + 10, 22, k * 10 + 15, 38) }
+        fun q(ink: ByteMask, lines: List<Box>) = QuickRegion("r", box, "text_free", box, null, .5f, "free", "", 0f, 0, 3, "pending", false, box, false,
+            intArrayOf(40, 160, 200), intArrayOf(255, 255, 255), true, 16, lines.map { OcrLine(it, "", 0f) }, 0, "share", MaskBlob.of(ink, 500, 2000), null, null, crop = RgbImage(4, 4, ByteArray(48)))
+        fun status(q: QuickRegion, told: String?) = QuickRegions.regions(QuickRegions.Window(w, listOf(q)), mapOf("r" to none), if (told == null) emptyMap() else mapOf("r" to told)).single().status
+        val card = q(words, listOf(Box(500, 2000, 700, 2016), Box(510, 2022, 690, 2038)))
+        assertEquals("pending", status(card, "ENHANCEMENT SUCCESSFUL")); assertEquals(QuickRegions.NOT_TEXT, status(card, null))
+        val eyes = q(ByteMask(200, 40).apply { fillRect(10, 10, 30, 30); fillRect(70, 10, 90, 30) }, listOf(Box(510, 2010, 590, 2030)))
+        assertEquals(QuickRegions.NOT_TEXT, status(eyes, "NO WAY! SHE BACKED AWAY FROM ME AGAIN")); assertEquals(QuickRegions.NOT_TEXT, status(eyes, "...!?"))
+    }
+
     private fun page(vararg r: QuickRegion) = QuickPage("h", 800, 3000, r.toList(), emptyList(), 0)
 
     @Test fun `only regions with arabic open a final window`() {

@@ -938,6 +938,48 @@
    "lead": 1.2158,
    "tatweel": 0.187,
    "gap": 1
+  },
+  "roar": {
+   "asset": "fonts/translation-v2/roar.ttf",
+   "sha256": "e222d036de55782cc30e04d6c65495b9436a09f1f7881e51676f6522ef093150",
+   "web": "fonts/lettering/roar.woff2",
+   "webSha256": "bc68fa8e7018049622fb41a6457870c83c9a58e4904c1d5c7a52983db64fb031",
+   "from": "Lalezar",
+   "axes": {},
+   "note": "غضب: فرشاة ثقيلة خشنة الحافة",
+   "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lalezar/Lalezar-Regular.ttf",
+   "sourceSha256": "7b80807bc831f141de0f7dcf6816412bf0c548968d548c5156ca388733390ea9",
+   "license": "fonts/translation-v2/lalezar.OFL.txt",
+   "licenseSha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5",
+   "avg": 0.3654,
+   "scale": 1.0401,
+   "asc": 0.566,
+   "desc": 0.446,
+   "lead": 1.2158,
+   "tatweel": 0.187,
+   "gap": 1
+  },
+  "quake": {
+   "asset": "fonts/translation-v2/quake.ttf",
+   "sha256": "a04e8317a7caf83164334f8761e6b27c5a75fa961ee4bc45853a7a5ec8a19054",
+   "web": "fonts/lettering/quake.woff2",
+   "webSha256": "4e51dc63539f04867c8050b12f41b6e098a3843d90fed22755d9420e4aac7f36",
+   "from": "Marhey",
+   "axes": {
+    "wght": 480
+   },
+   "note": "خوف: يد ترتجف",
+   "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/marhey/Marhey%5Bwght%5D.ttf",
+   "sourceSha256": "19c30686157ec965797fae8c8feb7bb142b082217227562d1a809c067df447e9",
+   "license": "fonts/translation-v2/marhey.OFL.txt",
+   "licenseSha256": "096744f008d418398e0b72ce8d4c46f195c036600a7a48df256ac95e026a79dc",
+   "avg": 0.4276,
+   "scale": 0.9285,
+   "asc": 0.734,
+   "desc": 0.499,
+   "lead": 1.4413,
+   "tatweel": 0.3,
+   "gap": 1
   }
  },
  "packs": {

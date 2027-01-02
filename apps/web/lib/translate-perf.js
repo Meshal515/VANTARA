@@ -295,6 +295,12 @@ export function formatReport(entries, cleaning = null, { version = null, key = n
 
   const front = opened && read.find((e) => e.chapterKey === opened.chapterKey && e.pageIndex === opened.pageIndex);
   if (front && Number.isFinite(front.firstAt)) lines.push(`الصفحة التي فتحت عليها: أول عربي بعد ${sec(front.firstAt - opened.at)}`);
+  // أين ذهب انتظار أول صفحة: هي وحدها تدفع ثمن البداية، والوسيط أدناه لا يُظهره
+  if (front && Number.isFinite(front.firstAt)) {
+    const luna = front.native?.luna, load = front.native?.quick?.stages?.load;
+    const steps = [['قبل أن تُطلب', front.firstAt - front.firstBubbleMs - opened.at], ['تنزيل', front.stages?.image], ['دور الجهاز', front.stages?.turn], [load > 1 ? `كشف وقراءة (منها ${sec(load)} تحميل المحرك)` : 'كشف وقراءة', front.stages?.quick], ['طابورنا إلى Luna', luna?.clientBatchWaitMs], ['OpenAI حتى أول فقاعة', luna?.firstRegionMs]];
+    lines.push(`  منها: ${steps.filter(([, ms]) => Number.isFinite(ms)).map(([name, ms]) => `${name} ${sec(Math.max(0, ms))}`).join(' · ')}`);
+  }
   const stall = readerStall(scoped);
   if (stall.views > 0) lines.push(`انتظار القارئ (المعيار الأول، الهدف صفر): ${sec(stall.totalMs)} إجمالًا · ${stall.views} مرة وقفتَ على صفحة لم تجهز · أطول ${sec(stall.maxMs)} · وسيط ${sec(stall.medianMs)}${stall.failed ? ` · فشل ${stall.failed}` : ''}`);
   else if (scoped.some((e) => e.from === 'stall')) lines.push('انتظار القارئ: 0 ث');
