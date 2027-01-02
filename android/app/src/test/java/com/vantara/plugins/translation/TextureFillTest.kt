@@ -26,6 +26,29 @@ class TextureFillTest {
         assertTrue("$wrong pixels differ from the art", wrong < 230 * 120 * 0.01)
     }
 
+    // «THEY'LL PAY FOR THIS.»: كلام بهالة فوق دم على سواد. التدرّج كان يغبّش حوافه والنسخ يلصق مربعات، والترميم أكمله (المالك، 2 يناير 2027)
+    private val splash = { x: Int, y: Int -> val d = kotlin.math.hypot(x - 150.0, (y - 130.0) * 1.4) + 9 * kotlin.math.sin(x / 7.0) * kotlin.math.cos(y / 5.0); if (d < 62) 0x8a0800 else if (d < 70) 0x480400 else 0x000000 }
+    private fun glowing(paint: (Int, Int) -> Int, missing: Int = -1): Pair<Art, ByteMask> {
+        val a = Art(520, 260, paint); val seen = ByteMask(520, 260)
+        for (k in 0 until 13) { val x0 = 60 + k * 30; for (y in -12 until 62) for (x in -12 until 22) { val d = kotlin.math.hypot(maxOf(-x, x - 9, 0).toDouble(), maxOf(-y, y - 49, 0).toDouble()); val px = x0 + x; val py = 100 + y; if (px !in 0 until 520) continue; val i = (py * 520 + px) * 3
+            if (d == 0.0) { for (q in 0..2) a.data[i + q] = -1; if (k != missing) seen[px, py] = 1 } else if (d < 12) { val v = (a.data[i].toInt() and 255); a.data[i] = maxOf(v, v + (0x58 * (1 - d / 12) * (255 - v) / 255).toInt()).coerceAtMost(255).toByte() } } }
+        return a to seen
+    }
+    @Test fun `glowing words over a splash on black go to the repair model, and a smooth ground does not`() {
+        val (a, seen) = glowing(splash); val r = region(a, Box(55, 95, 440, 155), ink = seen); Cleaner.planErase(a.img, r, null); assertEquals("lama", r.cleanMode); assertTrue(Cleaner.needsInpaint(listOf(r)))
+        val (b, ink) = glowing({ _, y -> (0x30 + y / 6) shl 16 }); val plain = region(b, Box(55, 95, 440, 155), ink = ink); Cleaner.planErase(b.img, plain, null); assertFalse("a gradient needs no model", Cleaner.needsInpaint(listOf(plain)))
+    }
+    @Test fun `the whole halo goes with its letters and no cloud stays where they were`() {
+        val (a, seen) = glowing(splash); val r = region(a, Box(55, 95, 440, 155), ink = seen); Cleaner.planErase(a.img, r, null)
+        for (x in 300 until 430) for (y in listOf(91, 92, 158, 159)) { val lit = a.img.r(x, y) > 20; if (lit) assertTrue("light left at $x,$y: ${a.img.r(x, y)}", r.eraseMask!![x, y].toInt() != 0) }
+        for (x in 300 until 430) for (y in listOf(40, 215)) assertEquals("the art away from the words is not touched", 0, r.eraseMask!![x, y].toInt())
+    }
+    // «THE NINTH CIRCLE: DEMIGOD»: «THE» سقطت من قناع الكاشف فبقيت إنجليزية تحت العربي
+    @Test fun `a letter the detector missed inside the line is erased with it`() {
+        val (a, seen) = glowing(splash, missing = 1); val r = region(a, Box(55, 95, 440, 155), ink = seen); Cleaner.planErase(a.img, r, null)
+        for (y in 100 until 150) for (x in 90 until 100) assertTrue("still English at $x,$y", r.eraseMask!![x, y].toInt() != 0)
+    }
+
     // «BY USING HIS LEFT LEG»: حدّ أبيض عريض حول حروف سوداء على سواد. كان يبقى منه نقاط بيضاء
     @Test fun `a wide white outline over black goes with its letters`() {
         val a = Art(420, 260) { _, _ -> 0x000000 }; for (k in 0..2) a.line(100, 70 + k * 34, 11, 21, 0x000000, 8, 0xffffff)

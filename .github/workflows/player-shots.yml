@@ -60,14 +60,19 @@ jobs:
           script: |
             adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            # «Pixel Launcher isn't responding» ظهرت فوق المشغّل فوقعت لمسات الاختبار عليها. نوافذ غيرنا لا تظهر، وتعليق تطبيقنا يسقط الفحص أدناه
+            adb shell settings put global hide_error_dialogs 1
+            adb logcat -c || true
             adb shell am instrument -w -e playerShots 1 -e class com.vantara.anime.player.PlayerScreensDeviceTest,com.vantara.anime.player.MomentStudioDeviceTest,com.vantara.plugins.translation.LetteringDeviceTest com.vantara.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee player-shots-instrument.txt
             mkdir -p player-shots
             adb exec-out run-as com.vantara.app.debug tar -cf - files/player-shots > player-shots/shots.tar || true
             tar -xf player-shots/shots.tar -C player-shots || true
             ls -la player-shots/files/player-shots || true
             adb logcat -d -t 400 > player-shots/logcat.txt || true
+            adb logcat -d -b main,system,events > player-shots/anr.txt || true
             # `am instrument` يخرج بصفر ولو سقط اختبار: كان هذا الفحص أخضر دائمًا ويخفي السقوط (2 يناير 2027)
             grep -qE '^OK \(' player-shots-instrument.txt && ! grep -qE 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' player-shots-instrument.txt
+            ! grep -E 'ANR in com\.vantara|am_anr.*com\.vantara' player-shots/anr.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

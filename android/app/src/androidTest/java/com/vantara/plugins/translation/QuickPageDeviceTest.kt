@@ -2,6 +2,7 @@ package com.vantara.plugins.translation
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -82,6 +83,33 @@ class QuickPageDeviceTest {
             for (y in 0 until page.height) for (x in 0 until page.width) { val t = clean.getPixel(x, y); val word = far(page.getPixel(x, y), t) > 12; val off = far(out.getPixel(x, y), t) > 48
                 if (word) { words++; if (off) wrong++ } else if (off) hurt++ }
             assertTrue("$wrong of $words pixels under the words are not the art", wrong < words * 0.04); assertTrue("$hurt pixels of art beside the words changed", hurt < words * 0.02)
+            out.recycle()
+        } finally { probe.unload(); render.unload(); page.recycle(); clean.recycle() }
+    }
+
+    /** أصابع دم على سواد، وكلام أبيض بهالة حمراء فوق أطرافها. */
+    private fun splash(words: Boolean): Bitmap = Bitmap.createBitmap(900, 1300, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); c.drawColor(Color.BLACK); p.color = Color.rgb(150, 10, 4)
+        for (k in 0 until 5) c.drawRoundRect(RectF(520f + k * 44, 470f + k * 9, 548f + k * 44, 760f), 14f, 14f, p); c.drawOval(RectF(470f, 640f, 800f, 860f), p)
+        if (!words) return@also
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD); p.textAlign = Paint.Align.CENTER; p.textSize = 70f
+        for (light in listOf(true, false)) { p.maskFilter = if (light) BlurMaskFilter(18f, BlurMaskFilter.Blur.NORMAL) else null; p.color = if (light) Color.rgb(214, 24, 16) else Color.WHITE
+            listOf("THEY WILL ALL", "PAY FOR THIS").forEachIndexed { i, t -> repeat(if (light) 2 else 1) { c.drawText(t, 450f, 450f + i * 88, p) } } }
+    }
+
+    /** كلام مضيء فوق رسم: النور يذهب مع حروفه، والأصابع تبقى أصابع. كان مكانه مربعًا مغبّشًا وسحابة حمراء (مقارنة المالك بعمل فريق محترف، 2 يناير 2027). */
+    @Test fun glowingWordsOverArtLeaveTheArtAndNoCloud() {
+        val file = File(context.cacheDir, "splash.png"); val page = splash(true); file.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }; val clean = splash(false)
+        val store = ModelStore(context); store.requireInstalled()
+        val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
+        try {
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" }; assertTrue("the words are read", wanted.isNotEmpty())
+            val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
+            val done = render.finish(file, read, wanted.associate { it.id to "سيدفعون الثمن" }, dir, Perf(), emptySet(), Lettering(), cleanOnly = true); assertEquals("${done.failed}", wanted.size, done.translated)
+            val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; File(dir, "splash-clean.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            fun far(a: Int, b: Int) = maxOf(Math.abs(Color.red(a) - Color.red(b)), Math.abs(Color.green(a) - Color.green(b)), Math.abs(Color.blue(a) - Color.blue(b)))
+            var words = 0; var sum = 0L; for (y in 0 until page.height) for (x in 0 until page.width) { val t = clean.getPixel(x, y); if (far(page.getPixel(x, y), t) > 12) { words++; sum += far(out.getPixel(x, y), t) } }
+            val mean = sum.toDouble() / words; assertTrue("$mean away from the art under the words", mean < 11.0)
             out.recycle()
         } finally { probe.unload(); render.unload(); page.recycle(); clean.recycle() }
     }

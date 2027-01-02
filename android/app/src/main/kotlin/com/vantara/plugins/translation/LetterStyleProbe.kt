@@ -167,6 +167,31 @@ object LetterStyleProbe {
         return LetterInk.Edge(rgb(glare(first, art, 0), glare(first, art, 1), glare(first, art, 2)), min(core * 1.25f / cap, 0.30f))
     }
 
+    /**
+     * هالة كلام مضيء: [reach] بُعد آخر نورها عن الحرف، فيُمسح كله ولا تبقى سحابة حول مكان الكلام. صفر حين يُرى الرسم خلالها (زخرفة بين
+     * السطرين): مسحه أسوأ من بقية نور فوقه. و[overArt] ما يليها ليس لونًا واحدًا (دم، رسم، نقش)
+     * ولا تدرّجًا أملس (ذاك للتدرّج: الترميم يترك فيه أثرًا).
+     */
+    internal class Glow(val reach: Int, val overArt: Boolean)
+    internal fun glowOf(img: RgbImage, ink: ByteMask, gh: Int): Glow? {
+        val b = ink.bounds() ?: return null; val pad = (gh * 0.8f).toInt().coerceIn(6, 40); val wx = max(0, b[0] - pad); val wy = max(0, b[1] - pad)
+        val w = min(img.width, b[2] + pad) - wx; val h = min(img.height, b[3] + pad) - wy; if (w < 12 || h < 12) return null
+        val inside = BooleanArray(w * h) { ink[wx + it % w, wy + it / w].toInt() != 0 }; val d = distances(w, h, inside); val rings = ringsOf(img, d, wx, wy, w, h, pad)
+        val body = Ring(); val tail = Ring(); for (i in d.indices) if (d[i] <= -2) body.add(img, wx + i % w, wy + i / w)
+        val from = max(3, pad * 7 / 10); for (k in from..pad) tail.merge(rings[k]); if (body.n < 24 || tail.n < 60) return null
+        val art = tail.median(); if (luminance(body.median()) < luminance(art) + 0.2 || aura(rings, art, gh) == null) return null
+        var reach = 3; while (reach < pad && rings[reach].n >= 24 && rings[reach].median().let { c -> (0..2).any { abs(ch(c, it) - ch(art, it)) > 5 } }) reach++
+        var far = 0; var rough = 0
+        for (i in d.indices) { if (d[i] !in from..pad) continue; val x = wx + i % w; val y = wy + i / w; if (far(img, x, y, art) > 22) far++
+            if (x + 1 < img.width && y + 1 < img.height) { val here = rgb(img.r(x, y), img.g(x, y), img.b(x, y)); if (far(img, x + 1, y, here) > 9 || far(img, x, y + 1, here) > 9) rough++ } }
+        // ما يُرى داخل الهالة مقابل نورها: أقل من خمسيه سادة أو حبيبات تعود بالترميم، وأكثر منه رسم
+        val edge = min(max(3, gh / 7), pad); val lift = rings[edge].median().let { c -> (0..2).maxOf { abs(ch(c, it) - ch(art, it)) } }; val seen = IntArray(256); var n = 0
+        for (i in d.indices) if (d[i] in edge..reach) { seen[far(img, wx + i % w, wy + i / w, rings[d[i]].median())]++; n++ }
+        var half = n / 2; var drawn = 0; while (drawn < 255 && half >= seen[drawn]) { half -= seen[drawn]; drawn++ }
+        if (drawn > lift * 0.41f) reach = 0
+        return Glow(reach, far > tail.n * 0.1f && rough > tail.n * 0.05f)
+    }
+
     /** لون الحرف من ثُمنه الأبعد عن ورقه حين يكون محايدًا: القناع يحمل معه حواف الحرف ورسمًا رماديًا قربه، فيصير وسيط الأسود رماديًا. */
     private fun pure(ring: Ring, back: Int): Int {
         val mid = ring.median(); if (ring.n < 24) return mid

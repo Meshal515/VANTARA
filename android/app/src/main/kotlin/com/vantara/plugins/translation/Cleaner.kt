@@ -288,6 +288,22 @@ object Cleaner {
         var others = ByteMask(img.width, img.height)
         siblings?.forEach { others = others.or(it.glyph) }
 
+        // كلام فوق رسم ملوّن فيه خطوط (دم على سواد، أغصان، زخرفة، حافة لوحة): الترميم وحده يكمل ما تحته. التدرّج يغبّش الحافة، والنسخ من
+        // الجوار يلصق مربعات. قورنا على 16 لوحة من فصل رسمي واحد: الترميم أفضل أو مساوٍ في كلها (المالك، 2 يناير 2027)
+        if (region.bubble == null || region.veil != null) {
+            val letters = LetterMask.only(region.glyph, gh); val size = letters.height; val mask = LetterMask.of(img, letters.mask.close(2), size, if (region.veil != null) maxOf(2, gh / 7, region.veilRim) else -1)
+            region.wash?.let { LetterMask.stain(mask, it, size) }
+            // حرف ضخم يقطعه طرف الصورة: لا شيء تحته يكمل الترميم منه، فيعيد رسم الحرف نفسه. التدرّج أسلم هناك
+            val cut = (region.box.y2 >= img.height - 3 || region.box.y1 <= 3) && size > img.width / 12
+            val glow = if (cut) null else LetterStyleProbe.glowOf(img, letters.mask, size)
+            if (glow != null && glow.reach > 0) { val lit = letters.mask.dilate(glow.reach); for (i in lit.data.indices) if (lit.data[i].toInt() != 0) mask.data[i] = 1 }
+            if (!cut && (overDrawing(img, mask) || glow?.overArt == true)) {
+                spill(img, letters.mask, mask, region.box, size)
+                if (others.any()) { val keep = others.dilate(2); for (i in mask.data.indices) if (keep.data[i].toInt() != 0) mask.data[i] = 0 }
+                region.veil = null; region.eraseMask = mask; region.cleanMode = "lama"; region.reconstruction = null; return
+            }
+        }
+
         // ما رآه القارئ تحت عربي الطبقة هو ما تراه الصورة النهائية: لا قفزة، ولا CTD ولا LaMa
         if (region.veil != null) {
             region.eraseMask = LetterMask.of(img, core, gh, maxOf(2, gh / 7, region.veilRim)).also { m ->
@@ -407,6 +423,36 @@ object Cleaner {
         for (y in maxOf(1, b[1] - 3) until minOf(img.height - 1, b[3] + 3)) for (x in maxOf(1, b[0] - 3) until minOf(w - 1, b[2] + 3)) { val i = y * w + x; if (ring.data[i].toInt() == 0 || a.data[i].toInt() != 0) continue
             for (j in intArrayOf(i + 1, i + w)) if (a.data[j].toInt() == 0 && (0..2).any { Math.abs((img.data[i * 3 + it].toInt() and 255) - (img.data[j * 3 + it].toInt() and 255)) > 45 }) { hard++; break } }
         return hard >= 4
+    }
+
+    /** كلمة في السطر سقطت من القناع («THE» من «THE NINTH CIRCLE: DEMIGOD») فكانت تبقى إنجليزية: قطع بلون الحروف وطولها داخل صندوق الكلام. */
+    private fun spill(img: RgbImage, letters: ByteMask, mask: ByteMask, box: Box, size: Int) {
+        val w = img.width; val tone = Array(3) { IntArray(256) }; var n = 0
+        for (i in letters.data.indices) if (letters.data[i].toInt() != 0) { n++; for (q in 0..2) tone[q][img.data[i * 3 + q].toInt() and 255]++ }; if (n < 60) return
+        fun at(part: Float) = IntArray(3) { q -> var left = (n * part).toInt(); var v = 0; while (v < 255) { left -= tone[q][v]; if (left < 0) break; v++ }; v }
+        // القناع قد يشمل الهالة: لون الحرف المضيء أسطع ما فيه لا وسيطه
+        val ink = at(0.5f).let { mid -> val top = at(0.88f); if (top.sum() - mid.sum() > 180) top else mid }
+        val x0 = maxOf(0, box.x1); val x1 = minOf(w, box.x2); val y0 = maxOf(0, box.y1); val y1 = minOf(img.height, box.y2); val left = ByteMask(w, img.height)
+        for (y in y0 until y1) for (x in x0 until x1) { val i = y * w + x; if (mask.data[i].toInt() == 0 && (0..2).all { Math.abs((img.data[i * 3 + it].toInt() and 255) - ink[it]) <= 26 }) left.data[i] = 1 }
+        val (lab, comps) = left.components(true); val keep = BooleanArray(comps.size + 1); var some = 0
+        for (c in comps) { val ch = c.y1 - c.y0; val cw = c.x1 - c.x0; if (ch >= size * 0.5f && ch <= size * 1.35f && cw <= size * 1.7f && c.area >= ch * 2 && (cw <= size * 0.45f || c.area <= ch * cw * 0.8f)) { keep[c.label] = true; some++ } }
+        // أكثر من كلمة أو اثنتين ليس سقوطًا: رسم بلون الحروف
+        if (some !in 1..10) return
+        val more = ByteMask(w, img.height); for (i in lab.indices) if (lab[i] != 0 && keep[lab[i]]) more.data[i] = 1
+        val grown = more.dilate(maxOf(4, size / 9)); for (i in grown.data.indices) if (grown.data[i].toInt() != 0) mask.data[i] = 1
+    }
+
+    /**
+     * محيط القناع رسم ملوّن تعبره خطوط حادة. التنقيط والأحبار بلا لون تبقى لـ[TextureFill]: نقطته تكمل نقطة، وهو أسرع. وما حوله أملس يبقى
+     * للتدرّج.
+     */
+    private fun overDrawing(img: RgbImage, mask: ByteMask): Boolean {
+        val b = mask.bounds() ?: return false; val w = img.width; val a = mask.dilate(1); val ring = mask.dilate(5); var n = 0; var hard = 0
+        fun tint(i: Int): Int { val r = img.data[i * 3].toInt() and 255; val g = img.data[i * 3 + 1].toInt() and 255; val c = img.data[i * 3 + 2].toInt() and 255; return maxOf(r, g, c) - minOf(r, g, c) }
+        for (y in maxOf(1, b[1] - 5) until minOf(img.height - 1, b[3] + 5)) for (x in maxOf(1, b[0] - 5) until minOf(w - 1, b[2] + 5)) { val i = y * w + x; if (ring.data[i].toInt() == 0 || a.data[i].toInt() != 0) continue
+            n++
+            for (j in intArrayOf(i + 1, i + w)) if (a.data[j].toInt() == 0 && maxOf(tint(i), tint(j)) > 36 && (0..2).any { Math.abs((img.data[i * 3 + it].toInt() and 255) - (img.data[j * 3 + it].toInt() and 255)) > 26 }) { hard++; break } }
+        return n > 200 && hard >= maxOf(10, n / 260)
     }
 
     /** كل حبر الجملة في قناعها، ولو لامس إطار الفقاعة: لا يبقى حرف أو نصفه. */
