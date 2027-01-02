@@ -23,7 +23,8 @@ data class Box(val x1: Int, val y1: Int, val x2: Int, val y2: Int) {
     fun union(o: Box) = Box(minOf(x1, o.x1), minOf(y1, o.y1), maxOf(x2, o.x2), maxOf(y2, o.y2))
 }
 
-data class Detection(val box: Box, val score: Float, val label: String)
+/** [text]: ما قُرئ في المكان حين كانت قراءته هي شاهده ([QuickReader.missed]). */
+data class Detection(val box: Box, val score: Float, val label: String, val text: String = "")
 
 /** Non-maximum suppression على صناديق بدرجاتها؛ يرجع فهارس المحتفظ بها. */
 fun nms(boxes: List<Box>, scores: FloatArray, iouThr: Float): List<Int> {
@@ -87,23 +88,26 @@ class Detector(private val file: File) {
             }
         }
 
-        return agree(out, conf)
+        return out
     }
+
+    /** [sure] ما بلغ الحد، و[faint] نص رآه ولم يبلغه: شاهده الثاني أن يُقرأ ([QuickReader.missed])، وإلا فهو رسم. */
+    class Seen(val sure: List<Detection>, val faint: List<Detection>)
 
     /** عدد المربعات في آخر صفحة (للقياس). */
     var tiles = 0
         private set
 
-    fun detect(img: RgbImage): List<Detection> {
+    fun detect(img: RgbImage): Seen {
         val tileH = (img.width * 2.2).toInt()
         val overlap = (img.width * 0.35).toInt()
-        val all = ArrayList<Detection>()
+        val all = ArrayList<Detection>(); val faint = ArrayList<Detection>()
         val spans = verticalTiles(img.height, tileH, overlap)
         tiles = spans.size
         for ((y0, y1) in spans) {
-            for (d in tile(img.crop(0, y0, img.width, y1))) {
-                all.add(Detection(Box(d.box.x1, d.box.y1 + y0, d.box.x2, d.box.y2 + y0), d.score, d.label))
-            }
+            fun down(d: Detection) = Detection(Box(d.box.x1, d.box.y1 + y0, d.box.x2, d.box.y2 + y0), d.score, d.label)
+            val raw = tile(img.crop(0, y0, img.width, y1))
+            agree(raw, conf).mapTo(all) { down(it) }; raw.filter { it.label.startsWith("text") && it.score < Regions.MIN_SCORE }.mapTo(faint) { down(it) }
         }
         val merged = ArrayList<Detection>()
         for (label in all.map { it.label }.distinct()) {
@@ -111,7 +115,7 @@ class Detector(private val file: File) {
             val keep = nms(same.map { it.box }, same.map { it.score }.toFloatArray(), 0.5f)
             merged.addAll(keep.map { same[it] })
         }
-        return merged
+        return Seen(merged, faint)
     }
 
     @Synchronized fun close() = session.close()

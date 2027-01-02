@@ -123,6 +123,16 @@ class RgbImage(val width: Int, val height: Int, val data: ByteArray) {
 
     fun copy(): RgbImage = RgbImage(width, height, data.copyOf())
 
+    /** الصورة مُدارة [degrees] حول وسطها، وما خرج عنها يُمدّ من حافتها: كلام مائل يُقرأ مستويًا. */
+    fun turned(degrees: Int): RgbImage {
+        val t = Math.toRadians(degrees.toDouble()); val c = Math.cos(t); val s = Math.sin(t); val w = (width * Math.abs(c) + height * Math.abs(s)).toInt().coerceAtLeast(1); val h = (width * Math.abs(s) + height * Math.abs(c)).toInt().coerceAtLeast(1)
+        val out = ByteArray(w * h * 3)
+        for (y in 0 until h) for (x in 0 until w) { val dx = x - w / 2.0; val dy = y - h / 2.0
+            val from = (Math.round(dy * c - dx * s + height / 2.0).toInt().coerceIn(0, height - 1) * width + Math.round(dx * c + dy * s + width / 2.0).toInt().coerceIn(0, width - 1)) * 3; val to = (y * w + x) * 3
+            out[to] = data[from]; out[to + 1] = data[from + 1]; out[to + 2] = data[from + 2] }
+        return RgbImage(w, h, out)
+    }
+
     fun crop(x0: Int, y0: Int, x1: Int, y1: Int): RgbImage {
         val w = x1 - x0
         val h = y1 - y0

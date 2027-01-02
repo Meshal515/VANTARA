@@ -114,6 +114,27 @@ class QuickPageDeviceTest {
         } finally { probe.unload(); render.unload(); page.recycle(); clean.recycle() }
     }
 
+    /** «STOP IT!»: صرخة مائلة بلا فقاعة فوق رسم كانت تبقى إنجليزية لأن القارئ لا يلتفت إليها، فلا تُترجم ولا تُمسح (المالك، 2 يناير 2027). */
+    @Test fun aTiltedShoutWithoutABubbleIsReadAndErased() {
+        val page = Bitmap.createBitmap(900, 1300, Bitmap.Config.ARGB_8888); val c = Canvas(page); val p = Paint(Paint.ANTI_ALIAS_FLAG); c.drawColor(Color.rgb(96, 58, 40))
+        p.strokeWidth = 5f; p.color = Color.rgb(64, 36, 24); for (y in 0 until 1300 step 34) c.drawLine(0f, y.toFloat(), 900f, y + 26f, p); p.color = Color.rgb(150, 96, 60); for (x in 30 until 900 step 120) c.drawRect(x.toFloat(), 0f, x + 14f, 1300f, p)
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD); p.textAlign = Paint.Align.CENTER; p.textSize = 92f; c.save(); c.rotate(12f, 450f, 600f)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 12f; p.strokeJoin = Paint.Join.ROUND; p.color = Color.rgb(170, 20, 16); c.drawText("STOP IT!", 450f, 600f, p); p.style = Paint.Style.FILL; p.color = Color.WHITE; c.drawText("STOP IT!", 450f, 600f, p); c.restore()
+        val file = File(context.cacheDir, "shout.png"); file.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val store = ModelStore(context); store.requireInstalled()
+        val probe = Pipeline(context, store, InferenceWork.CONFIRM); val render = Pipeline(context, store, InferenceWork.CONFIRM)
+        try {
+            val read = probe.quick(probe.open(file, Perf()), Perf()); val wanted = read.regions.filter { it.status == "pending" && it.box.contains(Box(330, 540, 570, 660)) > 0.5f }
+            assertTrue("the shout is seen: ${read.regions.map { "${it.status} ${it.source} ${it.box}" }}", wanted.isNotEmpty())
+            val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
+            val done = render.finish(file, read, wanted.associate { it.id to "توقف!" }, dir, Perf(), emptySet(), Lettering(), cleanOnly = true); assertEquals("${done.failed}", wanted.size, done.translated)
+            val out = BitmapFactory.decodeFile(done.file.absolutePath)!!; File(dir, "shout-clean.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            var letter = 0; var left = 0; for (y in 0 until page.height) for (x in 0 until page.width) { if (Color.blue(page.getPixel(x, y)) > 200) letter++; if (Color.blue(out.getPixel(x, y)) > 170) left++ }
+            assertTrue("the page has letters: $letter", letter > 5_000); assertTrue("$left of $letter letter pixels still on the page", left < letter * 0.01)
+            out.recycle()
+        } finally { probe.unload(); render.unload(); page.recycle() }
+    }
+
     /** «A GRAND MAGE.»: كلام غامق بحدّ فاتح فوق زخرفة بيضاء. كانت تبقى تحت العربي قطع من حروفه، لأن الكاشف أخذ خطوط الزخرفة معها (2 يناير 2027).
      * هذا الرسم يحرس النتيجة على الجهاز ولا يعيد خطأ الكاشف: يعيده اختبار الوحدة `letters the detector took by halves over an ornament go whole`. */
     @Test fun darkWordsOverAnOrnamentLeaveNoPieceOfALetter() {

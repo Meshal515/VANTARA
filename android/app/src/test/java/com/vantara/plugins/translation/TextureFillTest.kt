@@ -58,6 +58,21 @@ class TextureFillTest {
         var left = 0; for (y in 0 until 260) for (x in 0 until 560) if (img.r(x, y) < 0x60 && r.eraseMask!![x, y].toInt() == 0) left++
         assertEquals("letter pixels still on the page", 0, left)
     }
+    // «STOP IT!»: كلام مائل، وعلامته الأخيرة فاتت الكاشف فبقيت «!» وحدها على الرسم
+    @Test fun `the last mark of a tilted shout goes with its word`() {
+        val a = ornament(false); val seen = ByteMask(560, 260); fun top(k: Int) = 60 + k * 8
+        for (k in 0 until 8) { val x = 60 + k * 46; a.rect(x - 4, top(k) - 4, x + 26, top(k) + 54, 0x901010); a.rect(x, top(k), x + 22, top(k) + 50, 0xffffff); if (k < 7) for (y in top(k) until top(k) + 50) for (i in x until x + 22) seen[i, y] = 1 }
+        val img = a.img; val r = region(a, Box(50, 50, 420, 180), ink = seen); Cleaner.planErase(img, r, null)
+        for (y in top(7) until top(7) + 50) for (x in 382 until 404) assertTrue("the mark stays at $x,$y", r.eraseMask!![x, y].toInt() != 0)
+    }
+    // «BAM» فوق تنقيط: نقاط الشاشة على سطر الحروف حُسبت نقاطًا وفواصل، فمُسح الرسم حولها
+    @Test fun `screentone on the row of the letters is not their punctuation`() {
+        val a = Art(420, 220) { x, y -> if (x % 9 < 4 && y % 9 < 4) 0x101010 else 0xffffff }; val seen = ByteMask(420, 220)
+        for (k in 0 until 5) { val x = 60 + k * 34; a.rect(x - 6, 84, x + 28, 146, 0xffffff); a.rect(x, 90, x + 22, 140, 0x000000); if (k < 4) for (y in 90 until 140) for (i in x until x + 22) seen[i, y] = 1 }
+        val img = a.img; val r = region(a, Box(50, 80, 400, 150), ink = seen); Cleaner.planErase(img, r, null); var dots = 0
+        for (y in 90 until 140) for (x in 270 until 395) if (img.r(x, y) < 60 && r.eraseMask!![x, y].toInt() != 0) dots++
+        assertEquals("the drawing beside the words is erased", 0, dots)
+    }
     @Test fun `a drawing with dark strokes of every size is not taken for letters`() {
         val a = ornament(false); val bars = intArrayOf(20, 46, 31, 70, 25, 58); for (k in bars.indices) a.rect(300 + k * 30, 170 - bars[k], 312 + k * 30, 170 + bars[k] / 3, 0x200000)
         val seen = ByteMask(560, 260); for (k in 0 until 5) { a.rect(60 + k * 40, 100, 60 + k * 40 + 22, 150, 0x300000); for (y in 100 until 150) for (x in 60 + k * 40 until 82 + k * 40) seen[x, y] = 1 }

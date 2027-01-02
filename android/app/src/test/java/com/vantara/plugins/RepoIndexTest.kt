@@ -145,6 +145,19 @@ class RepoIndexTest {
         assertTrue(NativeSourcePolicy.isBlockedExtension("eu.kanade.tachiyomi.extension.ar.adult", "Adult", adultOnly = list[2].adultOnly))
     }
 
+    // «يوم أخش مانجا كلود يقول إنه ميكسد» (المالك، 2 يناير 2027): المستودع يعلنه آمنًا، وتصنيف قديم كان يبقى للأبد
+    @Test fun aSourceIsLabelledAsItsRepositorySaysNowNotAsItOnceDid() {
+        val p = "eu.kanade.tachiyomi.extension"; val repo = "https://repo.example"
+        fun mine(pkg: String, mixed: Boolean, url: String = repo) = UserExtension(url, pkg, "$p.$pkg", "https://x/a.apk", "a", "1.6.4", 1.6, "en", false, listOf(UserSource("8787213233662904706", pkg, "en", "https://$pkg.example")), mixed = mixed)
+        fun listed(pkg: String, mixed: Boolean) = RepoIndex.Extension(name = pkg, pkg = "$p.$pkg", apkUrl = "https://x/a.apk", lang = "en", version = "1.6.4", lib = 1.6, nsfw = false, sources = emptyList(), mixed = mixed)
+        val state = UserExtensionState(extensions = listOf(mine("en.mangacloud", true), mine("en.turned", false), mine("en.mangacloud2", true, "https://other.example"), mine("en.mangahere", true)))
+        val now = state.relabelled(repo, listOf(listed("en.mangacloud", false), listed("en.turned", true), listed("en.mangacloud2", false), listed("en.mangahere", false))).extensions.associate { it.pkg.substringAfterLast('.') to it.isMixedContent() }
+        assertEquals("safe again", false, now["mangacloud"]); assertEquals("and the other way", true, now["turned"])
+        assertEquals("another repository does not speak for it", true, now["mangacloud2"]); assertEquals("a known aggregator stays mixed whatever is declared", true, now["mangahere"])
+        assertTrue("nothing changed, nothing written", state.relabelled(repo, emptyList()) === state)
+        assertEquals("an update takes the new label", false, mine("en.mangacloud", true).upgradedTo(mine("en.mangacloud", false).copy(versionName = "1.6.5")).isMixedContent())
+    }
+
     @Test fun loveSourcesAreRefusedAndSafeEnglishOnesAreNot() {
         val p = "eu.kanade.tachiyomi.extension"
         fun blocked(pkg: String, name: String, url: String) = NativeSourcePolicy.isBlockedExtension("$p.$pkg", name, baseUrls = listOf(url))

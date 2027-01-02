@@ -472,6 +472,8 @@ class ExtensionEnginePlugin : Plugin() {
                     require(call.getBoolean("preview") == true) { "أضف المستودع أولًا" }
                     repoClient.read(base).second
                 }
+                val relabelled = repo != null && state.relabelled(base, entries) !== state
+                if (relabelled) userStore.update { it.relabelled(base, entries) }
                 val installed = state.extensions.associateBy { it.pkg }
                 val list = JSArray()
                 for (ext in entries) {
@@ -497,7 +499,7 @@ class ExtensionEnginePlugin : Plugin() {
                                 ?: ext.iconUrl ?: userStore.state.repos.firstOrNull { it.url == base }?.iconUrl),
                     )
                 }
-                call.resolve(JSObject().put("extensions", list))
+                call.resolve(JSObject().put("extensions", list).put("relabelled", relabelled))
             } catch (t: Throwable) {
                 call.reject(t.message ?: t.readable())
             }
@@ -535,12 +537,11 @@ class ExtensionEnginePlugin : Plugin() {
         val apkUrl = ext.apkUrl
         val bytes = repoClient.downloadSigned(apkUrl, repo.fingerprint)
         val visible = RepoIndex.visibleSources(ext)
-        val isMixedInitial = ext.nsfw || ext.mixed || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources)
         val probeUser = UserExtension(
             repoUrl = base, name = ext.name, pkg = pkg, apkUrl = apkUrl, sha256 = sha256Hex(bytes),
             versionName = ext.version, lib = ext.lib, lang = ext.lang, nsfw = ext.nsfw,
             sources = visible.map { UserSource(it.id, it.name, it.lang, baseUrl = it.baseUrl) },
-            versionCode = ext.versionCode, iconUrl = ext.iconUrl, mixed = isMixedInitial,
+            versionCode = ext.versionCode, iconUrl = ext.iconUrl, mixed = ext.mixed,
         )
         val all = when (val result = loader.load(probeUser.spec(), bytes)) {
             is FileExtensionLoader.Result.Fail -> error("${ext.name}: ${result.stage} — ${result.reason}")
@@ -562,8 +563,8 @@ class ExtensionEnginePlugin : Plugin() {
                 supportsLatest = rt?.supportsLatest ?: true,
             )
         }
-        val isMixedFinal = isMixedInitial || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources, runtimeUrls)
-        val fresh = probeUser.copy(sources = enrichedSources, mixed = isMixedFinal)
+        // ما أعلنه المستودع وحده يُحفظ؛ أنماط المجمّعات تُحسب عند كل قراءة (isMixedContent) فلا تلتصق بعد أن تتغيّر
+        val fresh = probeUser.copy(sources = enrichedSources)
         val user = token.previous?.upgradedTo(fresh) ?: fresh
         val sourceIds = all.map { it.id.toString() }
         require(visible.any { it.id in sourceIds }) { "${ext.name}: الحزمة لا تحوي المصادر التي أعلنها المستودع" }

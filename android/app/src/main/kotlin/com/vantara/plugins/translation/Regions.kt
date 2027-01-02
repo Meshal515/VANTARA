@@ -34,7 +34,6 @@ class Region(
     var veilRim: Int = 0
     /** قناع النص الخام كما رآه نموذج الحروف: يشمل لونًا آخر في الحرف نفسه (تدرّج، باطن، حدّ) يسقطه [glyph] المقطوع بلون واحد. */
     var wash: ByteMask? = null
-    var reconstruction: Cleaner.Reconstruction? = null
     /** E2b evidence window (see [SmoothFill]); only set when cleanMode == "smooth". */
     var smooth: SmoothFill.Support? = null
     /** قطع تُكمل من نقش جوارها ([TextureFill])، وما بقي منها للترميم. */
@@ -65,7 +64,7 @@ object Regions {
             val hit = merged.indexOfFirst { m -> m.box.iou(d.box) > iouThr || m.box.contains(d.box) > containThr || d.box.contains(m.box) > containThr }
             if (hit < 0) { merged.add(d); continue }
             val m = merged[hit]
-            merged[hit] = Detection(m.box.union(d.box), maxOf(m.score, d.score), if (m.score >= d.score) m.label else d.label)
+            merged[hit] = Detection(m.box.union(d.box), maxOf(m.score, d.score), if (m.score >= d.score) m.label else d.label, m.text.ifEmpty { d.text })
         }
         return merged
     }

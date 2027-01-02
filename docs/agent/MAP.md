@@ -197,7 +197,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `UserExtensions.kt` ~700L — exports: RepoIndex, NativeSourcePolicy, UserRepo, UserSource, UserVersion, UserExtension, UserExtensionState, UserExtensionStore +2
 
 ## android/app/src/main/kotlin/com/vantara/plugins/translation/
-- `Cleaner.kt` ~600L — exports: Cleaner
+- `Cleaner.kt` ~450L — exports: Cleaner
 - `CtdDynamicModel.kt` ~80L — exports: CtdDynamicModel
 - `CtdSegMapper.kt` ~50L — exports: CtdSegMapper
 - `Detector.kt` ~150L — exports: Box, Detection, Detector
@@ -229,7 +229,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `QuickEyes.kt` ~300L — exports: QuickEyes
 - `QuickInk.kt` ~700L — exports: QuickInk, Veil
 - `QuickPage.kt` ~150L — exports: MaskBlob, QuickRegion, QuickPage, PagePixels
-- `QuickReader.kt` ~450L — exports: QuickReader
+- `QuickReader.kt` ~500L — exports: QuickReader
 - `QuickRegions.kt` ~150L — exports: QuickRegions
 - `QuickSeam.kt` ~200L — exports: QuickSeam
 - `Regions.kt` ~150L — exports: Bubble, Region, Regions

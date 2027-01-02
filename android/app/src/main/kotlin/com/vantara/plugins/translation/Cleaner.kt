@@ -14,12 +14,9 @@ object Cleaner {
         var changedPixels: Int = 0,
         var fillMaskPixels: Int = 0,
         var fillChangedPixels: Int = 0,
-        var reconstructMaskPixels: Int = 0,
-        var reconstructChangedPixels: Int = 0,
         var inpaintMaskPixels: Int = 0,
         var inpaintChangedPixels: Int = 0,
         var fillRegions: Int = 0,
-        var reconstructRegions: Int = 0,
         var inpaintRegions: Int = 0,
         var noOpRegions: Int = 0,
         var scaledInpaintRegions: Int = 0,
@@ -43,106 +40,7 @@ object Cleaner {
         region.eraseMask = mask
         region.cleanMode = "smooth"
         region.smooth = support
-        region.reconstruction = null
         return true
-    }
-
-    /**
-     * E2 reconstruction model. Coordinates are normalized around the sampled holder so
-     * the least-squares fit stays numerically stable even on very tall webtoon pages.
-     */
-    data class Reconstruction(
-        val cx: Double,
-        val cy: Double,
-        val scale: Double,
-        val r: DoubleArray,
-        val g: DoubleArray,
-        val b: DoubleArray,
-        val mae: Double,
-    ) {
-        fun colorAt(x: Double, y: Double): IntArray {
-            val nx = (x - cx) / scale
-            val ny = (y - cy) / scale
-            fun channel(c: DoubleArray): Int = Math.round(c[0] + c[1] * nx + c[2] * ny).toInt().coerceIn(0, 255)
-            return intArrayOf(channel(r), channel(g), channel(b))
-        }
-    }
-
-    private fun solve3(m: DoubleArray, rhs: DoubleArray): DoubleArray? {
-        val a = Array(3) { row -> DoubleArray(4) { col -> if (col < 3) m[row * 3 + col] else rhs[row] } }
-        for (col in 0..2) {
-            var pivot = col
-            for (row in col + 1..2) if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row
-            if (Math.abs(a[pivot][col]) < 1e-7) return null
-            if (pivot != col) {
-                val tmp = a[pivot]
-                a[pivot] = a[col]
-                a[col] = tmp
-            }
-            val div = a[col][col]
-            for (j in col..3) a[col][j] /= div
-            for (row in 0..2) {
-                if (row == col) continue
-                val f = a[row][col]
-                for (j in col..3) a[row][j] -= f * a[col][j]
-            }
-        }
-        return doubleArrayOf(a[0][3], a[1][3], a[2][3])
-    }
-
-    /**
-     * Conservative E2 admission. It does not synthesize arbitrary art: only a locally
-     * smooth RGB plane that predicts safe holder pixels with low error is accepted.
-     * Anything more complex remains E3 LaMa.
-     */
-    private fun fitReconstruction(img: RgbImage, inner: ByteMask, exclude: ByteMask): Reconstruction? {
-        val w = inner.scanWindow() ?: return null
-        val ww = w[2] - w[0]
-        val hh = w[3] - w[1]
-        if (ww < 12 || hh < 12) return null
-        val stride = maxOf(1, maxOf(ww, hh) / 72)
-        val cx = (w[0] + w[2] - 1) / 2.0
-        val cy = (w[1] + w[3] - 1) / 2.0
-        val scale = maxOf(ww, hh).toDouble().coerceAtLeast(1.0)
-        val normal = DoubleArray(9)
-        val rr = DoubleArray(3)
-        val gg = DoubleArray(3)
-        val bb = DoubleArray(3)
-        var trained = 0
-        for (y in w[1] until w[3] step stride) for (x in w[0] until w[2] step stride) {
-            if (inner[x, y].toInt() == 0 || exclude[x, y].toInt() != 0) continue
-            // Deterministic spatial hold-out: validation pixels never influence the fit.
-            if (((x - w[0]) / stride + (y - w[1]) / stride) % 3 == 0) continue
-            val f = doubleArrayOf(1.0, (x - cx) / scale, (y - cy) / scale)
-            for (i in 0..2) {
-                for (j in 0..2) normal[i * 3 + j] += f[i] * f[j]
-                rr[i] += f[i] * img.r(x, y)
-                gg[i] += f[i] * img.g(x, y)
-                bb[i] += f[i] * img.b(x, y)
-            }
-            trained++
-        }
-        if (trained < 60) return null
-        val rc = solve3(normal, rr) ?: return null
-        val gc = solve3(normal, gg) ?: return null
-        val bc = solve3(normal, bb) ?: return null
-        val model = Reconstruction(cx, cy, scale, rc, gc, bc, 0.0)
-        var error = 0.0
-        var checked = 0
-        var outliers = 0
-        for (y in w[1] until w[3] step stride) for (x in w[0] until w[2] step stride) {
-            if (inner[x, y].toInt() == 0 || exclude[x, y].toInt() != 0) continue
-            if (((x - w[0]) / stride + (y - w[1]) / stride) % 3 != 0) continue
-            val p = model.colorAt(x.toDouble(), y.toDouble())
-            val e = (Math.abs(img.r(x, y) - p[0]) + Math.abs(img.g(x, y) - p[1]) + Math.abs(img.b(x, y) - p[2])) / 3.0
-            error += e
-            if (e > 12.0) outliers++
-            checked++
-        }
-        if (checked < 30) return null
-        val mae = error / checked
-        if (mae > 4.75 || outliers > maxOf(2, checked / 20)) return null
-        return Reconstruction(cx, cy, scale, rc, gc, bc, mae)
     }
 
     fun glyphHeight(glyph: ByteMask, box: Box): Int {
@@ -279,6 +177,24 @@ object Cleaner {
         return inner
     }
 
+    /** قناع كلام: حروفه بحدّها ولونها الثاني، ونور هالته، وما فات الكاشف من صفوفه، بلا حروف جيرانه. [overArt]: تحته رسم لا يكمله إلا الترميم. */
+    private class Lettered(val mask: ByteMask, val size: Int, val overArt: Boolean)
+
+    private fun letters(img: RgbImage, region: Region, gh: Int, others: ByteMask): Lettered {
+        val ink = LetterMask.only(region.glyph, gh); val size = ink.height; val veiled = region.veil != null
+        // في فقاعة شفافة كل ما عُرف حبرًا كلام، ولا رسم حوله يُخاف أن يُؤخذ معه
+        val mask = LetterMask.of(img, if (veiled) region.glyph.close(2) else ink.mask.close(2), if (veiled) gh else size, if (veiled) maxOf(2, gh / 7, region.veilRim) else -1)
+        region.wash?.let { LetterMask.stain(mask, it, size) }
+        // حرف ضخم يقطعه طرف الصورة: لا شيء تحته يكمل الترميم منه، فيعيد رسم الحرف نفسه. التدرّج أسلم هناك
+        val cut = (region.box.y2 >= img.height - 3 || region.box.y1 <= 3) && size > img.width / 12
+        val glow = if (cut) null else LetterStyleProbe.glowOf(img, ink.mask, size)
+        if (glow != null && glow.reach > 0) { val lit = ink.mask.dilate(glow.reach); for (i in lit.data.indices) if (lit.data[i].toInt() != 0) mask.data[i] = 1 }
+        val art = !cut && (overDrawing(img, mask) || glow?.overArt == true)
+        if (!cut) rows(img, mask, region.box)
+        if (others.any()) { val keep = others.dilate(2); for (i in mask.data.indices) if (keep.data[i].toInt() != 0) mask.data[i] = 0 }
+        return Lettered(mask, size, art)
+    }
+
     fun planErase(img: RgbImage, region: Region, siblings: List<Region>?) {
         region.smooth = null
         region.texture = null
@@ -288,30 +204,19 @@ object Cleaner {
         var others = ByteMask(img.width, img.height)
         siblings?.forEach { others = others.or(it.glyph) }
 
-        // كلام فوق رسم ملوّن فيه خطوط (دم على سواد، أغصان، زخرفة، حافة لوحة): الترميم وحده يكمل ما تحته. التدرّج يغبّش الحافة، والنسخ من
+        // كلام بلا ورق، أو ورقه شفاف: قناع واحد تبدأ منه كل الطرق
+        val bare = if (region.bubble == null || region.veil != null) letters(img, region, gh, others) else null
+        // فوق رسم ملوّن فيه خطوط (دم على سواد، أغصان، زخرفة، حافة لوحة): الترميم وحده يكمل ما تحته. التدرّج يغبّش الحافة، والنسخ من
         // الجوار يلصق مربعات. قورنا على 16 لوحة من فصل رسمي واحد: الترميم أفضل أو مساوٍ في كلها (المالك، 2 يناير 2027)
-        if (region.bubble == null || region.veil != null) {
-            val letters = LetterMask.only(region.glyph, gh); val size = letters.height; val mask = LetterMask.of(img, letters.mask.close(2), size, if (region.veil != null) maxOf(2, gh / 7, region.veilRim) else -1)
-            region.wash?.let { LetterMask.stain(mask, it, size) }
-            // حرف ضخم يقطعه طرف الصورة: لا شيء تحته يكمل الترميم منه، فيعيد رسم الحرف نفسه. التدرّج أسلم هناك
-            val cut = (region.box.y2 >= img.height - 3 || region.box.y1 <= 3) && size > img.width / 12
-            val glow = if (cut) null else LetterStyleProbe.glowOf(img, letters.mask, size)
-            if (glow != null && glow.reach > 0) { val lit = letters.mask.dilate(glow.reach); for (i in lit.data.indices) if (lit.data[i].toInt() != 0) mask.data[i] = 1 }
-            if (!cut && (overDrawing(img, mask) || glow?.overArt == true)) {
-                rows(img, mask, region.box)
-                if (others.any()) { val keep = others.dilate(2); for (i in mask.data.indices) if (keep.data[i].toInt() != 0) mask.data[i] = 0 }
-                region.veil = null; region.eraseMask = mask; region.cleanMode = "lama"; region.reconstruction = null; return
-            }
-        }
+        if (bare != null && bare.overArt) { region.veil = null; region.eraseMask = bare.mask; region.cleanMode = "lama"; return }
 
         // ما رآه القارئ تحت عربي الطبقة هو ما تراه الصورة النهائية: لا قفزة، ولا CTD ولا LaMa
         if (region.veil != null) {
-            region.eraseMask = LetterMask.of(img, core, gh, maxOf(2, gh / 7, region.veilRim)).also { m ->
+            region.eraseMask = bare!!.mask.also { m ->
                 // ما يُمسح داخل الفقاعة: إطارها قرب حرف طرفي ليس منه
                 val inside = region.bubble?.mask?.let { innerOf(it, 2) }
-                for (i in m.data.indices) if (others.data[i].toInt() != 0 || inside != null && inside.data[i].toInt() == 0) m.data[i] = 0
+                if (inside != null) for (i in m.data.indices) if (inside.data[i].toInt() == 0) m.data[i] = 0
             }
-            region.reconstruction = null
             // الغطاء قيس بين الحروف: توهّج أوسع مما حُسب يعطيه لونه هو، فيرسم لطخة مكان الكلام. ما حول القناع كله هو الشاهد
             val glow = LetterMask.halo(img, core, gh)
             if (glow > maxOf(3, region.veilRim) || drifts(img, region.eraseMask!!, region.veil!!)) {
@@ -358,29 +263,20 @@ object Cleaner {
                 if (siblings != null) { val keep = others.dilate(2); val m = region.eraseMask!!; for (i in m.data.indices) if (keep.data[i].toInt() != 0) m.data[i] = 0 }
                 region.cleanMode = "fill"
                 region.fillColor = color
-                region.reconstruction = null
                 return
             }
             val localMask = own(near.and(inner), core)
-            val reconstruction = fitReconstruction(img, inner, core.or(others).dilate(grow * 2))
-            if (reconstruction != null && localMask.any()) {
-                region.eraseMask = localMask
-                region.cleanMode = "reconstruct"
-                region.reconstruction = reconstruction
-                return
-            }
             if (trySmooth(img, region, localMask, inner, others.dilate(maxOf(3, grow / 2)))) return
             restore(img, region, localMask, others, gh)
             return
         }
         // على قدّ الحرف وحدّه. نصف طول الحرف كان يطمس شعرًا ووجهًا وحافة جوال حول كل سطر
-        val letters = LetterMask.only(region.glyph, gh); val size = letters.height
+        val own = bare ?: letters(img, region, gh, others); val size = own.size
         val m = maxOf(9, maxOf(gh, size) / 2) + 4; val allow = ByteMask(img.width, img.height)
         allow.fillRect(region.box.x1 - m, region.box.y1 - m, region.box.x2 + m, region.box.y2 + m)
-        val shape = letters.mask.close(2); val near = others.dilate(maxOf(3, size / 4))
-        val tight = LetterMask.of(img, shape, size).also { region.wash?.let { w -> LetterMask.stain(it, w, size) } }.and(allow)
+        val near = others.dilate(maxOf(3, size / 4)); val tight = own.mask.and(allow)
         // توهّج يذوب في خلفيته لا يُعرف له حدّ: يُوسَّع القناع حيث لا شيء يضيع، خلفية ناعمة أو نقش يكمل نفسه. فوق الرسم يبقى ضيقًا
-        val wide = shape.or(tight).dilate(maxOf(6, size / 3)).and(allow)
+        val wide = tight.dilate(maxOf(6, size / 3)).and(allow)
         for (mask in listOf(tight, wide)) {
             // ما يزيده التوسيع فيه خط مرسوم (حافة لصقة، إطار): ليس توهّجًا، فلا يُمسح
             if (mask === wide && drawnIn(img, wide, tight)) return
@@ -388,7 +284,7 @@ object Cleaner {
             val hard = crossed(img, mask)
             if (!hard && trySmooth(img, region, mask, null, near)) { region.texture = null; return }
             val plan = TextureFill.plan(img, mask, others.takeIf { it.any() }?.dilate(3), size)
-            if (!plan.rest.any() || mask === tight) { region.eraseMask = mask; region.cleanMode = "lama"; region.reconstruction = null; region.texture = plan; if (!plan.rest.any()) return }
+            if (!plan.rest.any() || mask === tight) { region.eraseMask = mask; region.cleanMode = "lama"; region.texture = plan; if (!plan.rest.any()) return }
             if (hard && trySmooth(img, region, mask, null, near)) { region.texture = null; return }
         }
     }
@@ -430,6 +326,7 @@ object Cleaner {
      * وسقطت «THE» كلها من «THE NINTH CIRCLE: DEMIGOD». الحرف أغمق ما في
      * صندوقه أو أفتحه، وأربعة فأكثر بطول واحد على سطر واحد كلام لا رسم: تُضاف كلها إلى القناع بحدّها. ولا يُنقص منه شيء.
      */
+    private val LEANS = floatArrayOf(0f, -0.09f, 0.09f, -0.18f, 0.18f, -0.27f, 0.27f, -0.36f, 0.36f)
     private fun rows(img: RgbImage, mask: ByteMask, box: Box) {
         val w = img.width; val g = 6; val x0 = maxOf(0, box.x1 - g); val x1 = minOf(w, box.x2 + g); val y0 = maxOf(0, box.y1 - g); val y1 = minOf(img.height, box.y2 + g); if (x1 - x0 < 60 || y1 - y0 < 24) return
         fun lum(i: Int) = ((img.data[i * 3].toInt() and 255) * 54 + (img.data[i * 3 + 1].toInt() and 255) * 183 + (img.data[i * 3 + 2].toInt() and 255) * 19) shr 8
@@ -438,11 +335,15 @@ object Cleaner {
             val side = ByteMask(w, img.height); for (y in y0 until y1) for (x in x0 until x1) { val v = lum(y * w + x); if (if (cut > 0) v <= cut else v >= -cut) side.data[y * w + x] = 1 }
             val (lab, all) = side.components(true); val whole = all.filter { it.x0 > x0 && it.y0 > y0 && it.x1 < x1 && it.y1 < y1 }
             val body = whole.filter { c -> val h = c.y1 - c.y0; val l = c.x1 - c.x0; h >= 14 && l <= h * 2.2f && c.area >= h * l * 0.16f }; if (body.size < 4) continue
-            val keep = BooleanArray(all.size + 1); var got = 0; var high = 0
-            for (one in body) { val h = one.y1 - one.y0; val line = body.filter { Math.abs((it.y1 - it.y0) - h) <= h * 0.22f && Math.abs(it.y1 - one.y1) <= h * 0.16f }
-                if (line.size < 4 || line.maxOf { it.x1 } - line.minOf { it.x0 } < h * 3) continue
-                // وما بينها على السطر نفسه: نقطة وفاصلة وعلامة
-                for (c in whole) if (!keep[c.label] && c.y0 >= one.y0 - h / 5 && c.y1 <= one.y1 + h / 3 && c.area >= 8 && c.x1 - c.x0 <= h * 2.2f) { keep[c.label] = true; if (c in line) got++ }
+            val keep = BooleanArray(all.size + 1); var got = 0; var high = 0; val hit = IntArray(all.size + 1); for (i in lab.indices) if (lab[i] != 0 && mask.data[i].toInt() != 0) hit[lab[i]]++
+            for (one in body) { val h = one.y1 - one.y0; fun mid(c: ByteMask.Component) = (c.x0 + c.x1) / 2
+                // السطر قد يميل («STOP IT!»): يُؤخذ الميل الذي يجمع أكثر حروفه، بشرط أنها متجاورة وأن الكاشف عرف أغلبها: الميل وحده يجمع خطوط رسم
+                var line = emptyList<ByteMask.Component>(); var lean = 0f
+                for (s in LEANS) { val on = body.filter { Math.abs((it.y1 - it.y0) - h) <= h * (if (s == 0f) 0.22f else 0.3f) && Math.abs(it.y1 - one.y1 - (mid(it) - mid(one)) * s) <= h * 0.16f }; if (on.size > line.size && (s == 0f || hit[one.label] * 2 >= one.area && on.count { hit[it.label] * 2 >= it.area } >= on.size * 0.6f && on.sortedBy { it.x0 }.zipWithNext().all { (l, r) -> r.x0 - l.x1 <= h * 1.3f })) { line = on; lean = s } }
+                if (line.size < 4 || line.maxOf { it.x1 } - line.minOf { it.x0 } < h * 2.4f) continue
+                // وما بينها على السطر نفسه: نقطة وفاصلة وعلامة. أكثر من حروفه تنقيط شاشة لا علامات
+                val on = whole.filter { c -> val drop = (mid(c) - mid(one)) * lean; c.y0 - drop >= one.y0 - h / 5 && c.y1 - drop <= one.y1 + h / 3 && c.area >= 8 && c.x1 - c.x0 <= h * 2.2f }
+                for (c in if (on.size > line.size * 2 + 6) line else on) if (!keep[c.label]) { keep[c.label] = true; if (c in line) got++ }
                 high = maxOf(high, h) }
             if (got <= most) continue; most = got; tall = high
             best = ByteMask(w, img.height).also { m -> for (i in lab.indices) if (lab[i] != 0 && keep[lab[i]]) m.data[i] = 1 }
@@ -477,7 +378,6 @@ object Cleaner {
     private fun restore(img: RgbImage, region: Region, mask: ByteMask, others: ByteMask, gh: Int) {
         region.eraseMask = mask
         region.cleanMode = "lama"
-        region.reconstruction = null
         region.texture = TextureFill.plan(img, mask, others.takeIf { it.any() }?.dilate(3), gh)
     }
 
@@ -511,27 +411,6 @@ object Cleaner {
                         regionChanged++
                     }
                     img.data[i] = color[0].toByte(); img.data[i + 1] = color[1].toByte(); img.data[i + 2] = color[2].toByte()
-                }
-                if (regionChanged == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
-            } else if (r.cleanMode == "reconstruct") {
-                val model = r.reconstruction
-                if (model == null) { r.status = "skipped:no_erase"; stats.noOpRegions++; continue }
-                val w = mask.scanWindow() ?: continue
-                stats.reconstructRegions++
-                var regionChanged = 0
-                for (y in w[1] until w[3]) for (x in w[0] until w[2]) if (mask[x, y].toInt() != 0) {
-                    stats.maskPixels++
-                    stats.reconstructMaskPixels++
-                    val color = model.colorAt(x.toDouble(), y.toDouble())
-                    val i = (y * img.width + x) * 3
-                    if ((img.data[i].toInt() and 0xff) != color[0] || (img.data[i + 1].toInt() and 0xff) != color[1] || (img.data[i + 2].toInt() and 0xff) != color[2]) {
-                        stats.changedPixels++
-                        stats.reconstructChangedPixels++
-                        regionChanged++
-                    }
-                    img.data[i] = color[0].toByte()
-                    img.data[i + 1] = color[1].toByte()
-                    img.data[i + 2] = color[2].toByte()
                 }
                 if (regionChanged == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
             } else if (r.cleanMode == "veil") {

@@ -176,13 +176,10 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         perf.count("eraseChangedPixels", s.changedPixels)
         perf.count("fillMaskPixels", s.fillMaskPixels)
         perf.count("fillChangedPixels", s.fillChangedPixels)
-        perf.count("reconstructMaskPixels", s.reconstructMaskPixels)
-        perf.count("reconstructChangedPixels", s.reconstructChangedPixels)
         perf.count("inpaintMaskPixels", s.inpaintMaskPixels)
         perf.count("inpaintChangedPixels", s.inpaintChangedPixels)
-        perf.count("eraseRegions", s.fillRegions + s.reconstructRegions + s.inpaintRegions)
+        perf.count("eraseRegions", s.fillRegions + s.inpaintRegions)
         perf.count("fillRegions", s.fillRegions)
-        perf.count("reconstructRegions", s.reconstructRegions)
         perf.count("lamaInvocations", s.inpaintRegions)
         perf.count("eraseNoOpRegions", s.noOpRegions)
         perf.count("inpaintScaledRegions", s.scaledInpaintRegions)
@@ -196,13 +193,11 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
     private fun recordPlan(perf: Perf, regions: List<Region>) {
         val t = regions.filter { it.status == "translated" }
         perf.count("fill", t.count { it.cleanMode == "fill" })
-        perf.count("reconstruct", t.count { it.cleanMode == "reconstruct" })
         perf.count("smooth", t.count { it.cleanMode == "smooth" })
         perf.count("veil", t.count { it.cleanMode == "veil" })
         perf.count("inpaint", t.count { it.cleanMode == "lama" && it.eraseMask?.any() == true })
         perf.count("eraseE0", t.count { it.eraseMask?.any() != true || it.cleanMode == null })
         perf.count("eraseE1", t.count { it.cleanMode == "fill" })
-        perf.count("eraseE2", t.count { it.cleanMode == "reconstruct" })
         perf.count("eraseE2b", t.count { it.cleanMode == "smooth" })
         perf.count("eraseE3", t.count { it.cleanMode == "lama" })
         for (r in t) r.eraseNote?.let { perf.count("eraseNote:$it") }

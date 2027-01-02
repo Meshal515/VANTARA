@@ -365,7 +365,8 @@ export function repositories() {
 			return out;
 		},
 		extensions: async (url, { preview = false } = {}) => {
-			const raw = (await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) })).extensions ?? [];
+			const answer = await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) }), raw = answer.extensions ?? [];
+			if (answer.relabelled) sourcesChanged(); // المستودع غيّر تصنيف مصدر مثبّت (مختلط صار آمنًا، أو العكس): يُحكم به من الآن
 			// بوابة أمان مركزية إلزامية: أي مصدر NSFW/Adult يُحذف بصمت ولا يدخل المتاحة أبدًا
 			const extensions = raw.filter((ext) => !isBlockedSource({ ...ext, id: ext?.id ?? ext?.pkg }));
 			if (preview) return extensions; // Read-only: no bookkeeping before confirmation.

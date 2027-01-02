@@ -65,6 +65,21 @@ it("replaces a failed public image with visible fallback art", async () => {
   view.close();
 });
 
+it("the source's own page hides what the site itself tags as explicit, and keeps its mainstream works", async () => {
+  // مانجا سوات (آمن): «راشد» تحملها أعمال عنف معروفة، فلا تُحجب. والإباحي الصريح كان يظهر هنا وحدها (المالك، 22 نوفمبر و2 يناير 2027)
+  globalThis.document = parseHTML("<html><body></body></html>").document;
+  const works = [["Blades of the Guardians", "أكشن, راشد"], ["Solo Leveling", "Action"], ["Seinen Story", "Mature, Drama"], ["Blocked A", "Smut"], ["Blocked B", "18+, Romance"]];
+  const view = renderSourceMode({
+    addon: { name: "Source", capabilities: ["home"], contentTypes: ["manga"] },
+    adapter: { home: async () => ({ items: works.map(([title, genre], i) => ({ url: `${i}`, title, genre })) }) },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const text = view.textContent;
+  for (const [title] of works.slice(0, 3)) expect(text).toContain(title);
+  expect(text).not.toContain("Blocked");
+  view.close();
+});
+
 it("distinguishes a missing source cover from a failed download", async () => {
   globalThis.document = parseHTML("<html><body></body></html>").document;
   const view = renderSourceMode({

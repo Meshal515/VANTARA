@@ -406,7 +406,7 @@ data class UserExtension(
     /** يصير الإصدار [next] هو الحالي، ويبقى هذا آخر سليم قبله، وتُرحَّل معرّفات المصادر التي تغيّرت. */
     fun upgradedTo(next: UserExtension): UserExtension {
         val keepPrev = if (next.sha256.equals(sha256, ignoreCase = true)) previous else asVersion()
-        return next.copy(previous = keepPrev, aliases = aliases + sourceAliases(sources, next.sources), iconUrl = next.iconUrl ?: iconUrl, enabled = enabled, mixed = next.mixed || mixed)
+        return next.copy(previous = keepPrev, aliases = aliases + sourceAliases(sources, next.sources), iconUrl = next.iconUrl ?: iconUrl, enabled = enabled)
     }
 
     /** الرجوع لآخر سليم: يصير هو الحالي بمصادره، ومعرّفات الإصدار المتعطّل تُرحَّل إليه. */
@@ -440,7 +440,17 @@ data class UserExtensionState(
      * المدمجة لها مغلق فلا تعود وحدها بعد حذفها.
      */
     val formerBuiltins: List<String> = emptyList(),
-)
+) {
+    /**
+     * تصنيف المثبّت كما يعلنه مستودعه الآن. كان «مختلط» يلتصق بالمصدر للأبد ولو صار آمنًا في المستودع: MangaCloud آمن فيه، وصفحته عند المالك
+     * «مختلط» مقفلة (2 يناير 2027). يرجع الحالة نفسها إن لم يتغيّر شيء. أنماط المجمّعات (NativeSourcePolicy) تُحسب فوقه عند كل قراءة.
+     */
+    fun relabelled(repoUrl: String, listed: List<RepoIndex.Extension>): UserExtensionState {
+        val now = listed.associateBy { it.pkg }
+        val next = extensions.map { mine -> now[mine.pkg]?.takeIf { mine.repoUrl == repoUrl }?.let { mine.copy(nsfw = it.nsfw, mixed = it.mixed) } ?: mine }
+        return if (next == extensions) this else copy(extensions = next)
+    }
+}
 
 /** الحالة في ملف خاص بالتطبيق؛ الكتابة ذرّية فلا يفسدها إغلاق مفاجئ. */
 class UserExtensionStore(private val file: File) {

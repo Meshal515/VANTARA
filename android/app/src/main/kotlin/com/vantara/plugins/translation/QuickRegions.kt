@@ -119,7 +119,7 @@ internal object QuickRegions {
         // لم يُقرأ منه حرف، وكاشف الحروف نظر في المكان نفسه ولم يرَ كلامًا: وجه أو شعر أو زخرفة. يبقى كما رُسم ولو جاء له عربي
         val words = q.needsEyes && spelled(q, told, quick, w)
         if (words && img != null) q.style?.let { soft(img, local(q.box, w), it)?.or(quick)?.let { m -> m.data.copyInto(quick.data) } }
-        val drawing = q.needsEyes && !words && art != null && wordless(art, quick, q)
+        val drawing = q.needsEyes && !words && q.confidence < QuickReader.READ_FAINT && art != null && wordless(art, quick, q)
         val glyph = art?.takeIf { onArt(q) && it.count() >= Regions.MIN_GLYPH_PIXELS }?.let { if (q.source.isNotEmpty() && !q.needsEyes || words) it.or(quick) else it }
             // على ورق ولم يُقرأ: يُضم ما رآه كاشف الحروف وفات المرحلة السريعة (آخر حرف من «EXPECTING» بقي وحده)
             ?: art?.takeIf { !onArt(q) && !drawing }?.or(quick) ?: quick

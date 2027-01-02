@@ -1683,7 +1683,7 @@ await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح �
 
 await journey('بطاقة الكتالوج (2 يناير): اسمها كوري ومصدرها يسمّيها بالإنجليزي وAniList لا يرد: تُفتح بفصولها وبغلافها نفسه، والغلاف لا يركب الاسم', async () => {
   const page = await mangaHome();
-  try { return await catalogueJourney({ page, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
+  try { return await catalogueJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK'), shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });
 
 await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {

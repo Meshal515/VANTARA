@@ -80,3 +80,32 @@ it('البحث: بطاقتان لعمل واحد تصيران واحدة حين 
   expect(after.map((x) => x.title)).toEqual(['Hogamdoro Skill Boksa!', 'Copying Skills of Demons']);
   expect(after[0].work.id).toBe(mine.ref); // ويُفتح بفصول مصدره
 });
+
+// خطة الإثراء (المالك، 22 نوفمبر، وثبّتها في 2 يناير 2027: «نعتمدها، مستحيل نغيرها»): المختلط يثري ولا يفتح عملًا وحده
+const FIRE = `${P}.en.mangafire`;
+const withFire = async () => engine.sources.mockResolvedValue([...await engine.sources(), { id: FIRE, pkg: FIRE, label: 'MangaFire', name: 'MangaFire', lang: 'en', warning: 'MIXED', user: true }]);
+const fireHas = () => { shelf = { [FIRE]: [{ title: 'Copying Skills with Affinity!', url: '/comic/skills' }] }; details = { '/comic/skills': { altNames: ['호감도로 스킬 복사!', 'Hogamdoro Skill Boksa!'] } }; };
+
+it('عمل لا يملكه إلا مصدر مختلط لا يُفتح بفصوله، ويُقال إن مصادرك رُدّت ولم تجده', async () => {
+  await withFire(); fireHas();
+  const { full, from, chapters } = await open(card(SKILL));
+  expect(from).toEqual([]); expect(chapters ?? 0).toBe(0); expect(full._sources ?? []).toEqual([]);
+  expect(full._replies.answered).toBeGreaterThan(0);
+  expect(asked.some((q) => q.startsWith('mangafire:'))).toBe(true); // سُئل ووجده: المنع من القاعدة لا من صمته
+});
+
+it('المختلط يكمل عملًا له مصدر آمن، عربيًا كان أو إنجليزيًا', async () => {
+  for (const safe of [AR, EN]) {
+    resetSources(); _reset(); resetAliases(); await withFire(); fireHas();
+    shelf[safe] = [{ title: 'Copying Skills With Affinity!', url: '/series/a' }];
+    expect((await open(card(SKILL))).from).toEqual(['mangafire', safe.split('.').pop()].sort());
+  }
+});
+
+it('نسخة مختلطة فُتحت من قبل وحُفظت لا تُعرض وحدها، وتعود حين يُعرف للعمل مصدر عربي', async () => {
+  await withFire(); fireHas(); const work = card(SKILL);
+  await loadWork(work, { fresh: true }); const seen = [];
+  await loadWork(work, { fresh: true, onUpdate: (f) => seen.push(f._chapters?.length ?? 0) }); expect(Math.max(0, ...seen)).toBe(0);
+  shelf[AR] = [{ title: 'Copying Skills With Affinity', url: '/series/a' }];
+  expect((await open(work)).from).toEqual(['mangafire', 'teamx']);
+});

@@ -31,6 +31,13 @@ internal object QuickReader {
 
     /** حبر كل صندوق نص وأسطره. صندوقان لجملة واحدة في الورق نفسه يُدمجان قبل القراءة. */
     fun drafts(img: RgbImage, dets: List<Detection>): List<Draft> {
+        val all = joined(img, dets); if (all.none { it.det.text.isNotEmpty() }) return all
+        // سطران عُرفا وصارا جملة يمتدان على ما بينهما: ما أثبتته القراءة وحدها وصار داخلهما جزء منهما، لا منطقة ثانية فوقهما تُسقط الاثنتين
+        val sure = all.filter { it.det.text.isEmpty() }.map { d -> d.ink.lines.fold(d.det.box) { a, b -> a.union(b) } }
+        return all.filter { o -> o.det.text.isEmpty() || sure.none { it.contains(o.det.box) > 0.3f } }
+    }
+
+    private fun joined(img: RgbImage, dets: List<Detection>): List<Draft> {
         val holders = dets.filter { it.label == "bubble" && it.score >= 0.30f }
         fun make(d: Detection, others: List<Box>): Draft {
             val holder = holders.filter { it.box.contains(d.box) >= 0.8f }.minByOrNull { it.box.area }
@@ -143,8 +150,10 @@ internal object QuickReader {
         run(weak, ocr.careful, 8, false) { j, v -> if (v.text.isNotBlank() && v.confidence > out[j.d][j.l]!!.confidence) out[j.d][j.l] = v }
         return drafts.indices.map { i ->
             val ls = drafts[i].ink.lines.mapIndexed { k, b -> OcrLine(b, out[i][k]!!.text, out[i][k]!!.confidence) }
-            val bad = ls.count { it.text.isBlank() || it.confidence < Regions.MIN_OCR_CONF }
-            Read(ls, if (ls.isEmpty() || bad > 0) 0f else ls.map { it.confidence }.average().toFloat(), bad, retried[i])
+            val bad = ls.count { it.text.isBlank() || it.confidence < Regions.MIN_OCR_CONF }; val told = drafts[i].det.text
+            // كلمة مائلة قُرئت حين أُثبتت ولا تُقرأ سطرًا مستويًا: قراءتها معها، فلا تُرسل صورةً ولا يشك حارس المسح أنها رسم
+            if (told.isNotEmpty() && (ls.isEmpty() || bad > 0)) Read(listOf(OcrLine(if (ls.isEmpty()) drafts[i].det.box else ls.map { it.box }.reduce { a, b -> a.union(b) }, told, drafts[i].det.score)), drafts[i].det.score, 0, retried[i])
+            else Read(ls, if (ls.isEmpty() || bad > 0) 0f else ls.map { it.confidence }.average().toFloat(), bad, retried[i])
         }
     }
 
@@ -270,12 +279,14 @@ internal object QuickReader {
     private fun Box.down(dy: Int) = if (dy == 0) this else Box(x1, y1 + dy, x2, y2 + dy)
 
     /**
-     * نص فات الكاشف: أسطر مرشّحة بالبكسلات تُقرأ، ولا يُقبل إلا المقروء بثقة. المرشّحات تُحسب والكاشف يعمل
-     * (نواة أخرى)، فلا تزيد زمن الصفحة إلا بقراءة القليل الباقي.
+     * نص فات الكاشف: يُقرأ، ولا يُقبل إلا المقروء بثقة. مصدره اثنان: أسطر مرشّحة بالبكسلات (تُحسب والكاشف يعمل على نواة أخرى)، وما رآه الكاشف ولم
+     * يبلغ حدّه. «NO!» و«STOP IT!» صرخة مائلة فوق الرسم أعطاها 0.28 و0.25 فبقيتا إنجليزيتين (المالك، 2 يناير 2027). على 190 صفحة: كل ما قُرئ منها فوق
+     * [READ_FAINT] كلام، والرسم يُقرأ صفرًا.
      */
-    fun missed(img: RgbImage, candidates: List<Box>, known: List<Detection>, ocr: Readers, limit: Int = 12): List<Detection> {
-        val texts = known.filter { it.label.startsWith("text") && it.score >= Regions.MIN_SCORE }
-        val left = candidates.filter { c -> texts.none { it.box.contains(c) > 0.3f || c.contains(it.box) > 0.5f } && c.h >= 10 && c.w >= c.h * 1.2f }.sortedByDescending { it.area }.take(limit)
+    fun missed(img: RgbImage, candidates: List<Box>, seen: Detector.Seen, ocr: Readers, limit: Int = 12): List<Detection> {
+        val texts = seen.sure.filter { it.label.startsWith("text") && it.score >= Regions.MIN_SCORE }
+        fun free(c: Box) = texts.none { it.box.contains(c) > 0.3f || c.contains(it.box) > 0.5f }
+        val left = candidates.filter { c -> free(c) && c.h >= 10 && c.w >= c.h * 1.2f }.sortedByDescending { it.area }.take(limit)
         val reads = left.map { b -> pool.submit(Callable { ocr.fast.recognizeRaw(img.crop(b.x1, b.y1, b.x2, b.y2)) }) }
         val found = left.indices.mapNotNull { i -> val (t, c) = reads[i].result(); if (MissingTextSweep.confirmed(t, c)) Detection(left[i], c, "text_free") else null }
         // سطران فوق بعضهما نص واحد
@@ -284,8 +295,17 @@ internal object QuickReader {
             val i = out.indexOfFirst { o -> d.box.y1 - o.box.y2 < d.box.h && minOf(d.box.x2, o.box.x2) - maxOf(d.box.x1, o.box.x1) > minOf(d.box.w, o.box.w) / 2 }
             if (i < 0) out.add(d) else out[i] = Detection(out[i].box.union(d.box), minOf(out[i].score, d.score), d.label)
         }
+        val dim = ArrayList<Detection>()
+        for (d in seen.faint.sortedByDescending { it.score }) if (dim.size < 6 && minOf(d.box.w, d.box.h) >= 16 && free(d.box) && (dim + out).none { it.box.iou(d.box) > 0.3f || it.box.contains(d.box) > 0.5f }) dim.add(d)
+        val said = dim.map { d -> pool.submit(Callable { val p = maxOf(4, minOf(d.box.w, d.box.h) / 12); val crop = img.crop(maxOf(0, d.box.x1 - p), maxOf(0, d.box.y1 - p), minOf(img.width, d.box.x2 + p), minOf(img.height, d.box.y2 + p))
+            // الصرخة تُكتب مائلة: تُقرأ كما هي ثم بميلين
+            TILTS.firstNotNullOfOrNull { t -> ocr.careful.recognizeRaw(if (t == 0) crop else crop.turned(t)).takeIf { it.confidence >= READ_FAINT && MissingTextSweep.confirmed(it.text, it.confidence) } } }) }
+        dim.forEachIndexed { i, d -> said[i].result()?.let { out.add(Detection(d.box, maxOf(Regions.MIN_SCORE, it.confidence), "text_free", it.text)) } }
         return out
     }
+
+    internal const val READ_FAINT = 0.84f
+    private val TILTS = listOf(0, -8, 8)
 
     /** الصفحة كلها: شرائح بمقاس الملف (لا تصغير)، ثم مناطق بلا تكرار عند حدود الشرائح. */
     fun page(px: PagePixels, hash: String, det: Detector, ocr: Readers, perf: Perf, sweep: Boolean = true): QuickPage {
@@ -295,12 +315,12 @@ internal object QuickReader {
         for ((n, span) in spans.withIndex()) {
             val img = perf.time("quickPixels") { px.window(Box(0, span.first, px.width, span.second)) }
             val early = if (sweep) pool.submit(Callable { MissingTextSweep.candidates(img, emptyList()) }) else null
-            var found = perf.time("detect") { det.detect(img) }
+            val seen = perf.time("detect") { det.detect(img) }; var found = seen.sure
             perf.counts["detectThreads"] = det.threads
             Ort.checkBudget()
             if (early != null) {
                 val candidates = perf.time("missingSweep") { early.result() }
-                val extra = perf.time("missingOcr") { Ort.reading { missed(img, candidates, found, ocr) } }
+                val extra = perf.time("missingOcr") { Ort.reading { missed(img, candidates, seen, ocr) } }
                 perf.count("missingConfirmed", extra.size)
                 found = found + extra
             }
@@ -324,7 +344,7 @@ internal object QuickReader {
         if (!QuickSeam.continues(up, down) && !QuickSeam.sameBubble(up, down, above.detections.map { it.box }.filter { it.y2 >= above.height - 3 }, below.detections.map { it.box }.filter { it.y1 <= 3 })) { perf.count("seamApart"); return null }
         perf.count("seams")
         val img = QuickSeam.strip(up, down)
-        val found = perf.time("detect") { det.detect(img) }
+        val found = perf.time("detect") { det.detect(img).sure }
         val near = up.height - (w * 0.7f).toInt()..up.height + (w * 0.7f).toInt()
         // ما يلامس الحد أو يجاوره وحده: بقية الشريط قُرئت في صفحتها
         val drafts = perf.time("quickInk") { drafts(img, found.filter { it.box.y2 >= near.first && it.box.y1 <= near.last }) }

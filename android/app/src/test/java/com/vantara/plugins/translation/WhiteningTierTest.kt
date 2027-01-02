@@ -19,7 +19,7 @@ class WhiteningTierTest {
         ).also { it.status = "translated" }
 
     @Test
-    fun `smooth gradient uses local reconstruction and stays inside mask`() {
+    fun `a straight gradient in a bubble comes back as it was, without the model, and only inside the mask`() {
         val w = 180
         val h = 130
         val img = RgbImage(w, h, ByteArray(w * h * 3))
@@ -32,6 +32,7 @@ class WhiteningTierTest {
         }
         val bubble = ByteMask(w, h).also { it.fillRect(30, 25, 150, 105) }
         val glyph = ByteMask(w, h).also { it.fillRect(60, 50, 75, 66) }
+        val clean = img.copy()
         for (y in 50 until 66) for (x in 60 until 75) {
             val i = (y * w + x) * 3
             img.data[i] = 20
@@ -40,15 +41,14 @@ class WhiteningTierTest {
         }
         val r = region(glyph, bubble)
         Cleaner.planErase(img, r, null)
-        assertEquals("reconstruct", r.cleanMode)
         val mask = r.eraseMask!!
         val before = img.data.copyOf()
 
         val stats = Cleaner.applyErase(img, listOf(r), null)
 
-        assertEquals(1, stats.reconstructRegions)
         assertEquals(0, stats.inpaintRegions)
-        assertTrue(stats.reconstructChangedPixels > 0)
+        assertTrue(stats.changedPixels > 0)
+        for (y in 0 until h) for (x in 0 until w) if (mask[x, y].toInt() != 0) assertTrue("not the gradient at $x,$y: ${img.r(x, y)} for ${clean.r(x, y)}", Math.abs(img.r(x, y) - clean.r(x, y)) <= 3 && Math.abs(img.b(x, y) - clean.b(x, y)) <= 3)
         for (p in 0 until w * h) {
             val x = p % w
             val y = p / w
@@ -58,7 +58,6 @@ class WhiteningTierTest {
             assertEquals("green changed outside erase mask at $x,$y", before[i + 1], img.data[i + 1])
             assertEquals("blue changed outside erase mask at $x,$y", before[i + 2], img.data[i + 2])
         }
-        assertTrue("source ink should be reconstructed", img.r(66, 57) > 150)
         assertTrue(mask[66, 57].toInt() != 0)
     }
 

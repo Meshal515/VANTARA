@@ -99,10 +99,14 @@ it('installing, removing or rolling back an extension tells the work pages to re
   await repos.uninstall('eu.kanade.tachiyomi.extension.all.mangamillion');
   await repos.rollback('eu.kanade.tachiyomi.extension.all.mangamillion');
   expect(seen).toHaveBeenCalledTimes(3);
+  // قراءة المستودع لا تبلّغ، إلا إن صحّح تصنيف مصدر مثبّت (مختلط صار آمنًا): صفحته والبحث يُحكمان من جديد
+  await repos.extensions('https://repo'); expect(seen).toHaveBeenCalledTimes(3);
+  plugin.repoIndex.mockResolvedValueOnce({ extensions: [], relabelled: true });
+  await repos.extensions('https://repo'); expect(seen).toHaveBeenCalledTimes(4); seen.mockClear();
   // فشل التثبيت لا يبلّغ
   plugin.installExtension.mockRejectedValueOnce(new Error('signature'));
   await expect(repos.install('https://repo', 'x.y.z')).rejects.toThrow('signature');
-  expect(seen).toHaveBeenCalledTimes(3);
+  expect(seen).not.toHaveBeenCalled();
 });
 
 it('what you do by hand is reported to the account list; what the sync applies is not reported back', async () => {

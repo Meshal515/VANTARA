@@ -804,6 +804,11 @@ export function surfaceAllows(work, { search = false } = {}) {
   const verdict = workVerdict(editions.map((e) => e.manga?.title).filter(Boolean));
   return verdict === 'clean' || verdict === 'ecchi';
 }
+/**
+ * المختلط يكمل فصول عمل له مصدر آمن، ولا يفتح عملًا وحده (قرار المالك، 22 نوفمبر). كانت صفحة المصدر تطبّقه وحدها، فأعمال من «توب 10» والبحث لا
+ * يملكها إلا مصدر مختلط تُفتح بفصوله (بلاغه، 2 يناير 2027). ما حُفظ من نسخه يبقى، ويعود حين يُعرف للعمل مصدر آمن.
+ */
+const backed = (editions) => (editions.some((e) => searchable(e.sourceId)) ? editions : editions.filter((e) => !enrichOnly(e.sourceId)));
 const foreignOnly = (work) => !(work?.editions ?? []).some((e) => buildsLibrary(e.sourceId));
 
 /**
@@ -1679,12 +1684,13 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
   let held = false;
   let settledOnce = false;
   let holdTimer = null;
+  const offered = () => (pinnedSource ? editions : backed(editions));
   const emit = (settled = false) => {
     if ((held && !settled) || (settledOnce && !settled)) return last;
     if (settled) settledOnce = true;
-    const withChapters = editions.filter((e) => e.chapters?.length);
-    const full = assemble(v35work, withChapters.length ? withChapters : editions, detail, [...failed.values()]);
-    if (settled && !editions.length) full._replies = replies; // لا نسخة له: كم مصدرًا ردّ وكم لم يرد (work-verify.js)
+    const own = offered(), withChapters = own.filter((e) => e.chapters?.length);
+    const full = assemble(own.length === editions.length ? v35work : { ...v35work, _work: { ...v35work._work, editions: own } }, withChapters.length ? withChapters : own, detail, [...failed.values()].filter((f) => own.length === editions.length || !enrichOnly(f.sourceId)));
+    if (settled && !own.length) full._replies = replies; // لا نسخة له: كم مصدرًا ردّ وكم لم يرد (work-verify.js)
     // ردّ كل من يمكن أن يردّ ولا نبذة: نص فارغ («لا توجد نبذة من المصدر») لا undefined يُبقي القصة هيكلًا للأبد
     if (settled && full.description === undefined) full.description = '';
     if (!settled && last && (full._chapters?.length ?? 0) === (last._chapters?.length ?? 0) && full.description === last.description
@@ -1694,7 +1700,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
     onUpdate(full, { settled });
     return full;
   };
-  if (editions.some((e) => e.chapters?.length)) emit();
+  if (offered().some((e) => e.chapters?.length)) emit();
   onStored(); // قُرئ ما على الجهاز: رُسم إن وُجد، وما بعده من الشبكة
 
   let readingDetail = false;
@@ -1800,11 +1806,11 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
   const oldSearchPolicy = fresh && requestedChapter == null && cached?.discoveryVersion !== DISCOVERY_VERSION;
   const legacyRecord = Boolean(cached) && (!('discoveryRetryAt' in cached) || oldSearchPolicy);
   // عمل لم تُوجد له نسخة بعد يُسأل عنه في كل فتحة: «لا فصول» ليست جوابًا يُحفظ 12 ساعة
-  const interval = !only && (!cached || legacyRecord || !editions.length || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS);
+  const interval = !only && (!cached || legacyRecord || !offered().length || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS);
   const pending = sourceIds.filter((sid) => !knownIds.includes(sid) && (only ? only.has(sid) : !askedBefore.has(sid) && (retryAt[sid] ?? 0) <= now));
   const due = discover && available() && (interval || pending.length > 0);
   const target=Number.isFinite(requestedChapter)&&requestedChapter>=0?requestedChapter:null;
-  const hasTarget=()=>target!==null&&editions.some(e=>(!arabicOnly||arabicSource(e.sourceId))&&(e.chapters??[]).some(c=>chapterNumberOf(c)===target));
+  const hasTarget=()=>target!==null&&offered().some(e=>(!arabicOnly||arabicSource(e.sourceId))&&(e.chapters??[]).some(c=>chapterNumberOf(c)===target));
   const discoverMore = async (options = {}) => {
     const chapterRequests = [];
     const onFound = (edition) => {
@@ -1827,7 +1833,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, onStored = () => 
   };
   // موعد الإعادة الدورية: الكل. وإلا: الجديد ومن لم يرد فقط، لا كل المصادر مع كل إضافة تُثبَّت
   let replies = null;
-  if (due && !editions.length) v35work = await withOfficialNames(v35work);
+  if (due && !offered().length) v35work = await withOfficialNames(v35work);
   const discovery = due ? discoverMore({ refresh: Boolean(only)||target!==null&&!hasTarget(), ...(interval ? {} : { only: new Set(pending) }) }) : Promise.resolve(null);
 
   await Promise.all([refresh(only ? editions.filter((e) => only.has(String(e.sourceId))) : editions), discovery]);

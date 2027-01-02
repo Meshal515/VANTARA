@@ -371,7 +371,13 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const repo = st.repos.find((r) => r.url === root);
     if (!repo && preview !== true) throw arabic('أضف المستودع أولًا');
     const list = repo ? await client.readTrusted(repo) : (await client.read(root)).list;
+    // تصنيف المثبّت كما يعلنه مستودعه الآن (نظير UserExtensionState.relabelled في الجوال): «مختلط» لا يلتصق بمصدر صار آمنًا
+    const now = new Map(list.map((ext) => [ext.pkg, ext]));
+    const fits = (x) => { const on = repo && x.repo === root ? now.get(x.pkg) : null; return on && (Boolean(x.mixed) !== Boolean(on.mixed) || Boolean(x.nsfw) !== Boolean(on.nsfw)) ? { ...x, mixed: Boolean(on.mixed), nsfw: Boolean(on.nsfw) } : x; };
+    const relabelled = st.extensions.some((x) => fits(x) !== x);
+    if (relabelled) { const fresh = await load(); await save({ ...fresh, extensions: fresh.extensions.map(fits) }); }
     return {
+      relabelled,
       extensions: list.filter((ext) => !isBlockedExt(ext)).map((ext) => {
         const mine = st.extensions.find((x) => x.pkg === ext.pkg);
         const mixed = isMixedExt(ext);
@@ -433,10 +439,9 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
       throw error;
     }
     loadedIn.set(ext.pkg, (await runtime.start()).base);
-    const mixed = isMixedExt(ext);
     const record = {
       pkg: ext.pkg, repo: repo.url, name: ext.name, version: ext.version, versionCode: ext.versionCode, lib: ext.lib, lang: ext.lang,
-      nsfw: ext.nsfw, mixed, iconUrl: ext.iconUrl ?? null, sha256: sha,
+      nsfw: ext.nsfw, mixed: Boolean(ext.mixed), iconUrl: ext.iconUrl ?? null, sha256: sha,
       sources: visible.map(({ id, name, lang, baseUrl = '' }) => ({
         id, name, lang, baseUrl, supportsLatest: runtimeMeta.get(String(id))?.supportsLatest ?? true,
       })),

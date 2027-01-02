@@ -2,6 +2,7 @@ import { glyph, glyphNode } from './icons.js';
 import { publicUrl } from "../addons/manifest.js";
 import { isSourceChallenge, onSourceVerified, verificationCovers } from "../lib/source-verification.js";
 import { pulseView } from "../addons/source-pulse.js";
+import { adultManga } from "../lib/adult-filter.js";
 import { isNudeWork } from "../lib/nudity-gate.js";
 import { nativeCover } from "./covers.js";
 import { imageLoadingNode, imageFallbackNode } from "./image-loading.js";
@@ -433,7 +434,8 @@ export function renderSourceMode({
       if (run !== generation || activeController.signal.aborted) return;
       const sent = out.mangas ?? out.items ?? (Array.isArray(out) ? out : []);
       // صفحة المصدر أو الكتالوج نفسه: ما في سجل العري لا يظهر فيها أيضًا
-      const items = kind === "manga" ? sent : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      // والمانجا: ما يصنّفه الموقع نفسه إباحيًا لا يظهر من أي مصدر (22 نوفمبر)، وبقية المصدر الآمن كما هي (المالك، 2 يناير 2027: «عادي آمن»)
+      const items = kind === "manga" ? sent.filter((w) => !adultManga(w)) : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
       if (trackRequests && didFetch && addon.key) pulse?.record?.(addon.key, sent.length ? "ok" : "empty", {
         ms: performance.now() - started, items: sent.length, version: addon.version ?? null,
       });

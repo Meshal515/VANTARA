@@ -14,10 +14,10 @@ const APK_OTHER_KEY = fs.readFileSync(path.join(__dirname, 'test-fixtures/signed
 const PKG = 'eu.kanade.tachiyomi.extension.ar.teamx';
 const SRC = '7154000000000000001';
 
-function repoFiles({ version = '1.4.12', code = 12, apk = 'teamx.apk', sources = [{ id: SRC, name: 'Team X', lang: 'ar' }] } = {}) {
+function repoFiles({ nsfw = 0, version = '1.4.12', code = 12, apk = 'teamx.apk', sources = [{ id: SRC, name: 'Team X', lang: 'ar' }] } = {}) {
   return new Map([
     [`${ROOT}/repo.json`, Buffer.from(JSON.stringify({ meta: { name: 'مستودع تجربة', signingKeyFingerprint: RSA_CERT } }))],
-    [`${ROOT}/index.min.json`, Buffer.from(JSON.stringify([{ name: 'Tachiyomi: Team X', pkg: PKG, apk, lang: 'ar', code, version, nsfw: 0, sources }]))],
+    [`${ROOT}/index.min.json`, Buffer.from(JSON.stringify([{ name: 'Tachiyomi: Team X', pkg: PKG, apk, lang: 'ar', code, version, nsfw, sources }]))],
   ]);
 }
 
@@ -172,6 +172,19 @@ test('a work from another device (library) is found by its source url in the eng
   const out = await engine.call('chapters', { sourceId: `${PKG}#${SRC}`, manga: { url: '/series/library', title: 'من الجوال' } });
   assert.equal(fake.engine.chaptersFor, 88);
   assert.deepEqual(out.chapters.map((c) => c.name), ['الفصل 9']);
+});
+
+// «يوم أخش مانجا كلود يقول إنه ميكسد» (المالك، 2 يناير 2027): تصنيف قديم كان يبقى ولو أعلن المستودع المصدر آمنًا
+test('a source is labelled as its repository says now, without reinstalling it', async () => {
+  const t = setup(), label = async () => (await t.engine.call('sources')).sources.find((s) => s.pkg === PKG).warning;
+  t.setRepo({ nsfw: 1 });
+  await t.engine.call('addRepo', { url: ROOT });
+  await t.engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  assert.equal(await label(), 'MIXED');
+  t.setRepo({ nsfw: 0 });
+  assert.equal((await t.engine.call('repoIndex', { url: ROOT })).relabelled, true);
+  assert.equal(await label(), 'SAFE');
+  assert.equal((await t.engine.call('repoIndex', { url: ROOT })).relabelled, false);
 });
 
 test('update keeps the previous version on disk; rollback restores it and holds the newer one', async () => {
