@@ -5,6 +5,11 @@ import * as engine from '../../lib/anime-engine.js';
 import { usageLedgerOf } from '../usage-ledger.js';
 import { animePositionKey } from '../../lib/watch-position.js';
 
+/** صورة الفريم من المشغّل (`data:image/jpeg;base64,…`) ← بايتاتها. null: المشغّل لم يلتقطها. */
+function stillOf(it) {
+  const found = /^data:(image\/(?:jpeg|webp|png));base64,([A-Za-z0-9+/=]+)$/.exec(it.still ?? '');
+  return found ? { bytes: Uint8Array.from(atob(found[2]), (c) => c.charCodeAt(0)), type: found[1], width: Number(it.stillWidth) || 16, height: Number(it.stillHeight) || 9 } : null;
+}
 /** «اللحظة» من المشغّل ← ترشيح بالعقد نفسه الذي تكتبه ورقة «رشّح»: لكل شخص رسالته، أو رسالة واحدة في المجموعة. */
 export function deliverMoment(it, recommend) {
   const cinema = it.section === 'cinema';
@@ -12,9 +17,9 @@ export function deliverMoment(it, recommend) {
   const season = cinema ? Number(String(it.animeId).split(':')[1]) || null : null;
   const place = { episode: number, season, movie: Boolean(it.movie) };
   const label = it.kind === 'whole' ? (it.movie ? null : placeUnit(place)) : placeLabel(place, it.startMs, it.kind === 'frame' ? it.startMs : it.endMs);
-  const work = { ref: `${cinema ? 'cinema' : 'anime'}:${it.animeId}`, title: it.title || (cinema ? 'عمل' : 'أنمي'), cover: it.poster ?? null, at: label ? { label, number } : null };
+  const work = { ref: `${cinema ? 'cinema' : 'anime'}:${it.animeId}`, title: it.title || (cinema ? 'عمل' : 'أنمي'), cover: it.poster ?? null, at: label ? { label, number, ...(it.kind === 'whole' ? {} : { start: it.startMs, end: it.kind === 'frame' ? it.startMs : it.endMs }) } : null };
   const ids = (it.toIds ?? []).filter(Boolean);
-  recommend(ids.length ? { userIds: ids } : { conv: it.conv ?? 'server' }, { work, body: it.note ?? '', stars: Number(it.stars) || 0 });
+  return recommend(ids.length ? { userIds: ids } : { conv: it.conv ?? 'server' }, { work, body: it.note ?? '', stars: Number(it.stars) || 0, still: it.kind === 'whole' ? null : stillOf(it) });
 }
 
 export function createAnimePlayback(ctx) {
@@ -90,7 +95,7 @@ export function createAnimePlayback(ctx) {
       writeJson(key, unique);
       if (currentUser() !== userId) return;
       for (const it of unique) {
-        if (it.kind && deps.recommend) { deliverMoment(it, deps.recommend); continue; }
+        if (it.kind && deps.recommend) { await deliverMoment(it, deps.recommend); continue; }
         const ep = Number(it.episode) || 1;
         const label = it.type === 'moment' ? engine.momentLabel(ep, it.startMs, it.endMs) : `الحلقة ${ep}`;
         deps.sync.enqueue('recommendation.send', {

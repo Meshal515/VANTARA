@@ -71,6 +71,15 @@ export const RELEASE = Object.freeze({
 
   releases: Object.freeze([
     {
+      version: '0.4.3', date: '2027-01-02',
+      items: [
+        { kind: 'fix', platforms: ['shared'], icon: 'message', title: 'المحادثات الخاصة في كل حساب', text: 'حساب نقصت من خادمه أعمال قديمة كانت محادثاته الخاصة لا تعمل. وما ترسله لشخص يبقى في محادثتكما، لا في المجلس' },
+        { kind: 'improve', platforms: ['shared'], icon: 'image', title: 'الفريم كما رأيته', text: 'يصل صديقك بالصورة نفسها التي كانت أمامك، فورًا وبلا تجهيز' },
+        { kind: 'new', platforms: ['shared'], icon: 'eye', title: 'من قرأها ومتى', text: 'وجهه تحت رسالتك حين يقرؤها، وضغطته تقول الوقت. وفي المجموعات ثلاثة وجوه ثم عدد الباقين' },
+        { kind: 'improve', platforms: ['shared'], icon: 'bell', title: 'لكل إشعار كلمته', text: 'فريم أو مقطع أو رسالة أو ترشيح، ويفتح محادثته نفسها' },
+      ],
+    },
+    {
       version: '0.4.2', date: '2027-01-02',
       items: [
         { kind: 'improve', platforms: ['apk'], icon: 'translate', title: 'تبييض أدق', text: 'يذهب حبر الكلام وحده، ويبقى ورق اللافتات والتنقيط والرسم تحته. وما ترجمته من قبل يُبيَّض من جديد حين تفتحه، بلا صرف' },

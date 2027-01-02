@@ -295,13 +295,19 @@ object NativeSourcePolicy {
         RegexOption.IGNORE_CASE,
     )
 
-    /** مجمّعات غير مفلترة تُصنَّف MIXED (للإثراء فقط كما في Stable: لا رئيسية ولا آخر تحديثات ولا تصفح مباشر). */
-    private val MIXED_AGGREGATOR_PATTERN = Regex(
-        """(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])""",
+    /** متخصص في BL أو GL يُحذف أيًا كان تصنيفه المعلن. النمط نفسه في adult-filter.js (LOVE_SOURCE) بشرحه. */
+    private val LOVE_PATTERN = Regex(
+        """yaoi|yuri|fujoshi|danmei|baihe|(?:boys?|girls?)[\s._-]?love|shou?nen[\s._-]?ai|shou?jo[\s._-]?ai|lgbt|(?:^|[^a-z0-9@./])[bg]l(?:$|[^a-z0-9])|[a-z0-9]{3}[bg]l\.(?:com|net|org|xyz|fun|me|io|site|online|co)(?:$|[^a-z0-9])|dynasty[\s._-]?scans|lily[\s._-]?manga|platinum[\s._-]?lily|rose[\s._-]?squad|slash[\s._-]?lib|ariverse|lavibitwindroom|بويز لاف|جيرلز لاف|ياوي|يوري""",
         RegexOption.IGNORE_CASE,
     )
 
-    fun isBlockedText(value: String?): Boolean = !value.isNullOrBlank() && BLOCKED_PATTERN.containsMatchIn(value)
+    /** مجمّعات غير مفلترة تُصنَّف MIXED (للإثراء فقط كما في Stable: لا رئيسية ولا آخر تحديثات ولا تصفح مباشر). */
+    private val MIXED_AGGREGATOR_PATTERN = Regex(
+        """(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isBlockedText(value: String?): Boolean = !value.isNullOrBlank() && (BLOCKED_PATTERN.containsMatchIn(value) || LOVE_PATTERN.containsMatchIn(value))
 
     fun isMixedText(value: String?): Boolean = !value.isNullOrBlank() && MIXED_AGGREGATOR_PATTERN.containsMatchIn(value)
 

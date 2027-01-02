@@ -86,6 +86,14 @@ class MomentStudioDeviceTest {
         assertEquals(4, item.getInt("stars")); assertEquals("شف هذا المشهد", item.getString("note"))
         assertEquals("u2", item.getJSONArray("toIds").getString(0)); assertTrue(item.isNull("conv"))
         assertTrue("مدى المقطع", item.getLong("endMs") - item.getLong("startMs") in 2_000L..20_000L)
+        // الصورة التي رآها المرسل سافرت مع اللحظة: تُفك، وبنسبة الفيديو، وفيها تفاصيل (لا سواد واحد)
+        val still = item.optString("still"); assertTrue("مع اللحظة صورتها", still.startsWith("data:image/webp;base64,"))
+        val bytes = android.util.Base64.decode(still.substringAfter(','), android.util.Base64.DEFAULT)
+        val picture = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertEquals(item.getInt("stillWidth"), picture.width); assertEquals(item.getInt("stillHeight"), picture.height)
+        assertTrue("حجمها ${bytes.size}", picture.width in 320..1280 && bytes.size < 700_000)
+        val tones = (0 until 400).map { picture.getPixel((it % 20) * (picture.width - 1) / 19, (it / 20) * (picture.height - 1) / 19) }.toSet()
+        assertTrue("إطار حقيقي لا لون واحد: ${tones.size}", tones.size > 8)
         instrumentation.runOnMainSync { activity.finish() }
         Thread.sleep(800)
 

@@ -13,7 +13,7 @@ import { clockTime, dayLabel, el, onLongPress } from '../social-kit.js';
 import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRecording, toggleVoice } from '../voice.js';
 import { countLabel } from '../plural.js';
 import { ACTION_ICON, button, li, toPeople } from './bits.js';
-import { sectionOf, summary } from './store.js';
+import { SERVER_ROOM, sectionOf, summary } from './store.js';
 import { momentOf } from '../../lib/moment.js';
 import { prepareChatImage } from '../media-encode.js';
 import { followMoments, momentCard } from '../moment/card.js';
@@ -51,6 +51,9 @@ export function foldRooms(rows, isOver) {
 /** رسائل جهاز لم يُفتح بعد: سطر واحد بعددها. */
 const lockedText = (m) => (m.count === 1 ? 'رسالة واحدة لم تُفتح على هذا الجهاز' : `${countLabel(m.count, 'message')} لم تُفتح على هذا الجهاز`);
 export const systemText = (m, me, nameOf) => (m.event === 'locked' ? { locked: lockedText(m) } : m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
+
+/** وجوه من قرأ تحت الرسالة: ثلاثة ثم «+2» (المالك، 2 يناير 2027). */
+const FACES = 3;
 
 /** آخر رسالة قرأها كل شخص: معرّف الرسالة ← أصحابها. صاحب الرسالة قارئها. */
 export function readMarks(messages, readersOf, me) {
@@ -245,7 +248,8 @@ export function createThread(o) {
     const shot = el('span', 'mt-frame-shot');
     void firstPage(shot, r, m);
     // المحادثة تبقى حية تحت العارض: ما يعمل فيها (مقطع، لوحة مفاتيح) يسكن
-    box.onclick = () => { ctx.markSeen('frame', r.id); ctx.moments?.rest(); field?.blur(); ctx.openFrame(r.id); };
+    const ours = m.conv === SERVER_ROOM || m.viaRoom;
+    box.onclick = () => { if (ours) ctx.markSeen('frame', r.id); ctx.moments?.rest(); field?.blur(); ctx.openFrame(r.id, ours ? null : r); };
     if (m.pages?.length > 1) shot.append(el('span', 'mt-badge', `${m.pages.length} صفحات`));
     const cap = el('span', 'mt-work-copy');
     cap.append(el('bdi', 'mt-work-title', m.work.title));
@@ -288,7 +292,8 @@ export function createThread(o) {
     else if (m.type === 'voice') out.push(voice(m));
     else if (m.type === 'image') { out.push(photo(m)); if (m.body) out.push(text(m.body)); }
     else if (m.type === 'work') {
-      if (!m.forwarded) out.push(kicker(m));
+      // فريم أو مقطع يقول نوعه على بطاقته؛ و«رشّح» للعمل وحده
+      if (!m.forwarded && !(ctx.moments && momentOf(m))) out.push(kicker(m));
       out.push(workNode(m));
       const done = outcome(m);
       if (done) out.push(done);
@@ -310,7 +315,7 @@ export function createThread(o) {
   /** لحظة تعمل في مكانها، أو بطاقة العمل المعتادة ومعها نجوم من رشّحه. */
   function workNode(m) {
     const moment = ctx.moments ? momentOf(m) : null;
-    if (moment) return momentCard(moment, { moments: ctx.moments, bits, stars: m.stars ?? 0, mine: m.from === me(), label: m.work.at.label, openWork: () => ctx.openAt(m.work, bits.asWork(m.work)), preview: () => ctx.preview(bits.asWork(m.work), { chapter: { label: m.work.at.label, number: m.work.at.number ?? null } }), addSource: ctx.addSource });
+    if (moment) return momentCard(moment, { moments: ctx.moments, picture: () => (m.media ? fileOf(m) : null), bits, stars: m.stars ?? 0, mine: m.from === me(), label: m.work.at.label, openWork: () => ctx.openAt(m.work, bits.asWork(m.work)), preview: () => ctx.preview(bits.asWork(m.work), { chapter: { label: m.work.at.label, number: m.work.at.number ?? null } }), addSource: ctx.addSource });
     const card = bits.workCard(m.work);
     if (m.stars) card.append(starRow(m.stars, 17));
     return card;
@@ -481,6 +486,8 @@ export function createThread(o) {
     if (!m.deleted) add('reply', 'رد', () => setReply(m.id));
     if (store.can.forward && !m.deleted) add('share', 'تحويل', () => o.onForward(m));
     if (m.type === 'text' && !m.deleted) add('copy', 'نسخ', () => navigator.clipboard?.writeText(m.body).then(() => ctx.toast('نُسخت'), () => ctx.toast('تعذّر النسخ')));
+    // رد بعدها فاختفى وجهه من تحتها: وقت قراءته يبقى هنا
+    if (m.from === me() && !m.pending && !m.deleted && store.readers(id, m).length) add('eye', 'من قرأها', () => openReaders(m));
     add('eyeOff', 'حذف عندي', () => store.remove(id, m, 'me'));
     if (store.canDelete(m) && !m.deleted) add('trash', 'حذف للجميع', () => store.remove(id, m, 'everyone'), true);
     menu.append(items);
@@ -694,10 +701,10 @@ export function createThread(o) {
       old?.remove();
       if (!users.length || n.classList.contains('mt-system')) continue;
       const m = byId(key);
-      const box = button('mt-seen', '', `وصلها ${users.map(kit.nameOf).join('، ')}`, () => openReaders(m));
+      const box = button('mt-seen', '', `قرأها ${users.map(kit.nameOf).join('، ')}`, () => openReaders(m));
       box.dataset.who = users.join();
-      for (const u of users.slice(0, 6)) box.append(bits.face(u, 18));
-      if (users.length > 6) box.append(el('span', null, `+${users.length - 6}`));
+      for (const u of users.slice(0, FACES)) box.append(bits.face(u, 20));
+      if (users.length > FACES) box.append(el('span', 'mt-seen-more', `+${users.length - FACES}`));
       n.querySelector('.mt-tail').append(box);
     }
   }
@@ -708,7 +715,7 @@ export function createThread(o) {
       for (const r of store.readers(id, m)) {
         const row = el('div', 'ms-person');
         const copy = el('span', 'ms-person-copy');
-        const when = r.seenAt ? new Intl.DateTimeFormat('ar-SA', { calendar: 'gregory', numberingSystem: 'latn', dateStyle: 'medium', timeStyle: 'short' }).format(r.seenAt) : r.seen ? 'قرأها' : 'لم يقرأها بعد';
+        const when = r.seenAt ? `${dayLabel(r.seenAt)} ${clockTime(r.seenAt)}` : r.seen ? 'قرأها' : 'لم تُقرأ بعد';
         copy.append(el('bdi', 'ms-person-name', kit.nameOf(r.id)), el('span', 'ms-person-line', when));
         row.append(bits.face(r.id, 44), copy);
         body.append(row);
@@ -724,7 +731,7 @@ export function createThread(o) {
     if (!newest || newest.at <= lastRead) return;
     lastRead = newest.at;
     store.markRead(id, newest.at);
-    for (const m of all) if (m.raw && m.from !== me() && (m.type === 'work' || m.type === 'frame')) ctx.markSeen(m.raw.type, m.raw.row.id);
+    for (const m of all) if (m.raw && (m.viaRoom || m.conv === SERVER_ROOM) && m.from !== me() && (m.type === 'work' || m.type === 'frame')) ctx.markSeen(m.raw.type, m.raw.row.id);
   }
 
   // ───────────────────────── الكتابة ─────────────────────────

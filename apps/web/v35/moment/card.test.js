@@ -27,4 +27,12 @@ describe('كلام البطاقة', () => {
     expect(stateCopy(frame, { phase: 'failed' }).text).toBe('لم يعمل الفريم');
     expect(stateCopy(clip, { phase: 'idle' })).toEqual({});
   });
+  it('فريم وصل بصورته: لا «يتجهز» ولا خطأ عن تسخين لم يطلبه، وضغطته تقول ما حدث', () => {
+    const says = (s) => stateCopy(frame, s, { pictured: true });
+    for (const s of [{ phase: 'finding' }, { phase: 'loading' }, { phase: 'ready' }]) expect(says(s).place ?? null).toBe(null);
+    for (const phase of ['missing', 'failed', 'nosource']) expect(says({ phase, auto: true })).toEqual({});
+    expect(says({ phase: 'finding', waiting: true }).place).toBe('يُفتح من هنا');
+    expect(says({ phase: 'missing', auto: false }).acts[0][1]).toBe('ابحث من جديد');
+    expect(stateCopy(frame, { phase: 'finding' }).place).toBe('يتجهز لك'); // بلا صورة: كما كان
+  });
 });

@@ -182,3 +182,24 @@ describe('حالات', () => {
     hub.hide();
   });
 });
+
+describe('من شافها (المالك، 2 يناير 2027)', () => {
+  const people = ['a', 'b', 'c', 'd', 'e'];
+  const members = { accounts: [{ user_id: 'me' }, ...people.map((user_id) => ({ user_id }))], profiles: people.map((user_id, i) => ({ user_id, display_name: ['نواف', 'ريم', 'سعد', 'هند', 'فهد'][i] })) };
+  it('وجهه تحت الرسالة إذا قرأها فقط، وفي المجموعة ثلاثة وجوه ثم «+2»، والضغطة تقول متى قرأها كل واحد', async () => {
+    const at = Date.now() - 60_000, seenAt = new Date().setHours(15, 41, 0, 0);
+    const tables = { ...members, majlis_messages: [text('m1', 'ألو', at, 'me')], majlis_message_receipts: [], majlis_reads: [] };
+    const { hub, data, $, $$, sheets } = await mount({ tables });
+    hub.show(); hub.open(); await vi.advanceTimersByTimeAsync(50);
+    expect($('.mt-item')).toBeTruthy();
+    expect($('.mt-seen')).toBe(null);
+    data.majlis_message_receipts = people.map((user_id) => ({ message_id: 'm1', user_id, seen_at: seenAt }));
+    hub.onChange(['majlis_message_receipts']); await vi.advanceTimersByTimeAsync(50);
+    expect($$('.mt-seen .ms-face')).toHaveLength(3);
+    expect($('.mt-seen').textContent).toBe('+2');
+    $('.mt-seen').onclick?.({ stopPropagation() {} });
+    const lines = [...sheets.at(-1).querySelectorAll('.ms-person-line')].map((n) => n.textContent);
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toMatch(/^اليوم .*3:41/);
+  });
+});

@@ -145,6 +145,17 @@ class RepoIndexTest {
         assertTrue(NativeSourcePolicy.isBlockedExtension("eu.kanade.tachiyomi.extension.ar.adult", "Adult", adultOnly = list[2].adultOnly))
     }
 
+    @Test fun loveSourcesAreRefusedAndSafeEnglishOnesAreNot() {
+        val p = "eu.kanade.tachiyomi.extension"
+        fun blocked(pkg: String, name: String, url: String) = NativeSourcePolicy.isBlockedExtension("$p.$pkg", name, baseUrls = listOf(url))
+        for ((pkg, name, url) in listOf(Triple("en.yaoiscan", "YaoiScan", "https://yaoiscan.com"), Triple("id.blkomik", "DokiBL", "https://dokibl.com/id"), Triple("ar.peachbl", "Peach BL", "https://peach-bl.com"), Triple("en.dynasty", "Dynasty Scans", "https://dynasty-scans.com"), Triple("vi.lavibitwindroom", "LavibitWindroom", "https://lavibitwindroomgl.fun")))
+            assertTrue(name, blocked(pkg, name, url))
+        for ((pkg, name, url) in listOf(Triple("en.asurascans", "Asura Scans", "https://asurascans.com"), Triple("en.manhuaplus", "Manhua Plus", "https://manhuaplus.com"), Triple("en.bluelock", "Read Blue Lock Manga Online", "https://bluelock.online"), Triple("all.mangadex@gl", "MangaDex", "https://mangadex.org"))) {
+            assertTrue(name, !blocked(pkg, name, url))
+            if ("dex" !in pkg) assertTrue(name, !NativeSourcePolicy.isMixedExtension("$p.$pkg", name, baseUrls = listOf(url)))
+        }
+    }
+
     @Test fun repoJsonPointsToTheV2Index() {
         assertEquals(
             "https://github.com/keiyoushi/extensions/raw/repo/index.pb",

@@ -40,8 +40,10 @@ export function momentOf(m) {
   const ref = String(m?.work?.ref ?? '');
   const label = m?.work?.at?.label;
   if (m?.type !== 'work' || !/^(anime|cinema):/.test(ref)) return null;
-  const range = momentRange(label);
-  const start = range?.startMs ?? momentStart(label);
+  // العنوان يقرؤه الناس بالثواني؛ وما يُفتح منه بوقته الدقيق حين تحمله الرسالة
+  const exact = Number.isFinite(m.work.at?.start) ? { startMs: m.work.at.start, endMs: Math.max(m.work.at.start, Number(m.work.at.end) || 0) } : null;
+  const range = momentRange(label) ? exact ?? momentRange(label) : null;
+  const start = exact?.startMs ?? range?.startMs ?? momentStart(label);
   if (start == null) return null;
   const [section, id, season] = ref.split(':');
   return {

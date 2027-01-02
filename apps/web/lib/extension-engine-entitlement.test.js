@@ -396,3 +396,13 @@ describeD('لا ترحيل قبل معرفة الاستعمال', () => {
     expectD(calls).toEqual([]);
   });
 });
+
+it('مصدر BL أو GL مثبّت من قبل يُزال من الجهاز نفسه، والحزمة التي فيها مصدر سليم تبقى (قرار المالك، 2 يناير 2027)', async () => {
+  await load(NEW);
+  const P = 'eu.kanade.tachiyomi.extension', s = (pkg, n, label, host) => ({ id: `${P}.${pkg}#${n}`, pkg: `${P}.${pkg}`, label, baseUrl: `https://${host}`, lang: 'en', user: true, warning: 'SAFE' });
+  const list = [s('en.yaoiscan', 1, 'YaoiScan', 'yaoiscan.com'), s('id.blkomik', 1, 'DokiBL', 'dokibl.com/id'), s('en.asurascans', 1, 'Asura Scans', 'asurascans.com'), s('es.shadow', 1, 'Shadow Manga', 'shademanga.com'), s('es.shadow', 2, 'Shadow Manga (+18)', 'shademanga.com')];
+  plugin.sources.mockResolvedValue({ sources: list });
+  expect((await engine.sources()).map((x) => x.label)).toEqual(['Asura Scans', 'Shadow Manga']);
+  await engine.sources();
+  expect(plugin.uninstallExtension.mock.calls.map(([x]) => x.pkg.split('.extension.')[1])).toEqual(['en.yaoiscan', 'id.blkomik']);
+});

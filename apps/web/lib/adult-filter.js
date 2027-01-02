@@ -36,6 +36,12 @@ export const adultTitle = (title) => ADULT_TITLE.test(String(title ?? ''));
  * الأعمال (موسوم NSFW في مستودعه مثل MangaDex) يبقى، وأعماله تُفلتر بـ[adultManga]. الحكم من اسم المصدر وحزمته ونطاقه.
  */
 const ADULT_SOURCE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|manhwaclan|mangadistrict|omega[\s._-]?scans?|vyvymanga|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18|myreadingmanga|luscious|tsumino|pururin)/iu;
+/**
+ * مصدر متخصص في BL أو GL يُحذف أيًا كان تصنيفه المعلن (قرار المالك، 2 يناير 2027). الكلمة كثيرًا ما تأتي مدموجة (YaoiScan، dokibl.com)، وبعضها
+ * لا يفضحه اسمه فيُسمّى. `gl` رمز الجاليكية أيضًا: بعد `@` أو نقطة أو شرطة مائلة لغةٌ لا تصنيف (`…mangadex@gl`). والنمط نفسه في الجوال
+ * (NativeSourcePolicy.LOVE_PATTERN)، ويحرس تطابقهما source-policy.test.js.
+ */
+const LOVE_SOURCE = /yaoi|yuri|fujoshi|danmei|baihe|(?:boys?|girls?)[\s._-]?love|shou?nen[\s._-]?ai|shou?jo[\s._-]?ai|lgbt|(?:^|[^a-z0-9@./])[bg]l(?:$|[^a-z0-9])|[a-z0-9]{3}[bg]l\.(?:com|net|org|xyz|fun|me|io|site|online|co)(?:$|[^a-z0-9])|dynasty[\s._-]?scans|lily[\s._-]?manga|platinum[\s._-]?lily|rose[\s._-]?squad|slash[\s._-]?lib|ariverse|lavibitwindroom|بويز لاف|جيرلز لاف|ياوي|يوري/iu;
 const hostOfUrl = (v) => {
   if (typeof v !== 'string' || !v.trim()) return null;
   try { return new URL(/^https?:/i.test(v) ? v : `https://${v}`).hostname.toLowerCase(); } catch { return v; }
@@ -58,7 +64,7 @@ export const adultSource = (source) => {
     source.url,
     hostOfUrl(source.domain ?? source.baseUrl ?? source.homepage ?? source.url),
   ];
-  return fields.some((v) => typeof v === 'string' && ADULT_SOURCE.test(v));
+  return fields.some((v) => typeof v === 'string' && (ADULT_SOURCE.test(v) || LOVE_SOURCE.test(v)));
 };
 
 /**

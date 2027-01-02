@@ -176,7 +176,24 @@ export async function sources() {
 		recoveredSaid = true;
 		try { globalThis.dispatchEvent?.(new CustomEvent('vantara:extensions-recovered')); } catch { /* بيئة بلا أحداث */ }
 	}
+	dropBlocked(list);
 	return (list ?? []).filter((source) => source.enabled !== false && visible(source) && !isBlockedSource(source));
+}
+
+const dropped = new Set();
+/**
+ * مصدر إباحي أو متخصص في BL أو GL مثبّت من قبل (القاعدة تتسع، أو تجاوزها تثبيت قديم) يُزال من الجهاز نفسه لا من العرض وحده (قرار المالك، 2
+ * يناير 2027: «يُحذف المصدر على طول»). الحزمة التي فيها مصدر سليم تبقى، ويُخفى مصدرها الوسخ وحده. المكتبة والتقدم لا يُمسان.
+ */
+function dropBlocked(list) {
+	const plugin = bridge(), byPkg = new Map();
+	if (typeof plugin?.uninstallExtension !== 'function') return;
+	for (const s of list ?? []) if (s?.user) { const pkg = packageOf(s.id); byPkg.set(pkg, [...(byPkg.get(pkg) ?? []), s]); }
+	for (const [pkg, mine] of byPkg) {
+		if (dropped.has(pkg) || !mine.every(isBlockedSource)) continue;
+		dropped.add(pkg);
+		void Promise.resolve(plugin.uninstallExtension({ pkg })).then(() => { installedPackages.delete(pkg); localChange({ type: 'ext', on: false, pkg }); sourcesChanged(); }, () => {}); // ما تعذّر يبقى مخفيًا، ويُعاد في التشغيل التالي
+	}
 }
 
 /**

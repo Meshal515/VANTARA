@@ -59,7 +59,7 @@ export function createMoments(o) {
     clearTimeout(c.timer);
     if (c.loaded) void o.engine.moment('Stop', { id: c.m.id });
     c.stop?.();
-    put(c.m.id, { phase, why: null, buffered: 0, waiting: false, ...extra });
+    put(c.m.id, { phase, why: null, buffered: 0, waiting: false, auto: c.auto, ...extra });
     soon();
   }
   const expire = (c, ms, phase) => { clearTimeout(c.timer); c.timer = setTimeout(() => { if (cur === c) drop(phase); }, ms); };

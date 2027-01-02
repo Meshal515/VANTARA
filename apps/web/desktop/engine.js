@@ -22,7 +22,7 @@ function playbackScore(candidate, session) {
 /** AnimeEngine desktop: البيانات تأتي من adapter، واختيار التشغيل صريح. */
 export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRuntime } = {}) {
   const sessions = new Map(), listeners = new Map(), searches = new Map();
-  const outbox = [];
+  const outbox = [], capturing = new Set();
   const emit = (name, event) => { for (const fn of listeners.get(name) ?? []) { try { fn(event); } catch { /* المستمع لا يوقف تنظيف الجلسة */ } } };
   const snapshot = s => ({ copies: [...s.copies.values()], routes: [...s.routes.values()].map(r => ({ ...r, candidates: [...r.candidates] })), done: s.done, retryAt: 0 });
   const current = s => !s.closed && sessions.get(s.id) === s;
@@ -89,6 +89,18 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
    */
   const clipOf = s => { const a = s.playArgs; return a && Number(a.clipStart) >= 0 && Number(a.clipEnd) > Number(a.clipStart) ? { start: Number(a.clipStart), end: Number(a.clipEnd) } : null; };
   const tellMoment = (s, state, extra = {}) => emit('moment', { id: s.moment.id, state, position: s.moment.position, ...extra });
+  /** إطار المشغّل الآن بعرض 1280 على الأكثر (نحو 100 كيلوبايت): `{ still, stillWidth, stillHeight }`، أو null. */
+  async function framePicture(s) {
+    const out = await bridge.momentStill({ session: s.id });
+    if (!out?.available || !out.src) return null;
+    const img = await createImageBitmap(await (await fetch(out.src)).blob());
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height)), canvas = new OffscreenCanvas(Math.round(img.width * k), Math.round(img.height * k));
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality: 0.82 })).arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+    return { still: `data:image/webp;base64,${btoa(text)}`, stillWidth: canvas.width, stillHeight: canvas.height };
+  }
   async function momentStill(s) {
     const id = s.moment?.id;
     const out = await Promise.resolve(bridge.momentStill?.({ session: s.id })).catch(() => null);
@@ -653,9 +665,13 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const start=Math.max(0,Math.round(Number(startMs)||0)),end=Math.max(start,Math.round(Number(endMs)||0));
       if(kind==='clip'&&end-start<1000)throw new Error('المقطع قصير جدًا');
       const movie=a.section==='cinema'&&!(Number(a.total)>1);
-      outbox.push({id:`win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,type:kind==='whole'?'episode':'moment',kind,section:a.section==='cinema'?'cinema':'anime',animeId:String(a.animeId),title:a.title??'',poster:a.poster??null,
-        episode:Number(s.context?.episode??s.episode??a.episode)||1,movie,startMs:start,endMs:end,stars:Math.max(0,Math.min(5,Math.round(Number(stars)||0))),note:String(note??'').trim().slice(0,490),toIds:people,conv:group,userId:String(owner)});
-      emit('outbox',{});
+      const item={id:`win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,type:kind==='whole'?'episode':'moment',kind,section:a.section==='cinema'?'cinema':'anime',animeId:String(a.animeId),title:a.title??'',poster:a.poster??null,
+        episode:Number(s.context?.episode??s.episode??a.episode)||1,movie,startMs:start,endMs:end,stars:Math.max(0,Math.min(5,Math.round(Number(stars)||0))),note:String(note??'').trim().slice(0,490),toIds:people,conv:group,userId:String(owner)};
+      const ready=()=>{outbox.push(item);emit('outbox',{});};
+      if(kind==='whole'||!bridge.momentStill){ready();return true;}
+      // الإطار الظاهر لحظة الإرسال يسافر مع الرسالة: صديقك يرى ما رأيته أنت. تعذّر التقاطه لا يمنع الإرسال
+      const shot=Promise.race([framePicture(s),new Promise(done=>{setTimeout(done,2_500,null);})]).catch(()=>null).then(still=>{Object.assign(item,still);ready();}).finally(()=>capturing.delete(shot));
+      capturing.add(shot);
       return true;
     },
     queueRecommendation({session,toId=null}) {
@@ -667,7 +683,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       emit('outbox',{});
       return true;
     },
-    async outbox({userId}={}) { const mine=outbox.filter(i=>!userId||i.userId===userId); for(const i of mine)outbox.splice(outbox.indexOf(i),1); return { items: mine }; },
+    async outbox({userId}={}) { await Promise.allSettled([...capturing]); const mine=outbox.filter(i=>!userId||i.userId===userId); for(const i of mine)outbox.splice(outbox.indexOf(i),1); return { items: mine }; },
     async unblock() {}, async crawl() {}, async stopCrawl() {},
     async verify() { return { ok: false, error: 'التحقق اليدوي لمصادر Android غير متاح على ويندوز' }; },
     async diagnose() { return { steps: [{ label: 'المصدر', state: 'warn', detail: 'افحص الإضافة من مدير الإضافات' }] }; },

@@ -16,7 +16,7 @@ import { createActivity } from './activity.js';
 import { createInfo } from './info.js';
 import { createNotices } from './notices.js';
 import { createSend } from './send.js';
-import { SERVER_ROOM, createSyncStore, summary } from './store.js';
+import { SERVER_ROOM, createSyncStore, spoken, summary } from './store.js';
 import { createSealedUi } from './sealed-ui.js';
 import { createThread } from './thread.js';
 
@@ -135,7 +135,7 @@ export function createMessages(ctx) {
       if (s.icon) line.insertAdjacentHTML('beforeend', s.icon === 'room' ? ACTION_ICON.room : bits.icon(s.icon, { size: 15 }));
       // غرفة حية: «مباشر» بجانبها تقولها، فلا كلمة ثانية تُقص
       if (!(c.last.type === 'together' && roomIn(c.id))) line.append(el('bdi', null, s.text));
-    } else line.textContent = c.kind === 'direct' ? (sealed.unheard(c) ? 'بانتظار تحديث فانتارا' : 'ابدأ الكلام') : countLabel(c.memberIds.length, 'member');
+    } else line.textContent = c.kind === 'direct' ? 'ابدأ الكلام' : countLabel(c.memberIds.length, 'member');
     bottom.append(line);
     if (roomIn(c.id)) bottom.append(el('span', 'ms-live-tag', 'مباشر'));
     if (c.unread) { const n = el('span', 'ms-unread', c.unread > 99 ? '99+' : String(c.unread)); n.setAttribute('aria-label', `${c.unread} غير مقروءة`); bottom.append(n); }
@@ -146,7 +146,7 @@ export function createMessages(ctx) {
     return b;
   }
   const roomIn = (id) => liveRooms().some((m) => m.conv === id);
-  const rowSig = (c) => JSON.stringify([sealed.unheard(c), c.last?.type, roomIn(c.id), bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
+  const rowSig = (c) => JSON.stringify([c.last?.type, roomIn(c.id), bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
 
   function cached(key, sig, make) {
     const old = rowCache.get(key);
@@ -378,7 +378,15 @@ export function createMessages(ctx) {
     /** المجلس أو رسالة بعينها (إشعار، رابط، «آخر ما صار»). */
     open: (focus) => select(SERVER_ROOM, { focus }),
     /** من إشعار: القسم الصحيح ثم الرسالة بعينها. */
-    openAtMessage(focus, conv = SERVER_ROOM) { ctx.goChats(); select(conv, { focus }); },
+    openAtMessage(focus, conv = null) { ctx.goChats(); select(conv ?? store.homeOf?.(focus) ?? SERVER_ROOM, { focus }); },
+    /** هذه المحادثة أمامك الآن. */
+    showing: (conv) => Boolean(thread && current === conv && ctx.active() && !document.hidden),
+    /** ما تقوله آخر رسالة وصلتك في محادثة، لإشعارها. المشفرة تُفتح أولًا، ولا ينتظرها الإشعار أكثر من `ms`. */
+    async lastWord(conv, ms = 1_200) {
+      const read = () => { const m = store.messages(conv).filter((x) => x.from && x.from !== kit.me() && x.type !== 'system').at(-1); return m ? spoken(m) : null; };
+      const until = Date.now() + ms;
+      for (;;) { const said = read(); if (said || Date.now() > until) return said; await new Promise((resolve) => { setTimeout(resolve, 60); }); }
+    },
     /** محادثة صديق من ملفه. */
     openWith(userId) { if (!store.can.direct) return; ctx.goChats(); select(store.direct(userId)); },
     recommendTo(userId) { if (store.can.direct) { this.openWith(userId); send.pickWork(store.direct(userId)); } else send.pickWork(null, { user: userId }); },

@@ -7,4 +7,4 @@ export interface NotificationText {
 }
 export function notificationData(row: { body?: unknown } | null | undefined): Record<string, unknown> | null;
 export function unitLine(data: Record<string, unknown> | null | undefined): string;
-export function describeNotification(row: Record<string, unknown> | null | undefined, actor?: string): NotificationText;
+export function describeNotification(row: Record<string, unknown> | null | undefined, actor?: string, about?: { t?: string | null; l?: string | null } | null): NotificationText;

@@ -40,6 +40,31 @@ object PlaybackEvents {
 object Outbox {
     private const val PREFS = "vantara.player.outbox"
     private const val KEY = "items"
+    private const val STILL = "stillFile"
+
+    private fun stills(context: Context) = java.io.File(context.filesDir, "moments")
+
+    /** [still]: صورة الفريم، ملف بجانب الصندوق لا داخله. تعذّر حفظها لا يمنع الإرسال. */
+    fun push(context: Context, item: JSONObject, still: android.graphics.Bitmap) {
+        runCatching {
+            val dir = stills(context).apply { mkdirs() }
+            val file = java.io.File(dir, "m-${System.nanoTime()}.webp")
+            @Suppress("DEPRECATION")
+            val format = if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP
+            file.outputStream().use { still.compress(format, 82, it) }
+            item.put(STILL, file.name).put("stillWidth", still.width).put("stillHeight", still.height)
+        }
+        push(context, item)
+    }
+
+    /** الصورة نصًا مع صاحبها، ثم يُحذف ملفها: سلّمناها للواجهة التي تقفلها وترسلها. */
+    private fun attach(context: Context, item: JSONObject) {
+        val name = item.optString(STILL).takeIf { it.isNotEmpty() && '/' !in it } ?: return
+        item.remove(STILL)
+        val file = java.io.File(stills(context), name)
+        runCatching { item.put("still", "data:image/webp;base64," + android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)) }
+        file.delete()
+    }
 
     @Synchronized
     fun push(context: Context, item: JSONObject) {
@@ -59,7 +84,7 @@ object Outbox {
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
             // Unowned legacy items stay quarantined: we cannot infer who sent them.
-            if (item.optString("userId") == userId) mine.put(item) else others.put(item)
+            if (item.optString("userId") == userId) mine.put(item.also { attach(context, it) }) else others.put(item)
         }
         prefs.edit().putString(KEY, others.toString()).apply()
         return mine

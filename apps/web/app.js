@@ -115,6 +115,7 @@ import {
   togetherInvite,
   toastable,
   describeNotification,
+  recommendationAbout,
   unreadCount,
   digestNotifications,
 } from './lib/notifications.js';
@@ -635,8 +636,9 @@ function frameCapability() {
 const framePages = createFramePages({ pages: (sourceId, chapter) => engine.pages(sourceId, chapter), image: (sourceId, page) => engine.pageImage(sourceId, page) });
 
 /** الفريم من المرآة، أو بعد سحبٍ واحد إن لم يصل بعد (إشعارٌ سبق صفَّه). */
-async function screenFrameById(id) {
-  const find = () => sync.rows('frames', (row) => row.id === id)[0];
+async function screenFrameById(id, given = null) {
+  // لقطة محوّلة في محادثة مشفرة: صفها في الرسالة نفسها، ولا يعرفها الخادم
+  const find = () => given ?? sync.rows('frames', (row) => row.id === id)[0];
   let frame = find();
   if (!frame) {
     await sync.pull();
@@ -647,12 +649,12 @@ async function screenFrameById(id) {
   state.screen = 'FRAME';
   const meId = sync.user?.userId;
   // فتحتَ الفريم: صاحبه يرى «شافه»، وإشعاره يصير مقروءًا على كل أجهزتك
-  if (frame.from_id !== meId) {
+  if (!given && frame.from_id !== meId) {
     sync.enqueue('majlis.receipt', { targetKind: 'frame', targetId: id, seen: true });
     const note = sync.rows('notifications', (n) => n.id === `${id}:${meId}` && !n.read)[0];
     if (note) sync.enqueue('notification.read', { id: note.id });
   }
-  const toLabel = frame.broadcast ? 'للجميع' : frame.to_id === meId ? 'لك' : `إلى ${nameOf(frame.to_id)}`;
+  const toLabel = given ? '' : frame.broadcast ? 'للجميع' : frame.to_id === meId ? 'لك' : `إلى ${nameOf(frame.to_id)}`;
   // فوق الواجهة لا مكانها: المحادثة التي فُتح منها تبقى تحته كما هي، فالرجوع إليها لا يمر بصفحة أخرى
   const under = v35?.root?.isConnected ? v35 : null;
   const viewer = openFrameViewer(
@@ -1501,7 +1503,7 @@ async function go(route) {
         standalone: route.standalone,
       });
     case 'frame':
-      return screenFrameById(route.id);
+      return screenFrameById(route.id, route.row);
     case 'friends':
     case 'majlis':
       return screenV35('majlis');
@@ -1892,7 +1894,7 @@ function browserNotify(row) {
   if (!viewerId || toastedIds.has(row.id) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   if (!phoneWanted(sync.row('settings', viewerId))) return;
   const actorRow = sync.row('profiles', row.actor_id);
-  const told = describeNotification(row, actorRow?.display_name ?? 'صديق');
+  const told = describeNotification(row, actorRow?.display_name ?? 'صديق', recommendationAbout(row, sync.rows));
   toastedIds.add(row.id);
   try {
     const shown = new Notification(told.title, { body: told.body, tag: row.id, icon: told.image ?? actorRow?.avatar_key ?? '/icons/icon-192.png' });
@@ -1919,6 +1921,9 @@ function openNotificationTarget(target, readId = target?.read) {
   } else if (open.name === 'series') {
     screenV35(null);
     v35?.openRef?.(open.ref);
+  } else if (open.name === 'chat') {
+    screenV35(null);
+    v35?.openChat?.(open.conv, open.message);
   } else if (open.name === 'frame') void go({ name: 'frame', id: open.id });
   else if (open.name === 'majlis') void go({ name: 'majlis' });
   else void go({ name: 'notifications' });
@@ -1956,52 +1961,60 @@ function toastNewNotifications() {
   const fresh = rows.filter((row) => !toastedIds.has(row.id));
   // أكثر من واحد دفعة (رجعت بعد غياب): تنبيه واحد يقول ما فيها ويفتح الصندوق
   if (fresh.length > 1) {
-    const told = fresh.map((row) => describeNotification(row, sync.row('profiles', row.actor_id)?.display_name ?? 'صديق'));
+    const told = fresh.map((row) => describeNotification(row, sync.row('profiles', row.actor_id)?.display_name ?? 'صديق', recommendationAbout(row, sync.rows)));
     for (const row of fresh) { toastedIds.add(row.id); sync.enqueue('notification.seen', { id: row.id }); }
     const last = sync.row('profiles', fresh.at(-1).actor_id);
     showToast({ ...digestNotifications(told), avatar: last ? { src: last.avatar_key ?? null, name: last.display_name ?? '' } : null, onOpen: () => void go({ name: 'notifications' }) });
     return;
   }
-  for (const row of rows) {
-    // `notification.seen` كتابة تمرّ بالطابور: بين العرض ووصول `seen` في
-    // السحب التالي قد تصل فروقات أخرى، فبلا هذا الحرس يظهر نفس التنبيه مرتين
-    if (toastedIds.has(row.id)) continue;
-    toastedIds.add(row.id);
-    const actorRow = sync.row('profiles', row.actor_id);
-    const actor = actorRow?.display_name ?? 'صديق';
-    // نفس صياغة شاشة الإشعارات: «مشعل أرسل لك فريم» لا «إشعار جديد»
-    const frameId = frameIdFromLink(row.link);
-    const frame = frameId ? sync.row('frames', frameId) : null;
-    const majlisKind = String(row.link ?? '').startsWith('vantara://majlis/') ? row.link.split('/')[3] : null;
-    // صياغة واحدة للمنبثق والصندوق وإشعار الجوال (lib/notifications.js)
-    const told = describeNotification(row, actor);
-    const title = row.kind === 'FRAME' && frame?.broadcast ? `${actor} شارك فريمًا مع الجميع` : told.title;
-    const body = told.body;
-    // دعوة «مشاهدة معًا»: الضغط يدخل الغرفة لا صفحة العمل (بلاغ المالك)
-    const togetherCode = togetherInvite(row, actor)?.code ?? null;
-    showToast({
-      title,
-      body,
-      avatar: row.actor_id ? { src: actorRow?.avatar_key ?? null, name: actor } : told.image ? { src: told.image, name: told.title } : null,
-      onOpen: () => {
-        sync.enqueue('notification.read', { id: row.id });
-        if (togetherCode) {
-          // الضغط يدخلك الغرفة نفسها (كبطاقة الدعوة في الإشعارات والمجلس)، لا صفحة العمل
-          screenV35(null);
-          const invite = sync.rows('together_invites', (x) => x.code === togetherCode)[0] ?? null;
-          void v35?.together?.joinByCode?.(togetherCode, invite);
-        } else if (frameId) void go({ name: 'frame', id: frameId });
-        else if (majlisKind || row.kind === 'MESSAGE') void go({ name: 'majlis' });
-        else if (row.series_ref) {
-          screenV35(null);
-          v35.openRef(row.series_ref, row.kind === 'NEW_UNIT' ? told.title : row.body ?? undefined);
-        }
-        else void go({ name: 'notifications' });
-      },
-    });
-    // عُرض: لا يعود يظهر، ويبقى غير مقروء
-    sync.enqueue('notification.seen', { id: row.id });
-  }
+  for (const row of rows) void toastOne(row);
+}
+
+async function toastOne(row) {
+  // `notification.seen` كتابة تمرّ بالطابور: بين العرض ووصول `seen` في
+  // السحب التالي قد تصل فروقات أخرى، فبلا هذا الحرس يظهر نفس التنبيه مرتين
+  if (toastedIds.has(row.id)) return;
+  toastedIds.add(row.id);
+  // رسالة خاصة: محادثتها أمامك الآن فلا تنبيه فوقها، وإلا يُقال ما فيها (الخادم لا يعرفه، وهذا الجهاز يفتحه)
+  const chat = row.kind === 'MESSAGE' ? notificationLinkTarget(row.link)?.open : null;
+  const conv = chat?.name === 'chat' ? chat.conv : null;
+  if (conv && v35?.showing?.(conv)) { sync.enqueue('notification.read', { id: row.id }); return; }
+  const word = conv ? await v35?.lastWord?.(conv) : null;
+  const actorRow = sync.row('profiles', row.actor_id);
+  const actor = actorRow?.display_name ?? 'صديق';
+  // نفس صياغة شاشة الإشعارات: «مشعل أرسل لك فريم» لا «إشعار جديد»
+  const frameId = frameIdFromLink(row.link);
+  const frame = frameId ? sync.row('frames', frameId) : null;
+  const majlisKind = String(row.link ?? '').startsWith('vantara://majlis/') ? row.link.split('/')[3] : null;
+  // صياغة واحدة للمنبثق والصندوق وإشعار الجوال (lib/notifications.js)
+  const told = describeNotification(row, actor, recommendationAbout(row, sync.rows));
+  const title = row.kind === 'FRAME' && frame?.broadcast ? `${actor} شارك فريمًا مع الجميع` : told.title;
+  const body = word ?? told.body;
+  // دعوة «مشاهدة معًا»: الضغط يدخل الغرفة لا صفحة العمل (بلاغ المالك)
+  const togetherCode = togetherInvite(row, actor)?.code ?? null;
+  showToast({
+    title,
+    body,
+    avatar: row.actor_id ? { src: actorRow?.avatar_key ?? null, name: actor } : told.image ? { src: told.image, name: told.title } : null,
+    onOpen: () => {
+      sync.enqueue('notification.read', { id: row.id });
+      if (togetherCode) {
+        // الضغط يدخلك الغرفة نفسها (كبطاقة الدعوة في الإشعارات والمجلس)، لا صفحة العمل
+        screenV35(null);
+        const invite = sync.rows('together_invites', (x) => x.code === togetherCode)[0] ?? null;
+        void v35?.together?.joinByCode?.(togetherCode, invite);
+      } else if (frameId) void go({ name: 'frame', id: frameId });
+      // الترشيح والرسالة في محادثتهما، كما يفتحهما صندوق الإشعارات
+      else if (majlisKind || row.kind === 'MESSAGE' || row.kind === 'RECOMMENDATION') { screenV35(null); v35?.openNotice?.(row); }
+      else if (row.series_ref) {
+        screenV35(null);
+        v35.openRef(row.series_ref, row.kind === 'NEW_UNIT' ? told.title : row.body ?? undefined);
+      }
+      else void go({ name: 'notifications' });
+    },
+  });
+  // عُرض: لا يعود يظهر، ويبقى غير مقروء
+  sync.enqueue('notification.seen', { id: row.id });
 }
 
 // قائمة الإضافات في حسابك (المرحلة 3، قرار المالك: تلقائية): ما تثبّته أو تحذفه يُكتب لحسابك، وجهازك الآخر يطابقه.
@@ -2086,10 +2099,8 @@ const noteInput = () => {
 for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(type, noteInput, { capture: true, passive: true });
 setInterval(() => {
   if (sync.localMode || document.visibilityState !== 'visible') return;
-  const page = document.querySelector('#root [data-page]')?.getAttribute('data-page')
-    || document.querySelector('#root')?.dataset?.page
-    || '';
-  const hot = page === 'majlis' || page === 'together' || Boolean(document.querySelector('.v35-majlis, .v35-together, .tg-room'));
+  // كان يبحث عن أصناف حُذفت مع المجلس القديم، فبقيت المحادثة المفتوحة على 15 ثانية، ودقيقة بلا لمس (2 يناير 2027)
+  const hot = state.screen === 'FRIENDS';
   const now = Date.now();
   const interval = pulseInterval({ hot, idleMs: now - lastInputAt });
   // نبضة حضور أعادت رقم المزامنة للتو تكفي عن هذه

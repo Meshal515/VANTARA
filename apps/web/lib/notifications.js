@@ -10,6 +10,7 @@
  * `tools/repository-safety.test.mjs` يفشل إذا اختلفت القائمتان، فالتكرار
  * مكشوف لا صامت.
  */
+import { momentRange, momentStart } from './moment-time.js';
 
 /** نص كل نوع كما يُقرأ في التنبيه والإعدادات. */
 export const NOTIFICATION_LABELS = {
@@ -148,13 +149,31 @@ export function unitLine(data) {
 }
 
 /**
+ * الترشيح بكلمته: فريم، أو مقطع، أو حلقة أو فصل بعينه، أو العمل كله. `t` العمل و`l` مكانه، من الخادم (`meta`) أو من صف الترشيح نفسه عند من
+ * وصله (`recommendationAbout`). بلا اسم العمل: «رشّح لك» وحدها.
+ */
+export function recommendationWords(about) {
+  const work = String(about?.t ?? '').trim(), label = String(about?.l ?? '').trim();
+  const from = work ? ` من ${work}` : '';
+  if (momentStart(label) !== null) return `أرسل لك ${momentRange(label) ? 'مقطعًا' : 'فريمًا'}${from}`;
+  if (label && work) return `رشّح لك ${label}${from}`;
+  return work ? `رشّح لك ${work}` : 'رشّح لك';
+}
+/** ما يعرفه هذا الجهاز عن ترشيح من صفه: إشعارات خادم أقدم لا تحمل اسم العمل. */
+export function recommendationAbout(row, rowsOf) {
+  if (row?.kind !== 'RECOMMENDATION' || notificationData(row)?.t) return null;
+  const id = String(row.id).split(':')[0], rec = rowsOf('recommendations', (r) => r.id === id)[0];
+  return rec ? { t: rec.series_title, l: rec.chapter_label } : null;
+}
+
+/**
  * نص الإشعار الواحد كما يُقرأ في كل مكان: المنبثق، وصندوق الإشعارات، وإشعار الجوال (يرسمه
  * الخادم بهذه الدالة نفسها للفحص الدوري). مصدر واحد للصياغة فلا تختلف بين المنصات.
  *
  * `actor` اسم الفاعل الظاهر. `image` غلاف العمل لجديد المفضلة (صورة الفاعل يضعها المستدعي).
  * `group` قناة العرض: messages | favorites | social | system.
  */
-export function describeNotification(row, actor = 'صديق') {
+export function describeNotification(row, actor = 'صديق', about = null) {
   const data = notificationData(row);
   const body = row?.body ?? '';
   switch (row?.kind) {
@@ -166,7 +185,7 @@ export function describeNotification(row, actor = 'صديق') {
     case 'NEW_UNIT':
       return { title: String(data?.t ?? 'عمل في مفضلتك'), body: unitLine(data), group: 'favorites', image: data?.c ?? null };
     case 'RECOMMENDATION':
-      return { title: `${actor} رشّح لك`, body, group: 'social', image: null };
+      return { title: `${actor} ${recommendationWords(about ?? data)}`, body, group: 'social', image: null };
     case 'FRAME':
       return { title: `${actor} أرسل لك فريم`, body, group: 'social', image: null };
     case 'TOGETHER':

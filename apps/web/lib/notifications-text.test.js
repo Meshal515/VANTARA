@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNotification, unitLine } from './notifications.js';
+import { describeNotification, recommendationAbout, unitLine } from './notifications.js';
 
 describe('notification text (one wording for toast, inbox and phone)', () => {
   it('new chapters read as the owner asked: «نزل الفصل 120» under the work title, ranges grouped', () => {
@@ -22,5 +22,18 @@ describe('notification text (one wording for toast, inbox and phone)', () => {
     expect(describeNotification({ kind: 'RECOMMENDATION', body: 'لازم تشوفه' }, 'سعد')).toMatchObject({ title: 'سعد رشّح لك', body: 'لازم تشوفه', group: 'social' });
     expect(describeNotification({ kind: 'NEW_UNIT', body: 'نص', meta: '{oops' }).title).toBe('عمل في مفضلتك');
     expect(describeNotification({ kind: 'WHATEVER', body: 'x' }).group).toBe('system');
+  });
+
+  it('every kind of recommendation has its own words (owner, 2 Jan 2027)', () => {
+    const say = (l, t = 'العمالقة') => describeNotification({ id: 'r1:me', kind: 'RECOMMENDATION', body: null, meta: JSON.stringify({ t, l }) }, 'مشعل').title;
+    expect(say('الحلقة 5 · 14:20–14:20')).toBe('مشعل أرسل لك فريمًا من العمالقة');
+    expect(say('الموسم 2 · الحلقة 9 · 14:20–14:36')).toBe('مشعل أرسل لك مقطعًا من العمالقة');
+    expect(say('الحلقة 5')).toBe('مشعل رشّح لك الحلقة 5 من العمالقة');
+    expect(say(null)).toBe('مشعل رشّح لك العمالقة');
+  });
+  it('an older server sends no title: the row on this device says it', () => {
+    const row = { id: 'r1:me', kind: 'RECOMMENDATION', body: 'شف' }, rows = (_t, p) => [{ id: 'r1', series_title: 'العمالقة', chapter_label: 'الحلقة 5 · 14:20–14:20' }].filter(p);
+    expect(describeNotification(row, 'مشعل', recommendationAbout(row, rows)).title).toBe('مشعل أرسل لك فريمًا من العمالقة');
+    expect(describeNotification(row, 'مشعل', recommendationAbout(row, () => [])).title).toBe('مشعل رشّح لك');
   });
 });

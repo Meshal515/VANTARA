@@ -322,9 +322,11 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
   // ---------- المستودعات والإضافات ----------
   // البصمة علنية (مفتاح توقيع المستودع): مزامنة الإضافات بين الأجهزة تثبّتها فلا يُقبل مستودع غيّر مفتاحه
   const BLOCKED_EXT_RE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|manhwaclan|mangadistrict|omega[\s._-]?scans?|vyvymanga|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18|myreadingmanga|luscious|tsumino|pururin)/iu;
-  const MIXED_EXT_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
+  /** متخصص في BL أو GL: النمط نفسه في adult-filter.js (LOVE_SOURCE) بشرحه. */
+  const LOVE_EXT_RE = /yaoi|yuri|fujoshi|danmei|baihe|(?:boys?|girls?)[\s._-]?love|shou?nen[\s._-]?ai|shou?jo[\s._-]?ai|lgbt|(?:^|[^a-z0-9@./])[bg]l(?:$|[^a-z0-9])|[a-z0-9]{3}[bg]l\.(?:com|net|org|xyz|fun|me|io|site|online|co)(?:$|[^a-z0-9])|dynasty[\s._-]?scans|lily[\s._-]?manga|platinum[\s._-]?lily|rose[\s._-]?squad|slash[\s._-]?lib|ariverse|lavibitwindroom|بويز لاف|جيرلز لاف|ياوي|يوري/iu;
+  const MIXED_EXT_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
   const isBlockedExt = (ext) => Boolean(ext?.adultOnly) || [ext?.pkg, ext?.name, ...(ext?.sources ?? []).flatMap((s) => [s?.name, s?.baseUrl])]
-    .some((v) => typeof v === 'string' && BLOCKED_EXT_RE.test(v));
+    .some((v) => typeof v === 'string' && (BLOCKED_EXT_RE.test(v) || LOVE_EXT_RE.test(v)));
   const isMixedExt = (ext) => Boolean(ext?.nsfw || ext?.mixed) || [ext?.pkg, ext?.name, ...(ext?.sources ?? []).flatMap((s) => [s?.name, s?.baseUrl])]
     .some((v) => typeof v === 'string' && MIXED_EXT_RE.test(v));
 

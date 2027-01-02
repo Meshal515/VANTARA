@@ -1,6 +1,9 @@
 // Extracted from sync.js (createSync) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 
+/** جداول المحادثات الخاصة (الهجرة 0078): عرفها الخادم والتطبيق بعد بقية الجداول. */
+const CONVERSATION_TABLES = ['conversations', 'conversation_members', 'conversation_messages', 'conversation_keys', 'conversation_reactions', 'conversation_reads', 'message_identities'];
+
 export function createSyncSession(ctx) {
   const { CURSOR_KEY, KEYS, MAX_MIRROR_AUDIT_PAGES, MIRROR_AUDIT_INTERVAL_MS, MIRROR_AUDIT_KEY, consumePairingUrl, pull, request, writeJson } = ctx;
   // live: auditCompletion, auditFailure, auditRetry, auditingMirror, commitMirror, completeAudit, cursor, dataOwner, disposed, emit, landing, lastAudit, lastError, lastSyncAt, mirror, nextAuditAttemptAt, persistMirror, refreshOverlay, sessionGeneration, token, user, valuesCache, writeLocalCache
@@ -65,10 +68,30 @@ export function createSyncSession(ctx) {
    * writes until the server's last page and the owner's ACTIVE row are verified.
    * Never overwrite a working offline copy with an empty or partial response.
    */
+  /**
+   * النسخة الكاملة رُفضت لأن مكتبة صاحب الجهاز فيها أقل مما عنده، لكن جداول المحادثات فيها كاملة وتؤخذ. كان الرفض يتكرر كل مرة، فلا ينشر الجهاز
+   * مفتاح محادثته أبدًا، ويبقى عند أصدقائه «لم يصله بعد».
+   */
+  let lateAsked = null;
+  async function adoptLate(snapshot) {
+    for (const table of CONVERSATION_TABLES) for (const [key, row] of Object.entries(snapshot[table] ?? {})) {
+      const held = ctx.mirror[table]?.[key];
+      if (!held || Number(held.rev) < Number(row.rev)) (ctx.mirror[table] ??= {})[key] = row;
+    }
+    if (!await ctx.commitMirror(ctx.mirror, ctx.cursor)) return;
+    ctx.noteTables();
+    ctx.refreshOverlay();
+    ctx.emit([...CONVERSATION_TABLES]);
+  }
+
   async function auditMirror({ force = false, serverRestored = false } = {}) {
     if (ctx.auditingMirror) return ctx.auditCompletion;
     const ownerId = ctx.user?.userId;
-    if (!ctx.token || !ownerId || ctx.dataOwner !== ownerId || ctx.disposed || ctx.auditingMirror || Date.now() < ctx.nextAuditAttemptAt) return;
+    if (!ctx.token || !ownerId || ctx.dataOwner !== ownerId || ctx.disposed || ctx.auditingMirror) return;
+    // مهلة فشل قديم (حتى يوم) لا تؤخر جداول لم تصل هذا الجهاز بعد: محاولة واحدة لها في كل تشغيل
+    const late = !ctx.tablesWhole() && lateAsked !== ownerId;
+    if (!late && Date.now() < ctx.nextAuditAttemptAt) return;
+    if (late) lateAsked = ownerId;
     const savedAudit = ctx.lastAudit;
     const missingOwner = ctx.cursor > 0 && !ctx.mirror.accounts?.[ownerId];
     const due = missingOwner || !ctx.tablesWhole() || savedAudit?.userId !== ownerId ||
@@ -129,7 +152,7 @@ export function createSyncSession(ctx) {
       for (const table of ['library', 'work_views', 'collections', 'completions', 'chapter_reads']) {
         const previous = Object.values(ctx.mirror[table] ?? {}).filter((row) => row.user_id === ownerId).length;
         const restored = Object.values(snapshot[table] ?? {}).filter((row) => row.user_id === ownerId).length;
-        if (previous > restored) throw new Error('mirror_audit_shrank_' + table);
+        if (previous > restored) { await adoptLate(snapshot); throw new Error('mirror_audit_shrank_' + table); }
       }
       if (ctx.disposed || ctx.dataOwner !== ownerId || ctx.user?.userId !== ownerId ||
           ctx.sessionGeneration !== generation || ctx.token !== tokenAtStart) return;

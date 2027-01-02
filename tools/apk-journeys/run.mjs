@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot as mountShell } from '../ui-qa/rig.mjs';
 import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
-import { mountSealed, readSealed, saraSays, unmountSealed } from './sealed-stage.mjs';
+import { mountSealed, readSealed, saraReads, saraSays, saraSendsFrame, unmountSealed } from './sealed-stage.mjs';
 import { mountRoom, readRoom, unmountRoom } from './room-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, openingUnderLoad, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
@@ -1725,6 +1725,19 @@ await journey('الخاص المشفّر (1 يناير): رسالة بالإصب
     if (start.mine !== 'ready' || start.sara !== 'ready') fail('التشفير لا يعمل في هذا الـWebView');
     let v = await look(); await tap(v.row, v);
     v = await until((x) => x.fields.length); await type(v.fields[0], v, 'hello'); v = await look(); await tap(v.send, v);
+    // «شافها» (المالك، 2 يناير 2027): لا وجه قبل أن تقرأ، ثم وجهها تحت الكلمة نفسها، وضغطته تقول متى
+    v = steps.unread = await until((x) => x.said.includes('hello')); if (v.faces.length) fail('وجه تحت رسالة لم تُقرأ');
+    await page.evaluate(saraReads);
+    v = steps.read = await until((x) => x.faces.length); if (v.faces.length !== 1 || v.faces[0].under !== 'hello' || v.faces[0].n !== 1) fail('وجه من قرأ ليس تحت رسالته');
+    await page.screenshot({ path: join(OUT, 'sealed-seen.png') }).catch(() => {});
+    await tap(v.faces[0].at, v); v = steps.when = await until((x) => x.readers.length); if (!/^سارة.*اليوم .*\d+:\d\d/.test(v.readers[0] ?? '')) fail('الورقة لا تقول متى قرأتها');
+    await page.evaluate(() => { document.querySelector('#sealedStage #ssSheet').hidden = true; });
+    // الفريم: صورة من أرسله نفسها، بلا مصدر ولا انتظار، وفي الخاص وحده
+    const frame = steps.frame = await page.evaluate(saraSendsFrame);
+    await page.screenshot({ path: join(OUT, 'sealed-frame.png') }).catch(() => {});
+    const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 40);
+    if (!frame.shown || frame.width !== 1280 || ![[179, 32, 42], [31, 111, 84], [29, 79, 145], [201, 138, 27]].every((c, i) => near(frame.colors[i], c))) fail('الفريم ليس الصورة التي أُرسلت');
+    if (/يتجهز|رشّح/.test(frame.words) || frame.legacy) fail('الفريم يقول ما ليس فيه أو مر بالمجلس');
     steps.sara = await page.evaluate(saraSays, 'وصلتني رسالتك');
     v = steps.talk = await until((x) => x.said.includes('وصلتني رسالتك'));
     await page.screenshot({ path: join(OUT, 'sealed-talk.png') }).catch(() => {});

@@ -32,12 +32,15 @@ const length = (m) => { const s = Math.max(1, Math.round((m.endMs - m.startMs) /
  * `place`: ما يُضاف إلى سطر المكان نفسه (بلا سطر جديد، فلا تتحرك المحادثة). و`text` و`acts` سطر تحته لما يحتاج انتباهك.
  * لا وعد: كل كلمة من حالة حقيقية.
  */
-export function stateCopy(m, s, { movie = false } = {}) {
+export function stateCopy(m, s, { movie = false, pictured = false } = {}) {
   const it = m.kind === 'frame' ? 'الفريم' : 'المقطع';
   const whole = movie ? 'أكمل الفيلم' : 'أكمل الحلقة';
+  // الفريم أمامك بصورته: تسخين لم تطلبه ولم ينجح لا يُكتب تحته شيء. ضغطتك تقول ما حدث
+  if (pictured && m.kind === 'frame' && s.auto && ['nosource', 'missing', 'failed'].includes(s.phase)) return {};
   switch (s.phase) {
-    case 'finding': case 'loading': return { place: s.waiting ? 'يبدأ حين يجهز' : 'يتجهز لك' };
-    case 'ready': return { place: 'جاهز' };
+    // الفريم وصل بصورته: تسخين مصدره يجري بصمت، ولا يُقال «يتجهز» لما تراه أمامك
+    case 'finding': case 'loading': return { place: s.waiting ? (m.kind === 'frame' ? 'يُفتح من هنا' : 'يبدأ حين يجهز') : pictured && m.kind === 'frame' ? null : 'يتجهز لك' };
+    case 'ready': return { place: pictured && m.kind === 'frame' ? null : 'جاهز' };
     case 'paused': return { place: 'متوقف' };
     case 'playing': return { now: `${clock(Math.max(0, (s.position ?? m.startMs) - m.startMs))} من ${clock(m.endMs - m.startMs)}` };
     case 'ended': return { acts: [['on', whole, true], ['again', 'أعد المقطع']] };
@@ -55,7 +58,8 @@ export function stateCopy(m, s, { movie = false } = {}) {
 
 /**
  * @param {object} m  momentOf(message)
- * @param {{ moments: object, bits: object, stars: number, mine: boolean, openWork: Function, preview: Function, addSource: Function }} o
+ * @param {{ moments: object, bits: object, stars: number, mine: boolean, openWork: Function, preview: Function, addSource: Function,
+ *   picture?: () => string|null }} o  `picture`: الإطار كما رآه من أرسله (يأتي مع الرسالة). لا ينتظر مصدرًا، ولا يتبدل بإطار مصدر آخر يبدأ قبله أو بعده بثوانٍ.
  */
 export function momentCard(m, o) {
   const { moments, bits } = o;
@@ -68,9 +72,11 @@ export function momentCard(m, o) {
   const what = m.kind === 'frame' ? 'فريم' : 'مقطع';
   const stage = button('mo-stage', `${what} من ${title}، ${unitOf(o.label)}، ${clock(m.startMs)}`, () => moments.tap(m));
   stage.dataset.momentPlay = '';
+  const sent = o.picture?.() || null;
   const scene = bits.scene({ ref: m.ref, title, cover: m.cover, wide: m.wide });
   const still = el('img', 'mo-still');
   still.alt = '';
+  if (sent) { still.src = sent; still.classList.add('is-on'); still.onerror = () => still.classList.remove('is-on'); box.dataset.picture = ''; }
   stage.append(scene, still, el('span', 'mo-tag', m.kind === 'frame' ? 'فريم' : length(m)));
   const line = el('span', 'mo-line');
   line.setAttribute('aria-hidden', 'true');
@@ -94,7 +100,7 @@ export function momentCard(m, o) {
   const act = { on: () => void moments.grow(m, { on: true }), again: () => moments.again(m), source: () => o.addSource(m.section), retry: () => moments.tap(m), open: () => o.openWork(m) };
   let shown = '';
   function paintState(s) {
-    const c = stateCopy(m, s, { movie });
+    const c = stateCopy(m, s, { movie, pictured: Boolean(sent) });
     const line = c.now ? `${unitOf(o.label)} · ${c.now}` : [unitOf(o.label), clock(m.startMs), c.place].filter(Boolean).join(' · ');
     if (place.textContent !== line) place.textContent = line;
     const key = JSON.stringify([c.text, c.acts]);
@@ -117,7 +123,7 @@ export function momentCard(m, o) {
     const span = Math.max(1, m.endMs - m.startMs);
     const at = s.phase === 'ended' ? 1 : ['playing', 'paused', 'grown'].includes(s.phase) ? Math.max(0, Math.min(1, ((s.position ?? m.startMs) - m.startMs) / span)) : 0;
     played.style.transform = `scaleX(${at})`;
-    if (s.still && s.still !== stillSrc) {
+    if (!sent && s.still && s.still !== stillSrc) {
       stillSrc = s.still;
       const had = still.classList.contains('is-on');
       still.onload = () => { if (!had) { still.classList.add('is-on'); run(still, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move, fill: 'backwards' }); } };

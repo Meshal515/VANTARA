@@ -53,6 +53,8 @@ describe('phone notifications wiring', () => {
   it('a tapped notification opens the right place and names the notification to mark read', () => {
     expect(notificationLinkTarget('vantara://series/ext%3Asolo%20leveling?n=unit%3Ax')).toEqual({ read: 'unit:x', open: { name: 'series', ref: 'ext:solo leveling' } });
     expect(notificationLinkTarget('vantara://majlis/msg/op-1?n=msg%3Aa%3Ab').open).toEqual({ name: 'majlis' });
+    // الخاص: رابط الخادم بلا معرّف رسالة، فكان يفتح صندوق الإشعارات
+    expect(notificationLinkTarget('vantara://chat/dm:a+b?n=conv%3Adm%3Aa%2Bb%3Aa')).toEqual({ read: 'conv:dm:a+b:a', open: { name: 'chat', conv: 'dm:a+b', message: null } });
     expect(notificationLinkTarget('vantara://series/anime%3A1?n=t1#together=ABC123').open).toEqual({ name: 'together', code: 'ABC123' });
     expect(notificationLinkTarget('vantara://pair?pair=abc')).toBeNull();
     expect(notificationLinkTarget('https://evil.test')).toBeNull();

@@ -42,7 +42,7 @@ describe('الخاص المشفّر بين هاتفين على الخادم ال
     expect(B.store.conversations().find((c) => c.with === a)).toMatchObject({ unread: 1, last: { body: 'شفت الحلقة؟' } });
     B.store.markRead(conv, Date.now());
     await round(B, A);
-    expect(A.store.readers(conv, A.store.messages(conv)[0])).toEqual([{ id: B.me, seen: true, seenAt: null }]);
+    expect(A.store.readers(conv, A.store.messages(conv)[0])).toEqual([{ id: B.me, seen: true, seenAt: expect.any(Number) }]); // «متى شافوها بالوقت» (المالك، 2 يناير 2027)
     const stored = JSON.stringify(server.all('SELECT * FROM conversation_messages')) + JSON.stringify(server.all('SELECT * FROM notifications'));
     expect(stored).not.toContain('الحلقة');
   });
@@ -221,4 +221,93 @@ describe('المجموعات', () => {
     expect(await texts(C, conv)).toEqual(['بعد شارلي', 'بعد برافو']);
     expect(B.store.conversations().some((c) => c.id === conv)).toBe(false);
   }, 30_000);
+});
+
+describe('بلاغ المالك، 2 يناير 2027: الحساب الأساسي سليم والثاني لا', () => {
+  /** حساب استعمل التطبيق قبل الخاص، ثم حُذف له صف من الخادم: نسخته على الجهاز أكبر من نسخة الخادم. */
+  async function older(server) {
+    const b = await server.account('bravo'), dev = await device(server, 'device-bravo-0001', [b]);
+    const before = await dev.launch();
+    await before.sync.signIn(b);
+    before.sync.enqueue('library.add', { seriesRef: 'anime:1', seriesTitle: 'باق' });
+    before.sync.enqueue('library.add', { seriesRef: 'anime:2', seriesTitle: 'حُذف من الخادم' });
+    await before.sync.push({ force: true }); await before.sync.pull(); await before.idle(); before.kill();
+    server.db.prepare("DELETE FROM library WHERE series_ref = 'anime:2'").run();
+    for (const key of [...dev.map.keys()]) if (key.includes('sync.tables')) dev.map.delete(key); // الإصدار قبل الخاص لم يكن يعرف جداوله
+    return { b, dev };
+  }
+  it('حساب نسخته أكبر من نسخة الخادم: محادثاته الخاصة تعمل، ومفتاحه يصل أصدقاءه، ومكتبته لا تنقص', async () => {
+    const server = await realServer(), a = await server.account('alpha');
+    const { b, dev } = await older(server);
+    const A = await phone(server, 'device-alpha-0001', 'alpha', a), B = await phone(server, 'device-bravo-0001', 'bravo', b, dev);
+    await round(B, A); await B.sync.resync?.(); await round(B, A);
+    expect(B.chat.status).toBe('ready');
+    expect(A.chat.hears(b)).toBe(true);
+    expect(B.store.conversations().some((c) => c.with === a)).toBe(true);
+    const conv = A.store.direct(b);
+    A.store.send(conv, { type: 'text', body: 'هلا' });
+    await round(A, B);
+    expect(await texts(B, conv)).toEqual(['هلا']);
+    expect(B.sync.rows('library', (r) => r.user_id === b)).toHaveLength(2);
+  });
+});
+
+describe('ما يُرسل لشخص يبقى بينكما', () => {
+  const rec = (store, to, over = {}) => store.recommend({ userIds: [to] }, { work: { ref: 'anime:16498', title: 'العمالقة', cover: 'c', at: { label: 'الحلقة 5 · 14:20–14:20', number: 5, start: 860_417, end: 860_417 } }, body: 'شف', ...over });
+  it('صديق لم يفتح فانتارا بعد الخاص: يصله الآن، وتراه أنت وهو في محادثتكما لا في المجلس', async () => {
+    const server = await realServer(), [a, b] = [await server.account('alpha'), await server.account('bravo')];
+    const A = await phone(server, 'device-alpha-0001', 'alpha', a);
+    await round(A);
+    await rec(A.store, b);
+    await round(A);
+    const conv = A.store.direct(b);
+    expect(A.store.messages('server').filter((m) => m.type === 'work')).toEqual([]);
+    expect(A.store.messages(conv)).toMatchObject([{ type: 'work', from: a, body: 'شف', work: { title: 'العمالقة' } }]);
+    expect(A.store.conversations().find((c) => c.with === b).last).toMatchObject({ type: 'work' });
+    const B = await phone(server, 'device-bravo-0001', 'bravo', b);
+    await round(B, A);
+    expect(B.store.messages('server').filter((m) => m.type === 'work')).toEqual([]);
+    expect(B.store.messages(conv)).toMatchObject([{ type: 'work', from: a }]);
+    expect(B.store.conversations().find((c) => c.with === a)).toMatchObject({ unread: 1 });
+    expect(B.store.conversations()[0]).toMatchObject({ kind: 'server', unread: 0, last: null });
+    expect(B.store.homeOf(B.store.messages(conv)[0].id)).toBe(conv);
+  });
+  it('الفريم يصل بصورته نفسها ووقته الدقيق، مشفرًا، ولا يمر بالمجلس', async () => {
+    const { server, A, B, b, conv } = await pair();
+    const bytes = new TextEncoder().encode('إطار رآه المرسل');
+    await rec(A.store, b, { still: { bytes, type: 'image/webp', width: 1280, height: 720 } });
+    await round(A, B); await texts(B, conv);
+    expect(server.one('SELECT COUNT(*) n FROM recommendations').n).toBe(0);
+    const m = B.store.messages(conv)[0];
+    expect(m).toMatchObject({ type: 'work', media: { width: 1280, height: 720 }, work: { at: { start: 860_417 } } });
+    for (let i = 0; i < 40 && !B.store.mediaUrl(m.media); i += 1) await new Promise((r) => { setTimeout(r, 10); });
+    expect(await resolveObjectURL(B.store.mediaUrl(m.media)).text()).toBe('إطار رآه المرسل');
+    expect(server.one('SELECT data FROM conversation_media').data).not.toContain(Buffer.from(bytes).toString('base64'));
+  });
+});
+
+describe('متى شافها', () => {
+  it('وقت القراءة لكل رسالة بوقتها لا بآخر قراءة، ولا يراه الخادم، وتفاعل القارئ لا يمحوه', async () => {
+    const { server, A, B, b, conv } = await pair();
+    const seen = (i) => A.store.readers(conv, A.store.messages(conv)[i])[0];
+    A.store.send(conv, { type: 'text', body: 'ألو' });
+    await round(A, B); await texts(B, conv);
+    expect(seen(0)).toEqual({ id: b, seen: false, seenAt: null });
+    const first = B.store.messages(conv)[0];
+    B.store.markRead(conv, first.at);
+    await round(B, A); await texts(A, conv);
+    const at = seen(0);
+    expect(at).toMatchObject({ seen: true }); expect(Math.abs(at.seenAt - Date.now())).toBeLessThan(20_000);
+    await new Promise((r) => { setTimeout(r, 30); });
+    A.store.send(conv, { type: 'text', body: 'وينك' });
+    await round(A, B); await texts(B, conv);
+    await B.store.react(conv, first, '❤️');
+    B.store.markRead(conv, B.store.messages(conv)[1].at);
+    await round(B, A); await texts(A, conv);
+    expect(seen(0).seenAt).toBe(at.seenAt);
+    expect(seen(1).seenAt).toBeGreaterThan(at.seenAt);
+    expect(A.store.messages(conv)[0].reactions).toEqual([{ userId: b, emoji: '❤️' }]);
+    expect(A.store.messages(conv)[1].reactions).toEqual([]);
+    expect(JSON.stringify(server.all('SELECT * FROM conversation_reactions'))).not.toContain(String(at.seenAt));
+  });
 });

@@ -34,8 +34,8 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
       case 'text': return { ...base, ...extra, type: 'text' };
       case 'voice': return { ...base, ...extra, type: 'voice', media: c.media };
       case 'image': return { ...base, ...extra, type: 'image', media: c.media };
-      case 'work': return { ...base, ...extra, type: 'work', work, ...(c.stars ? { stars: c.stars } : {}) };
-      case 'frame': return { ...base, ...extra, type: 'frame', work, pages: c.pages ?? [], ...(c.stars ? { stars: c.stars } : {}) };
+      case 'work': return { ...base, ...extra, type: 'work', work, ...(c.stars ? { stars: c.stars } : {}), ...(c.media ? { media: c.media } : {}) };
+      case 'frame': return { ...base, ...extra, type: 'frame', work, pages: c.pages ?? [], ...(c.stars ? { stars: c.stars } : {}), raw: { type: 'frame', row: { ...c.row, id: base.id, from_id: base.from } } };
       case 'together': return { ...base, ...extra, type: 'together', work: { ...c.work }, invite: c.invite };
       default: return { ...base, type: 'sealed', reason: 'unsupported', body: SEALED_REASON.unsupported };
     }
@@ -84,7 +84,9 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
       const landed = new Set(list.map((r) => r.id));
       // جهاز بلا مفتاح: سطر واحد بعددها، لا فقاعة مقفلة لكل رسالة
       const locked = chat.status === 'locked', here = (locked ? list.filter((r) => r.kind !== 'sealed' || r.deleted) : list).map(shape), shut = list.length - here.length;
-      held.lists.set(conv, [...(shut ? [{ id: `locked:${conv}`, conv, type: 'system', event: 'locked', count: shut, from: null, at: list.filter((r) => r.kind === 'sealed').at(-1).created_at, reactions: [], deleted: 0 }] : []), ...here, ...chat.pending(conv).filter((e) => !landed.has(e.id)).map(waitingShape)]);
+      const handedOver = handed(conv);
+      const sealedOnes = [...(shut ? [{ id: `locked:${conv}`, conv, type: 'system', event: 'locked', count: shut, from: null, at: list.filter((r) => r.kind === 'sealed').at(-1).created_at, reactions: [], deleted: 0 }] : []), ...here, ...chat.pending(conv).filter((e) => !landed.has(e.id)).map(waitingShape)];
+      held.lists.set(conv, handedOver.length ? [...sealedOnes, ...handedOver].sort((a, b) => a.at - b.at) : sealedOnes);
     }
     return held.lists.get(conv);
   }
@@ -101,6 +103,46 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
     };
   }
   /** صديق لم تبدأ معه كلامًا: سطره موجود، والمحادثة تُنشأ مع أول رسالة. */
+  /**
+   * ما أُرسل لشخص بعينه بطريق الخادم (لقطات المانجا، وترشيح لمن لا مفتاح له بعد): خاص بينكما هناك أصلًا، فمكانه محادثتكما لا المجلس (المالك،
+   * 2 يناير 2027). `viaRoom`: تفاعله وحذفه وقراءته من محوّل المجلس.
+   */
+  function byPeer() {
+    fresh();
+    if (!held.lists.has('peers')) {
+      const peers = new Map(), rest = [];
+      for (const m of room.messages()) {
+        const peer = m.onlyUs ? (m.from === me() ? m.to : m.to === me() ? m.from : null) : null;
+        if (!peer) { rest.push(m); continue; }
+        if (!peers.has(peer)) peers.set(peer, []);
+        peers.get(peer).push({ ...m, conv: directId(me(), peer), onlyUs: false, viaRoom: true });
+      }
+      held.lists.set('peers', { peers, rest });
+    }
+    return held.lists.get('peers');
+  }
+  const handed = (conv) => (conv.startsWith('dm:') ? byPeer().peers.get(peerOf(conv)) ?? [] : []);
+  const unseen = (m) => m.from !== me() && !m.deleted && !room.readers(SERVER_ROOM, m).some((r) => r.id === me() && r.seen);
+  /** سطر الصديق بكل ما بينكما: المشفر وما جاء بطريق الخادم. */
+  function whole(c) {
+    const more = handed(c.id);
+    if (!more.length) return c;
+    const last = more.filter((m) => !m.deleted).at(-1) ?? null;
+    return { ...c, last: !c.last || (last && last.at > c.last.at) ? last ?? c.last : c.last, unread: c.unread + more.filter(unseen).length };
+  }
+  /** من قرأ ومتى: أول قراءة وصلت إلى هذه الرسالة أو ما بعدها. */
+  function stamps(conv) {
+    const list = rowsOf(conv), key = `seen:${conv}`;
+    if (!held.lists.has(key)) {
+      const by = new Map();
+      for (const r of [...list].reverse()) for (const x of hearts.get(r.id) ?? []) {
+        const at = chat.seenAt?.(x);
+        if (at) by.set(x.user_id, [{ upTo: r.created_at, at: Math.max(at, r.created_at) }, ...(by.get(x.user_id) ?? [])]);
+      }
+      held.lists.set(key, by);
+    }
+    return held.lists.get(key);
+  }
   const blank = (userId) => ({ id: directId(me(), userId), kind: 'direct', name: null, about: null, avatarKey: null, with: userId, memberIds: [me(), userId], last: null, unread: 0, startsAt: null, editable: false, sealed: true });
 
   const send = (conv, draft) => {
@@ -108,6 +150,16 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
     const content = { t: type, ...rest, ...(media ? { media: { ...media, key: undefined } } : {}) };
     return chat.send(conv, JSON.parse(JSON.stringify(content)), { file: file ?? null, preview: preview ?? null });
   };
+  function hand(to, { work, body = '', stars = 0, still = null }) {
+    const draft = () => ({ type: 'work', work: carried(work), body, ...(stars ? { stars } : {}), ...(still ? { file: still.bytes, preview: URL.createObjectURL(new Blob([still.bytes], { type: still.type })), media: { type: still.type, width: still.width, height: still.height } } : {}) });
+    if (to.conv && sealed(to.conv)) return send(to.conv, draft());
+    const sure = chat.status === 'ready' ? (to.userIds ?? []).filter((u) => chat.hears(u)) : [];
+    for (const u of sure) send(directId(me(), u), draft());
+    const rest = to.userIds?.filter((u) => !sure.includes(u));
+    if (!to.userIds || rest.length) room.recommend(to.userIds ? { ...to, userIds: rest } : to, { work, body, stars });
+  }
+  /** ما تحتاجه اللقطة لتُفتح من مصدرها عند من وصلته محوّلة: صفها في الخادم لا يصله. */
+  const frameRow = (r) => (r ? Object.fromEntries(['source_id', 'series_title', 'chapter_label', 'cover_url', 'work_json', 'chapter_json', 'pages_json'].map((k) => [k, r[k] ?? null])) : undefined);
   const carried = (work) => ({ ref: work.ref, title: work.title, cover: work.cover ?? null, ...(work.at?.label ? { at: work.at } : {}) });
 
   const store = {
@@ -119,22 +171,25 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
     /** ما يخص التشفير وحده: البطاقات في sealed-ui.js. null حين لا تعرف هذه المحادثة تشفيرًا. */
     get sealed() { return on() ? chat : null; },
     conversations() {
-      const server = room.conversations();
-      if (!on()) return server;
+      if (!on()) return room.conversations();
+      const server = room.conversations(byPeer().rest);
       const friends = new Set(kit.friendIds());
-      const own = sync.rows('conversations').map((c) => [c, mine(c.id)]).filter(([c, self]) => self && (c.kind === 'group' || friends.has(peerOf(c.id)))).map(([c, self]) => view(c, self));
+      const own = sync.rows('conversations').map((c) => [c, mine(c.id)]).filter(([c, self]) => self && (c.kind === 'group' || friends.has(peerOf(c.id)))).map(([c, self]) => whole(view(c, self)));
       const started = new Set(own.map((c) => c.with));
-      for (const u of friends) if (!started.has(u)) { const c = blank(u), e = chat.pending(c.id).at(-1); own.push(e ? { ...c, last: waitingShape(e) } : c); }
+      for (const u of friends) if (!started.has(u)) { const c = blank(u), e = chat.pending(c.id).at(-1); own.push(whole(e ? { ...c, last: waitingShape(e) } : c)); }
       // من كلّمته آخرًا أولًا، ومن لم تكلّمه بعدهم باسمه
       return [...server, ...own.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0) || String(kit.nameOf(a.with)).localeCompare(String(kit.nameOf(b.with)), 'ar'))];
     },
     joinable: () => (on() ? sync.rows('conversations', (c) => c.kind === 'group' && !mine(c.id)).map((c) => ({ id: c.id, kind: 'group', name: c.name, about: c.about ?? null, avatarKey: c.avatar_key ?? null, memberIds: active(c.id).map((m) => m.user_id) })).filter((c) => c.memberIds.length) : []),
-    messages: (conv) => (sealed(conv) ? messages(conv) : room.messages(conv)),
+    messages: (conv) => (sealed(conv) ? messages(conv) : on() ? byPeer().rest : room.messages(conv)),
+    /** محادثة ما وصل بطريق الخادم (إشعار بمعرّفه): بينكما إن كان لك وحدك، وإلا المجلس. */
+    homeOf: (id) => { if (!on()) return SERVER_ROOM; for (const [peer, list] of byPeer().peers) if (list.some((m) => m.id === id)) return directId(me(), peer); return SERVER_ROOM; },
     members: (conv) => (sealed(conv) ? (active(conv).length ? active(conv) : [me(), peerOf(conv)].map((u) => ({ user_id: u, role: 'member', joined_at: null }))).map((m) => ({ userId: m.user_id, role: m.role, joinedAt: m.joined_at })) : room.members(conv)),
     readers(conv, m) {
-      if (!sealed(conv)) return room.readers(conv, m);
+      if (!sealed(conv) || m?.viaRoom) return room.readers(SERVER_ROOM, m);
       if (!m || m.pending) return [];
-      return active(conv).filter((x) => x.user_id !== m.from && (x.joined_at ?? 0) <= m.at).map((x) => { const at = readAt(conv, x.user_id); return { id: x.user_id, seen: at >= m.at, seenAt: null }; });
+      const when = stamps(conv);
+      return active(conv).filter((x) => x.user_id !== m.from && (x.joined_at ?? 0) <= m.at).map((x) => { const at = readAt(conv, x.user_id); return { id: x.user_id, seen: at >= m.at, seenAt: at >= m.at ? when.get(x.user_id)?.find((s) => s.upTo >= m.at)?.at ?? null : null }; });
     },
     direct: (userId) => directId(me(), userId),
     createGroup({ name, memberIds = [], avatarKey = null }) { return `grp:${sync.enqueue('conv.create', { name, memberIds: memberIds.filter((u) => u !== me()), ...(avatarKey ? { avatarKey } : {}) })}`; },
@@ -145,14 +200,13 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
       if (!sealed(conv)) return room.send(conv, draft);
       return send(conv, draft.type === 'work' ? { ...draft, work: carried(draft.work) } : draft);
     },
-    /** لشخص: في محادثتكما المشفرة. ومن لم يحدّث فانتارا بعد يصله كما كان، فلا ينتظر ترشيحك تحديثه. */
+    /**
+     * لشخص: في محادثتكما المشفرة، ومعه صورة الفريم نفسها (`still`). ومن لم يفتح فانتارا منذ بدأ الخاص يصله بطريق الخادم، فلا ينتظر دخوله،
+     * ويظهر لكما في المحادثة نفسها. التطبيق يقوم الآن ومفاتيحه لم تُقرأ بعد: ينتظرها لحظة بدل أن يسلك الطريق الثاني بلا داعٍ.
+     */
     recommend(to, payload) {
-      const { work, body = '', stars = 0 } = payload;
-      if (to.conv && sealed(to.conv)) return store.send(to.conv, { type: 'work', work, body, ...(stars ? { stars } : {}) });
-      const sure = on() ? (to.userIds ?? []).filter((u) => chat.hears(u)) : [];
-      for (const u of sure) store.send(directId(me(), u), { type: 'work', work, body, ...(stars ? { stars } : {}) });
-      const rest = to.userIds?.filter((u) => !sure.includes(u));
-      if (!to.userIds || rest.length) room.recommend(to.userIds ? { ...to, userIds: rest } : to, payload);
+      if (chat.status === 'off' && chat.settled && sync.supports?.('conversations')) return chat.settled().then(() => hand(to, payload), () => hand(to, payload));
+      return hand(to, payload);
     },
     /** دعوة الغرفة رسالة في كل محادثة فُتحت لها. */
     postRoom(ids, { code, media, mode }) {
@@ -163,24 +217,27 @@ export function createSealedStore({ sync, kit, room, engine = null, known, publi
     async forward(m, targets, note = '') {
       const file = m.media ? await store.bytesOf(m) : null;
       for (const id of targets) {
-        if (sealed(id)) send(id, { type: m.type, body: m.body, work: m.work ? (m.type === 'together' ? m.work : carried(m.work)) : undefined, invite: m.invite, pages: m.pages, stars: m.stars, media: m.media ? { ...m.media, sealed: undefined, type: file.type || m.media.type } : undefined, file: file ? new Uint8Array(await file.arrayBuffer()) : null, forwarded: true });
+        if (sealed(id)) send(id, { type: m.type, body: m.body, work: m.work ? (m.type === 'together' ? m.work : carried(m.work)) : undefined, invite: m.invite, pages: m.pages, ...(m.type === 'frame' ? { row: frameRow(m.raw?.row) } : {}), stars: m.stars, media: m.media ? { ...m.media, sealed: undefined, type: file.type || m.media.type } : undefined, file: file ? new Uint8Array(await file.arrayBuffer()) : null, forwarded: true });
         else if (m.type === 'work') room.recommend({}, { work: m.work, body: m.body, stars: m.stars });
         else if (m.type === 'voice' || m.type === 'image') room.send(id, { type: m.type, body: m.body, media: { ...m.media, key: (await sync.uploadMedia(file)).hash } });
         else room.send(id, { type: 'text', body: withStars(m.stars ?? 0, m.body) || m.body });
         if (note) store.send(id, { type: 'text', body: note });
       }
     },
-    react(conv, m, emoji) { return sealed(conv) ? chat.react(conv, m.id, emoji) : room.react(conv, m, emoji); },
-    canReact: (m) => (sealed(m.conv) ? !m.deleted && !m.pending && m.type !== 'system' && m.type !== 'sealed' : room.canReact(m)),
-    canDelete: (m) => (sealed(m.conv) ? m.type !== 'system' && (m.from === me() || mine(m.conv)?.role === 'owner') : room.canDelete(m)),
+    react(conv, m, emoji) { return sealed(conv) && !m.viaRoom ? chat.react(conv, m.id, emoji) : room.react(conv, m, emoji); },
+    canReact: (m) => (sealed(m.conv) && !m.viaRoom ? !m.deleted && !m.pending && m.type !== 'system' && m.type !== 'sealed' : room.canReact(m)),
+    canDelete: (m) => (sealed(m.conv) && !m.viaRoom ? m.type !== 'system' && (m.from === me() || mine(m.conv)?.role === 'owner') : room.canDelete(m)),
     remove(conv, m, scope) {
-      if (!sealed(conv)) return room.remove(conv, m, scope);
+      if (!sealed(conv) || m.viaRoom) return room.remove(conv, m, scope);
       if (m.pending) return chat.discard(m.id);
       return sync.enqueue('conv.delete', { id: m.id, scope });
     },
     markRead(conv, at) {
       if (!sealed(conv)) return room.markRead(conv, at);
-      if (mine(conv) && at > readAt(conv)) sync.enqueue('conv.read', { convId: conv, at });
+      if (!mine(conv) || at <= readAt(conv)) return;
+      sync.enqueue('conv.read', { convId: conv, at });
+      const newest = rowsOf(conv).filter((r) => r.kind === 'sealed' && !r.deleted && r.sender_id !== me() && r.created_at <= at).at(-1);
+      if (newest) void chat.seen?.(conv, newest.id);
     },
     /** رابط الملف: فورًا لما أرسلته الآن، وبعد فتحه لما وصل (وتُنادى الواجهة حين يجهز). غيره ليس من هنا. */
     mediaUrl(media) {

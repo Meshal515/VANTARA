@@ -93,8 +93,14 @@ describe('recommendation.send', () => {
     const out = translate('recommendation.send', { seriesRef: 's1', toId: 'ngm' });
     const notification = out.find((entry) => entry.sql.includes('INSERT INTO notifications'));
     expect(notification?.sql).toContain('read, seen');
-    expect(notification?.sql).toMatch(/VALUES \(\?, \?, \?, \?, \?, \?, \?, 0, 0, \?, \?\)/);
+    expect(notification?.sql).toMatch(/VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, 0, 0, \?, \?\)/);
     expect(notification?.sql).toContain('ON CONFLICT (id) DO NOTHING');
+  });
+
+  it('tells the phone what was sent: a frame is not «recommended a work»', () => {
+    const out = translate('recommendation.send', { seriesRef: 'anime:1', seriesTitle: 'العمالقة', toId: 'ngm', chapterLabel: 'الحلقة 5 · 14:20–14:20' });
+    const notification = out.find((entry) => entry.sql.includes('INSERT INTO notifications'));
+    expect(notification?.values).toContain(JSON.stringify({ t: 'العمالقة', l: 'الحلقة 5 · 14:20–14:20' }));
   });
 
   it('carries a deep link to the work itself', () => {

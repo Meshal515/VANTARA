@@ -117,11 +117,12 @@ export function createReaderFrame($ctx) {
       };
       const titleBox = el('div');
       titleBox.append(el('h3', null, target ? `إلى ${target.displayName}` : 'إلى الجميع'));
-      titleBox.append(el('p', null, 'يظهر في المجلس لأصدقائك. أخفِه عمّن تشاء.'));
+      // لشخص: في محادثتكما وحدها (قرار المالك). الإخفاء لما يُرسل للجميع
+      titleBox.append(el('p', null, target ? 'في محادثتكما الخاصة، ولا يراها غيركما.' : 'يظهر في المجلس لأصدقائك. أخفِه عمّن تشاء.'));
       head.append(back, titleBox);
       body.append(head);
       const hidden = new Set();
-      const others = friends.filter((f) => f.userId !== target?.userId);
+      const others = target ? [] : friends;
       for (const f of others) {
         const row = el('label', 'rd-switch-row');
         row.append(avatar(f, 36));

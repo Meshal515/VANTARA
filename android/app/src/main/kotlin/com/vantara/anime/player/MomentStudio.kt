@@ -33,6 +33,9 @@ import androidx.media3.ui.PlayerView
 import com.vantara.anime.stream.Candidate
 import okhttp3.OkHttpClient
 
+/** عرض صورة الفريم المرسلة: حادة على أي جوال، ونحو 100 كيلوبايت. */
+private const val PICTURE_WIDTH = 1280
+
 /**
  * «اللحظة» داخل المشغّل: الفيديو نفسه يصغر إلى إطاره ويبقى يعمل، وتحته شريط صوره، وبجانبه النجوم والكلمة ولمن.
  *
@@ -58,7 +61,8 @@ class MomentStudio(
     private val preview: SeekPreview,
     private val keyframeAt: (Long) -> Long?,
     private val avatar: (Target, (Bitmap?) -> Unit) -> Unit,
-    private val onSend: (Moment) -> Unit,
+    /** معها الإطار الظاهر لحظة الإرسال: صديقك يرى ما رأيته أنت، لا إطار مصدره الذي يبدأ قبله أو بعده. null: تعذّر التقاطه. */
+    private val onSend: (Moment, Bitmap?) -> Unit,
     start: Kind = Kind.CLIP,
     private val onClosed: () -> Unit,
 ) {
@@ -334,8 +338,23 @@ class MomentStudio(
     }
     private fun deliver() {
         if (picked.isEmpty() || closed) return
-        onSend(Moment(kind, if (clip) range else ClipRange(frameMs, frameMs, frameMs), stars, note.text.toString().trim(), picked.toList()))
+        val moment = Moment(kind, if (clip) range else ClipRange(frameMs, frameMs, frameMs), stars, note.text.toString().trim(), picked.toList())
+        if (kind == Kind.WHOLE) onSend(moment, null) else picture { onSend(moment, it) }
         fly { close() }
+    }
+
+    /** الإطار الظاهر من سطح الفيديو نفسه، بعرض [PICTURE_WIDTH] على الأكثر. يرد مرة واحدة دائمًا، ولو أُغلق المشغّل قبل أن يجهز. */
+    private fun picture(done: (Bitmap?) -> Unit) {
+        var told = false
+        val once = { b: Bitmap? -> if (!told) { told = true; done(b) } }
+        val surface = video.videoSurfaceView as? SurfaceView
+        if (surface == null || !surface.holder.surface.isValid || surface.width < 2 || surface.height < 2) return once(null)
+        val k = minOf(1f, PICTURE_WIDTH.toFloat() / maxOf(surface.width, surface.height))
+        runCatching {
+            val shot = Bitmap.createBitmap((surface.width * k).toInt().coerceAtLeast(2), (surface.height * k).toInt().coerceAtLeast(2), Bitmap.Config.ARGB_8888)
+            PixelCopy.request(surface, shot, { r -> once(if (r == PixelCopy.SUCCESS) shot else null) }, main)
+            main.postDelayed({ once(null) }, 1_500)
+        }.onFailure { once(null) }
     }
 
     /** الإطار نفسه يطير من المشهد إلى وجه من أرسلته له: تعرف بالعين أين ذهب. */

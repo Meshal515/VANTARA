@@ -85,7 +85,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `ClipExporter.kt` ~200L — exports: ClipExporter
 - `ClipMath.kt` ~90L — exports: ClipRange, ClipMath
 - `EpisodeRanges.kt` ~20L — exports: EpisodeRanges
-- `Events.kt` ~70L — exports: PlaybackEvents, Outbox
+- `Events.kt` ~90L — exports: PlaybackEvents, Outbox
 - `ExternalAudioFallbackPolicy.kt` ~30L — exports: ExternalAudioFallbackReason, ExternalAudioFallbackPolicy
 - `ExternalAudioPlan.kt` ~40L — exports: ExternalAudioKind, ExternalAudioRejection, ExternalAudioTrack, RejectedExternalAudio, ExternalAudioPlan
 - `GoldReport.kt` ~500L — exports: GoldReport
@@ -425,7 +425,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/
 - `account.css` ~1.6kL — الدخول والخوادم والحسابات: الترحيب (vwel)، صف الوجوه (gate)، النوافذ (vacct)، لوحة الرمز (vpin)، وحذف الحسا…
-- `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
+- `app.js` ~2.4kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L — tests: manga-home-phone.test.js
 - `old-webview.html` ~50L — tests: old-webview.test.js
 - `styles.css` ~850L — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
@@ -541,7 +541,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `entry-art.js` ~90L — أعمال جدار الدخول: من كتالوج التطبيق نفسه وقت التشغيل، لا صور محزومة. الطلبات هي طلبات الرئيسيات نفسها وتُح… — exports: WALL_SECTIONS, OWN_WORKS, savedWall, loadWall — tests: entry-art.test.js
 - `episode-align.js` ~60L — «الحلقة 3» نفس الحلقة في كل المصادر التي تُجمع سيرفراتها في قائمة واحدة — نفس قاعدة Android — exports: episodeWords, identifiesEpisode, alignEpisode, movieListing — tests: episode-align.test.js
 - `extension-consent.js` ~50L — سؤال المستودع الجديد: حسابك يذكر مستودع إضافات ليس على هذا الجهاز، والإضافة كود يعمل داخل التطبيق، فتُضاف ب… — exports: repositoryPlace, extensionCount, showExtensionConsent
-- `extension-engine.js` ~500L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, wake +20 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, extension-sync.test.js +16
+- `extension-engine.js` ~550L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, wake +20 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, extension-sync.test.js +16
 - `extension-sync.js` ~300L — المرحلة 3 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): قائمة الإضافات في حسابك. — exports: REPO_PREFIX, EXT_PREFIX, fieldKey, readAccount, fieldFor, planSync, startExtensionSync — tests: extension-sync.test.js, great-stabilization.integration.test.js
 - `extensions-transfer.js` ~200L — «إضافاتي» في ملف واحد ينتقل بين أجهزتك ومنصاتك (طلب المالك، 20 نوفمبر 2026). — exports: FORMAT, VERSION, GROUPS, collectExtensions, serialize, parseExtensions, planImport, installItem +2 — tests: extensions-transfer.test.js
 - `follow-time.js` ~150L — Native time is journaled independently of the WebView, then handed off durably. — exports: nativeFollowTime, setReaderTime, listenFollowForeground, mergeCredits, flushFollowTime, FLUSH_EVERY_MS, collectFollowTime — tests: follow-time.test.js
@@ -589,7 +589,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `native-listeners.js` ~20L — جسر Capacitor يحفظ دالة كل مستمع ولا يحذفها بعد `remove()`، ويحفظها مرة ثانية مع نداء الإزالة نفسه (native-… — exports: releaseRemovedListeners — tests: native-listeners.test.js
 - `near-names.js` ~40L — «هل تقصد»: كلمة ناقصة حرفًا أو حرفين (Awaking بدل Awakening) لا يجدها مصدر ولا AniList. الأسماء التي يعرفها… — exports: distance, nearNames — tests: second-index.test.js
 - `netpolicy.js` ~150L — كم يُسمح للتطبيق أن ينزّل خلفك، وعلى أي شبكة. — exports: PREFETCH_MODES, readNetwork, prefetchBudget, createNetworkPolicy — tests: netpolicy.test.js
-- `notifications.js` ~200L — قواعد الإشعارات عند العميل. — exports: NOTIFICATION_LABELS, NOTIFICATION_KINDS, stateOf, unreadCount, popupSettings, popupPatch, shouldToast, toastable +5 — tests: notice-digest.test.js, notifications-text.test.js, notifications.test.js, problem-report.test.js +1
+- `notifications.js` ~200L — قواعد الإشعارات عند العميل. — exports: NOTIFICATION_LABELS, NOTIFICATION_KINDS, stateOf, unreadCount, popupSettings, popupPatch, shouldToast, toastable +7 — tests: notice-digest.test.js, notifications-text.test.js, notifications.test.js, problem-report.test.js +1
 - `nudity-gate.js` ~70L — الأنمي الذي فيه عري واضح محذوف من التطبيق كله (قرار المالك، 31 ديسمبر 2026): «احذفها كلها… من الكتالوج نفسه… — exports: isNudeKey, plainName, isNudeWork — tests: nudity-gate.test.js
 - `nudity-list.js` ~10L — مولَّد: tools/nudity-list/build.py. لا يُعدَّل باليد. أرقام مرتبة بفروقها، وأسماء ببصماتها. — exports: NUDITY_LIST — tests: nudity-gate.test.js
 - `official-art.js` ~300L — الصورة العريضة الرسمية (البنر، وصفحة العمل، والبطاقات). قرار المالك (30 ديسمبر 2026): «الرسمي هو أهم شيء، و… — exports: officialArt, imdbBackdrop, officialBackdrops — tests: anime-hero-scheduler.test.js, hero-pick.test.js, official-art.test.js
@@ -1000,10 +1000,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `local-store.js` ~150L — بديل محلي كامل لطبقة المحادثات: للعرض وللاختبار، ومرجع لما يبنيه الخادم (العقد في store.js وMESSAGES-UI.md). — exports: createLocalStore — tests: hub.test.js, messages.test.js
 - `notices.js` ~90L — الإشعارات: من، وماذا، ومتى، وغلاف العمل في الطرف. غير المقروء نقطة بيضاء لا مستطيل. وكل فعل بكلمته وأيقونته: — exports: createNotices — tests: update-mark.test.js
 - `receipts.js` ~20L — «وصلت» و«رآها» للترشيحات والفريمات: مرة لكل حالة، والخادم يتجاهل المكرر. رؤيتها تقرأ إشعارها أيضًا. — exports: createReceipts
-- `sealed-store.js` ~200L — الخاص والمجموعات فوق مجموعة الخادم: يجمعهما في العقد نفسه (store.js)، فلا تعرف الشاشة أيهما مشفر. — exports: SEALED_REASON, createSealedStore
+- `sealed-store.js` ~250L — الخاص والمجموعات فوق مجموعة الخادم: يجمعهما في العقد نفسه (store.js)، فلا تعرف الشاشة أيهما مشفر. — exports: SEALED_REASON, createSealedStore
 - `sealed-ui.js` ~150L — ما يراه صاحب الحساب من التشفير: سطر يقوله، وتذكير بالرقم السري بعد أن يصير عنده ما يستحق أن يبقى، وفتح رسائ… — exports: SEALED_LINE, refusal, createSealedUi
 - `send.js` ~350L — أربعة أفعال لا تختلط (قرار المالك، 30 ديسمبر 2026): — exports: names, roomMedia, createSend — tests: hub.test.js
-- `store.js` ~150L — طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها. — exports: SERVER_ROOM, summary, sectionOf, createSyncStore — tests: deliver.test.js, long-group.test.js, messages.test.js
+- `store.js` ~150L — طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها. — exports: SERVER_ROOM, summary, spoken, sectionOf, createSyncStore — tests: deliver.test.js, long-group.test.js, messages.test.js
 - `thread.js` ~1.1kL — المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط). — exports: grouped, foldRooms, systemText, readMarks, createThread — tests: messages.test.js
 - `timeline.js` ~70L — رسائل خادم اليوم كما هي في جداوله: ترتيبها وتجميعها ومن قرأها. الشاشات تقرؤها عبر store.js وحده. — exports: REACTIONS, timeline, messageReaders, itemReaders, actionPosition — tests: friends.test.js
 
@@ -1069,7 +1069,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, factsOf, linesOf, restartHero — tests: hero-opens-work.test.js, manga-banner-offscreen.test.js, web-findings-rest.test.js
 - `manga-scene.js` ~200L — «المشهد»: بنر رئيسية المانجا الثاني (المالك، 31 ديسمبر 2026: «بنر ثانٍ وباحترافية للمانجا»). بنر العمل الرس… — exports: aimOf, scenesFor, createMangaScene — tests: manga-scene-layers.test.js, manga-scene.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent — tests: honest-states.test.js, work-page-tidy.test.js
-- `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
+- `notifications.js` ~150L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
 - `owner-panel.js` ~550L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openSettingsPane, paintNotifyDots, passwordStrength +1 — tests: server-manage.test.js
 - `personal-rating.js` ~150L — التقييم الشخصي وأكملته: للأقسام الثلاثة (الجدولان واحدان، `series_ref` يميّز النوع) (section of shell.js mountV35) — exports: openChapterRange, openShare, openWorkOptions, ratingOf, renderRating
 - `preview-facts.js` ~60L — ما يُقال عن عمل في ورقته قبل فتحه: سطره (نوعه وحاله وعدد فصوله) ونبذته. يُحفظ على الجهاز، فالورقة تمتلئ من … — exports: createPreviewFacts — tests: preview-facts.test.js

@@ -1060,6 +1060,8 @@ function notificationStatements(
     seriesRef?: string | null;
     body?: string | null;
     link?: string | null;
+    /** ما يُبنى منه نص الإشعار (lib/notifications.js): الترشيح يحمل اسم العمل ومكانه. */
+    meta?: Record<string, unknown> | null;
     now: number;
     rev: number;
   },
@@ -1068,8 +1070,8 @@ function notificationStatements(
     db
       .prepare(
         `INSERT INTO notifications
-           (id, user_id, kind, actor_id, series_ref, body, link, read, seen, created_at, rev)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+           (id, user_id, kind, actor_id, series_ref, body, link, meta, read, seen, created_at, rev)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
          ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
@@ -1080,6 +1082,7 @@ function notificationStatements(
         input.seriesRef ?? null,
         input.body ?? null,
         input.link ?? null,
+        input.meta ? JSON.stringify(input.meta) : null,
         input.now,
         input.rev,
       ),
@@ -1949,6 +1952,8 @@ export function statementsFor(
           seriesRef,
           body: asString(p['message'], 500),
           link,
+          // فريم ومقطع وحلقة وعمل: لكل واحد كلمته في الإشعار، لا «رشّح لك» وحدها
+          meta: { t: asString(p['seriesTitle'], 300), l: asString(p['chapterLabel'], 120) },
           now,
           rev,
         }),

@@ -22,7 +22,7 @@ const langOfId = (id) => /@([a-z]{2,3}(?:-[a-z0-9]{2,4})?)$/i.exec(id)?.[1]?.toL
 const normLang = (lang, id) => String(lang ?? langOfId(id) ?? '').trim().toLowerCase();
 
 /** مجمّعات غير مفلترة تُصنَّف MIXED دائمًا (للإثراء فقط كما في Stable: لا رئيسية ولا آخر تحديثات ولا تصفح مباشر). */
-const UNMODERATED_AGGREGATOR_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
+const UNMODERATED_AGGREGATOR_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
 
 export function isUnmoderatedAggregator(source) {
   if (!source) return false;

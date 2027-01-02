@@ -143,9 +143,8 @@ export function createSealedUi({ ctx, store, bits }) {
         box.append(el('span', null, m.failed === 'too_large' ? 'امتلأت مساحتك على الخادم' : 'لم تُرسل'), act('sl-link', 'أعد الإرسال', () => void chat().resend(m.id)), act('sl-link is-danger', 'احذف', () => void chat().discard(m.id)));
         return box;
       }
-      return m.waiting === 'peer' ? el('span', 'sl-wait', `تصل ${name} بعد تحديث فانتارا`) : null;
+      return m.waiting === 'peer' ? el('span', 'sl-wait', `تصل ${name} مع أول دخول إلى فانتارا`) : null;
     },
-    unheard: (c) => Boolean(c.sealed && c.kind === 'direct' && chat() && chat().status === 'ready' && !chat().hears(c.with)),
     changedAt: (c) => (c.sealed && c.kind === 'direct' ? chat()?.changedAt(c.with) ?? null : null),
     /** أسطر «معلومات المحادثة». */
     actions(c, add) {

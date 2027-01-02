@@ -127,5 +127,7 @@ export function notificationLinkTarget(url) {
   if (host === 'series' && parts[0]) return { read, open: { name: 'series', ref: decode(parts[0]) } };
   if (host === 'frame' && parts[0]) return { read, open: { name: 'frame', id: decode(parts[0]) } };
   if (host === 'majlis') return { read, open: { name: 'majlis' } };
+  // رسالة خاصة أو في مجموعة: محادثتها نفسها، لا صندوق الإشعارات
+  if (host === 'chat' && parts[0]) return { read, open: { name: 'chat', conv: decode(parts[0]), message: parts[1] ? decode(parts[1]) : null } };
   return { read, open: { name: 'notifications' } };
 }

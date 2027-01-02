@@ -4683,7 +4683,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     workFromRef,
     preview: (w, opts) => previewWork(w, opts),
     get previewFacts() { return previewSheetSection().previewFacts; },
-    openFrame: (id) => void deps.go({ name: 'frame', id }),
+    openFrame: (id, row) => void deps.go({ name: 'frame', id, row }),
     openProfile: (userId) => openProfile(userId),
     openSheet,
     closeSheet,
@@ -4996,6 +4996,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openAnimeRef,
     openCinemaRef,
     openMajlis,
+    /** إشعار أو رابط: وجهته نفسها التي في صندوق الإشعارات، فلا يفتح المنبثق مكانًا والصندوق غيره. */
+    openNotice: (row) => notificationCopy(row).open?.(),
+    openChat: (conv, message = null) => room.openAtMessage(message, conv),
+    lastWord: (conv) => room.lastWord(conv),
+    showing: (conv) => currentPage() === 'majlis' && room.showing(conv),
     recommend: recommendWork,
     openProfile,
     /** المعاينة الحية (live-preview): المظهر على القائم، ورئيسية القسم بترتيب «رئيسيتي» الجديد. */

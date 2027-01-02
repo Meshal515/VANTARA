@@ -284,6 +284,18 @@ export function createConversations({ sync, keys = createMessageKeys(), now = Da
     return e.id;
   }
 
+  /** ما أضيفه أنا إلى رسالة: تفاعلي ووقت قراءتي معًا، فلا يمحو أحدهما الآخر. */
+  async function annotate(conv, messageId, patch) {
+    if (status !== 'ready') return;
+    const mine = epoch, id = `re:${messageId}/${me}`, was = opened.get(id)?.content ?? {};
+    const content = Object.fromEntries(Object.entries({ ...was, ...patch }).filter(([, v]) => v));
+    if (!Object.keys(content).length) { sync.enqueue('conv.react', { messageId, box: null }); return; }
+    const key = await sendingKey(conv, mine);
+    const box = await sealMessage({ key, conv, id: `re:${messageId}`, from: me, identity, content });
+    guard(mine);
+    sync.enqueue('conv.react', { messageId, box });
+  }
+
   // ───────────── القراءة ─────────────
 
   let wanted = new Set();
@@ -410,15 +422,11 @@ export function createConversations({ sync, keys = createMessageKeys(), now = Da
     async resend(id) { const e = outbox.get(id); if (!e) return; await keepEntry({ ...e, failed: null, opId: null, tries: 0, at: now() }); emit(); void wake(); },
     async discard(id) { await dropEntry(id); emit(); },
     reaction(x) { return opened.get(`re:${x.message_id}/${x.user_id}`)?.content?.emoji ?? null; },
-    async react(conv, messageId, emoji) {
-      if (status !== 'ready') return;
-      const mine = epoch;
-      if (!emoji) { sync.enqueue('conv.react', { messageId, box: null }); return; }
-      const key = await sendingKey(conv, mine);
-      const box = await sealMessage({ key, conv, id: `re:${messageId}`, from: me, identity, content: { emoji } });
-      guard(mine);
-      sync.enqueue('conv.react', { messageId, box });
-    },
+    /** متى قرأها صاحب هذا الصف، أو null. */
+    seenAt(x) { return Number(opened.get(`re:${x.message_id}/${x.user_id}`)?.content?.seen) || null; },
+    react: (conv, messageId, emoji) => annotate(conv, messageId, { emoji: emoji || null }),
+    /** «شافها» بوقتها: تُقفل في صف التفاعل نفسه بلا رمز. الخادم لا يعرف متى قرأت، والإصدار الأقدم يتجاهلها. */
+    seen: (conv, messageId, at = now()) => annotate(conv, messageId, { seen: at }),
     // الرقم السري
     get pinned() { return hasPin; },
     async askPin() { if (hasPin === null && me) { const mine = epoch; const told = await net.vault.status().catch(() => null); if (mine === epoch && told) { hasPin = Boolean(told.pin); emit(); } } return hasPin; },

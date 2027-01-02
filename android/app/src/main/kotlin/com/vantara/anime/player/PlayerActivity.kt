@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
@@ -3003,15 +3004,18 @@ class PlayerActivity : Activity() {
      * اللحظة ترشيح بمكانه وزمنه ونجومه، لا ملف: صديقك يشغّلها من مصدره. الواجهة تسحبها ([Outbox]) وتكتبها بالعقد نفسه
      * (lib/moment.js). السينما برقمها وموسمها في animeId («tt0903747:2»).
      */
-    private fun queueMoment(m: MomentStudio.Moment) {
-        Outbox.push(this, JSONObject()
+    private fun queueMoment(m: MomentStudio.Moment, still: Bitmap?) {
+        val item = JSONObject()
             .put("type", if (m.kind == MomentStudio.Kind.WHOLE) "episode" else "moment").put("kind", m.kind.name.lowercase()).put("section", launch.section)
             .put("animeId", launch.animeId).put("title", launch.title).put("poster", launch.poster)
             .put("episode", episode.toDouble()).put("movie", isMovie())
             .put("startMs", m.range.startMs).put("endMs", m.range.endMs)
             .put("stars", m.stars).put("note", m.note)
             .put("toIds", JSONArray(m.to.filter { !it.group }.map { it.id })).put("conv", m.to.firstOrNull { it.group }?.let { it.id ?: "server" } ?: JSONObject.NULL)
-            .put("userId", launch.presenceUserId ?: ""))
+            .put("userId", launch.presenceUserId ?: "")
+        // الضغط خارج خيط الواجهة، وبعده يُحفظ الصادر وصورته معًا
+        val app = applicationContext
+        if (still == null) Outbox.push(app, item) else Thread { Outbox.push(app, item, still) }.start()
         val names = m.to.map { it.name }
         message(when { m.to.first().group -> "أُرسلت إلى ${names.first()}"; names.size > 2 -> "أُرسلت لـ${names.size} أشخاص"; else -> "أُرسلت ${li(names.joinToString(" و"))}" })
     }

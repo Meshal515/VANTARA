@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { describeNotification, notificationData } from '../../lib/notifications.js';
+import { describeNotification, notificationData, recommendationWords } from '../../lib/notifications.js';
 import { frameIdFromLink } from '../../lib/frame.js';
 import { countLabel } from '../plural.js';
 import { openReceivedReport } from '../problem-report.js';
@@ -26,12 +26,18 @@ export function createNotifications(ctx) {
 
   const KIND_ICON = { MESSAGE: 'send', NEW_UNIT: 'book', FRAME: 'camera', RECOMMENDATION: 'spark', COMMENT_REPLY: 'edit', REACTION: 'heart', FRIEND_ACTIVITY: 'activity', SYSTEM: 'info', TOGETHER: 'users' };
 
-  /** رابط رسالة: `vantara://chat/<محادثة>/<رسالة>`، وقديم المجلس `vantara://majlis/<نوع>/<معرّف>`. */
+  /** رابط رسالة: `vantara://chat/<محادثة>` ومعه `/<رسالة>` أحيانًا (الخادم لا يذكرها في الخاص: كان الرابط بلاها يفتح المجلس)، وقديم المجلس `vantara://majlis/<نوع>/<معرّف>`. */
   function openChat(link) {
-    const chat = /^vantara:\/\/chat\/([^/]+)\/(.+)$/.exec(String(link ?? ''));
+    const chat = /^vantara:\/\/chat\/([^/?#]+)(?:\/([^?#]+))?/.exec(String(link ?? ''));
     const old = /^vantara:\/\/majlis\/(msg|rec|frame)\/(.+)$/.exec(String(link ?? ''));
-    if (chat) ctx.room.openAtMessage(decodeURIComponent(chat[2]), decodeURIComponent(chat[1]));
+    if (chat) ctx.room.openAtMessage(chat[2] ? decodeURIComponent(chat[2]) : null, decodeURIComponent(chat[1]));
     else ctx.room.openAtMessage(old ? `${old[1]}:${old[2]}` : null);
+  }
+
+  /** «أرسل لك فريمًا من» ثم العمل بخطه. في المجلس «رشّح للمجلس». */
+  function words(group, title, label) {
+    const said = recommendationWords({ t: 'x', l: label }).replace(/x$/, '').trim();
+    return { text: group ? said.replace('لك', 'للمجلس') : said, title };
   }
 
   function notificationCopy(row) {
@@ -42,7 +48,9 @@ export function createNotifications(ctx) {
       case 'MESSAGE': {
         const told = describeNotification(row, nameOf(row.actor_id));
         const n = Number(notificationData(row)?.n) || 1;
-        return { text: n > 1 ? `أرسل ${countLabel(n, 'message')}: ${told.body}` : `كتب: ${told.body}`, cover: null, open: () => openChat(row.link) };
+        // الخاص: الخادم لا يعرف ما كُتب، وجملته تقول ذلك كاملة
+        const secret = String(row.link ?? '').startsWith('vantara://chat/');
+        return { text: n > 1 ? (secret ? `أرسل لك ${countLabel(n, 'message')}` : `أرسل ${countLabel(n, 'message')}: ${told.body}`) : secret ? told.body : `كتب: ${told.body}`, cover: null, open: () => openChat(row.link) };
       }
       case 'NEW_UNIT': {
         const told = describeNotification(row);
@@ -68,8 +76,7 @@ export function createNotifications(ctx) {
         const group = rec ? !rec.to_id : false;
         return {
           group,
-          text: group ? 'رشّح للمجلس' : 'رشّح لك',
-          title: work?.title ?? rec?.series_title ?? row.body ?? null,
+          ...words(group, work?.title ?? rec?.series_title ?? row.body ?? null, rec?.chapter_label),
           cover: work?.cover_url ?? rec?.cover_url ?? null,
           open: () => { if (rec) ctx.room.openAtMessage(`rec:${id}`); else if (row.series_ref) void openWork(workFromRef(row.series_ref, work?.title ?? row.body, work?.cover_url)); },
         };

@@ -16,7 +16,7 @@
 import { itemReaders, timeline } from './timeline.js';
 import { parse, people } from '../social-kit.js';
 import { refForTitle } from '../work-ref.js';
-import { splitStars, withStars } from '../../lib/moment.js';
+import { momentOf, splitStars, withStars } from '../../lib/moment.js';
 import { createSealedStore } from './sealed-store.js';
 
 export const SERVER_ROOM = 'server';
@@ -30,11 +30,25 @@ export function summary(m) {
   switch (m.type) {
     case 'voice': return { icon: 'mic', text: 'رسالة صوتية' };
     case 'image': return { icon: 'image', text: m.body || (m.media?.gif ? 'صورة متحركة' : 'صورة') };
-    case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || (m.stars ? `${work} ${'★'.repeat(m.stars)}` : work) };
+    case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || (m.stars ? `${work} ${'★'.repeat(m.stars)}` : momentOf(m) ? `${momentOf(m).kind === 'frame' ? 'فريم' : 'مقطع'} من ${work}` : work) };
     case 'frame': return { icon: 'crop', text: `لقطة من ${work}` };
     case 'together': return { icon: 'room', text: 'غرفة' };
     case 'sealed': return { icon: 'lock', text: m.reason === 'opening' ? 'رسالة' : 'رسالة مقفلة' };
     default: return { text: m.body ?? '' };
+  }
+}
+/** ما أُرسل لك كما يقوله إشعاره، بعد اسم صاحبه: كل نوع بكلمته، ولا «رشّح لك» لكل شيء. */
+export function spoken(m) {
+  if (!m || m.deleted || m.type === 'sealed') return null;
+  const work = m.work?.title || 'عمل', note = m.body ? `: ${m.body}` : '';
+  switch (m.type) {
+    case 'text': return m.body || null;
+    case 'voice': return 'أرسل رسالة صوتية';
+    case 'image': return `${m.media?.gif ? 'أرسل صورة متحركة' : 'أرسل صورة'}${note}`;
+    case 'frame': return `أرسل لقطة من ${work}${note}`;
+    case 'together': return `يدعوك إلى غرفة ${work}`;
+    case 'work': { const at = momentOf(m); return `${at ? `أرسل ${at.kind === 'frame' ? 'فريمًا' : 'مقطعًا'} من` : 'رشّح'} ${!at && m.work?.at?.label ? `${m.work.at.label} من ` : ''}${work}${note}`; }
+    default: return null;
   }
 }
 export const sectionOf = (ref) => (/^cinema:/.test(String(ref ?? '')) ? 'cinema' : /^anime:/.test(String(ref ?? '')) ? 'anime' : 'manga');
@@ -64,7 +78,7 @@ export function createSyncStore(sync, { engine, publicUrl } = {}) {
   const reactions = (kind, id) => hearts.get(`${kind}:${id}`) ?? [];
 
   // ترشيح لشخص أُخفي عن كل من عداه وقت إرساله (recommend أسفل): بين اثنين
-  const privateRec = (r) => { const hidden = new Set(parse(r.hidden_json, [])); return kit.memberIds().every((u) => u === r.from_id || u === r.to_id || hidden.has(u)); };
+  const privateRec = (r) => { if (r.audience === 'PRIVATE') return true; const hidden = new Set(parse(r.hidden_json, [])); return kit.memberIds().every((u) => u === r.from_id || u === r.to_id || hidden.has(u)); };
   // النجوم أول الكلمة نصًا (lib/moment.js): الخادم والإصدارات الحالية تحملها وتعرضها كما هي
   const said = (text) => { const { stars, note } = splitStars(text); return { body: note, ...(stars ? { stars } : {}) }; };
   const recommendOp = (work, body, stars, extra = {}) => sync.enqueue('recommendation.send', {
@@ -83,7 +97,7 @@ export function createSyncStore(sync, { engine, publicUrl } = {}) {
           : { ...base, type: 'text', body: r.body ?? '', replyTo: r.reply_to ?? null };
     }
     if (it.type === 'rec') return { ...base, type: 'work', to: r.to_id ?? null, onlyUs: Boolean(r.to_id) && privateRec(r), ...said(r.message), work: { ...known(r.series_ref, r.series_title, r.cover_url), at: place(r) }, reactions: reactions('rec', r.id) };
-    if (it.type === 'frame') return { ...base, type: 'frame', ...said(r.message), work: { ...known(null, r.series_title, r.cover_url), at: place(r) }, pages: parse(r.pages_json, []), reactions: reactions('frame', r.id) };
+    if (it.type === 'frame') return { ...base, type: 'frame', onlyUs: Boolean(r.to_id) && !r.broadcast && r.to_id !== r.from_id && privateRec(r), to: r.broadcast ? null : r.to_id, ...said(r.message), work: { ...known(null, r.series_title, r.cover_url), at: place(r) }, pages: parse(r.pages_json, []), reactions: reactions('frame', r.id) };
     const media = parse(r.media_json, {});
     return { ...base, type: 'together', work: { ref: media.seriesRef ?? null, title: media.title ?? media.label ?? 'عمل', cover: media.cover ?? null, wide: media.backdrop ?? media.banner ?? null, manga: media.kind === 'manga' }, invite: it.row };
   }
@@ -102,8 +116,7 @@ export function createSyncStore(sync, { engine, publicUrl } = {}) {
   const room = {
     // الصورة حين يعرفها خادمه («majlis-image»): خادم أقدم يرفضها، فلا يُعرض زرها عليه
     can: { direct: false, groups: false, forward: false, get image() { return Boolean(sync.supports?.('majlis-image')); }, typing: false, reactText: false, joinDates: false, rooms: false, privateRec: true },
-    conversations() {
-      const all = messages();
+    conversations(all = messages()) {
       const at = readAt();
       const last = all.filter((m) => !m.deleted).at(-1) ?? null;
       return [{
