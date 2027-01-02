@@ -914,7 +914,7 @@ await journey('البحث (31 ديسمبر): يفتح على القسم الذي
     out[section] = await page.evaluate(searchOnSection);
     await page.screenshot({ path: join(OUT, `search-${section}.png`) }).catch(() => {});
     const s = out[section];
-    if (s.on !== { manga: 'مانجا', anime: 'أنمي' }[section] || s.ten < 8 || s.kinds.join() !== section || s.doors < 6 || !s.field) throw new Error('البحث: ' + JSON.stringify(out));
+    if (s.on !== { manga: 'مانجا', anime: 'أنمي' }[section] || s.ten < 8 || s.kinds.join() !== section || s.blocked || s.doors < 6 || !s.field) throw new Error('البحث: ' + JSON.stringify(out));
     const slip = await page.evaluate(slippingRows); // «أقدر أسحب الغلاف وأطلعه فوق» (المالك، 2 يناير 2027)
     if (slip.length) throw new Error(`صف يُسحب جانبًا وينزلق تحت الإصبع طولًا: ${slip.join('، ')}`);
   }

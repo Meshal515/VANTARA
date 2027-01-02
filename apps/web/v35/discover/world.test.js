@@ -5,6 +5,7 @@ import { createSearchPage } from './search.js';
 import { createDiscoverWorld, oncePerShow } from './world.js';
 import { createEnglishPage } from './english.js';
 import { reelFrames, reelPose } from './pick.js';
+import { CLEAN_RULES } from '../../lib/adult-filter.js';
 
 vi.mock('../../lib/anime-art.js', () => ({ loadAnimeArt: async () => null, askAnimeLogo: async () => null }));
 vi.mock('../depth.js', () => ({ mountDepth: () => () => {} }));
@@ -39,7 +40,7 @@ function setup() {
 }
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify({ v: 1, at: Date.now(), aTrend: many('anime', 1, 8), aTop: many('anime', 20, 8), aired: many('anime', 40, 4).map((x) => ({ ...x, unit: 3, at: Date.now() })), mTrend: many('manga', 1, 8), mTop: many('manga', 20, 8), movies: many('cinema', 1, 6), series: [], topMovies: many('cinema', 20, 6), topSeries: [], faces: {} }));
+  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify({ v: 1, rules: CLEAN_RULES, at: Date.now(), aTrend: many('anime', 1, 8), aTop: many('anime', 20, 8), aired: many('anime', 40, 4).map((x) => ({ ...x, unit: 3, at: Date.now() })), mTrend: many('manga', 1, 8), mTop: many('manga', 20, 8), movies: many('cinema', 1, 6), series: [], topMovies: many('cinema', 20, 6), topSeries: [], faces: {} }));
 });
 
 describe('«إنجليزي فقط» (المالك، 2 يناير 2027)', () => {

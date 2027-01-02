@@ -115,7 +115,9 @@ export async function searchWithoutNet() {
  */
 export async function searchOnSection() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), real = window.fetch, write = Storage.prototype.setItem;
-  localStorage.removeItem('vantara.discover.feed.v1');
+  // قائمة حُفظت قبل أن تُحجب إحدى أعمالها («موجودة في التوب 8 حتى في آخر نسخة»، المالك، 2 يناير 2027): لا تعود بها
+  const old = Array.from({ length: 10 }, (_, i) => ({ kind: 'manga', ref: i === 7 ? 'ext:my favorite vtuber is scary irl' : `ext:old ${i}`, n: i === 7 ? 166929 : 990100 + i, title: `قديم ${i}`, cover: '/v35/demo/manga2-cover.webp', small: '/v35/demo/manga2-cover.webp', genres: [], popularity: 9 }));
+  localStorage.setItem('vantara.discover.feed.v1', JSON.stringify({ v: 1, at: Date.now(), partial: false, mTrend: old, mTop: old }));
   window.fetch = async (u, ...rest) => { if (/anilist|cinemeta/.test(String(u?.url ?? u))) throw new TypeError('Failed to fetch'); return real(u, ...rest); };
   Storage.prototype.setItem = function full() { throw new DOMException('full', 'QuotaExceededError'); };
   try {
@@ -123,6 +125,6 @@ export async function searchOnSection() {
     let ten = [];
     for (let i = 0; i < 80 && ten.length < 8; i += 1) { await wait(100); ten = [...document.querySelectorAll('#worldSearch .dw-ten-b[data-ref]')]; }
     const input = document.querySelector('#worldSearch .dw-input'), r = input.getBoundingClientRect();
-    return { on: document.querySelector('#worldSearch .dw-worlds .on')?.textContent.trim(), ten: ten.length, kinds: [...new Set(ten.map((n) => n.dataset.kind))], doors: document.querySelectorAll('#worldSearch .dw-ask-b').length, field: r.width > 100 && Boolean(input.placeholder) };
+    return { on: document.querySelector('#worldSearch .dw-worlds .on')?.textContent.trim(), ten: ten.length, blocked: ten.filter((n) => /vtuber is scary/.test(n.dataset.ref)).length, kinds: [...new Set(ten.map((n) => n.dataset.kind))], doors: document.querySelectorAll('#worldSearch .dw-ask-b').length, field: r.width > 100 && Boolean(input.placeholder) };
   } finally { window.fetch = real; Storage.prototype.setItem = write; }
 }

@@ -3,7 +3,7 @@
  * مخزنها (anime.home، manga.global-popular)، فالرئيسية التي تلي الدخول تجدها جاهزة: لا طلب يُدفع مرتين.
  * بلا شبكة: null، والجدار بطاقات بلا صور.
  */
-import { adultGenre, ecchiGenre } from './adult-filter.js';
+import { CLEAN_RULES, adultGenre, ecchiGenre } from './adult-filter.js';
 import { readKv, writeKv } from './chapter-store.js';
 
 const KEY = 'vantara.entry.art.v1';
@@ -33,7 +33,7 @@ export function savedWall(storage = globalThis.localStorage) {
   try {
     const raw = JSON.parse(storage?.getItem(KEY) ?? 'null');
     const wall = Object.fromEntries(WALL_SECTIONS.map((s) => [s, clean(raw?.[s])]));
-    return enough(wall) ? wall : null;
+    return raw?.rules === CLEAN_RULES && enough(wall) ? wall : null;
   } catch { return null; }
 }
 
@@ -55,9 +55,10 @@ async function animeCovers(load, network) {
 }
 async function mangaCovers(load, network) {
   let page = await stored(MANGA_POPULAR);
+  if (page?.rules !== CLEAN_RULES) page = null;
   if (!page?.items?.length) {
     if (!network) return [];
-    page = { ...(await (load ?? (await import('./manga-meta.js')).fetchMangaPopular)({ page: 1 })), at: Date.now() };
+    page = { ...(await (load ?? (await import('./manga-meta.js')).fetchMangaPopular)({ page: 1 })), at: Date.now(), rules: CLEAN_RULES };
     void Promise.resolve(writeKv(MANGA_POPULAR, page)).catch(() => {});
   }
   return clean(page.items.filter(decent).map((w) => w.coverImage?.extraLarge ?? w.coverImage?.large));
@@ -82,7 +83,7 @@ export function loadWall({ storage = globalThis.localStorage, network = true, an
     const all = clean([...a, ...m, ...c]);
     if (all.length < 4) return null;
     for (const s of WALL_SECTIONS) if (wall[s].length < 4) wall[s] = clean([...wall[s], ...[...a, ...m, ...c].filter((x) => !wall[s].includes(x))]);
-    try { storage?.setItem(KEY, JSON.stringify(wall)); } catch { /* تخزين ممتلئ: يُجلب في المرة القادمة */ }
+    try { storage?.setItem(KEY, JSON.stringify({ ...wall, rules: CLEAN_RULES })); } catch { /* تخزين ممتلئ: يُجلب في المرة القادمة */ }
     return wall;
   })().finally(() => { pending = null; });
   return pending;

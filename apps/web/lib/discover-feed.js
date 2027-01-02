@@ -5,7 +5,7 @@
  * ساعات. فتح الصفحة يرسم المحفوظ فورًا ولا يطلب شيئًا ما دام طازجًا. «لأنك تتابع» طلب واحد في اليوم لكل بذرة.
  */
 import { anilistFetch } from './anilist.js';
-import { adultGenre, adultMedia, adultTitle, isBlockedKey, suggestiveMedia } from './adult-filter.js';
+import { CLEAN_RULES, adultGenre, adultMedia, adultTitle, isBlockedKey, suggestiveMedia } from './adult-filter.js';
 import { unreachable } from './reach.js';
 import { isNudeWork } from './nudity-gate.js';
 import { searchSecond } from './second-index.js';
@@ -212,7 +212,7 @@ const writeStore = (storage, key, value) => { try { storage?.setItem(key, JSON.s
  */
 let live = null;
 const home = () => storageFor(FEED_KEY);
-export const savedFeed = (storage = home()) => { if (live?.storage === storage) return live.feed; const v = readStore(storage, FEED_KEY); return v?.v === 1 ? v : null; };
+export const savedFeed = (storage = home()) => { if (live?.storage === storage) return live.feed; const v = readStore(storage, FEED_KEY); return v?.v === 1 && v.rules === CLEAN_RULES ? v : null; };
 export const fresh = (feed, now = Date.now()) => Boolean(feed && now - feed.at < FEED_TTL && now >= feed.at && !feed.partial);
 
 let inflight = null;
@@ -234,7 +234,7 @@ export function loadFeed({ storage = home(), now = Date.now(), force = false, fe
     if (jobs.every((j) => j.status === 'rejected')) { if (old) return old; throw main.reason; }
     const partial = jobs.some((j) => j.status === 'rejected');
     // مصدر رفض: مكانه من المحفوظ، وإلا من البذرة. قسم بلا قائمة كان يبقى فارغًا وتصنيفاته مربعات سوداء
-    const out = { ...(partial ? (await starterFeed()) ?? {} : {}), ...(old ?? {}), v: 1, at: now, partial };
+    const out = { ...(partial ? (await starterFeed()) ?? {} : {}), ...(old ?? {}), v: 1, rules: CLEAN_RULES, at: now, partial };
     if (main.value) {
       const d = main.value;
       Object.assign(out, { aTrend: media(d.aTrend), aTop: media(d.aTop), aSeason: media(d.aSeason), aired: aired(d.air, now), mTrend: media(d.mTrend), mTop: media(d.mTop) });
@@ -434,7 +434,7 @@ const REL = `recommendations(perPage:14,sort:RATING_DESC){nodes{mediaRecommendat
 export async function related(seed, { storage = storageFor(RELATED_KEY), now = Date.now(), ...opts } = {}) {
   const saved = readStore(storage, RELATED_KEY) ?? {};
   const hit = saved[seed.ref];
-  if (hit && now - hit.at < RELATED_TTL) return hit;
+  if (hit && hit.rules === CLEAN_RULES && now - hit.at < RELATED_TTL) return hit;
   let out;
   if (seed.kind === 'cinema') {
     const id = seed.ref.split(':')[1];
@@ -455,7 +455,7 @@ export async function related(seed, { storage = storageFor(RELATED_KEY), now = D
     out = { seed: base, items: unique((d.Media.recommendations?.nodes ?? []).map((n) => n.mediaRecommendation).filter((m) => m?.type === d.Media.type || (m && !m.type)).map((m) => fromAnilist(m)).filter(Boolean), new Set([seed.ref])).slice(0, 14) };
   }
   if (out.items.length < 4) return null;
-  out.at = now;
+  out.at = now; out.rules = CLEAN_RULES;
   const keep = Object.entries({ ...saved, [seed.ref]: out }).sort(([, a], [, b]) => b.at - a.at).slice(0, 4);
   writeStore(storage, RELATED_KEY, Object.fromEntries(keep));
   return out;

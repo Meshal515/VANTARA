@@ -95,8 +95,18 @@ const STORY_GENRES = new Set(['action', 'adventure', 'sports', 'thriller', 'horr
  * أعمال فُحصت بالعين (أشهر 674 عملًا، 2 يناير 2027) ولا وسم يكشفها: My Girlfriend Returned as a Dragon، Waiting in the Wheat Field، Isekai Renai Manual،
  * Chou Nankan Dungeon de 10-man nen، Gouman Datta Joou-sama، My Meddler in Love، Firefly Wedding، Onani Master Kurosawa. بأرقام AniList.
  */
-const REVIEWED = new Set([217515, 214900, 186898, 179116, 187656, 202383, 159142, 38967]);
-export const suggestiveMedia = (media) => REVIEWED.has(media?.id) || ecchiGenre(media?.genres)
+const REVIEWED = new Set([217515, 214900, 186898, 179116, 187656, 202383, 159142, 38967,
+  // ما يحجبه وسم الجسد (suggestiveMedia)، بأرقامه: قائمة محفوظة أو مدمجة بلا وسوم لا يُحكم عليها إلا بالرقم (بلاغ المالك: «موجودة في التوب 8 حتى في آخر نسخة»)
+  166929, 86303, 118585, 150890, 128260, 156130, 125943, 141658, 41566, 95332, 137045, 99773, 107349, 106989, 96176, 148390, 161371, 154332, 120410, 139633, 125503, 123547, 102149, 167718,
+  112275]); // Heaven Official's Blessing: BL كان في القائمة المدمجة
+/** هل رقم AniList هذا من المحجوب؟ لما حُفظ بلا وسومه. */
+export const reviewedOut = (id) => REVIEWED.has(Number(id));
+/**
+ * رقم قواعد الحجب. يُكتب مع كل قائمة أعمال تُحفظ على الجهاز، وقائمة برقم آخر تُرمى وتُطلب من جديد: المحفوظ بلا وسوم، فقاعدة جديدة لا تصل إليه. يُرفع مع
+ * كل تغيير في قواعد هذا الملف، وadult-rules.test.js يسقط إن نُسي.
+ */
+export const CLEAN_RULES = 2;
+export const suggestiveMedia = (media) => reviewedOut(media?.id) || ecchiGenre(media?.genres)
   || ((media?.tags ?? []).some((t) => String(t?.name).toLowerCase() === 'large breasts' && (t.rank ?? 100) >= 50) && !(media.genres ?? []).some((g) => STORY_GENRES.has(String(g).toLowerCase())));
 /** إيتشي مع تصنيف يوحي بوساخة: يُعامل كمحتوى للكبار. */
 export const dirtyEcchiGenre = (genre) => { const t = tags(genre); return t.some((x) => ECCHI.has(x)) && t.some((x) => ECCHI_COMPANIONS.has(x)); };

@@ -23,6 +23,7 @@ import { wideCard } from '../home-rows.js';
 import { normalizeTitle } from '../../lib/catalog.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { createHomeStage } from '../home-stage.js';
+import { CLEAN_RULES, reviewedOut } from '../../lib/adult-filter.js';
 
 /** «فهد» · «فهد ونورة» · «فهد و3 غيره»: من يقرأ العمل، تحت غلافه. */
 export function readersLabel(names) {
@@ -167,7 +168,7 @@ export function createHome(ctx) {
   const heroKey = () => `vantara.manga.hero.v1:${sync.user?.userId ?? 'local'}`;
   const heroWant = () => ({ trending: 'trending', recent: 'recent' }[planOf().hero] ?? 'friends');
   const heroSaved = (want) => {
-    try { const v = JSON.parse(globalThis.localStorage?.getItem(heroKey()) ?? 'null'); return v?.from === want && Array.isArray(v.works) ? v.works.filter((w) => typeof w?.ref === 'string' && !isRemovedAny([w.ref])).map((w) => ({ ...workFromRef(w.ref, w.title, w.cover), genres: w.genres ?? [], status: w.status, _heroNote: w.note ?? null })) : []; } catch { return []; }
+    try { const v = JSON.parse(globalThis.localStorage?.getItem(heroKey()) ?? 'null'); return v?.from === want && v.rules === CLEAN_RULES && Array.isArray(v.works) ? v.works.filter((w) => typeof w?.ref === 'string' && !isRemovedAny([w.ref])).map((w) => ({ ...workFromRef(w.ref, w.title, w.cover), genres: w.genres ?? [], status: w.status, _heroNote: w.note ?? null })) : []; } catch { return []; }
   };
   const heroOffTarget = () => !ctx.state.heroItems.length || heroFrom !== heroWant();
   function refreshFriendsHero() {
@@ -180,7 +181,7 @@ export function createHome(ctx) {
     // صديق قرأ عملًا أو اثنين: هما أولًا، والرائج يكمل المعرض فلا يقف غلاف وحده في فراغ
     else if (mine.length < 4) { const has = new Set(mine.map((w) => normalizeTitle(titleOf(w)))); next = [...mine, ...trending.filter((w) => !has.has(normalizeTitle(titleOf(w))))].slice(0, 5); }
     heroFrom = from;
-    if (mine.length) try { globalThis.localStorage?.setItem(heroKey(), JSON.stringify({ from: want, works: next.map((w) => ({ ref: String(w.id), title: titleOf(w), cover: w.coverImage.large, genres: w.genres, status: w.status, note: w._heroNote })) })); } catch { /* يُسأل المصدر نفسه */ }
+    if (mine.length) try { globalThis.localStorage?.setItem(heroKey(), JSON.stringify({ from: want, rules: CLEAN_RULES, works: next.map((w) => ({ ref: String(w.id), title: titleOf(w), cover: w.coverImage.large, genres: w.genres, status: w.status, note: w._heroNote })) })); } catch { /* يُسأل المصدر نفسه */ }
     if (next.length === ctx.state.heroItems.length && next.every((w, i) => w.id === ctx.state.heroItems[i]?.id)) return;
     // العمل الذي أمامه يبقى أمامه إن بقي في القائمة الجديدة
     const now = ctx.state.heroItems[ctx.state.heroIndex]?.id, at = next.findIndex((w) => w.id === now);
@@ -217,15 +218,16 @@ export function createHome(ctx) {
     // عمل سُئلت عنه مصادرك ولم تجده لا يُعرض في «الأكثر قراءة» (lib/reach.js)
     const mine = (r) => ({ ...r, items: r.items.filter((w) => !unreachable(w.id)) });
     const key = `manga.global-popular.${page}`;
-    const cached = (await readKv(key))?.value;
+    const kept = (await readKv(key))?.value, cached = kept?.rules === CLEAN_RULES ? kept : null;
     if (cached?.items?.length && Date.now() - cached.at < 6 * 60 * 60_000) return mine(cached);
     try {
       const result = await fetchMangaPopular({ page });
-      const ranked = { ...result, at: Date.now() };
+      const ranked = { ...result, at: Date.now(), rules: CLEAN_RULES };
       void writeKv(key, ranked);
       return mine(ranked);
     } catch (error) {
-      if (cached?.items?.length) return mine(cached);
+      // بلا شبكة بعد تغيّر القواعد: القديمة بلا ما عُرف رقمه
+      if (kept?.items?.length) return mine({ ...kept, items: kept.items.filter((w) => !reviewedOut(w._metaId)) });
       throw error;
     }
   }
@@ -558,7 +560,7 @@ export function createHome(ctx) {
       ctx.q('homeSections').append(box.firstElementChild);
       return;
     }
-    const cached = (await readKv('home.v4'))?.value;
+    const kept = (await readKv('home.v4'))?.value, cached = kept?.rules === CLEAN_RULES ? kept : null;
     const hasCache = Boolean(cached?.trending?.length || ctx.state.home.trending.length || ctx.state.home.updates?.length);
     if (hasCache) {
       if (cached?.trending?.length) ctx.state.home.trending = cached.trending;
@@ -587,7 +589,7 @@ export function createHome(ctx) {
       if (tr.items.length) ctx.state.home.trending = tr.items;
       renderHome();
       if (!tr.items.length && !ctx.state.home.updates?.length && !hasCache) throw new Error('empty');
-      void writeKv('home.v4', { trending: ctx.state.home.trending.slice(0, 40) });
+      void writeKv('home.v4', { rules: CLEAN_RULES, trending: ctx.state.home.trending.slice(0, 40) });
     } catch {
       if (hasCache || ctx.state.home.updates?.length) return;
       if (!ctx.state.heroItems.length) renderHeroFallback();
