@@ -111,15 +111,17 @@ describe('user-installed non-Arabic extensions', () => {
     expect(await cleanListing(AR, [{ title: 'أي عمل', url: '/x' }], late, { fetchMatches: () => { throw new Error('asked'); } })).toHaveLength(1);
   });
 
-  // «حمايات زي اللي سويتها… بس أوسع» (المالك، 2 يناير 2027)
-  it('a work AniList does not know shows only when its own name is typed and its source page is clean', async () => {
+  // «حمايات زي اللي سويتها… بس أوسع»، ثم «أحس AniList ليست شهادته مهمة» (المالك، 2 يناير 2027): يمنع ولا يسمح
+  it('a work AniList does not know is judged by its own source page: clean shows, silent only by its name, dirty never', async () => {
     vi.mocked(engine.sources).mockResolvedValue([{ id: EN, label: 'Asura', lang: 'en', filler: true, user: true, warning: 'SAFE' }]);
-    vi.mocked(engine.search).mockResolvedValue(page(['Beginning After Tomorrow', 'Crimson After Tomorrow']));
-    vi.mocked(engine.series).mockImplementation(async (_s, manga) => ({ manga: { ...manga, genre: /Crimson/.test(manga.title) ? 'Smut, Romance' : 'Action, Fantasy' } }));
-    const find = async (query) => (await browse({ query })).items.map((w) => w.title?.english ?? w.title);
-    expect(await find('tomorrow')).toEqual([]);
-    expect(engine.series).not.toHaveBeenCalled();
-    expect(await find('Crimson After Tomorrow')).toEqual([]);
-    expect(await find('Beginning After Tomorrow')).toEqual(['Beginning After Tomorrow']);
+    vi.mocked(engine.search).mockResolvedValue(page(['Beginning After Tomorrow', 'Crimson After Tomorrow', 'Silent After Tomorrow']));
+    vi.mocked(engine.series).mockClear();
+    const genre = (t) => (/Crimson/.test(t) ? 'Smut, Romance' : /Silent/.test(t) ? 'Manhwa, Ongoing' : 'Action, Fantasy');
+    vi.mocked(engine.series).mockImplementation(async (_s, manga) => ({ manga: { ...manga, genre: genre(manga.title) } }));
+    const find = async (query) => (await browse({ query })).items.map((w) => w.title?.english ?? w.title).sort();
+    expect(await find('tomorrow')).toEqual(['Beginning After Tomorrow']);
+    expect(await find('Crimson After Tomorrow')).not.toContain('Crimson After Tomorrow');
+    expect(await find('Silent After Tomorrow')).toContain('Silent After Tomorrow');
+    expect(vi.mocked(engine.series).mock.calls.map(([, m]) => m.title).sort()).toEqual(['Beginning After Tomorrow', 'Crimson After Tomorrow', 'Silent After Tomorrow']); // الصفحة تُقرأ مرة في الجلسة
   });
 });

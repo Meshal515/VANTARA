@@ -795,32 +795,43 @@ const listingSources = async ({ query = '' } = {}) => {
  * بوابة العرض الأخيرة لكل بطاقة في قائمة أو بحث، فوق اختيار المصادر (بطاقة من الفهرس المحفوظ قد تحمل نسخًا قديمة). الإيتشي محجوب في الاثنين
  * (المالك، 2 يناير 2027؛ كان البحث يعرضه):
  * - المكتبة: نسخة عربية آمنة واحدة على الأقل.
- * - البحث: نسخة آمنة. وعمل بلا نسخة عربية يظهر إن شهد له AniList بالنظافة، أو كتب الباحث اسمه وشهدت له صفحته في مصدره (vouchNamed). فكلمة عامة لا
- *   تأتي بمجهول، واسم عمل مشهور لا يعرفه AniList لا يختفي (The Beginning After the End).
+ * - البحث: نسخة آمنة. وعمل بلا نسخة عربية: AniList يمنع ولا يسمح (المالك، 2 يناير 2027: «شهادته ليست مهمة»). ما يعرف أنه وسخ لا يظهر، وما لا يعرفه
+ *   تحكم فيه صفحته في مصدره (vouch): تصنيفاتها نظيفة فيظهر في أي بحث، وبلا تصنيفات يظهر لمن كتب اسمه.
  */
-export function surfaceAllows(work, { search = false } = {}) {
+export function surfaceAllows(work, { search = false, query = '' } = {}) {
   const editions = work?.editions ?? [];
   if (editions.some((e) => ecchiManga(e.manga))) return false;
   if (!search) return editions.some((e) => buildsLibrary(e.sourceId));
   if (!editions.some((e) => searchable(e.sourceId))) return false;
   if (editions.some((e) => buildsLibrary(e.sourceId))) return true;
-  const verdict = workVerdict(editions.map((e) => e.manga?.title).filter(Boolean));
-  return verdict === 'clean' || (verdict !== 'adult' && verdict !== 'ecchi' && vouched.get(work.key) === true);
+  const verdict = officialVerdict(work), page = vouched.get(work.key);
+  if (verdict === 'adult' || verdict === 'ecchi' || page === 'dirty') return false;
+  return verdict === 'clean' || page === 'clean' || (page === 'silent' && named(work, query));
 }
-/** مفتاح العمل ⇐ هل شهدت له صفحته في مصدره. للجلسة. */
+const officialVerdict = (work) => workVerdict((work.editions ?? []).map((e) => e.manga?.title).filter(Boolean));
+/** مفتاح العمل ⇐ ما تقوله صفحته في مصدره: `clean` | `dirty` | `silent` (بلا تصنيفات). للجلسة. */
 const vouched = new Map();
 const named = (work, query) => { const s = searchScore(work, query); return s >= 3 || (s === 2 && normalizeTitle(query).split(' ').length > 1); };
-/** أعمال إنجليزية كُتب اسمها ولا يعرفها AniList: تُقرأ صفحتها في مصدرها، وتصنيفاتها تحكم. أربعة على الأكثر لكل بحث. */
-export async function vouchNamed(works, query, { limit = 4 } = {}) {
-  const ask = works.filter((w) => foreignOnly(w) && !vouched.has(w.key) && !['clean', 'ecchi', 'adult'].includes(workVerdict((w.editions ?? []).map((e) => e.manga?.title).filter(Boolean))) && named(w, query)).slice(0, limit);
-  await Promise.all(ask.map(async (w) => {
-    const edition = w.editions.find((e) => searchable(e.sourceId));
-    const page = edition && await withTimeout(engine.series(edition.sourceId, edition.manga), SEARCH_TIMEOUT_MS).catch(() => null);
-    if (!page?.manga) return; // لم تُقرأ: لا شهادة، ويُسأل عنها في البحث التالي
-    const seen = { ...edition.manga, ...page.manga, title: edition.manga.title };
-    if (adultManga(seen)) for (const k of [w.key, ...(w.keys ?? [])]) blockKey(k);
-    vouched.set(w.key, !adultManga(seen) && !ecchiManga(seen));
-  }));
+/** ما يقول نوع العمل أو حالته لا محتواه: صفحة لا تحمل غيره بلا تصنيفات. */
+const NOT_A_GENRE = /^(?:manga|manhwa|manhua|webtoons?|comics?|web ?comic|ongoing|completed?|hiatus|full colou?r|long strip|korean|chinese|japanese|english)$/i;
+const describes = (manga) => [manga?.genre ?? manga?.genres ?? []].flat().flatMap((g) => String(g).split(',')).map((g) => g.trim()).some((g) => g && !NOT_A_GENRE.test(g));
+/** أعمال إنجليزية لا يعرفها AniList: تُقرأ صفحة كل واحد في مصدره، أربعًا معًا، والأقرب لما كُتب أولًا. `onEach` بعد كل صفحة. */
+export async function vouch(works, query, { limit = 12, onEach = () => {} } = {}) {
+  const ask = works.filter((w) => foreignOnly(w) && !vouched.has(w.key) && !['clean', 'ecchi', 'adult'].includes(officialVerdict(w)))
+    .map((w) => [searchScore(w, query), w]).sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, w]) => w);
+  let next = 0;
+  const reader = async () => {
+    while (next < ask.length) {
+      const w = ask[next++], edition = w.editions.find((e) => searchable(e.sourceId));
+      const page = edition && await withTimeout(engine.series(edition.sourceId, edition.manga), SEARCH_TIMEOUT_MS).catch(() => null);
+      if (!page?.manga) continue; // لم تُقرأ: لا حكم، ويُسأل عنها في البحث التالي
+      const seen = { ...edition.manga, ...page.manga, title: edition.manga.title };
+      if (adultManga(seen)) for (const k of [w.key, ...(w.keys ?? [])]) blockKey(k);
+      vouched.set(w.key, adultManga(seen) || ecchiManga(seen) ? 'dirty' : describes(seen) ? 'clean' : 'silent');
+      onEach();
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, reader));
 }
 /**
  * المختلط يكمل فصول عمل له مصدر آمن، ولا يفتح عملًا وحده (قرار المالك، 22 نوفمبر). كانت صفحة المصدر تطبّقه وحدها، فأعمال من «توب 10» والبحث لا
@@ -969,7 +980,7 @@ export async function browse({ kind = 'catalogue', page = 1, query = '', genre =
     }
   }
   // البحث: الأعمال الأجنبية تنتظر حكم AniList قبل أن تظهر (المجهول لا يُعرض)
-  if (query) { await verifyForeignWorks(index.list()); await vouchNamed(index.list(), query); }
+  if (query) { await verifyForeignWorks(index.list()); await vouch(index.list(), query); }
   return { items: ranked(index, positions, query || genre ? 'search' : kind, { keepWestern, query, also }).map(toV35Work), hasNextPage, page };
 }
 
@@ -1035,7 +1046,7 @@ function ranked(index, positions, kind, { keepWestern = false, query = '', also 
   // قرار المالك (16 نوفمبر، UE10): عمل نسخه كلها من إضافة غير عربية يظهر في كل مكان، وبطاقته تحمل وسم لغته
   // (foreignLang). ترتيب النسخ يبقي العربي أولًا داخل كل عمل
   const search = Boolean(String(query ?? '').trim());
-  const works = index.list().filter((w) => (keepWestern || !isWestern(w)) && !isAdult(w) && !isEmptyWork(w) && surfaceAllows(w, { search }));
+  const works = index.list().filter((w) => (keepWestern || !isWestern(w)) && !isAdult(w) && !isEmptyWork(w) && surfaceAllows(w, { search, query }));
   const byWork = new Map();
   for (const [own, list] of positions) {
     const key = index.keyOf(own);
@@ -1280,6 +1291,14 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
   if (!shouldContinue()) return { items: [], hasNextPage: false, page, okSources, failedSources, totalSources: list.length };
   flush();
   // البحث بالياباني أو باسم بديل: جولة ثانية بأسماء العمل التي تعرفها المصادر (فقط إن لم يُوجد العمل بما كُتب)
+  // الحكم على الإنجليزي يبدأ حين ترد المصادر، ومعه البحث عن أسماء أخرى لا بعده: AniList المزحوم كان يؤخره أكثر من 25 ثانية
+  const judge = async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await Promise.race([verifyForeignWorks(index.list()).catch(() => {}), wait(3500)]);
+    if (shouldContinue()) flush();
+    if (shouldContinue()) { await Promise.race([vouch(index.list(), query, { onEach: later }).catch(() => {}), wait(8000)]); flush(); }
+  };
+  const before = index.list().length, judged = query ? judge() : null;
   if (query && shouldContinue() && bestScore(index, query) < 3) {
     also = await (aliasPrefetch ?? queryNames(query).catch(() => []));
     for (const name of sourceQueryNames(also, query)) {
@@ -1316,15 +1335,8 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
       if (bestScore(index, query) >= 1) break;
     }
   }
-  // البحث: العربي ظهر فورًا، والأجنبي يظهر بعد حكم AniList بحد زمني واضح حتى لا يعلّق البحث عند 429
-  if (query && shouldContinue()) {
-    await Promise.race([
-      verifyForeignWorks(index.list()).catch(() => {}),
-      new Promise((r) => setTimeout(r, 3500)),
-    ]);
-    flush();
-    if (shouldContinue()) { await Promise.race([vouchNamed(index.list(), query).catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); flush(); }
-  }
+  // ما جاءت به الأسماء الأخرى يُحكم عليه أيضًا؛ وما حُكم عليه لا يُسأل عنه ثانية
+  if (query && shouldContinue()) { await judged; if (shouldContinue() && index.list().length > before) await judge(); }
   return {
     // البحث يحكم على الأجنبي بعد وصوله (AniList)، فيُعاد؛ والقائمة كما رُسمت آخر مرة
     items: shouldContinue() ? (query ? ranked(index, positions, mode, { query, also }).map(toV35Work) : listed()) : [],

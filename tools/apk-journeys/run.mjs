@@ -1698,7 +1698,7 @@ await journey('بطاقة الكتالوج (2 يناير): اسمها كوري �
   try { return await catalogueJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK'), shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });
 
-await journey('بحث واحد (2 يناير): العربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، وما لا يُعرف أنه نظيف لا يظهر', async () => {
+await journey('بحث واحد (2 يناير): العربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، والمجهول تحكم فيه صفحته', async () => {
   const page = await mangaHome();
   try { return await searchJourney({ page, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });
