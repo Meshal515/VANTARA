@@ -91,7 +91,10 @@ object PageLettering {
         // خط الصفحة من أربعة نصوص فأكثر. ودونها لا نعرف ما العادي عند هذا الخطّاط
         val beat = median(plain.map { it.ink.beat })
         fun odd(i: LetterInk) = plain.size >= 4 && (i.heft !in heft * 0.72f..heft * 1.34f || i.beat > 0f && beat > 0f && i.beat !in beat * 0.74f..beat * 1.38f || kotlin.math.abs(i.slant - lean) >= 8f)
-        return items.associate { it.id to style(it, areas[it.id]!!, body, cap, heft, lean, odd(it.ink)) }
+        // «THEY WILL REGRET FORSAKING ME!»: جملة قصيرة بحرف كبير مضيء من السواد، أو بعلامة تعجب، هي ذروة الصفحة ولو كانت وحدها فيها فلا متن
+        // تُقاس إليه. الحجم وحده لا يكفي: 11 نصًا عاديًا من 811 حرفها كبير لأن صفحتها صغيرة
+        fun big(it: Item) = (it.ink.glow != null && LetterStyleProbe.luminance(it.ink.fill) > LetterStyleProbe.luminance(it.ink.paper) || it.source.trimEnd('"', '”', ' ').endsWith("!")) && it.ink.cap in (img.width * 0.055f).toInt()..(img.width * 0.16f).toInt() && it.source.trim().split(Regex("\\s+")).size in 2..8
+        return items.associate { it.id to style(it, areas[it.id]!!, body, cap, heft, lean, odd(it.ink), big(it)) }
     }
 
     /** المسار الذي لا يعرف إلا قناع الحروف: الأسطر من القناع، والباقي كما في المرحلة السريعة. */
@@ -104,10 +107,10 @@ object PageLettering {
     /** أكبر حرف حوار من عرض الصفحة. ما فوقه عنوان أو مؤثر مرسوم. */
     private const val LARGEST = 0.09f
 
-    private fun style(it: Item, area: TextArea, body: Float, cap: Float, heft: Float, lean: Float, odd: Boolean): BubbleStyle {
+    private fun style(it: Item, area: TextArea, body: Float, cap: Float, heft: Float, lean: Float, odd: Boolean, big: Boolean): BubbleStyle {
         val i = it.ink
         val rel = i.cap / cap; val heavy = i.heft / max(0.01f, heft)
-        val role = role(it, rel, heavy, area.jag)
+        val role = role(it, rel, heavy, area.jag).let { r -> if (big && (r == "narration" || r == "speech")) "shout" else r }
         val size = body * (if (rel >= 1.28f) min(rel, 2.2f).pow(0.9f) else if (rel <= 0.74f) 0.82f else 1f)
         // حدّ الأصل يفصل حرفه عن مكانه، فلا يُمس لونه. وبلا حد يُدفع اللون في جهته، وما بقي ناقصًا أو كان فوق رسم يأخذ حدًا من لون مكانه
         val edge = i.stroke?.takeIf { LetterStyleProbe.contrast(it.color, i.fill) >= 2.0 }
@@ -117,11 +120,12 @@ object PageLettering {
         val stroke = edge?.let { s -> LetterInk.Edge(s.color, (s.width * 1.05f).coerceIn(0.09f, 0.24f)) }
             ?: if (lit) null else if (i.flat && LetterStyleProbe.contrast(fill, i.paper) < 4.5) LetterInk.Edge(LetterStyleProbe.rim(fill, i.paper, 3.6), 0.065f)
             else if (!i.flat) LetterInk.Edge(LetterStyleProbe.rim(fill, i.paper, 7.0), 0.11f) else null
-        val glow = i.glow?.let { g -> LetterInk.Edge(g.color, (g.width * 1.05f).coerceIn(0.24f, 0.60f)) }
+        // غيمة بيضاء خلف حرف أسود تفصله عن الرسم فتتسع، وهالة ملوّنة حول الأبيض تلتصق به كما رسمها الخطّاط
+        val glow = i.glow?.let { g -> val cloud = LetterStyleProbe.luminance(g.color) > LetterStyleProbe.luminance(fill); LetterInk.Edge(g.color, (g.width * 1.05f).coerceIn(if (cloud) 0.24f else 0.16f, if (cloud) 0.60f else 0.30f)) }
         // ميل يخالف ميل الصفحة وحده مقصود؛ خط كله مائل طابعُه لا نبرته
         val slant = if (i.slant - lean >= 8f) 8f else if (i.slant >= 8f && i.heft >= LOUD) 8f else 0f
         // علامة تعجب وحافة مسننة ظن لا وزن: الوزن مما ثقّله الأصل أو كبّره، وبه وحده تُكذَّب نبرة هادئة من المترجم
-        val weight = if (heavy >= 1.3f || (role == "shout" && (heavy >= 1.22f || rel >= 1.18f))) 900 else if (heavy <= 0.70f || role == "whisper") 500 else 700
+        val weight = if (heavy >= 1.3f || big || (role == "shout" && (heavy >= 1.22f || rel >= 1.18f))) 900 else if (heavy <= 0.70f || role == "whisper") 500 else 700
         return BubbleStyle(role, size, fill, stroke, glow, slant, i.rotate, weight, i.paper, i.flat, area, i.fade?.let { (a, z) -> LetterStyleProbe.readable(a, i.paper) to LetterStyleProbe.readable(z, i.paper) }, i.torn, i.shake, i.heft, area.jag, odd, i.beat, i.tilted?.let { t -> (2 * t.half).toInt() to (2 * t.tall).toInt() } ?: ((it.x2 - it.x1) to (it.y2 - it.y1)))
     }
 
@@ -166,12 +170,15 @@ object PageLettering {
         var seen = 0; var white = 0
         for (l in it.lines) for (y in max(0, l.y1) until min(img.height, l.y2) step step) for (x in max(0, l.x1) until min(img.width, l.x2) step step) { seen++; if (paperAt(x, y)) white++ }
         if (!it.ink.flat && white < seen * 0.56f) {
-            var half = min(textW / 2f * 1.25f + cap, min(mid, img.width - mid) - margin); var top = max(margin, y1 - cap); var end = min(img.height - margin, y2 + cap)
+            // `far`: أبعد ما يُبحث عن حدّ الفقاعة المنقوشة. وبلا حدّ وُجد تبقى المساحة حول الأصل وحده
+            val far = (textH * 0.8f + cap * 2f).toInt()
+            var half = min(textW / 2f * 1.25f + cap, min(mid, img.width - mid) - margin); var top = max(margin, y1 - far); var end = min(img.height - margin, y2 + far)
             // نص آخر قريب: لا نعبر منتصف ما بيننا
             for (o in all) if (o !== it) { val beside = min(o.y2, y2) - max(o.y1, y1) >= min(o.y2 - o.y1, textH) / 2
                 if (beside) half = min(half, max(textW / 2f, if (o.x1 >= x2) (x2 + o.x1) / 2f - mid else if (o.x2 <= x1) mid - (o.x2 + x1) / 2f else half))
                 else if (o.x1 < mid + half && o.x2 > mid - half) { if (o.y1 >= y2) end = min(end, (y2 + o.y1) / 2) else if (o.y2 <= y1) top = max(top, (o.y2 + y1) / 2) } }
             if (it.kind != "free") veiled(img, it, half, top, end, step, cap)?.let { a -> return a }
+            top = max(top, y1 - cap); end = min(end, y2 + cap)
             val rows = max(1, (end - top) / step)
             return TextArea(mid, (y1 + y2) / 2f, top, step, IntArray(rows) { max(half.toInt(), cap) })
         }
@@ -261,7 +268,11 @@ object PageLettering {
             return n
         }
         val inset = max(4, (cap * 0.35f).roundToInt())
-        val from = max(top, it.y1 - walk(hub, it.y1 - 2, 0, -1, it.y1 - top) + inset); val to = min(end, it.y2 + walk(hub, it.y2 + 2, 0, 1, end - it.y2) - inset)
+        // الحدّ الذي وُجد يُؤخذ كله: فقاعة سوداء منقوشة بإطار أبيض كانت تُعطى ارتفاع نصها وحده فيصغر حرفها. وذيل الفقاعة
+        // ينزل تحت النص فلا يوقفه شيء: يأخذ ما وجدته الجهة الأخرى. وبلا حدّ في الجهتين لا سعة نعرفها
+        val above = it.y1 - 2 - top; val below = end - it.y2 - 2; val u = walk(hub, it.y1 - 2, 0, -1, above); val d = walk(hub, it.y2 + 2, 0, 1, below)
+        val up = if (u < above) u else if (d < below) min(u, d) else min(u, cap); val down = if (d < below) d else if (u < above) min(d, u) else min(d, cap)
+        val from = max(top, it.y1 - up + inset); val to = min(end, it.y2 + down - inset)
         val n = (to - from) / step; if (n < 2) return null
         val raw = IntArray(n) { k -> val y = (from + k * step + step / 2).coerceIn(0, img.height - 1)
             val line = it.lines.minByOrNull { l -> if (y < l.y1) l.y1 - y else if (y > l.y2) y - l.y2 else 0 }!!; val on = y in line.y1..line.y2

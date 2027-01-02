@@ -50,10 +50,12 @@ export async function voiceFaces(page) {
       ['أتتجاهلونني عمدًا؟!', { shake: { upright: true, reach: 0.12 } }, { mood: 'angry', kind: 'speech' }, 'VT-roar', { shake: 6 }],
       ['نجح التعزيز', { fill: '#ffffff', paper: '#1a98cc', stroke: { color: '#0f5f80', width: 0.07 } }, { mood: 'calm', kind: 'sign' }, 'VT-system', { fill: '#ffffff' }],
       ['من كتاب الأرواح القديم', { paper: '#edd185' }, { mood: 'calm', kind: 'narration' }, 'VT-scheherazade', { fill: '#2b1b10' }],
+      // «THEY WILL REGRET FORSAKING ME!»: أبيض بهالة حمراء على سواد يبقى أبيض بخط عريض، ولا يُصبغ أحمر (المالك، 2 يناير 2027)
+      ['سأجعلهم يندمون!', { fill: '#ffffff', paper: '#000000', weight: 900, role: 'shout', glow: { color: '#6c0603', size: 0.2 } }, { mood: 'vow', kind: 'narration' }, 'VT-roar', { fill: '#ffffff' }],
       ['من هناك…', { odd: true }, { mood: 'fear', kind: 'speech' }, 'VT-quake'],
     ];
     await lettersReady('hunter');
-    const host = document.createElement('div'); host.id = 'voiceStage'; host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff;display:grid;grid-template-rows:repeat(5,1fr)'; document.body.append(host); globalThis.__peakHost = host;
+    const host = document.createElement('div'); host.id = 'voiceStage'; host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff;display:grid;grid-template-rows:repeat(6,1fr)'; document.body.append(host); globalThis.__peakHost = host;
     const said = [];
     for (const [i, [text, over, told, want, more = {}]] of list.entries()) {
       const region = { style: { ...base, ...over }, box: [120, 120, 960, 480] }, voice = spokenAs(region, { ...told, arabic: text });

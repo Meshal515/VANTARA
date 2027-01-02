@@ -92,14 +92,16 @@ describe('التنضيد داخل الفقاعة', () => {
     expect(plan.lines.some((l) => /(^| )(لا|في|من|على|هذه)$/.test(l.text))).toBe(false);
   });
   // المراجع الـ13: القصيرة تأخذ راحتها، والأحجام تبقى متقاربة. كان الحجم واحدًا حرفيًا فبدت القصيرة ضائعة في فقاعتها
-  it('الجملة القصيرة تكبر في فقاعة واسعة حتى الثلث، ولا يصغر الحوار عن متن الصفحة ما دام يدخل', () => {
+  // كان السقف ثلثًا، وفوق الرسم لا تكبر. عمل الفريق المحترف على الصفحة نفسها أكبر من عملنا مرة ونصفًا (المالك، 2 يناير 2027)
+  it('الجملة القصيرة تكبر في فقاعة واسعة حتى النصف، ولا يصغر الحوار عن متن الصفحة ما دام يدخل', () => {
     const base = set(texts.talk, { rows: area(540, 600, 360, 220) }); const body = 40 * FACES.marhey.scale;
     for (const { id } of packs) { const p = set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280) }, { pack: id }); const own = 40 * FACES[PACKS[id].speech].scale;
-      expect(p.size / own, id).toBeGreaterThan(1.2); expect(p.size / own, id).toBeLessThan(1.33);
+      expect(p.size / own, id).toBeGreaterThan(1.2); expect(p.size / own, id).toBeLessThanOrEqual(1.5 + 1e-9);
       expect((p.box[2] - p.box[0]) / 400, id).toBeLessThan(0.84); }
     expect(base.size).toBeGreaterThan(body * 0.7);
-    // همس الأصل ونص فوق الرسم لا يكبران
-    for (const over of [{ role: 'whisper' }, { flat: false }]) expect(set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280), ...over }).size).toBeCloseTo(body, 6);
+    // همس الأصل لا يكبر، وفقاعة منقوشة تتسع كالبيضاء
+    expect(set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280), flat: false }).size).toBeGreaterThan(body * 1.2);
+    for (const over of [{ role: 'whisper' }]) expect(set('والآن ماذا؟', { size: 40, rows: area(300, 900, 400, 280), ...over }).size).toBeCloseTo(body, 6);
   });
   // المالك (العقد 7): «خطوط صغيرة جدًا». الحد المريح 10.5 بكسل على شاشة 360، ودونه الجملة ضيقة وتُعلَّم لتُصاغ أقصر
   it('الحوار الذي يدخل لا ينزل عن 10.5 بكسل على شاشة 360، والذي لا يدخل يُعلَّم', () => {
@@ -181,14 +183,15 @@ describe('النبرة والحزمة', () => {
   it('عمل هادئ: خط واحد لكل أصواته، وصراخه من عائلته', () => {
     for (const mood of MOODS.filter((m) => m !== 'title')) for (const kind of ['speech', 'thought']) {
       const face = lookOf(style(), mood, 'legend~', kind).face;
-      expect(face, mood).toBe(['shout', 'scream', 'rage', 'angry', 'blood'].includes(mood) ? 'alyamama-heavy' : 'alyamama');
+      expect(face, mood).toBe(['shout', 'scream', 'rage', 'angry', 'blood', 'vow'].includes(mood) ? 'alyamama-heavy' : 'alyamama');
     }
   });
   it('علامة تعجب في مشهد هادئ ليست صراخًا إلا إن ثقّلها الأصل', () => {
     expect(lookOf(style({ role: 'shout', weight: 700 }), 'calm', 'hunter').face).toBe(PACKS.hunter.speech);
     expect(lookOf(style({ role: 'shout', weight: 900 }), 'calm', 'hunter').face).toBe(PACKS.hunter.shout);
   });
-  it('تدرّج الانتقام لا يلوّن حرفًا لوّنه الأصل', () => {
+  it('تدرّج الانتقام لا يلوّن حرفًا لوّنه الأصل، ولا أبيض بهالة حمراء', () => {
+    expect(set(texts.talk, { fill: '#ffffff', paper: '#000000', glow: { color: '#6c0603', size: 0.2 } }, { mood: 'vow' })).toMatchObject({ gradient: null, fill: '#ffffff' });
     expect(set(texts.talk, {}, { mood: 'vow' }).gradient).toBeTruthy();
     expect(set(texts.talk, { fill: '#2146c8' }, { mood: 'vow' }).gradient).toBeNull();
   });

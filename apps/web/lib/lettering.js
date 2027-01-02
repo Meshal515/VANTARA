@@ -177,7 +177,7 @@ const LOOKS = {
   blood: { face: 'blood', k: 1.14, gradient: true },
   page: { face: 'page', k: 1.08, aged: true },
   screen: { face: 'screen', k: 0.96 },
-  vow: { face: 'speech', k: 1.12, slant: 10, gradient: true },
+  vow: { face: 'roar', k: 1.12, slant: 6, gradient: true },
   menace: { face: 'cold', k: 1.02 },
   dark: { face: 'roar', k: 1.12 },
   shout: { face: 'shout', k: 1.14 },
@@ -216,7 +216,8 @@ export function lookOf(style, mood, pack, kind, recipe = null) {
   const book = bookOf(pack);
   // خط التأمل للخطّاط أولًا: قوسان في الأصل، أو حرف أماله عن حروف الصفحة ووافقه المترجم. ظن المترجم وحده كان يبدّل خط الشخص
   // نفسه بين فقاعتين متجاورتين (المالك، 2 يناير 2027: «الخطوط ليش ما باحترافية»)
-  const role = kind === 'thought' && style.slant >= 8 ? 'thought' : style.role;
+  // وفي فقاعة سوداء لا رقعة هادئة: الفريق المحترف يكتبها بحرف حاد (مقارنة المالك، 2 يناير 2027)
+  const inner = kind === 'thought' && style.slant >= 8 ? 'thought' : style.role, role = inner === 'thought' && onBlack(style) ? 'speech' : inner;
   // تهديد من السواد بخط غيّره الخطّاط: رعب بفرشاة خشنة، لا برود كوفي
   const cast = mood === 'menace' && style.odd && onBlack(style) ? 'dark' : mood;
   const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, cast);
@@ -241,6 +242,8 @@ export function heardIn(style, { kind, said = '' } = {}) {
   if (style.flat && paper.s > 0.35 && paper.v > 0.3 && !dark && kind !== 'thought') return 'system';
   if (/^\s*[[【(].*[\]】)]\s*$/.test(said ?? '') && paper.s > 0.35) return 'system';
   if (dark && paper.h >= 24 && paper.h <= 54 && paper.s >= 0.18 && paper.s <= 0.7 && paper.v > 0.6 && kind !== 'speech') return 'page';
+  // فقاعة سوداء يشتعل في قلبها أحمر: غضب مكتوم
+  if (!dark && style.glow && paper.v >= 0.2 && paper.v < 0.5 && paper.s > 0.6 && (paper.h <= 14 || paper.h >= 342)) return 'menace';
   if (style.shake) return heavy || bang ? 'angry' : 'fear';
   if (style.slant >= 8 && (style.heft ?? 0) >= 0.25) return 'angry';
   if (style.role === 'shout' && heavy) return 'shout';
@@ -462,7 +465,7 @@ const DRAWN = new Set(['angry', 'rage', 'vow', 'shout', 'epic', 'lord', 'playful
 const RIGID = new Set(['system', 'title', 'whisper', 'scream', 'broken']);
 /** كتلة تملأ أكثر من هذا من ارتفاع المساحة تبدو محشورة. */
 const FULL = 0.92;
-const ROOMY = [1.32, 1.24, 1.16, 1.08];
+const ROOMY = [1.5, 1.41, 1.32, 1.24, 1.16, 1.08];
 const SMALL_VOICE = new Set(['whisper', 'system', 'title']);
 const STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46, 0.40, 0.34, 0.28];
 // حجم مقترح أكبر من مكانه بكثير ينزل درجة درجة حتى الحد: كان يقفز بعد آخرها إلى أصغر حجم، فيصغر كلام في فقاعة واسعة (لقطة المالك، 1 يناير 2027)
@@ -566,7 +569,8 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
   // يكبر في حدود ما كبر الأصل: كلمة صغيرة في فقاعة واسعة قصدها الخطّاط
   const fitsBlock = (next, at) => !style.block || (next.cuts.length * next.lead <= style.block[1] * (staged ? 1 : LOUD.has(mood) ? 1.7 : 1.2) + at * 0.35 && Math.max(...next.cuts.map(([i, j]) => words.slice(i, j).reduce((a, w) => a + w.w + space, -space) * at)) <= style.block[0] * (staged ? 1.1 : LOUD.has(mood) ? 1.4 : 1.25));
   // الجملة القصيرة تأخذ راحتها: تكبر عن متن الصفحة ما بقي حولها ورق كما في فقاعات المراجع (العرض نحو 0.73 من الفقاعة والارتفاع نحو نصفها)
-  if ((style.flat && !SMALL_VOICE.has(mood) && style.role !== 'whisper') || staged) for (const g of staged ? [2.2, 1.9, 1.65, 1.45, 1.3, 1.15] : ROOMY) {
+  // وفقاعة منقوشة أو شفّافة تتسع كالبيضاء: الأحرف فيها كانت أصغر من عمل الفريق المحترف مرة ونصفًا (المالك، 2 يناير 2027)
+  if ((!SMALL_VOICE.has(mood) && style.role !== 'whisper') || staged) for (const g of staged ? [2.2, 1.9, 1.65, 1.45, 1.3, 1.15] : ROOMY) {
     const at = target * g;
     const next = setAt(words, space, at, face, rows, 1, lean);
     if (next && (staged || (next.across <= 0.82 && next.down <= 0.64)) && !flawed(words, next.cuts) && fitsBlock(next, at)) { set = next; size = at; break; }
@@ -680,7 +684,8 @@ function dress(lines, style, look, rows, size, space, recipe) {
   if (free && look.dim && !light(fill)) fill = '#4d4d4d';
   if (style.fade) gradient = { from: style.fade[0], to: style.fade[1], flow: 'down' };
   else if (free && recipe?.ink.length) { const c = recipe.ink.map((i) => readable(i, ground)); if (c.length > 1) gradient = { from: c[0], to: c[1], flow: recipe.flow }; else [fill] = c; }
-  else if (free && look.gradient) gradient = light(style.fill) ? { from: '#ff5a4d', to: '#b3121a', flow: 'across' } : { from: '#d80a12', to: '#1c0204', flow: 'across' };
+  // أبيض بهالة ملوّنة لون اختاره الخطّاط: يبقى أبيض، والهالة تحمل الغضب. كان يُصبغ أحمر فوق أسود فلا يُقرأ
+  else if (free && look.gradient && !style.glow) gradient = light(style.fill) ? { from: '#ff5a4d', to: '#b3121a', flow: 'across' } : { from: '#d80a12', to: '#1c0204', flow: 'across' };
   // البرق نور: على ورق فاتح خيط باهت يعبر الحروف، فيصير توهجًا بلونه. وعلى السواد صاعقة
   const shines = (f) => f.k === 'glow' || (f.k === 'lightning' && light(ground));
   const halo = recipe?.fx.find(shines);

@@ -177,7 +177,7 @@ const LUNA_EDITOR_NOTES = `Notes from the team's editor, on what gets sent back:
 - Who is being spoken to decides the grammar. A name inside the line, or the replies around it, tells you: check it against the character list before you write the verb. To a woman write the feminine in letters, not only in vowel marks: تبكين، انظري، «أنتِ أول من سمعني، وأنتِ التي أنقذتني». When nothing tells you, prefer wording that fits either.
 - An idiom is replaced by what an Arab would say in that moment, never carried over: "Break a leg!" → «بالتوفيق!»; "You're barking up the wrong tree." → «أخطأت العنوان.»; "It's out of my hands." → «الأمر ليس بيدي.»; "Keep your shirt on." → «تمهّل قليلًا.»
   If your Arabic still holds the picture from the English idiom (an animal, a food, a limb, a devil), you translated words: write it again.
-- Things have gender too, and the demonstrative, verb and adjective follow it: «هذه القهوة لذيذة»، «هذه الحرب طويلة»، «هذا الطريق خطر».
+- Things have gender too, and the demonstrative, verb and adjective follow it: «هذه القهوة لذيذة»، «هذه الحرب طويلة»، «هذا الطريق خطر». The verb before its subject too: «تقررت خطبتك»، never «تقرر خطبتك». And each noun keeps its own Arabic preposition: «خطبتك على الدوقة»، never «إلى الدوقة».
 - Humble third person is the speaker himself: "This servant begs your pardon." → «أستميحك عذرًا يا مولاي.»; "This old man has lived long enough." → «عشتُ ما يكفي.»
 - Titles keep their exact rank: Elder → «الشيخ», Your Grace → «سموّك», Clan Head → «رئيس العشيرة». Do not flatten them into سيدي.
 - Insults keep their force and threats their danger, in فصحى that bites: "You filthy dog!" → «أيها الكلب القذر!»; "I'll bury you." → «سأدفنك حيًّا.» Do not soften and do not exaggerate.

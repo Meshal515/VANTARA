@@ -101,7 +101,8 @@ object LetterStyleProbe {
         if (flat && !framed && contrast(seen, back) >= 3.0) { val slant = lean(ink, x0, y0, boxes, area)
             // حرف أرفع من بكسلين كله حافة: رماديه مزيج مع الورق لا لون
             val thin = heft * cap < 3.2f && contrast(seen, back) > 2.2
-            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) (if (luminance(seen) > luminance(back)) WHITE else BLACK) else snap(seen), null, null, slant, 0f, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && torn(ink, x0, y0, boxes, heft * cap), shake = shake(img, snap(seen), back, win, cap), beat = beat(ink, x0, y0, boxes)) }
+            val halo = if (luminance(seen) > luminance(back)) aura(ringsOf(img, d, wx, wy, w, h, pad), back, cap) else null
+            return LetterInk(if (thin && diff(snap(seen), seen) == 0 && neutral(seen)) (if (luminance(seen) > luminance(back)) WHITE else BLACK) else snap(seen), null, halo, slant, 0f, heft, cap, back, true, if (thin) null else fade(img, ink, x0, y0, boxes, back), !thin && halo == null && torn(ink, x0, y0, boxes, heft * cap), shake = shake(img, snap(seen), back, win, cap), beat = beat(ink, x0, y0, boxes)) }
 
         // فوق الرسم: مسافة موقَّعة عن حافة الحرف (`d`)، موجبة خارجه وسالبة داخله
         val depth = IntArray(64); for (v in d) if (v < 0) depth[min(63, -v)]++
@@ -112,8 +113,7 @@ object LetterStyleProbe {
         val fill = snap(pure(heart, back)).let { if (between(it, WHITE, back) && contrast(it, back) >= 1.8 && diff(it, WHITE) < 90) WHITE else it }
         var stroke: LetterInk.Edge? = null; var glow: LetterInk.Edge? = null
         if (n > 0) {
-            val rings = Array(pad + 1) { Ring() }
-            for (y in 0 until h) for (x in 0 until w) { val v = d[y * w + x]; if (v in 1..pad) rings[v].add(img, wx + x, wy + y) }
+            val rings = ringsOf(img, d, wx, wy, w, h, pad)
             val c = IntArray(pad + 1) { if (it == 0 || rings[it].n < 24) back else rings[it].median() }
             val tail = Ring(); for (k in max(3, pad * 7 / 10)..pad) tail.merge(rings[k])
             val art = if (tail.n > 0) tail.median() else back
@@ -121,10 +121,12 @@ object LetterStyleProbe {
             var inner = 0
             if (deep >= 3) { val r = Ring(); for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] == -1) r.add(img, wx + x, wy + y)
                 if (diff(r.median(), fill) > 110) { inner = 1; for (k in 2 until deep) { val q = Ring(); for (y in 0 until h) for (x in 0 until w) if (d[y * w + x] == -k) q.add(img, wx + x, wy + y); if (diff(q.median(), fill) > 110) inner = k else break } } }
+            // هالة تتلاشى بعيدًا عن الحرف نور لا حدّ: «THEY WILL REGRET FORSAKING ME!» (المالك، 2 يناير 2027) كان أحمرها يُرسم إطارًا صلبًا
+            if (inner == 0 && luminance(fill) > luminance(art)) glow = aura(rings, art, cap)
             val halo = if (pad >= 2) c[2] else back
             val contrast = diff(halo, art)
             val soft = between(halo, fill, art)
-            if (soft && contrast > 42) {
+            if (glow != null) Unit else if (soft && contrast > 42) {
                 // الهالة مزيج الحرف مع ما تحته: حافة مموّهة أو ظل مطبوع، لا حد. وعلى الداكن وحده يكون توهجًا بلون الحرف نفسه
                 var lo = 2; while (lo < pad && diff(c[lo], art) >= contrast * 0.30f) lo++
                 if (luminance(fill) > luminance(art) && contrast(fill, art) >= 4.5 && lo > cap * 0.14f) glow = LetterInk.Edge(fill, min(lo.toFloat() / cap, 0.45f))
@@ -140,13 +142,42 @@ object LetterStyleProbe {
         return LetterInk(fill, stroke, glow, lean(ink, x0, y0, boxes, area), 0f, heft, cap, back, flat, shake = shake(img, fill, back, win, cap), beat = beat(ink, x0, y0, boxes))
     }
 
+    private fun ringsOf(img: RgbImage, d: IntArray, wx: Int, wy: Int, w: Int, h: Int, pad: Int): Array<Ring> {
+        val rings = Array(pad + 1) { Ring() }
+        for (y in 0 until h) for (x in 0 until w) { val v = d[y * w + x]; if (v in 1..pad) rings[v].add(img, wx + x, wy + y) }
+        return rings
+    }
+
+    /**
+     * هالة ملوّنة حول حرف فاتح: أول حلقتين مزيج الحرف نفسه، وما بعدهما نور يخفّ خطوة خطوة حتى لون المكان. الحدّ غيرها: لونه ثابت ثم يهبط في
+     * بكسلين. اللون لون الحلقة كما هي (نصف مضيئة)، فمن يرسمها فوق المكان نفسه يعيد ما رسمه الخطّاط.
+     */
+    private fun aura(rings: Array<Ring>, art: Int, cap: Int): LetterInk.Edge? {
+        val pad = rings.size - 1; val from = if (cap < 34) 2 else 3
+        if (pad < from + 2 || rings[from].n < 24) return null
+        fun lift(k: Int): Int = if (rings[k].n < 24) 0 else rings[k].median().let { c -> maxOf(ch(c, 0) - ch(art, 0), ch(c, 1) - ch(art, 1), ch(c, 2) - ch(art, 2)) }
+        val first = rings[from].median(); val top = lift(from); if (top < 22) return null
+        // نور له لون: أحمر أو سماوي أو بنفسجي. الرمادي مزيج الحرف مع مكانه
+        val rise = intArrayOf(ch(first, 0) - ch(art, 0), ch(first, 1) - ch(art, 1), ch(first, 2) - ch(art, 2)); if (rise.max() - rise.min() < top * 0.45f) return null
+        var high = from; while (high < pad && lift(high + 1) >= top * 0.8f) high++
+        var low = high; while (low < pad && lift(low) >= top * 0.3f) low++
+        if (low - high < max(2, high / 2 + 1) || low < max(4, (cap * 0.1f).roundToInt())) return null
+        // تُرسم بنواتها لا بذيلها: حيث يبقى نصف نورها، وبلونها أنصع مرة ونصفًا. ذيل باهت عريض فوق نقش الفقاعة يُرى لطخة لا نورًا
+        var core = from; while (core < low && lift(core) >= top * 0.5f) core++
+        return LetterInk.Edge(rgb(glare(first, art, 0), glare(first, art, 1), glare(first, art, 2)), min(core * 1.25f / cap, 0.30f))
+    }
+
     /** لون الحرف من ثُمنه الأبعد عن ورقه حين يكون محايدًا: القناع يحمل معه حواف الحرف ورسمًا رماديًا قربه، فيصير وسيط الأسود رماديًا. */
     private fun pure(ring: Ring, back: Int): Int {
-        val mid = ring.median(); if (!neutral(mid) || ring.n < 24) return mid
+        val mid = ring.median(); if (ring.n < 24) return mid
         val far = ring.at(if (luminance(mid) > luminance(back)) 0.88f else 0.12f)
+        // أبيض رفيع صبغته هالته ورديًا: أسطع ما فيه أبيض أو يكاد. والوردي المقصود ورديّ في أسطعه أيضًا
+        if (!neutral(mid)) return if (luminance(mid) > luminance(back) && minOf(ch(far, 0), ch(far, 1), ch(far, 2)) >= 214 && spread(far) * 2 < spread(mid)) WHITE else mid
         return if (neutral(far)) far else mid
     }
 
+    private fun glare(c: Int, on: Int, k: Int) = (ch(on, k) + (ch(c, k) - ch(on, k)) * 1.5f).toInt().coerceIn(0, 255)
+    private fun spread(c: Int) = maxOf(ch(c, 0), ch(c, 1), ch(c, 2)) - minOf(ch(c, 0), ch(c, 1), ch(c, 2))
     private fun luma(c: Int) = (ch(c, 0) * 54 + ch(c, 1) * 183 + ch(c, 2) * 19) shr 8
 
     /** على القطعة الواصلة بين [a] و[b]: لون مزيج منهما، لا لون ثالث رسمه الخطّاط. */

@@ -115,7 +115,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     }
 
     private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?, recipe: Recipe? = null): Look {
-        val book = book(pack); val role = if (kind == "thought" && style.slant >= 8f) "thought" else style.role // السبب في `lookOf` من lettering.js
+        val book = book(pack); val inner = if (kind == "thought" && style.slant >= 8f) "thought" else style.role; val role = if (inner == "thought" && !light(style.paper)) "speech" else inner // السبب في `lookOf` من lettering.js
         val cast = if (mood == "menace" && style.odd && !light(style.paper)) "dark" else mood
         val told = if (role == "thought" && (mood.isNullOrEmpty() || mood in INWARD)) null else LOOKS[cast]
         val base = told ?: if (mood == "calm" && role == "shout" && style.weight < 900) SPEECH else ROLES[role] ?: SPEECH
@@ -163,7 +163,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         val block = style.block; val loud = tone.mood in LOUD; val staged = style.odd && !tone.mood.isNullOrEmpty() && tone.mood != "calm" && tone.mood !in SMALL_VOICE && block != null
         fun fitsBlock(next: Set, at: Double) = block == null || (next.cuts.size * next.lead <= block.second * (if (staged) 1.0 else if (loud) 1.7 else 1.2) + at * 0.35 && next.cuts.maxOf { (i, j) -> across(words.subList(i, j), space) * at } <= block.first * (if (staged) 1.1 else if (loud) 1.4 else 1.25))
         // الجملة القصيرة تأخذ راحتها: تكبر عن متن الصفحة ما بقي حولها ورق كما في فقاعات المراجع (العرض نحو 0.73 من الفقاعة والارتفاع نحو نصفها)
-        if (style.flat && tone.mood !in SMALL_VOICE && style.role != "whisper" || staged) for (g in if (staged) STAGED else ROOMY) {
+        if (tone.mood !in SMALL_VOICE && style.role != "whisper" || staged) for (g in if (staged) STAGED else ROOMY) {
             val next = setAt(words, space, target * g, face, rows, 1.0, lean) ?: continue
             if ((staged || next.across <= 0.82 && next.down <= 0.64) && !flawed(words, next.cuts) && fitsBlock(next, target * g)) { set = next; size = target * g; break }
         }
@@ -348,7 +348,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         if (free && look.dim && !light(fill)) fill = 0x4d4d4d
         if (style.fade != null) gradient = LetterPlan.Gradient(style.fade.first, style.fade.second, true)
         else if (free && recipe != null && recipe.ink.isNotEmpty()) { val c = recipe.ink.map { LetterStyleProbe.readable(it, ground) }; if (c.size > 1) gradient = LetterPlan.Gradient(c[0], c[1], recipe.down) else fill = c[0] }
-        else if (free && look.gradient) gradient = if (light(style.fill)) LetterPlan.Gradient(0xff5a4d, 0xb3121a, false) else LetterPlan.Gradient(0xd80a12, 0x1c0204, false)
+        else if (free && look.gradient && style.glow == null) gradient = if (light(style.fill)) LetterPlan.Gradient(0xff5a4d, 0xb3121a, false) else LetterPlan.Gradient(0xd80a12, 0x1c0204, false)
         // البرق نور: على ورق فاتح خيط باهت يعبر الحروف، فيصير توهجًا بلونه. وعلى السواد صاعقة
         val shines = { f: Recipe.Fx -> f.k == "glow" || (f.k == "lightning" && light(ground)) }; val halo = recipe?.fx?.firstOrNull(shines)
         return LetterPlan(size, fill, gradient,
@@ -378,7 +378,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         private const val SMALLEST = 0.0138
         private val VOICES = listOf("inhuman", "lord", "memory", "thought", "playful", "system", "epic")
         private const val FULL = 0.92
-        private val ROOMY = doubleArrayOf(1.32, 1.24, 1.16, 1.08)
+        private val ROOMY = doubleArrayOf(1.5, 1.41, 1.32, 1.24, 1.16, 1.08)
         private val STAGED = doubleArrayOf(2.2, 1.9, 1.65, 1.45, 1.3, 1.15)
         private val LOUD = setOf("angry", "rage", "shout", "scream", "blood", "vow")
         /** أصوات لا تتغير بحزمة العمل: نظير `COMMON` في lettering.js. */
@@ -404,7 +404,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         private val LOOKS = mapOf(
             "tender" to Look("speech"), "playful" to Look("playful"), "broken" to Look("hush", 1.02), "angry" to Look("roar", 1.1, 10.0, shake = 0.08), "rage" to Look("rage", 1.14, 8.0, gradient = true, shake = 0.13),
             "fear" to Look("fear", 1.02, shake = 0.05), "blood" to Look("blood", 1.14, gradient = true), "page" to Look("page", 1.08, aged = true), "screen" to Look("screen", 0.96),
-            "vow" to Look("speech", 1.12, 10.0, gradient = true), "menace" to Look("cold", 1.02), "dark" to Look("roar", 1.12), "shout" to Look("shout", 1.14),
+            "vow" to Look("roar", 1.12, 6.0, gradient = true), "menace" to Look("cold", 1.02), "dark" to Look("roar", 1.12), "shout" to Look("shout", 1.14),
             "scream" to Look("scream", 1.42, 9.0, shake = 0.14), "whisper" to Look("hush", 0.92, dim = true), "inhuman" to Look("inhuman", 1.12),
             "system" to Look("system", shadow = true), "title" to Look("system"), "epic" to Look("epic", 1.08), "lord" to Look("lord", 1.3), "memory" to Look("memory", 1.08, haze = true),
         )

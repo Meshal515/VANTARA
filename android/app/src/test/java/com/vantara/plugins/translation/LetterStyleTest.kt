@@ -90,6 +90,20 @@ class LetterStyleTest {
         for (paper in listOf(0x1a98cc, 0xa9eefd, 0xb4243f, 0x808080, 0xffe060)) { assertEquals(LetterStyleProbe.WHITE, LetterStyleProbe.artist(0xffffff, paper)); assertTrue(LetterStyleProbe.luminance(LetterStyleProbe.artist(0x1b2a30, paper)) < LetterStyleProbe.luminance(paper)) }
         assertEquals(0xc01020, LetterStyleProbe.artist(0xc01020, 0xffffff))
     }
+    // «THEY WILL REGRET FORSAKING ME!» (المالك، 2 يناير 2027: «فريق مانهوا حقيقي ضدنا»): هالة حمراء تتلاشى في 13 بكسل، بأرقام الصفحة نفسها
+    @Test fun `a red halo that fades into the dark is light around white letters, never a hard outline`() {
+        val fall = intArrayOf(0, 0x5f2a2a, 0x45090a, 0x480404, 0x440202, 0x390100, 0x2d0000, 0x240000, 0x1c0000, 0x140000, 0x0f0000, 0x0a0000, 0x070000, 0x040000, 0x020000)
+        fun page(art: Boolean, body: Int = 0xffffff): Page { val p = Page(760, 220, 0x000000); val cap = 62
+            if (art) for (y in 0 until p.h) for (x in 0 until p.w) if ((x * 7 + y * 3) % 90 < 26) p.put(x, y, 0x30122a)
+            for (k in 0 until 12) for (y in -14 until cap + 14) for (x in -14 until 24) { val dx = maxOf(-x, x - 9, 0); val dy = maxOf(-y, y - cap + 1, 0); val d = hypot(dx.toDouble(), dy.toDouble()).toInt(); val px = 60 + k * 52 + x; val py = 80 + y
+                if (d == 0) { p.put(px, py, body); p.ink[px, py] = 1 } else if (d < fall.size) p.put(px, py, fall[d]) }
+            return p }
+        for (art in listOf(false, true)) { val s = page(art).probe(Box(60, 80, 60 + 11 * 52 + 10, 142))
+            assertEquals(LetterStyleProbe.WHITE, s.fill); assertNull("no hard outline", s.stroke); val g = s.glow!!
+            assertTrue("red light: ${Integer.toHexString(g.color)}", (g.color shr 16) > 0x38 && (g.color and 0xff) < 0x18); assertTrue("as wide as drawn: ${g.width}", g.width in 0.11f..0.24f) }
+        // وردي مقصود يبقى ورديًا
+        assertTrue(near(0xe48a98, page(false, 0xe48a98).probe(Box(60, 80, 60 + 11 * 52 + 10, 142)).fill))
+    }
     // المحاكي (2 يناير 2027): حدّ أعرض من بياض الحرف كان يُقرأ لونًا للحرف، فيخرج العربي كحليًا مكان الأبيض
     @Test fun `an outline wider than the letter's own stroke is still its outline`() {
         for ((paper, edge) in listOf(0xa9eefd to 0x1f8aa3, 0xffe9a8 to 0x7a2a10)) { val p = Page(620, 200, paper); val b = p.letters(60, 60, 12, 62, 10, 0xffffff, edge = 7, edgeColor = edge)
