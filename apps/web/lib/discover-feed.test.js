@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { mangaContentVerdict } from './manga-meta.js';
 import { FACES, GENRES, aired, bestMatch, brief, browse, browseVars, catalogsOf, faceOf, fresh, fromAnilist, fromCinema, imdbScene, loadFeed, rankResults, related, savedFeed, searchAll, weave, worldOf } from './discover-feed.js';
 
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
@@ -13,7 +15,22 @@ describe('«اكتشف»: بيانات العالم', () => {
     expect(fromAnilist(am(1, { isAdult: true }))).toBeNull();
     expect([fromAnilist(am(11617)), fromAnilist(am(11617), { search: true })]).toEqual([null, null]); // High School DxD
     expect(fromAnilist(am(1, { genres: ['Ecchi'] }))?.title).toBe('A1');
-    expect(fromAnilist(am(1, { type: 'MANGA', genres: ['Ecchi'] }))).toBeNull();
+    // «نبعد الوساخة في المانجا أبدًا» (المالك، 2 يناير 2027): ولا في البحث
+    expect([fromAnilist(am(1, { type: 'MANGA', genres: ['Ecchi'] })), fromAnilist(am(1, { type: 'MANGA', genres: ['Ecchi'] }), { search: true })]).toEqual([null, null]);
+  });
+  // BL وGL في AniList وسوم لا تصنيفات: كانت تمر من القوائم والبحث و«مشابهة» (2 يناير 2027). والحد فوق 60: صداقة في العمل ليست موضوعه
+  it('BL وGL لا يظهران في قائمة ولا بحث ولا حكم، وما فيه ظل منهما يبقى', () => {
+    const tagged = (name, rank) => am(1, { type: 'MANGA', genres: ['Drama'], tags: [{ name, rank }] });
+    for (const search of [false, true]) expect([["Boys' Love", 90], ['Yuri', 98], ['Yuri', 60], ["Boys' Love", 40]].map(([n, r]) => Boolean(fromAnilist(tagged(n, r), { search })))).toEqual([false, false, true, true]);
+    const verdict = (name, rank) => mangaContentVerdict('Given', [{ format: 'MANGA', title: { english: 'Given' }, genres: ['Drama'], tags: [{ name, rank }] }]);
+    expect([verdict("Boys' Love", 91), verdict('Yuri', 37)]).toEqual(['adult', 'clean']);
+  });
+  it('كل سؤال لـAniList عن مانجا يطلب ما يُحكم به عليها', () => {
+    for (const f of ['manga-meta.js', 'discover-feed.js', '../v35/shell/work-gallery.js']) {
+      const asks = readFileSync(new URL(f, import.meta.url), 'utf8').split('\n').filter((l) => /isAdult/.test(l) && /genres/.test(l) && /coverImage|popularity averageScore/.test(l) && !/=>/.test(l.split('`')[0]));
+      for (const l of asks) expect(l, f).toMatch(/tags ?\{ ?name rank ?\}/);
+      expect(asks.length, f).toBeGreaterThan(0);
+    }
   });
   it('الصور العريضة رسمية وحدها كبقية التطبيق (official-art.js): رسم الجمهور يُستبدل، وغير اللائق يسقط ويبقى الغلاف', async () => {
     const crowd = (id) => `https://images.metahub.space/background/medium/${id}/img`;

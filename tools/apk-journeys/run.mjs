@@ -51,7 +51,7 @@ import { VISIBLE_FN } from './visible.mjs';
 import { oneMotion } from './ag3-motion-stage.mjs';
 import { staysSeen } from './steady-stage.mjs';
 import { openFast } from './ag3-build-stage.mjs';
-import { catalogueJourney, slippingRows } from './catalogue-stage.mjs';
+import { catalogueJourney, searchJourney, slippingRows } from './catalogue-stage.mjs';
 import { clearPeak, peakFaces, voiceFaces } from './peak-stage.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -1684,6 +1684,11 @@ await journey('حركة واحدة في اللحظة (31 ديسمبر): فتح �
 await journey('بطاقة الكتالوج (2 يناير): اسمها كوري ومصدرها يسمّيها بالإنجليزي وAniList لا يرد: تُفتح بفصولها وبغلافها نفسه، والغلاف لا يركب الاسم', async () => {
   const page = await mangaHome();
   try { return await catalogueJourney({ page, pressBack: () => device.shell('input keyevent KEYCODE_BACK'), shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
+});
+
+await journey('بحث واحد (2 يناير): العربي بلا وسم، والإنجليزي الآمن معه ووسمه ظاهر ويُفتح بفصوله، وما لا يُعرف أنه نظيف لا يظهر', async () => {
+  const page = await mangaHome();
+  try { return await searchJourney({ page, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch(() => {}) }); } finally { await page.reload().catch(() => {}); }
 });
 
 await journey('فتح عمل بفصوله المحفوظة (31 ديسمبر): يجيب الإصبع، وفصوله معه من أول إطار، ولا يُكتب فيه شيء وهو يتحرك', async () => {

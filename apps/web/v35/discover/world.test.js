@@ -287,6 +287,25 @@ describe('«اكتشف» الواحد', () => {
     await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
     search.destroy();
   });
+  // «نبحث ويجي بكل بساطة. هل في وسوم؟» (المالك، 2 يناير 2027): الوسم كان في بطاقات المانجا وضاع في صفحة البحث الواحدة
+  it('عمل لا نسخة عربية له يقول «إنجليزي» بعد أن ترد مصادرك كلها، والعربي بلا وسم', async () => {
+    const { ctx } = setup();
+    let finish;
+    const found = (n, title, foreignLang) => item('manga', n, { title, names: undefined, synonyms: undefined, score: null, work: { title: { english: title }, foreignLang } });
+    ctx.sourceManga = (_q, _alive, onPart) => { onPart([found(950, 'Hidden Work', 'إنجليزي'), found(951, 'Hidden Work Two', 'إنجليزي')]); return new Promise((r) => { finish = r; }); };
+    ctx.currentPage = () => 'search';
+    const search = createSearchPage(ctx);
+    search.open({ world: 'manga', focus: false });
+    net.search = async (_q, o) => { for (const w of ['anime', 'manga', 'cinema']) o.onWorld(w, []); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input');
+    const langs = () => Object.fromEntries([...root.querySelectorAll('.dw-results .dw-best-b, .dw-results .dw-po')].map((n) => [n.querySelector('.dw-best-t, .dw-t').textContent, n.querySelector('.dw-lang')?.textContent ?? null]));
+    input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(Object.keys(langs())).toHaveLength(2), { timeout: 2000 });
+    expect(langs()).toEqual({ 'Hidden Work': null, 'Hidden Work Two': null }); // مصدر عربي لم يرد بعد
+    finish([found(950, 'Hidden Work', 'إنجليزي'), found(951, 'Hidden Work Two', null)]);
+    await vi.waitFor(() => expect(langs()).toEqual({ 'Hidden Work': 'إنجليزي', 'Hidden Work Two': null }), { timeout: 2000 });
+    search.destroy();
+  });
   // لقطة المالك (31 ديسمبر 2026): Awaking بدل Awakening، والاتصال سليم، وقيل له «تعذّر البحث، تحقّق من الاتصال»
   it('مصادرك سُئلت ولا شيء بهذا الاسم وAniList رفض: «لم نجد» لا «تعذّر»، ومعها أقرب اسم يعرفه الجهاز، ولمسته تبحث به', async () => {
     const { ctx } = setup(), asked = [];

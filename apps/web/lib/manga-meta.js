@@ -2,7 +2,7 @@
 import { anilistFetch } from './anilist.js';
 import { normalizeTitle } from './catalog.js';
 import { dexFetch } from './dex-fetch.js';
-import { adultGenre, dirtyEcchiGenre, ecchiGenre } from './adult-filter.js';
+import { adultGenre, adultMedia, dirtyEcchiGenre, ecchiGenre } from './adult-filter.js';
 
 
 const MANGA_GENRES = new Set(['Action','Adventure','Comedy','Drama','Ecchi','Fantasy','Horror','Mahou Shoujo','Mecha','Music','Mystery','Psychological','Romance','Sci-Fi','Slice of Life','Sports','Supernatural','Thriller']);
@@ -38,7 +38,7 @@ export async function fetchMangaGenre(genre, { page = 1, fetchImpl = anilistFetc
         query: `query ($page: Int, $value: String) { Page(page: $page, perPage: 24) { pageInfo { hasNextPage }
           media(type: MANGA, sort: POPULARITY_DESC, isAdult: false, format_not: NOVEL, ${byGenre ? 'genre' : 'tag'}: $value) {
             id format title { english romaji native } synonyms coverImage { extraLarge large }
-            bannerImage genres popularity averageScore status chapters isAdult
+            bannerImage genres tags { name rank } popularity averageScore status chapters isAdult
           } } }`,
         variables: { page, value },
       }),
@@ -48,7 +48,7 @@ export async function fetchMangaGenre(genre, { page = 1, fetchImpl = anilistFetc
     if (!Array.isArray(data?.media)) throw new Error('anilist_genre_no_data');
     const seen = new Set();
     const items = data.media
-      .filter((m) => !m.isAdult && !adultGenre(m.genres) && !ecchiGenre(m.genres) && m.format !== 'NOVEL')
+      .filter((m) => !adultMedia(m) && !ecchiGenre(m.genres) && m.format !== 'NOVEL')
       .map(mangaMetadata).filter((m) => m && !seen.has(m.id) && seen.add(m.id));
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } finally { clearTimeout(timer); }
@@ -64,13 +64,13 @@ export async function fetchMangaPopular({ page = 1, fetchImpl = anilistFetch, ti
       signal: controller.signal,
       body: JSON.stringify({ query: `query ($page: Int) { Page(page: $page, perPage: 24) { pageInfo { hasNextPage }
         media(type: MANGA, sort: POPULARITY_DESC, isAdult: false, format_not: NOVEL) { id format title { english romaji native } synonyms
-          coverImage { extraLarge large } bannerImage genres popularity averageScore status chapters isAdult } } }`, variables: { page } }),
+          coverImage { extraLarge large } bannerImage genres tags { name rank } popularity averageScore status chapters isAdult } } }`, variables: { page } }),
     });
     if (!response.ok) throw new Error(`anilist_${response.status}`);
     const data = (await response.json())?.data?.Page;
     if (!data?.media) throw new Error('anilist_no_popularity');
     // الرواية الخفيفة ليست بطاقة مانجا: باسم مانجاها نفسه كانت تصير بطاقة ثانية بمرجع واحد
-    const items = data.media.filter((m) => !m.isAdult && !adultGenre(m.genres) && !ecchiGenre(m.genres) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
+    const items = data.media.filter((m) => !adultMedia(m) && !ecchiGenre(m.genres) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } catch (primaryError) {
     // A provider outage must not turn global popularity back into source ranking.
@@ -97,7 +97,7 @@ export function matchMangaRating(title, candidates) {
     [m.title?.romaji, m.title?.english, m.title?.native, ...(m.synonyms ?? [])]
       .some((candidate) => normalizeTitle(candidate) === key));
   // العمل نفسه (بالاسم، بلا لبس) للكبار في AniList: البطاقة تُحجب لا تُقيَّم
-  if (named.length === 1 && (named[0].isAdult || adultGenre(named[0].genres))) return { id: named[0].id, adult: true };
+  if (named.length === 1 && adultMedia(named[0])) return { id: named[0].id, adult: true };
   const matches = named.filter((m) => !m.isAdult);
   if (matches.length !== 1) return null;
   const m = matches[0];
@@ -124,7 +124,7 @@ export function kinBanner(m) {
 export function matchMangaArt(title, candidates) {
   const key = normalizeTitle(title);
   if (!key) return null;
-  const clean = (candidates ?? []).filter((m) => !m.isAdult && !adultGenre(m.genres)), is = (names) => names.some((c) => normalizeTitle(c) === key);
+  const clean = (candidates ?? []).filter((m) => !adultMedia(m)), is = (names) => names.some((c) => normalizeTitle(c) === key);
   // الاسم الرسمي قبل البديل: رواية جانبية تضع «My Hero Academia» في أسمائها البديلة كانت تجعل الاسم غامضًا، فيبقى أشهر الأعمال بلا فنه
   const official = clean.filter((m) => is([m.title?.romaji, m.title?.english, m.title?.native]));
   const named = official.length ? official : clean.filter((m) => is(m.synonyms ?? []));
@@ -175,7 +175,7 @@ export function mangaContentVerdict(title, candidates) {
   const named = (candidates ?? []).filter((m) => m?.format !== 'NOVEL'
     && [m.title?.romaji, m.title?.english, m.title?.native, ...(m.synonyms ?? [])].some((c) => normalizeTitle(c) === key));
   if (!named.length) return 'unknown';
-  const dirty = (m) => m.isAdult || adultGenre(m.genres) || dirtyEcchiGenre(m.genres);
+  const dirty = (m) => adultMedia(m) || dirtyEcchiGenre(m.genres);
   if (named.some(dirty)) return named.length === 1 ? 'adult' : 'unknown';
   return named.some((m) => ecchiGenre(m.genres)) ? 'ecchi' : 'clean';
 }
@@ -191,7 +191,7 @@ export async function fetchMangaMatches(titles, { fetchImpl = anilistFetch, time
   const variables = Object.fromEntries(names.map((name, i) => [`q${i}`, name]));
   const args = names.map((_, i) => `$q${i}: String!`).join(', ');
   // بلا isAdult:false: عمل للكبار يجب أن يُعرف فيُحجب، لا أن يختفي من البحث فيبقى في القائمة
-  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres coverImage { extraLarge large color } bannerImage relations { edges { relationType node { type bannerImage } } } } }`).join(' ');
+  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres tags { name rank } coverImage { extraLarge large color } bannerImage relations { edges { relationType node { type bannerImage } } } } }`).join(' ');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

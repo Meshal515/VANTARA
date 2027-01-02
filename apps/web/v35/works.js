@@ -1204,7 +1204,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     const away = resting?.();
     if (away) { asleep ??= away.then(() => { asleep = null; flush(); }); return; }
     const from = performance.now();
-    onUpdate({ items: listed(), hasNextPage, page });
+    onUpdate({ items: listed(), hasNextPage, page, answered: completedSources >= list.length });
     cost = performance.now() - from;
   };
   const earlyAliasTimer = query ? setTimeout(startAliasPrefetch, 1500) : null;

@@ -5,7 +5,7 @@
  * ساعات. فتح الصفحة يرسم المحفوظ فورًا ولا يطلب شيئًا ما دام طازجًا. «لأنك تتابع» طلب واحد في اليوم لكل بذرة.
  */
 import { anilistFetch } from './anilist.js';
-import { adultGenre, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
+import { adultGenre, adultMedia, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
 import { isNudeWork } from './nudity-gate.js';
 import { searchSecond } from './second-index.js';
 import { imdbBackdrop, officialArt } from './official-art.js';
@@ -61,7 +61,7 @@ const FACE_IDS = [...new Set(Object.values(FACES).flatMap((w) => Object.values(w
 /** خلفية عمل برقم IMDb: الرسمية وحدها (official-art.js)، أو null فيحل محلها الملصق. */
 export const imdbScene = (id) => imdbBackdrop(id);
 
-const MEDIA = 'id type format status episodes chapters averageScore popularity seasonYear startDate{year} countryOfOrigin isAdult genres synonyms title{romaji english native} coverImage{extraLarge large color} bannerImage';
+const MEDIA = 'id type format status episodes chapters averageScore popularity seasonYear startDate{year} countryOfOrigin isAdult genres tags{name rank} synonyms title{romaji english native} coverImage{extraLarge large color} bannerImage';
 const FULL = `${MEDIA} description(asHtml:false)`;
 
 export const seasonNow = (d = new Date()) => ({ season: ['WINTER', 'SPRING', 'SUMMER', 'FALL'][Math.floor(d.getMonth() / 3)], year: d.getFullYear() });
@@ -97,9 +97,9 @@ export function brief(text, max = 190) {
 
 /** عمل AniList (أنمي أو مانجا) بالشكل الواحد، أو null إن لم يصلح للعرض. */
 export function fromAnilist(m, { search = false } = {}) {
-  if (!m || m.isAdult || !m.coverImage) return null;
+  if (!m || adultMedia(m) || !m.coverImage) return null;
   const title = m.title?.english || m.title?.romaji || m.title?.native;
-  if (!title || adultGenre(m.genres) || (m.type === 'MANGA' ? !search && ecchiGenre(m.genres) : isNudeWork(m, { animated: true, anilist: m.id }))) return null;
+  if (!title || (m.type === 'MANGA' ? ecchiGenre(m.genres) : isNudeWork(m, { animated: true, anilist: m.id }))) return null;
   const manga = m.type === 'MANGA';
   const meta = manga ? mangaMetadata(m) : null;
   if (manga && (!meta || m.format === 'NOVEL' || isBlockedKey(meta._work.key))) return null;

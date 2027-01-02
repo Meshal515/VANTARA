@@ -112,6 +112,7 @@ export function createSearchPage(ctx) {
     if (!quiet) groups = { anime: undefined, manga: undefined, cinema: undefined };
     paintResults();
     let own = null, listed = quiet ? groups.manga : undefined;
+    if (!quiet) langs = new Map();
     // مصادرك تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا بترتيبها، والعمل الواحد بطاقة واحدة
     const manga = () => (own?.length ? rankResults(q0, withSources(listed ?? [], own)) : own && listed === null ? [] : listed);
     const put = (w, list) => {
@@ -124,8 +125,8 @@ export function createSearchPage(ctx) {
     const asked = new Set();
     /** اسم قريب من عمل رسمي في القائمة: يُتأكد من صفحة المصدر، فإن كانا واحدًا بقيت بطاقة واحدة. */
     const join = () => { for (const [x, s] of almostSame(groups.manga)) if (!asked.has(s.ref)) { asked.add(s.ref); void ctx.confirmSame?.(x, s).then((yes) => { if (yes && live()) { groups.manga = manga(); paintResults(); } }, () => {}); } };
-    const fromSources = (list) => { if (!live() || !list) return; own = list; groups.manga = manga(); paintResults(); };
-    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then(fromSources).then(() => live() && join()).catch(() => {});
+    const fromSources = (list, all = false) => { if (!live() || !list) return; own = list; groups.manga = manga(); if (all) langs = new Map(groups.manga.map((x) => [x.ref, x.work?.foreignLang])); paintResults(); };
+    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then((list) => fromSources(list, true)).then(() => live() && join()).catch(() => {});
     if (!quiet) saying = setTimeout(() => { if (!live()) return; for (const w of Object.keys(groups)) groups[w] ??= null; paintResults(); }, SAY_MS);
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
     if (live()) { clearTimeout(saying); join(); }
@@ -144,15 +145,16 @@ export function createSearchPage(ctx) {
       b.append(art, el('i', 'dw-veil'), best.side);
       node.append(b);
     }
-    if (best.x?.ref === x.ref && best.node.isConnected) return best.node;
-    best.x = x;
+    const lang = langOf(x);
+    if (best.x?.ref === x.ref && best.lang === lang && best.node.isConnected) return best.node;
+    Object.assign(best, { x, lang });
     best.b.dataset.kind = x.kind;
     const cover = el('span', 'dw-best-cover'), copy = el('span', 'dw-best-copy');
     cover.dataset.join = `res:${x.ref}`;
     cover.dataset.joinArt = '';
     cover.append(parts.pic(x.cover, '', { eager: true, official: x.official }));
     copy.dataset.join = 'best-copy';
-    copy.append(el('span', 'dw-why', `أقرب نتيجة · ${x.kind === 'cinema' ? x.form : KIND[x.kind]}`), parts.text('span', 'dw-best-t', x.title), parts.facts(x, { form: false, count: false }));
+    copy.append(el('span', 'dw-why', `أقرب نتيجة · ${x.kind === 'cinema' ? x.form : KIND[x.kind]}`), parts.text('span', 'dw-best-t', x.title), parts.facts(x, { form: false, count: false, lang }));
     best.side.replaceChildren(cover, copy);
     best.win.set(x.kind === 'manga' ? x.wide ?? x.small : x.wide ?? x.cover);
     return best.node;
@@ -164,6 +166,9 @@ export function createSearchPage(ctx) {
     s.append(box);
     return s;
   }
+  /** «إنجليزي» تحت عمل لا نسخة عربية له في مصادرك. لا تُقال قبل أن ترد مصادرك كلها: أسرعها قد يكون الإنجليزي، فتظهر ثم تُسحب. */
+  let langs = new Map();
+  const langOf = (x) => langs.get(x.ref) ?? null;
   let told = null; // «تعذّر» المعروضة الآن: إعادة صامتة فشلت مثلها لا تعيد رسمها، فزرها لا يُستبدل تحت الإصبع
   function paintResults() {
     if (!query) return;
@@ -187,7 +192,7 @@ export function createSearchPage(ctx) {
       const cap = world === 'all' ? (innerWidth >= 1024 ? 7 : innerWidth >= 700 ? 8 : 6) : 60;
       const s = section('dw-group', WORLDS.find(([k]) => k === w)[1], world === 'all' && items.length > cap ? { more: () => setWorld(w), moreLabel: `الكل ${items.length}` } : {});
       const g = el('div', 'dw-grid');
-      g.append(...items.slice(0, cap).map((x) => parts.poster(x, open, { key: 'res' })));
+      g.append(...items.slice(0, cap).map((x) => parts.poster(x, open, { key: 'res', lang: langOf(x) })));
       s.append(g);
       out.push(s);
     }

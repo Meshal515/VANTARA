@@ -30,6 +30,14 @@ const tags = (genre) =>
     .filter(Boolean);
 
 export const adultGenre = (genre) => tags(genre).some((t) => ADULT_GENRES.has(t));
+/**
+ * BL وGL في AniList وسوم بدرجة لا تصنيفات، فكانت تمر من كل قائمة وبحث منه وتُحكم «نظيفة» (من 235 عملًا مشهورًا، 2 يناير 2027: نحو 23). الحد من القياس:
+ * ما فوق 60 هو موضوع العمل، و60 وأقل صداقة أو شخصية فيه (Medalist 60، وNana 37).
+ */
+const LOVE_TAGS = new Set(["boys' love", "girls' love", 'yuri', 'yaoi']);
+export const loveTagged = (media) => (media?.tags ?? []).some((t) => LOVE_TAGS.has(String(t?.name ?? '').toLowerCase()) && (t.rank ?? 100) > 60);
+/** عمل من AniList لا يُعرض في أي مكان. كل سؤال له يطلب `isAdult genres tags{name rank}`. */
+export const adultMedia = (media) => Boolean(media?.isAdult) || adultGenre(media?.genres) || loveTagged(media);
 export const adultTitle = (title) => ADULT_TITLE.test(String(title ?? ''));
 /**
  * مصدر متخصص في الإباحية (قرار المالك، 16 نوفمبر): يختفي كليًا، لا رسالة حجب. المصدر العام الذي فيه بعض هذه

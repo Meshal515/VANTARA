@@ -122,7 +122,7 @@ export function createDiscoverShell(ctx) {
         kind: 'manga', ref: String(w.id), title: ctx.titleOf(w), cover: w.coverImage?.extraLarge ?? w.coverImage?.large ?? w._work?.thumbnailUrl, small: w.coverImage?.large ?? w._work?.thumbnailUrl,
         wide: w.wideBanner ?? null, genres: w.genres ?? [], score: null, year: null, form: 'مانجا', work: w,
       })).filter((x) => x.cover);
-      const r = await browseLive({ query: term }, ({ items }) => { const list = cards(items); if (list.length) onPart(list); }, { shouldContinue: alive });
+      const r = await browseLive({ query: term }, ({ items, answered }) => { const list = cards(items); if (list.length) onPart(list, answered); }, { shouldContinue: alive });
       return !r?.items?.length && !r?.okSources ? null : cards(r.items);
     },
     confirmSame: (x, s) => confirmSameWork(mangaWork(x), s.work),

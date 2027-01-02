@@ -171,6 +171,7 @@
 .v35 .dw-sub.dw-sub--two > * + *::before { content: none; }
 .v35 .dw-sub { display: flex; align-items: center; min-width: 0; margin-top: var(--sp-4); font-size: var(--fs-meta); font-weight: var(--fw-label); line-height: 18px; color: var(--text-2); white-space: nowrap; }
 .v35 .dw-sub > * + *::before { content: '·'; margin-inline: var(--sp-6); color: var(--text-4); }
+.v35 .dw-lang { color: var(--text-1); }
 .v35 .dw-sub .dw-score { font-size: var(--fs-meta); gap: var(--sp-2); }
 @media (max-width: 699px) { .v35 .dw-po .dw-sub > * + *::before { margin-inline: var(--sp-4); } }
 

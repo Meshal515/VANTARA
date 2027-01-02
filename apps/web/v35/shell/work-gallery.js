@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { adultMedia, ecchiGenre } from '../../lib/adult-filter.js';
 import { anilistFetch } from '../../lib/anilist.js';
 import { isAnimeRef } from '../anime-account.js';
 
@@ -26,12 +27,12 @@ export function createWorkGallery(ctx) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
-            query: `query ($id: Int, $q: String) { Media(${alId ? 'id: $id' : 'search: $q'}, type: MANGA) { recommendations(perPage: 14, sort: RATING_DESC) { nodes { rating mediaRecommendation { id type isAdult title { english romaji } coverImage { large color } bannerImage genres status averageScore chapters } } } } }`,
+            query: `query ($id: Int, $q: String) { Media(${alId ? 'id: $id' : 'search: $q'}, type: MANGA) { recommendations(perPage: 14, sort: RATING_DESC) { nodes { rating mediaRecommendation { id type isAdult title { english romaji } coverImage { large color } bannerImage genres tags { name rank } status averageScore chapters } } } } }`,
             variables: alId ? { id: Number(alId) } : { q: title },
           }),
         });
         const nodes = (await res.json())?.data?.Media?.recommendations?.nodes ?? [];
-        return nodes.map((n) => n.mediaRecommendation).filter((m) => m && m.type === 'MANGA' && !m.isAdult && m.coverImage?.large)
+        return nodes.map((n) => n.mediaRecommendation).filter((m) => m && m.type === 'MANGA' && !adultMedia(m) && !ecchiGenre(m.genres) && m.coverImage?.large)
           .map((m) => ({ id: `al:${m.id}`, title: m.title, coverImage: m.coverImage, bannerImage: m.bannerImage ?? null, genres: m.genres ?? [], status: m.status, averageScore: m.averageScore, chapters: m.chapters }));
       })().catch(() => []);
       similarCache.set(key, { list: null, job });

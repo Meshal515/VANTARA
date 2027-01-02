@@ -500,7 +500,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `addon-anime.js` ~50L — أعمال كتالوجات الأنمي في الإضافات: معرّفاتها من Kitsu أو MAL أو AniList أو IMDb، وصفحة الأنمي عندنا بمعرّف … — exports: animeIdOf, normalizeAddonMeta, anilistIdOf — tests: addon-anime.test.js, nudity-gate.test.js
 - `addon-pages.js` ~40L — أعمال كتالوجات الإضافات بالشكل الواحد للعمل (discover-feed.js)، صفحة صفحة. لصفحة الكتالوج ومجلدات المجموعات… — exports: addonPages, firstOf
 - `addon-rows.js` ~150L — exports: ADDON_SECTIONS, MAX_ADDON_ROWS, addonRowsKey, catalogKey, catalogChoices, readAddonRows, writeAddonRows, loadAddonRows +3 — tests: addon-anime.test.js, addon-rows-view.test.js, addon-rows.test.js, catalog-sets.test.js +4
-- `adult-filter.js` ~150L — exports: adultGenre, adultTitle, adultSource, ecchiGenre, dirtyEcchiGenre, adultManga, ecchiManga, isBlockedKey +6 — tests: adult-filter.test.js, great-stabilization.integration.test.js, updates-feed.test.js
+- `adult-filter.js` ~150L — exports: adultGenre, loveTagged, adultMedia, adultTitle, adultSource, ecchiGenre, dirtyEcchiGenre, adultManga +8 — tests: adult-filter.test.js, great-stabilization.integration.test.js, updates-feed.test.js
 - `anilist-shelf.js` ~70L — رف ردود AniList على الجهاز: ما وصل مرة يبقى، ويُعرض حين يرفض AniList أو ينقطع الاتصال. — exports: shelfKey, createShelf — tests: anilist-shelf.test.js
 - `anilist.js` ~350L — بوابة واحدة لكل طلبات AniList في التطبيق. — exports: AnilistBusyError, createAnilistGate, createShelvedFetch, anilistFetch, anilistUserFetch, anilistState — tests: anilist-shelf.test.js, anilist.test.js, final-stabilization.test.js, phase2-engines.test.js +1
 - `anime-art.js` ~150L — فن صفحة الأنمي كالمسلسلات: صورة لكل حلقة (لقطة منها) وشعار العنوان بدل النص. — exports: anilistIdOf, episodeStill, loadHdStills, episodeTitleOf, animeLogoOf, loadAnimeArt, askAnimeLogo — tests: anime-art.test.js, anime-hero-scheduler.test.js, hero-pick.test.js, unit2-engineering-loop.test.js +1
@@ -578,7 +578,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-evidence.js` ~150L — أدلة هوية تأتي مع النسخة نفسها، لا من صفحة العمل: — exports: isMangaDex, mangaDexNames, mangaDexOfficialId, withMangaDexNames, noteEditionChapters, knownEmpty, _reset — tests: catalogue-open.test.js, edition-official.test.js, manga-evidence.test.js, manga-one-card.test.js +1
 - `manga-facts.js` ~50L — حقائق المانجا من أكثر من مصدر (قرار المالك، 9 نوفمبر): AniList وحده كان يعطي حالة قديمة (Jujutsu Kaisen — exports: voteStatus, mangaFacts — tests: manga-facts.test.js
 - `manga-kinds.js` ~30L — تصنيفنا للمانجا فوق تصنيفات الدليل العامة (المالك، 31 ديسمبر 2026: «تصنيفات خاصة فينا، موريم إلى آخره»). كل… — exports: MANGA_GROUPS, mangaKindSpecs, KIND_FACES — tests: manga-kinds.test.js
-- `manga-meta.js` ~350L — تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. — exports: mangaMetadata, fetchMangaGenre, fetchMangaPopular, matchMangaRating, kinBanner, matchMangaArt, matchMangaIdentity, mangaNameAmbiguous +6 — tests: edition-official.test.js, live-preview.test.js, manga-art.test.js, manga-identity.test.js +3
+- `manga-meta.js` ~350L — تقييم المانجا من AniList فقط عند مطابقة عنوان العمل نفسه بثقة. — exports: mangaMetadata, fetchMangaGenre, fetchMangaPopular, matchMangaRating, kinBanner, matchMangaArt, matchMangaIdentity, mangaNameAmbiguous +6 — tests: discover-feed.test.js, edition-official.test.js, live-preview.test.js, manga-art.test.js +4
 - `manga-twins.js` ~90L — أعمال مكررة بأسماء متقاربة: «City Of Sin» عند TeamX و«City of Sins» عند MangaSwat، و«Murim — exports: twins, twinAliases — tests: manga-twins.test.js
 - `manga-verdict.js` ~60L — exports: UNKNOWN_RETRY_MS, verdictOf, noteVerdicts, needsVerdict, workVerdict, _resetVerdicts — tests: user-english-sources.test.js
 - `manga-wide.js` ~70L — البنر الرسمي لعمل مانجا، بكل أسمائه. كان يُسأل عنه باسم المصدر وحده، ولا يُسأل أصلًا إن فاز غلاف المصدر، فت… — exports: namesOf, settleWide, wideOf — tests: manga-wide.test.js
@@ -1089,7 +1089,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `tune.js` ~30L — ربط الضبط بالقشرة: قيم الحساب من المزامنة، وما يختاره الشخص داخل المشغّل، وصفحات الضبط. — exports: createTune
 - `updates.js` ~550L — آخر التحديثات (Update Engine) (section of shell.js mountV35) — exports: SEARCHES_KEY, debouncedSearch, discoverSearch, fillKept, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre +5 — tests: batch-c-stabilization.test.js, batch8-engineering-loop.test.js, owner-5issues-20261207.test.js, web-findings-medium.test.js +1
 - `work-bar.js` ~90L — (section of shell.js mountV35) — exports: openMangaDownload, toggleDetailMenu
-- `work-gallery.js` ~70L — (section of shell.js mountV35) — exports: paintSimilar, similarWorks
+- `work-gallery.js` ~80L — (section of shell.js mountV35) — exports: paintSimilar, similarWorks
 - `work-page.js` ~450L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2 — tests: owner-5issues-20261207.test.js, web-findings-rest.test.js
 - `work-verify.js` ~90L — صفحة عمل المانجا ومصدر يطلب موقعه تحققًا بيد المستخدم. ضغطة واحدة تفتح صفحة ذلك المصدر وحده؛ الإلغاء لا يفت… — exports: createWorkVerify — tests: source-challenge.test.js
 

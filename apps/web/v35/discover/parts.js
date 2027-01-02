@@ -76,9 +76,10 @@ export function createParts({ el, glyph, genreAr }) {
   const star = (score) => { const n = el('span', 'dw-score'); n.innerHTML = glyph('star', { size: 13, filled: true }); n.append(el('b', null, Number(score).toFixed(1))); n.setAttribute('aria-label', `التقييم ${Number(score).toFixed(1)}`); return n; };
   const countOf = (x) => (x.count ? (x.kind === 'manga' ? `${x.count} فصل` : `${x.count} حلقة`) : null);
   /** سطر واحد بنقاط: التقييم، النوع، السنة، تصنيفان، العدد. */
-  function facts(x, { genres = 2, form = true, count = true } = {}) {
+  function facts(x, { genres = 2, form = true, count = true, lang = null } = {}) {
     const n = el('p', 'dw-facts');
     if (x.score) n.append(star(x.score));
+    if (lang) n.append(el('span', 'dw-lang', lang));
     const bits = [form ? x.form : null, x.year ? String(x.year).slice(0, 4) : null, x.genres.slice(0, genres).map(genreAr).join('، ') || null, count ? countOf(x) : null].filter(Boolean);
     for (const b of bits) n.append(el('span', null, b));
     return n;
@@ -103,7 +104,7 @@ export function createParts({ el, glyph, genreAr }) {
   /** ما تعرفه البطاقة عن عملها، لنافذتها (card-life.js). */
   const life = (b, x) => cardWork(b, { ref: x.ref, work: { title: x.title, poster: x.cover, banner: x.wide, background: x.wide, wideBanner: x.wide, logo: x.logo, color: x.color, genres: x.genres, score: x.score, rating: x.score, year: x.year ? Number(String(x.year).slice(0, 4)) : null, type: x.type, form: x.form, chapters: x.kind === 'manga' ? x.count : null, episodes: x.kind === 'anime' ? x.count : null } });
   /** ملصق الشبكة: غلاف بلا إطار، والاسم سطران على الأكثر، وتحته ما يفرّقه. */
-  function poster(x, open, { kind = false, key = '' } = {}) {
+  function poster(x, open, { kind = false, key = '', lang = null } = {}) {
     const b = btn('dw-po', null, () => open(x, b));
     b.dataset.kind = x.kind;
     b.dataset.ref = x.ref;
@@ -115,7 +116,8 @@ export function createParts({ el, glyph, genreAr }) {
     const sub = el('span', 'dw-sub');
     if (x.score) sub.append(star(x.score));
     // كلمة واحدة بعد التقييم تكفي تحت غلاف ضيق: النوع حين تختلط الأنواع، وإلا السنة
-    const tag = kind ? (x.kind === 'cinema' ? x.form : KIND[x.kind]) : x.kind === 'cinema' && x.score ? x.form : x.year ? String(x.year).slice(0, 4) : x.form;
+    const tag = lang ? null : kind ? (x.kind === 'cinema' ? x.form : KIND[x.kind]) : x.kind === 'cinema' && x.score ? x.form : x.year ? String(x.year).slice(0, 4) : x.form;
+    if (lang) sub.append(el('span', 'dw-lang', lang));
     if (tag) sub.append(el('span', null, tag));
     b.append(art, text('b', 'dw-t', x.title), sub);
     return b;
