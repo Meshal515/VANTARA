@@ -122,15 +122,16 @@ describe('manga listing: one work = one card', () => {
     expect(mergeWorkPages([fromTrending, { id: 'ext:kimetsu no yaiba', title: { english: 'Kimetsu no Yaiba' } }])).toHaveLength(1);
   });
 
-  it('one cover per work: the official AniList cover survives the merge, whatever the order', () => {
+  // القاعدة انقلبت عن قصد (المالك، 2 يناير 2027: «خل الأغلفة تجي من مصادرك»): كان غلاف AniList هو الباقي
+  it('one cover per work: the source cover survives the merge over the AniList one, whatever the order', () => {
     noteRefAlias('ext:demon slayer kimetsu no yaiba', 'ext:kimetsu no yaiba');
     const AL = 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx87216.jpg';
     const fromTrending = { id: 'ext:demon slayer kimetsu no yaiba', _metaId: 87216, title: { english: 'Demon Slayer: Kimetsu no Yaiba' }, coverImage: { extraLarge: AL, large: AL }, _work: { key: 'demon slayer kimetsu no yaiba', editions: [] } };
     const fromSource = card('ar.a', 'Kimetsu no Yaiba', '/kny', { thumbnailUrl: 'https://src/kny.jpg' });
     for (const order of [[fromTrending, fromSource], [fromSource, fromTrending]]) {
       const [merged] = mergeWorkPages(order);
-      expect(merged.coverImage.large).toBe(AL);
-      expect(merged._work.thumbnailUrl).toBe(AL);
+      expect(merged.coverImage.large).toBe('https://src/kny.jpg');
+      expect(merged._work.thumbnailUrl).toBe('https://src/kny.jpg');
     }
   });
 

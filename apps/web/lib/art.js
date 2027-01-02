@@ -16,6 +16,7 @@
 import { chooseBanner, chooseCover, probe as probeImage } from './manga-art.js';
 import { storageFor } from './roomy-storage.js';
 import { saveWithRelief } from './storage-relief.js';
+import { artRank } from './manga-cover.js';
 
 const KEY = 'vantara.art.v1';
 const LEGACY = 'vantara.manga.art.v2';
@@ -27,6 +28,17 @@ const acceptable = (m) => m && m.width >= MIN_COVER_WIDTH && m.height > 0 && m.w
 /** رابط غلاف رسمي (AniList) بشكله: يُعامل رسميًا ولو جاء من الخادم أو بطاقة. */
 export const isOfficialArt = (url) => /\/\/s\d+\.anilist\.co\/|\/\/img\.anili\.st\//.test(String(url ?? ''));
 
+/** كم يُنتظر غلاف مصدر أعلى مرتبة بعد وصول غلاف مقبول دونه. مرة للعمل، ثم يثبت. */
+const GRACE_MS = 900;
+/**
+ * غلاف أجمل وُجد والتطبيق مفتوح يُحفظ في `next` ويُلبس من الفتحة التالية: لا يتبدل غلاف تحت العين، ولا يختلف من البطاقة إلى صفحتها (بلاغ المالك: «الغلاف من برا شي
+ * ومن داخل شي»). البنر العريض القائم يبقى.
+ */
+function adopt({ next, ...d }) {
+  if (d.cover && artRank(next) >= artRank(d)) return d;
+  return { ...next, ...(d.wide && !next.wide ? { banner: d.banner, wide: true, bw: d.bw ?? null, bh: d.bh ?? null } : {}), ...(d.seen ? { seen: d.seen } : {}) };
+}
+
 /**
  * @param {{ storage?: Storage|null, probe?: (url: string, ms?: number) => Promise<{url:string,width:number,height:number}|null> }} [o]
  */
@@ -36,6 +48,7 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
   const read = () => {
     if (all) return all;
     try { all = JSON.parse(storage?.getItem(KEY) ?? '{}') ?? {}; } catch { all = {}; }
+    for (const [id, d] of Object.entries(all)) if (d?.next) all[id] = adopt(d);
     return all;
   };
   let timer = null;
@@ -67,7 +80,7 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
   function get(id) {
     if (!id) return null;
     const hit = read()[id];
-    if (hit) return hit;
+    if (hit?.cover) return hit;
     const old = legacyOf(id);
     if (old) { all[id] = old; persist(); return old; }
     // المرحلة 1 من خطة المانجا (CV4): العمل نفسه بمرجع آخر (قبل الدمج أو بعده) حُسم غلافه: يُنسخ القرار
@@ -75,20 +88,20 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
     for (const ref of refsOf(id)) {
       if (ref === id) continue;
       const other = all[ref] ?? legacyOf(ref);
-      if (other) { all[id] = other; persist(); return other; }
+      if (other?.cover) { all[id] = { ...other, ...(hit?.next ? { next: hit.next } : {}) }; persist(); return all[id]; }
     }
     return null;
   }
 
   /**
    * يحسم فن العمل مرة (ومن يطلبه في الأثناء ينتظر الحسم نفسه). القرار المحفوظ يُعاد فورًا بلا شبكة إلا أن
-   * يُطلب `refresh`.
+   * يُطلب `refresh`. ومع `later`: يُبحث عن أجمل منه ويُحفظ للفتحة التالية (adopt)، والمعروض لا يتغير.
    * @param {string} id هوية العمل الثابتة (ref)
    * @param {{ official?: Promise<{cover?:string|null, banner?:string|null}|null>|null, sources?: string[], wideHint?: string|null, deadlineMs?: number, refresh?: boolean }} o
    */
-  function decide(id, { official = null, sources = [], wideHint = null, deadlineMs = 6000, refresh = false } = {}) {
+  function decide(id, { official = null, sources = [], wideHint = null, deadlineMs = 6000, refresh = false, later = false } = {}) {
     const known = get(id);
-    if (known && !refresh && known.w) return Promise.resolve(known);
+    if (known && !refresh && !later && known.w) return Promise.resolve(known);
     if (inflight.has(id)) return inflight.get(id);
     const job = new Promise((resolveJob) => {
       const start = Date.now();
@@ -98,14 +111,14 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
       // url قد يكون وعدًا (غلاف المحرّك المحفوظ ثم الرابط): يدخل السباق لحظة وصوله، لا ينتظر غيره
       // origin (CV1): الرابط الأصلي حين يكون url ملفًا محليًا محفوظًا (غلاف المحرّك). القرار يُحفظ بالأصل، والملف كاش
       // فقط (covers.js): كان المسار المحلي هو القرار، فإذا قلّمه المحرّك (MAX_COVERS) ضاع الغلاف وحُسم غيره
-      const cands = sources.map((c) => (typeof c === 'string' || typeof c?.then === 'function' ? { url: c, sid: null, origin: null } : { url: c?.url, sid: c?.sid ?? null, origin: c?.origin ?? null }))
+      const cands = sources.map((c) => (typeof c === 'string' || typeof c?.then === 'function' ? { url: c, sid: null, origin: null } : { url: c?.url, sid: c?.sid ?? null, origin: c?.origin ?? null, rank: Number.isFinite(c?.rank) ? c.rank : 0 }))
         .filter((c) => c.url && (typeof c.url !== 'string' || (!seen.has(c.url) && seen.add(c.url)))).slice(0, 8);
       const measured = [];
       let winner = null;
       const save = (decision) => {
-        read();
+        const next = read()[id]?.next;
         delete all[id];
-        all[id] = decision;
+        all[id] = next && !decision.next ? { ...decision, next } : decision;
         persist();
         for (const fn of listeners) fn(id, decision);
         return decision;
@@ -114,25 +127,39 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
       const settle = (m) => {
         if (winner) return;
         // سياسة أغلفة المانجا (Section 03): لا يُستبدل غلاف عالي الجودة قائم بغلاف أقل جودة
-        // غلاف AniList القائم ليس حدًّا: غلاف المصدر يحل محله ولو كان أصغر
-        const official = isOfficialArt(m.url);
-        if (known?.cover && known.w >= 400 && m.width < known.w * 0.75 && (official || !isOfficialArt(known.cover))) {
+        // غلاف AniList القائم ليس حدًّا لغلاف المصدر، والضخم (تيم إكس حتى 2400) لا يُقاس عليه بأكثر من 800
+        if (known?.cover && known.w >= 400 && m.width < (later ? Math.min(known.w, 800) : known.w) * 0.75 && !(later && isOfficialArt(known.cover))) {
           winner = { url: known.cover, width: known.w, height: known.h ?? Math.round(known.w * 1.45), sid: known.sid ?? null };
           resolveJob(known);
           return;
         }
         winner = m;
+        if (later) {
+          const d = read()[id];
+          all[id] = { ...(d ?? {}), next: { cover: m.url, w: m.width, h: m.height, banner: m.url, wide: false, bw: m.width, bh: m.height, sid: m.sid ?? null } };
+          persist();
+          return resolveJob(known ?? null);
+        }
         // البنر لا ينتظر: الغلاف بطريقة الغلاف الآن، والبنر العريض يُكمَّل إن وصل (الغلاف ثابت)
-        resolveJob(save({ cover: m.url, w: m.width, h: m.height, ...(known?.wide ? { banner: known.banner, wide: true, bw: known.bw ?? null, bh: known.bh ?? null } : { banner: m.url, wide: false, bw: m.width, bh: m.height }),
-          // `tried`: سُئلت أغلفة مصادره ولم تصلح، فلا يُعاد السؤال في كل رسم
-          sid: m.sid ?? null, ...(official && cands.length ? { tried: 1 } : {}) }));
+        resolveJob(save({ cover: m.url, w: m.width, h: m.height, banner: m.url, wide: false, bw: m.width, bh: m.height, sid: m.sid ?? null }));
       };
       const consider = (m) => {
         if (!m) return;
         measured.push(m);
-        if (acceptable(m)) settle(m);
+        if (!acceptable(m)) return;
+        if (!best || m.rank < best.rank) best = m;
+        pick();
       };
-      const srcDone = cands.map((c) => Promise.resolve(c.url).catch(() => null).then((url) => url && measure(url, left()).then((m) => consider(m && { ...m, url: c.origin || m.url, official: isOfficialArt(url), sid: isOfficialArt(url) ? null : c.sid }))));
+      // الأعلى مرتبة لا الأسرع: ما دام أعلى منه لم يرد يُنتظر لحظة، وإن ردّ كل من فوقه حُسم فورًا
+      const waiting = new Set(cands);
+      let best = null, grace = null;
+      const pick = () => {
+        if (winner || !best) return;
+        if (![...waiting].some((c) => c.rank < best.rank)) return settle(best);
+        // في الخلفية لا أحد ينتظر: يُعطى الأعلى مهلته كلها
+        if (!later) grace ??= setTimeout(() => settle(best), Math.min(GRACE_MS, Math.max(0, left())));
+      };
+      const srcDone = cands.map((c) => Promise.resolve(c.url).catch(() => null).then((url) => url && measure(url, left()).then((m) => consider(m && { ...m, url: c.origin || m.url, official: isOfficialArt(url), sid: isOfficialArt(url) ? null : c.sid, rank: c.rank }))).catch(() => {}).then(() => { waiting.delete(c); pick(); }));
       const runOfficial = async () => {
         if (!official) return null;
         const offPromise = isLazyOfficial ? Promise.resolve().then(() => official()) : Promise.resolve(official);
@@ -140,7 +167,7 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
         const covers = [...new Set([off?.cover, ...(off?.more ?? []).map((x) => x?.cover)].filter(Boolean))];
         const bannerUrls = [...new Set([off?.banner, ...(off?.more ?? []).map((x) => x?.banner), wideHint].filter(Boolean))];
         const [, banners] = await Promise.all([
-          Promise.all(covers.map((u) => measure(u, left()).then((m) => consider(m && { ...m, official: true, sid: null })))),
+          Promise.all(covers.map((u) => measure(u, left()).then((m) => consider(m && { ...m, official: true, sid: null, rank: 0 })))),
           Promise.all(bannerUrls.map((u) => measure(u, left()))),
         ]);
         return banners.filter(Boolean).filter((b) => chooseBanner(b, [])?.wide).sort((x, y) => x.width * x.height - y.width * y.height).at(-1) ?? null;
@@ -148,6 +175,14 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
       const eagerOffDone = !isLazyOfficial ? runOfficial().catch(() => null) : null;
       void (async () => {
         await Promise.all(srcDone);
+        clearTimeout(grace);
+        if (later) {
+          // ما جُرّب من الأعلى ولم يصلح لا يُعاد كل يوم
+          const d = read()[id], lost = [...new Set(cands.map((c) => c.sid))].filter((sid) => sid && sid !== d?.next?.sid);
+          if (d && lost.length) { all[id] = { ...d, seen: { ...(d.seen ?? {}), ...Object.fromEntries(lost.map((sid) => [sid, Date.now()])) } }; persist(); }
+          if (!winner) resolveJob(known ?? null);
+          return;
+        }
         // مع الموفّر الكسول (سياسة Section 03): لا يُستدعى AniList/MangaDex إلا إذا فشلت أغلفة المصادر أو غابت
         const wideBanner = isLazyOfficial
           ? (winner ? null : await runOfficial().catch(() => null))
@@ -171,6 +206,7 @@ export function createArtStore({ storage = storageFor(KEY), probe = probeImage, 
     read();
     let changed = false;
     for (const [id, d] of Object.entries(all)) {
+      if (d?.next?.sid && !installed.has(d.next.sid)) { const { next: _, ...rest } = d; all[id] = rest; changed = true; }
       if (d?.sid && !installed.has(d.sid)) { delete all[id]; changed = true; }
     }
     if (changed) persist();

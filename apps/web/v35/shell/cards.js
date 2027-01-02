@@ -4,11 +4,12 @@ import { awayFrom, whenSeen } from '../arrival.js';
 import { glyph } from '../icons.js';
 import { available, describe } from '../works.js';
 import { normalizeTitle } from '../../lib/catalog.js';
-import { announceCover, cachedCover, coverCandidates, coverPreview, coverSources, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
+import { _inflightCovers, announceCover, betterCovers, cachedCover, coverCandidates, coverPreview, coverSources, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
 import { fetchAnimeDetail } from '../../lib/anime-meta.js';
 import { fetchMangaDexIdentity, fetchMangaMatches } from '../../lib/manga-meta.js';
 import { noteVerdicts } from '../../lib/manga-verdict.js';
 import { artRatio, isLocalArt, isOfficialArt } from '../../lib/art.js';
+import { coverRank } from '../../lib/manga-cover.js';
 import { kitsuArt } from '../../lib/kitsu-art.js';
 import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
@@ -109,6 +110,33 @@ export function createCards(ctx) {
   }
 
   /**
+   * لكل غلاف مرشّحان يتسابقان: الرابط الأصلي، وجلب المحرّك بترويسات مصدره. كان الجلب الذي تأخر عن 3.5 ث يُستبدل بالرابط الخام (يرفضه المصدر) فيضيع
+   * نجاحه المتأخر؛ الآن ينتظره القرار حتى ميزانيته. القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1).
+   */
+  const racers = (covers) => covers.flatMap((c) => [
+    ...(c.sourceId ? [{ url: nativeCover(c.url, c.sourceId, { timeoutMs: 10_000 }), origin: c.url, sid: c.sourceId, rank: coverRank(c.sourceId) }] : []),
+    { url: c.url, origin: null, sid: c.sourceId, rank: coverRank(c.sourceId) },
+  ]);
+
+  /**
+   * عمل غلافه محسوم وعُرفت له نسخة عند مصدر أغلفته أجمل: يُجلب في الخلفية، عملًا بعد عمل، والشاشة بلا أغلفة تنتظر، ويُلبس من فتحة التطبيق التالية
+   * (lib/art.js: adopt). المعروض لا يتغير.
+   */
+  const finerAsked = new Set();
+  let finerChain = Promise.resolve();
+  function findFinerCover(work) {
+    const id = String(work?.id ?? '');
+    if (!id || finerAsked.has(id) || !work?._work?.editions?.length || !betterCovers(work, ctx.art.get(id)).length) return Promise.resolve();
+    finerAsked.add(id);
+    finerChain = finerChain.then(async () => {
+      for (let i = 0; i < 40 && (artActive || _inflightCovers() || document.visibilityState === 'hidden'); i += 1) await new Promise((done) => setTimeout(done, 1500));
+      const list = betterCovers(work, ctx.art.get(id));
+      if (list.length) await ctx.art.decide(id, { sources: racers(list), later: true, deadlineMs: 12_000 });
+    }).catch(() => {});
+    return finerChain;
+  }
+
+  /**
    * يحسم فن العمل مرة (ثلاثة أعمال في آنٍ على الأكثر). أغلفة المصادر بمحرّكها وترويساتها إن أمكن (ملف محفوظ
    * على الجهاز)، والرسمي من AniList للمانجا بطلب التقييم نفسه (ثمانية عناوين في استعلام).
    */
@@ -116,9 +144,7 @@ export function createCards(ctx) {
     const id = String(work?.id ?? '');
     if (!id) return Promise.resolve(null);
     const known = ctx.art.get(id), cands = artSources(work), own = cands.filter((c) => !isOfficialArt(c.url));
-    // حُسم من AniList قبل أن تُعرف له نسخة عند مصدر: يُحسم مرة من غلاف المصدر (المالك، 2 يناير 2027)
-    const late = Boolean(known && own.length && isOfficialArt(known.cover) && !known.tried);
-    if (known?.w && !late) return Promise.resolve(known);
+    if (known?.w) return Promise.resolve(known);
     return new Promise((resolve) => {
       const run = async () => {
         artActive += 1;
@@ -132,19 +158,9 @@ export function createCards(ctx) {
             const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
             return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
           }) : null;
-          // لكل غلاف مرشّحان يتسابقان: الرابط الأصلي، وجلب المحرّك بترويسات مصدره. كان الجلب الذي تأخر عن 3.5 ث
-          // يُستبدل بالرابط الخام (يرفضه المصدر) فيضيع نجاحه المتأخر؛ الآن ينتظره القرار حتى ميزانيته.
-          const sources = own.flatMap((c) => [
-            ...(c.sourceId ? [{
-              url: nativeCover(c.url, c.sourceId, { timeoutMs: 10_000 }),
-              // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
-              origin: c.url,
-              sid: c.sourceId,
-            }] : []),
-            { url: c.url, origin: null, sid: c.sourceId },
-          ]);
+          const sources = racers(own);
           const wideHint = work?.wideBanner || (work?.bannerImage && work.bannerImage !== work.coverImage?.large ? work.bannerImage : null);
-          resolve(await ctx.art.decide(id, { official, sources, wideHint, refresh: late }));
+          resolve(await ctx.art.decide(id, { official, sources, wideHint }));
         } catch { resolve(null); } finally {
           artActive -= 1;
           artWaiting.shift()?.();
@@ -820,5 +836,5 @@ export function createCards(ctx) {
     return true;
   }
 
-  return { DEX_TRIED_KEY, askDeleteForAll, openCardActions, artFor, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, growGrid, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+  return { DEX_TRIED_KEY, askDeleteForAll, openCardActions, artFor, card, decideArt, findFinerCover, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, growGrid, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
 }

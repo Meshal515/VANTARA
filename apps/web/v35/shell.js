@@ -73,7 +73,7 @@ import { createCinema } from './cinema.js';
 import { createAnimeAccount, isAnimeRef, isMediaRef } from './anime-account.js';
 import { moment as engineMoment, momentRange, momentStart } from '../lib/anime-engine.js';
 import { fetchMangaGenre, fetchMangaPopular } from '../lib/manga-meta.js';
-import { createArtStore, isOfficialArt } from '../lib/art.js';
+import { createArtStore } from '../lib/art.js';
 import { hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js';
 import { installRemovedGate, isRemovedAny, removedChanged, restoreRemovedWork, setRemovedSource } from '../lib/removed-works.js';
 import './motion.js';
@@ -745,8 +745,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // القرار المحسوم للعمل (من أي شاشة حسمته): يظهر فورًا بنسبته، بلا هيكل ولا انتظار
     const fallBack = () => { if (container.dataset.imageToken === token) void mountLegacy(container, work, opts, token, canonical); };
     const decided = art.get(idOf(work));
-    // غلاف AniList محفوظ وللعمل نسخة عند مصدرك: يُعرض الآن، وغلاف المصدر يُحسم في الخلفية للمرة القادمة
-    if (decided && work?._work?.editions?.length && isOfficialArt(decided.cover) && !decided.tried) void decideArt(work);
+    if (decided) void cardsSection().findFinerCover(work);
     if (decided) return paintDecided(container, work, decided, { position: opts.position, onFail: fallBack });
     // لم يُحسم بعد: هيكل بمقاسه حتى يُحسم، ثم يظهر الغلاف النهائي مرة (لا غلاف مؤقت يُستبدل)
     if (idOf(work) && !idOf(work).startsWith('anime:') && !idOf(work).startsWith('cinema:')) {
@@ -2119,7 +2118,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var discoverShell$;
   function discoverShell() {
     return (discoverShell$ ??= createDiscoverShell({
-      get mountImage() { return mountImage; }, get decideArt() { return decideArt; }, get workFromRef() { return workFromRef; }, get art() { return art; }, get serverWork() { return serverWork; },
+      get mountImage() { return mountImage; }, get findFinerCover() { return cardsSection().findFinerCover; }, get workFromRef() { return workFromRef; }, get art() { return art; }, get serverWork() { return serverWork; },
       get el() { return el; }, get glyph() { return glyph; }, get q() { return q; }, get root() { return root; }, get sync() { return sync; }, get me() { return me; },
       get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
       get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },

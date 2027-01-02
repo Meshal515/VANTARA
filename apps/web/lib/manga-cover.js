@@ -1,3 +1,5 @@
+import { enrichOnly } from './source-policy.js';
+
 /**
  * غلاف واحد للعمل الواحد مهما تعددت مصادره، ويُحسم قبل العرض بقاعدة ثابتة لا تتبع
  * أيّ مصدر ردّ أولًا (فلا يتبدل الغلاف بين القائمة وصفحة العمل والسجل):
@@ -9,6 +11,19 @@
  *
  * @typedef {{ url?: string|null, sourceId?: string|null, official?: 'anilist'|'mangadex'|null }} CoverCandidate
  */
+
+/**
+ * ترتيب الأغلفة غير ترتيب الفصول (المالك، 2 يناير 2027: «أغلبية الأغلفة أسطورية فيها، Asura الإنجليزي وتيم إكس»): أجملها أولًا، ثم بقية المصادر، ثم المختلط،
+ * ثم الرسمي. كان أسرع مصدر يرد هو الفائز.
+ */
+export const COVER_ORDER = Object.freeze(['asurascans', 'mangaswat', 'teamx']);
+const REST = 10, MIXED = 20, OFFICIAL = 30;
+export function coverRank(sourceId) {
+  const pkg = String(sourceId ?? '').split('#')[0].split('@')[0].toLowerCase(), i = COVER_ORDER.findIndex((n) => pkg === n || pkg.endsWith(`.${n}`));
+  return i >= 0 ? i : pkg && enrichOnly(sourceId) ? MIXED : REST;
+}
+/** مرتبة غلاف محسوم (lib/art.js). غلاف لا يُعرف مصدره لا يُستبدل: أعلى من الكل. */
+export const artRank = (d) => (coverTier({ url: d?.cover }) ? OFFICIAL : d?.sid ? coverRank(d.sid) : -1);
 
 const isUrl = (u) => typeof u === 'string' && /^(https?:)?\/\//.test(u.trim());
 

@@ -10,16 +10,16 @@ const DROWNED = { id: 990002, name: 'Garaanjeun Doseogwan-ui Saseo', native: '�
 
 /** المصادر البديلة وشكل الصفحة «كلاسيكي». تبقى حتى clearCatalogue. */
 export async function plantCatalogue() {
-  const P = 'eu.kanade.tachiyomi.extension', AR = `${P}.ar.fixture#1`, EN = `${P}.en.fixture#2`, MX = `${P}.en.cloudfixture#3`, drowned = 'The Librarian of the Sunken Archive', title = 'The Last Gatekeeper of the Black Tower';
+  const P = 'eu.kanade.tachiyomi.extension', AR = `${P}.ar.fixture#1`, EN = `${P}.en.asurascans#2`, MX = `${P}.en.cloudfixture#3`, drowned = 'The Librarian of the Sunken Archive', title = 'The Last Gatekeeper of the Black Tower';
   const real = globalThis.__catalogueReal = { capacitor: globalThis.Capacitor, web: globalThis.VantaraWeb, desk: globalThis.VantaraDesktop, fetch: globalThis.fetch, look: localStorage.getItem('vantara.appearance.v1') };
-  const list = { sources: [{ id: AR, pkg: `${P}.ar.fixture`, label: 'مصدر عربي', lang: 'ar', user: true, warning: 'SAFE', enabled: true }, { id: EN, pkg: `${P}.en.fixture`, label: 'English', lang: 'en', user: true, filler: true, warning: 'SAFE', enabled: true }, { id: MX, pkg: `${P}.en.cloudfixture`, label: 'Cloud', lang: 'en', user: true, filler: true, warning: 'MIXED', enabled: true }] };
+  const list = { sources: [{ id: AR, pkg: `${P}.ar.fixture`, label: 'مصدر عربي', lang: 'ar', user: true, warning: 'SAFE', enabled: true }, { id: EN, pkg: `${P}.en.asurascans`, label: 'English', lang: 'en', user: true, filler: true, warning: 'SAFE', enabled: true }, { id: MX, pkg: `${P}.en.cloudfixture`, label: 'Cloud', lang: 'en', user: true, filler: true, warning: 'MIXED', enabled: true }] };
   const chapters = Array.from({ length: 30 }, (_, i) => ({ url: `/c/${i + 1}`, name: `الفصل ${i + 1}`, number: i + 1, date: Date.now() - i * 864e5 }));
   const engine = {
     sources: async () => list, prepare: async () => ({ ok: true }), popular: async () => ({ mangas: [], hasNextPage: false, page: 1 }), latest: async () => ({ mangas: [], hasNextPage: false, page: 1 }),
     search: async ({ sourceId, query }) => {
       const own = { [AR]: [[title, '/m/gate']], [EN]: [[title, '/m/gate'], ['Lantern of the Drowned Tower Road', '/m/lantern'], ['Velvet Nights at the Tower', '/m/velvet'], ['Scarlet Hours at the Tower', '/m/scarlet'], ['Pale Shadows at the Tower', '/m/pale']], [MX]: [[drowned, '/m/drowned']] }[sourceId] ?? [];
       const hits = own.filter(([name]) => name.toLowerCase().includes(String(query).toLowerCase())); if (sourceId === MX && hits.length) globalThis.__cloudAnswered = true;
-      return { mangas: hits.map(([name, url]) => ({ url, title: name, ...(globalThis.__catalogueCover ? { thumbnailUrl: globalThis.__catalogueCover } : {}) })), hasNextPage: false };
+      return { mangas: hits.map(([name, url]) => ({ url, title: name, ...(globalThis.__catalogueCover ? { thumbnailUrl: (sourceId === AR && globalThis.__plainCover) || globalThis.__catalogueCover } : {}) })), hasNextPage: false };
     },
     series: async ({ manga }) => ({ manga: { ...manga, description: 'حارس أخير.', genre: { '/m/scarlet': 'Smut', '/m/pale': 'Manhwa' }[manga.url] ?? 'Action', ...(manga.url === '/m/drowned' ? { altNames: ['가라앉은 도서관의 사서'] } : {}) }, chapters }), chapters: async () => ({ chapters }),
   };
@@ -37,7 +37,7 @@ export async function clearCatalogue() {
   globalThis.Capacitor = real.capacitor; globalThis.fetch = real.fetch;
   if (real.look === null) localStorage.removeItem('vantara.appearance.v1'); else localStorage.setItem('vantara.appearance.v1', real.look);
   const { resetSources } = await import('/v35/works.js'); resetSources();
-  delete globalThis.__catalogueReal; delete globalThis.__cloudAnswered; delete globalThis.__catalogueCover; delete globalThis.__anilistKnows;
+  delete globalThis.__catalogueReal; delete globalThis.__cloudAnswered; delete globalThis.__catalogueCover; delete globalThis.__plainCover; delete globalThis.__anilistKnows;
 }
 /** بطاقة حقيقية من الصفحة تُعطى عمل الكتالوج ثم تُلمس. */
 export async function tapCatalogueCard([work, sel]) {
@@ -96,8 +96,8 @@ export async function catalogueJourney({ page, pressBack, shot = async () => {},
  */
 export async function searchFor(term) {
   const { noteVerdicts } = await import('/lib/manga-verdict.js'); noteVerdicts([['Lantern of the Drowned Tower Road', 'clean'], ['Velvet Nights at the Tower', 'unknown'], ['Scarlet Hours at the Tower', 'unknown'], ['Pale Shadows at the Tower', 'unknown']]);
-  const c = Object.assign(document.createElement('canvas'), { width: 600, height: 900 }), g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 600, 900);
-  sky.addColorStop(0, '#31445a'); sky.addColorStop(1, '#8a5a3c'); g.fillStyle = sky; g.fillRect(0, 0, 600, 900); globalThis.__catalogueCover = c.toDataURL('image/png');
+  // غلاف Asura، وغلاف المصدر العربي العادي الذي لا يفوز عليه: روابط حقيقية من ملفات التطبيق، فاختيار الغلاف لا يقبل صورة ملصقة في النص
+  globalThis.__catalogueCover = new URL('/v35/demo/manga2-cover.webp', location.href).href; globalThis.__plainCover = new URL('/v35/demo/manga7-cover.webp', location.href).href;
   document.querySelector('[data-act="openSearch"]').click();
   for (let i = 0; i < 60 && !document.querySelector('#worldSearch .dw-input'); i += 1) await new Promise((r) => setTimeout(r, 100));
   const input = document.querySelector('#worldSearch .dw-input'); input.value = term; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -109,7 +109,7 @@ export function readSearch() {
   });
 }
 /**
- * «خل الأغلفة تجي من مصادرك، هذا أنظف» (المالك، 2 يناير 2027): AniList يعرف العمل ويرد بغلافه، والمصدر العربي عنده العمل وغلافه. بطاقة واحدة، وعليها غلاف المصدر.
+ * «خل الأغلفة تجي من مصادرك، هذا أنظف» (المالك، 2 يناير 2027): AniList يعرف العمل ويرد بغلافه، والمصدر العربي عنده العمل بغلاف عادي، وAsura بغلاف أجمل. بطاقة واحدة، وعليها غلاف Asura.
  */
 export function anilistKnows() {
   const cover = 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx990001-journey.jpg';
@@ -123,7 +123,7 @@ export async function searchJourney({ page, shot = async () => {} }) {
     await page.waitForFunction(() => [...document.querySelectorAll('#search.active .dw-results img')].some((i) => i.src === globalThis.__catalogueCover && i.complete && i.naturalWidth), null, { timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(900); const worn = await page.evaluate(readSearch); await shot('search-source-cover');
     const same = worn.filter((c) => c.title === 'The Last Gatekeeper of the Black Tower');
-    if (same.length !== 1 || !same[0].own || !same[0].cover) throw new Error(`الغلاف ليس غلاف المصدر: ${JSON.stringify(worn)}`);
+    if (same.length !== 1 || !same[0].own || !same[0].cover) throw new Error(`الغلاف ليس أجمل أغلفة المصادر: ${JSON.stringify(worn)}`);
     await page.evaluate(() => { delete globalThis.__anilistKnows; });
     await page.evaluate(searchFor, 'tower');
     // المجهول آخر ما يصل: بعد رد AniList ثم صفحته في مصدره

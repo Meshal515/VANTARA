@@ -18,7 +18,7 @@ import { aliasMap, canonicalRefOf, editionRef, editionWork, identityGraph, learn
 import { RANK, editionKey } from '../lib/work-identity.js';
 import { detailEvidence, detailNames, isPartName, listingEvidence, namesPointElsewhere, officialConflict, ownNames, pickEdition } from '../lib/work-evidence.js';
 import { twinAliases } from '../lib/manga-twins.js';
-import { coverCandidates, pickCover } from '../lib/manga-cover.js';
+import { coverCandidates, coverRank, pickCover } from '../lib/manga-cover.js';
 import { isOfficialArt } from '../lib/art.js';
 import { aliasesFromText } from '../lib/manga-aliases.js';
 import { knownEmpty, noteEditionChapters, withMangaDexNames } from '../lib/manga-evidence.js';
@@ -137,8 +137,10 @@ export function canonicalEventWorks(events) {
 /** كل نسخ العمل ردّت حديثًا بلا فصل: لا تُعرض بطاقةً «لا فصول متاحة». */
 const isEmptyWork = (work) => knownEmpty(work, mirrorFamily);
 
+/** أجمل أغلفة نسخ العمل (coverOrder). مكان واحد لكل قائمة وبحث: كان كل مسار يأخذ غلاف أوثق مصدر فصولًا أو أول من ردّ. */
+const coverOf = (work) => pickCover((work.editions ?? []).map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: coverOrder }) ?? work.thumbnailUrl ?? null;
 export function toV35Work(work) {
-  const cover = work.thumbnailUrl ?? null;
+  const cover = coverOf(work);
   // القوائم تحمل أحيانًا التصنيف والحالة؛ ما لم تحمله يأتي مع التفاصيل
   const listed = work.editions?.map((e) => e.manga).find((m) => m?.genre || m?.status) ?? null;
   const fields = listed ? detailFields(listed) : null;
@@ -632,7 +634,7 @@ function recentWorks(entries) {
   for (const w of works) {
     w.editions.sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId));
     w.title = w.editions[0]?.manga?.title ?? w.title;
-    w.thumbnailUrl = w.editions.find((e) => e.manga?.thumbnailUrl)?.manga.thumbnailUrl ?? w.thumbnailUrl;
+    w.thumbnailUrl = coverOf(w);
   }
   works.sort((a, b) => observed.get(b.key).at - observed.get(a.key).at);
   return works.map((w) => {
@@ -1023,7 +1025,7 @@ export async function englishDetails(v35work) {
  * متعطل ليس «لا عربي له».
  */
 export async function arabicEditionOf(v35work, { any = false } = {}) {
-  const list = any ? collapseMirrors((await sources()).filter((s) => searchable(s.id))).sort((a, b) => sourceRank(a.id) - sourceRank(b.id)) : await arabicSources();
+  const list = any ? collapseMirrors((await sources()).filter((s) => searchable(s.id))).sort((a, b) => coverOrder(a.id) - coverOrder(b.id)) : await arabicSources();
   if (!list.length) return { found: false, sure: false };
   let answered = 0;
   for (let i = 0; i < list.length; i += 4) {
@@ -1058,9 +1060,9 @@ function ranked(index, positions, kind, { keepWestern = false, query = '', also 
   }
   for (const w of works) {
     w.editions.sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId) || String(a.sourceId).localeCompare(String(b.sourceId)));
-    // العنوان والغلاف من أوثق نسخة، لا من أول مصدر ردّ
+    // العنوان من أوثق نسخة، لا من أول مصدر ردّ، والغلاف أجملها
     w.title = w.editions[0]?.manga?.title ?? w.title;
-    w.thumbnailUrl = w.editions.find((e) => e.manga?.thumbnailUrl)?.manga.thumbnailUrl ?? w.thumbnailUrl;
+    w.thumbnailUrl = coverOf(w);
   }
   const order = rankListing(works, byWork, kind === 'latest' || kind === 'latestListing' ? 'latest' : 'popular');
   if (!query) return order;
@@ -1139,7 +1141,7 @@ export function mergeWorkPages(items) {
   const grouped = index.list().map((work) => {
     work.editions.sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId) || String(a.sourceId).localeCompare(String(b.sourceId)));
     work.title = work.editions[0]?.manga?.title ?? work.title;
-    work.thumbnailUrl = pickCover(work.editions.map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: sourceRank }) ?? work.thumbnailUrl;
+    work.thumbnailUrl = coverOf(work);
     const before = [...new Set(work.keys.flatMap((key) => [...(originalsByKey.get(key) ?? [])]))];
     const preserved = {};
     for (const item of before) for (const [key, value] of Object.entries(item)) {
@@ -1201,7 +1203,7 @@ export function mergeWorkPages(items) {
     if (!prior) { byClass.set(cls, entry); continue; }
     let richer = !prior.item._work?.editions?.length && entry.item._work?.editions?.length ? entry.item : prior.item;
     // غلاف واحد للعمل: غلاف المصدر من أيٍّ من البطاقتين يسبق الرسمي
-    const cover = pickCover([...coverCandidates(prior.item), ...coverCandidates(entry.item)], { rank: sourceRank });
+    const cover = pickCover([...coverCandidates(prior.item), ...coverCandidates(entry.item)], { rank: coverOrder });
     if (cover && cover !== richer.coverImage?.large) richer = withCover(richer, cover);
     byClass.set(cls, { position: Math.min(prior.position, entry.position), item: richer });
   }
@@ -1499,7 +1501,7 @@ export async function detail(v35work) {
   const answered = new Set(values.map((v) => v.sourceId));
   // غلافٌ غاب عن القائمة وجاء مع التفاصيل يصير غلاف العمل ويُحفظ معه
   const own = v35work.coverImage?.large, kept = own && !isOfficialArt(own) ? own : null;
-  const cover = kept || pickCover(values.flatMap((v) => [{ url: v.detail?.thumbnailUrl, sourceId: v.sourceId }, { url: v.manga?.thumbnailUrl, sourceId: v.sourceId }]), { rank: sourceRank }) || own;
+  const cover = kept || pickCover(values.flatMap((v) => [{ url: v.detail?.thumbnailUrl, sourceId: v.sourceId }, { url: v.manga?.thumbnailUrl, sourceId: v.sourceId }]), { rank: coverOrder }) || own;
   const covered = cover && cover !== own
     ? { coverImage: { extraLarge: cover, large: cover, medium: cover, color: null }, bannerImage: cover, _work: { ...work, thumbnailUrl: cover } }
     : {};
@@ -1529,6 +1531,8 @@ export async function detail(v35work) {
 //   - البحث عن العمل في المصادر التي لم نعرفه فيها صامت، ويُعاد كل 12 ساعة
 //     على الأكثر، ونتيجته تُحفظ للجميع (`work.describe`).
 
+/** الغلاف بترتيب الأغلفة (lib/manga-cover.js)، والمتساويان بثقة المصدر. */
+const coverOrder = (id) => coverRank(id) * 10_000 + sourceRank(id);
 /** أولوية الثقة. من ليس هنا يأتي بعدها بعدد فصوله. */
 const TRUSTED = ['mangalek', 'mangastarz', 'teamx', 'mangaswat', 'azora', 'mangaspark'];
 /**
@@ -1565,7 +1569,7 @@ const FIRST_OPEN_HOLD_MS = 700;
 function assemble(v35work, editions, detail, failed = []) {
   const chapters = localizeFiller(mergeChapters(editions, { rank: sourceRank }));
   const own = v35work.coverImage?.large, kept = own && !isOfficialArt(own) ? own : null;
-  const cover = kept || detail?.thumbnailUrl || pickCover(editions.map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: sourceRank }) || own;
+  const cover = kept || detail?.thumbnailUrl || pickCover(editions.map((e) => ({ url: e.manga?.thumbnailUrl, sourceId: e.sourceId })), { rank: coverOrder }) || own;
   const base = v35work._work ?? { key: String(v35work.id).replace(/^ext:/, ''), title: v35work.title?.english, editions: [] };
   const work = {
     ...base,
