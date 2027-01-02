@@ -778,7 +778,7 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
 // المالك، 2 يناير 2027: «إنجليزي فقط… مابي عمل وسخ نهائي أبدًا». المحرك والبوابة كما هما في هذا الـWebView، وخمسة أعمال وسخة أو لها عربي
 // يرفض كل واحد منها باب مختلف. ما يُقاس: ما يراه على الشاشة، لا ما حكم به الكود
 await journey('إنجليزي فقط: النظيف الذي لا عربي له وحده يظهر، و«اقرأ» و«مكتبتي» والأنواع وباب «اكتشف» تعمل', async () => {
-  const page = await homePage();
+  const page = await appPage(device, PKG, 60_000); // مسرح قائم بنفسه: لا يحتاج حسابًا ولا رحلة قبله
   const clean = ['Ash of the Ninth', 'Two-Faced Witch', 'Tidekeeper', 'Raven Mark', 'The Last Threshold'], seen = {};
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const at = await page.evaluate(mountEnglish), look = () => page.evaluate(readEnglish), px = (v) => Math.round(v * at.dpr);
