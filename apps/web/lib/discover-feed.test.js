@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { mangaContentVerdict } from './manga-meta.js';
+import { fetchMangaMatches, mangaContentVerdict } from './manga-meta.js';
 import { FACES, GENRES, aired, bestMatch, brief, browse, browseVars, catalogsOf, faceOf, fresh, fromAnilist, fromCinema, imdbScene, loadFeed, rankResults, related, savedFeed, searchAll, weave, worldOf } from './discover-feed.js';
 
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
@@ -31,6 +31,15 @@ describe('«اكتشف»: بيانات العالم', () => {
       for (const l of asks) expect(l, f).toMatch(/tags ?\{ ?name rank ?\}/);
       expect(asks.length, f).toBeGreaterThan(0);
     }
+  });
+  // حقل واحد زائد جعل AniList يرد 400 على كل دفعة أغلفة كاملة (2 يناير 2027). الحد 500، والعدّ كما يعدّه: كل حقل مرة لكل عنوان
+  it('دفعة من 20 عنوانًا تبقى تحت حد كلفة AniList', async () => {
+    let query = '';
+    await fetchMangaMatches(Array.from({ length: 20 }, (_, i) => `Work ${i}`), { fetchImpl: async (_u, o) => { query = JSON.parse(o.body).query; return reply({}); } });
+    const fields = (q) => q.slice(q.indexOf('{')).replace(/\([^)]*\)/g, '').replace(/\w+:\s*/g, '').match(/[A-Za-z_]\w*/g).length;
+    expect(query).toContain('p19');
+    expect(fields(query)).toBeLessThanOrEqual(500);
+    expect(fields(query.replaceAll('{ extraLarge color }', '{ extraLarge large color }'))).toBe(520); // ما رفضه
   });
   it('الصور العريضة رسمية وحدها كبقية التطبيق (official-art.js): رسم الجمهور يُستبدل، وغير اللائق يسقط ويبقى الغلاف', async () => {
     const crowd = (id) => `https://images.metahub.space/background/medium/${id}/img`;

@@ -17,11 +17,11 @@ export async function plantCatalogue() {
   const engine = {
     sources: async () => list, prepare: async () => ({ ok: true }), popular: async () => ({ mangas: [], hasNextPage: false, page: 1 }), latest: async () => ({ mangas: [], hasNextPage: false, page: 1 }),
     search: async ({ sourceId, query }) => {
-      const own = { [AR]: [[title, '/m/gate']], [EN]: [[title, '/m/gate'], ['Lantern of the Drowned Tower Road', '/m/lantern'], ['Velvet Nights at the Tower', '/m/velvet']], [MX]: [[drowned, '/m/drowned']] }[sourceId] ?? [];
+      const own = { [AR]: [[title, '/m/gate']], [EN]: [[title, '/m/gate'], ['Lantern of the Drowned Tower Road', '/m/lantern'], ['Velvet Nights at the Tower', '/m/velvet'], ['Scarlet Hours at the Tower', '/m/scarlet']], [MX]: [[drowned, '/m/drowned']] }[sourceId] ?? [];
       const hits = own.filter(([name]) => name.toLowerCase().includes(String(query).toLowerCase())); if (sourceId === MX && hits.length) globalThis.__cloudAnswered = true;
       return { mangas: hits.map(([name, url]) => ({ url, title: name, ...(globalThis.__catalogueCover ? { thumbnailUrl: globalThis.__catalogueCover } : {}) })), hasNextPage: false };
     },
-    series: async ({ manga }) => ({ manga: { ...manga, description: 'حارس أخير.', genre: 'Action', ...(manga.url === '/m/drowned' ? { altNames: ['가라앉은 도서관의 사서'] } : {}) }, chapters }), chapters: async () => ({ chapters }),
+    series: async ({ manga }) => ({ manga: { ...manga, description: 'حارس أخير.', genre: manga.url === '/m/scarlet' ? 'Smut' : 'Action', ...(manga.url === '/m/drowned' ? { altNames: ['가라앉은 도서관의 사서'] } : {}) }, chapters }), chapters: async () => ({ chapters }),
   };
   const plugins = new Proxy(real.capacitor?.Plugins ?? {}, { get: (t, k) => (k === 'ExtensionEngine' ? engine : t[k]) });
   globalThis.Capacitor = new Proxy(real.capacitor ?? {}, { get: (t, k) => (k === 'Plugins' ? plugins : t[k]) });
@@ -90,10 +90,10 @@ export async function catalogueJourney({ page, pressBack, shot = async () => {},
 
 /**
  * بحث واحد بلا خيارات («نبحث ويجي بكل بساطة. هل في وسوم؟»، المالك، 2 يناير 2027): العربي يظهر بلا وسم، وعمل لا يملكه إلا مصدر إنجليزي آمن يظهر ومعه
- * «إنجليزي» ويُفتح بفصوله، وعمل لا يعرفه AniList لا يظهر. تُقاس الكلمة حيث يراها: فوقها لا شيء، ولا ينقطع منها حرف.
+ * «إنجليزي» ويُفتح بفصوله، وعمل لا يعرفه AniList لا يظهر لكلمة عامة، ويظهر حين يُكتب اسمه وصفحته في مصدره نظيفة. تُقاس الكلمة حيث يراها: فوقها لا شيء، ولا ينقطع منها حرف.
  */
 export async function searchFor(term) {
-  const { noteVerdicts } = await import('/lib/manga-verdict.js'); noteVerdicts([['Lantern of the Drowned Tower Road', 'clean'], ['Velvet Nights at the Tower', 'unknown']]);
+  const { noteVerdicts } = await import('/lib/manga-verdict.js'); noteVerdicts([['Lantern of the Drowned Tower Road', 'clean'], ['Velvet Nights at the Tower', 'unknown'], ['Scarlet Hours at the Tower', 'unknown']]);
   const c = Object.assign(document.createElement('canvas'), { width: 600, height: 900 }), g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 600, 900);
   sky.addColorStop(0, '#31445a'); sky.addColorStop(1, '#8a5a3c'); g.fillStyle = sky; g.fillRect(0, 0, 600, 900); globalThis.__catalogueCover = c.toDataURL('image/png');
   document.querySelector('[data-act="openSearch"]').click();
@@ -117,10 +117,18 @@ export async function searchJourney({ page, shot = async () => {} }) {
     if (!arabic || arabic.lang || !arabic.cover) fail('العمل العربي غائب أو عليه وسم أو بلا غلاف');
     if (english?.lang !== 'إنجليزي' || !english.seen || !english.cover) fail('العمل الإنجليزي غائب أو وسمه لا يُرى');
     if (cards.length !== 2) fail('ظهر ما لا يُعرف أنه نظيف، أو تكرر عمل');
-    await page.evaluate(() => [...document.querySelectorAll('#search.active .dw-results .dw-best-b, #search.active .dw-results .dw-po')].find((n) => n.querySelector('.dw-lang'))?.click());
+    // اسم عمل مجهول: صفحته النظيفة تشهد له، والوسخة تمنعه ولو كُتب اسمه كاملًا
+    const typed = {};
+    for (const name of ['Scarlet Hours at the Tower', 'Velvet Nights at the Tower']) {
+      await page.evaluate(searchFor, name); await page.waitForFunction((n) => [...document.querySelectorAll('#search.active .dw-results .dw-lang')].some((x) => x.closest('button')?.textContent.includes(n)), name, { timeout: 9000 }).catch(() => {});
+      typed[name] = (await page.evaluate(readSearch)).filter((c) => c.title === name).map((c) => c.lang);
+    }
+    if (typed['Scarlet Hours at the Tower'].length || typed['Velvet Nights at the Tower'][0] !== 'إنجليزي') throw new Error(`المجهول بالاسم: ${JSON.stringify(typed)}`);
+    await page.evaluate(searchFor, 'tower'); await page.waitForFunction(() => [...document.querySelectorAll('#search.active .dw-results .dw-lang')].some((x) => x.closest('button')?.textContent.includes('Lantern')), null, { timeout: 15_000 }).catch(() => {}); await page.waitForTimeout(600);
+    await page.evaluate(() => [...document.querySelectorAll('#search.active .dw-results .dw-best-b, #search.active .dw-results .dw-po')].find((n) => n.querySelector('.dw-lang') && n.textContent.includes('Lantern'))?.click());
     await page.waitForFunction(() => document.querySelectorAll('#detail.active .mw-ch:not(.mw-ch--skel), #detail.active [data-chapter-row]').length > 5, null, { timeout: 25_000 }).catch(() => {});
     await page.waitForTimeout(800); const open = await page.evaluate(readCatalogueWork, ''); await shot('search-english-work');
     if (open.rows < 6 || open.off) throw new Error(`العمل الإنجليزي لا يُفتح بفصوله: ${JSON.stringify(open)}`);
-    return { cards, open: { rows: open.rows, cta: open.cta } };
+    return { cards, typed, open: { rows: open.rows, cta: open.cta } };
   } finally { await page.evaluate(clearCatalogue); }
 }

@@ -197,7 +197,7 @@ export async function device(server, deviceId, userIds) {
           engine.connectUpdates(send);
           engine.connectLocalTimeline({ store, ready: () => true, mirror });
           runner = start ? runnerModule.startLatestRunner({ store, account: `${dev.wiped ?? ''}${account}`, send: localMode ? null : send, providers, ...options }) : null;
-          return { store, send, runner, threads, mirror, groups: (section, n = 14) => view.latestGroups(section, n), stop: () => runner?.stop() };
+          return { store, send, runner, threads, mirror, groups: (section, n = 14) => view.latestGroups(section, n), follow: (fn) => view.followWorks(fn), stop: () => runner?.stop() };
         },
       });
     },

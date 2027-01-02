@@ -4,6 +4,9 @@
  */
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { fromAnilist, imdbScene, mangaWork, savedFeed, seasonNow } from '../../lib/discover-feed.js';
+import { forgetMissing, probe } from '../../lib/reach.js';
+import { onSourcesChanged } from '../../lib/extension-engine.js';
+import { _inflightCovers } from '../covers.js';
 import { aliasMap } from '../../lib/manga-alias-store.js';
 import { recentStore } from '../../lib/recent-searches.js';
 import { anilistIdOf } from '../../lib/addon-anime.js';
@@ -14,7 +17,7 @@ import { createSearchPage } from '../discover/search.js';
 import { createDiscoverWorld } from '../discover/world.js';
 import { glyph } from '../icons.js';
 import { haptic } from '../dock.js';
-import { available, browseLive, confirmSameWork, isAdult } from '../works.js';
+import { arabicEditionOf, available, browseLive, confirmSameWork, isAdult } from '../works.js';
 
 /** المرجع بلا موسم: «cinema:tt1:2» و«cinema:tt1» عمل واحد هنا. */
 export const baseRef = (ref) => { const [kind, id] = String(ref ?? '').split(':'); return kind === 'cinema' ? `cinema:${id}` : String(ref ?? ''); };
@@ -138,6 +141,15 @@ export function createDiscoverShell(ctx) {
   /** «اقرأ» يبدأ القراءة نفسها، كزر الرئيسية. */
   function openRead(w) { if (root.dataset.section !== 'manga') { ctx.writeSection('manga'); ctx.applySection('manga'); } return ctx.openWork(w, { autoRead: true }); }
   deps.englishCard = () => english.card();
+  /** أعمال AniList في القوائم تُسأل عنها مصادرك في الخلفية، واحدًا بعد واحد، والشاشة ساكنة ولا غلاف ينتظر (lib/reach.js). */
+  let gone = false;
+  const still = async () => { for (let i = 0; i < 40; i += 1) { if (gone || document.visibilityState === 'hidden') return false; if (!ctx.handsDown && Date.now() - ctx.handsAt > 2500 && _inflightCovers() === 0) return true; await new Promise((r) => setTimeout(r, 500)); } return false; };
+  function reachable() {
+    if (!available()) return;
+    const feed = savedFeed() ?? {}, list = ['mTrend', 'mTop', 'mKr', 'mDone', 'mGems'].flatMap((k) => feed[k] ?? []).map((x) => ({ ref: x.ref, work: mangaWork(x) }));
+    void probe([...list, ...(ctx.state.home?.trending ?? []).map((w) => ({ ref: w.id, work: w }))], { ask: (w) => arabicEditionOf(w, { any: true }), rest: still, onChange: () => { ctx.homeChanged(); world.refreshNews(); } });
+  }
+  const offSources = onSourcesChanged(forgetMissing);
   const world = createDiscoverWorld(deps);
   search = createSearchPage({ ...deps, openItem: (x, node) => world.open(x, node), browse: (spec) => world.browse(spec) });
 
@@ -170,7 +182,7 @@ export function createDiscoverShell(ctx) {
     search: (o) => search.open({ world: ctx.currentPage() === 'discover' ? world.state().world : ctx.root.dataset.content === 'unified' ? 'all' : ctx.root.dataset.section, ...o }),
     /** صفحة «آخر التحديثات» لكل الأقسام، من أي مكان كان يفتحها. */
     news: (section) => { news.open(section); return true; },
-    destroy() { world.destroy(); search.destroy(); news.destroy(); english.destroy(); },
-    show() { english.start(); world.show(); void Promise.resolve(ctx.refreshMovieUpdates()).then(() => world.refreshNews(), () => {}); },
+    destroy() { world.destroy(); search.destroy(); news.destroy(); english.destroy(); gone = true; offSources(); },
+    show() { english.start(); reachable(); world.show(); void Promise.resolve(ctx.refreshMovieUpdates()).then(() => world.refreshNews(), () => {}); },
   };
 }

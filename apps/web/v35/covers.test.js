@@ -11,6 +11,20 @@ describe('coverPreview', () => {
 });
 
 describe('nativeCover (#311 D-004، D-020)', () => {
+  // «المصادر أبيها تتحمل أغلفتها بسرعة جدًا» (المالك، 2 يناير 2027): أغلفة الصفحة المفتوحة كانت تنتظر خلف أغلفة شاشة تركها
+  it('غلاف الصفحة المفتوحة يسبق ما ينتظر من شاشة قبلها، وبترتيبه', async () => {
+    vi.resetModules();
+    const order = [], open = [];
+    vi.doMock('../lib/extension-engine.js', () => ({ default: { isAvailable: () => true, cover: (_s, url) => { order.push(url.split('/').pop()); return new Promise((r) => open.push(() => r(`file:///${url}`))); } } }));
+    const { nativeCover } = await import('./covers.js');
+    for (let i = 0; i < 20; i += 1) void nativeCover(`https://site/home${i}`, 'a');
+    void nativeCover('https://site/now1', 'b', { urgent: true }); void nativeCover('https://site/now2', 'b', { urgent: true });
+    expect(order).toHaveLength(10);
+    for (const done of open.splice(0, 3)) done();
+    await vi.waitFor(() => expect(order).toHaveLength(13));
+    expect(order.slice(10)).toEqual(['now1', 'now2', 'home10']);
+    vi.doUnmock('../lib/extension-engine.js');
+  });
   it('طلب لكل (مصدر، رابط)، لا يبقى معلقًا بعد الاستقرار، والفشل لا يُحفظ والناجح من الفهرس', async () => {
     vi.resetModules();
     const cover = vi.fn(async (sourceId, url) => (sourceId === 'bad' ? Promise.reject(new Error('403')) : `file:///${sourceId}/${url.split('/').pop()}`));

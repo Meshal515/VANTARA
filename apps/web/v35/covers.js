@@ -10,7 +10,7 @@
  *   - في التطبيق يُجلب الغلاف بمحرّك مصدره (ترويساته وكوكيه) ويُحفظ على
  *     الجهاز (`ExtensionEngine.cover`)، والفهرس هنا يحفظ أين: فتحة التطبيق
  *     التالية تعرض الغلاف من الملف فورًا ولو بلا شبكة.
- *   - ستة أغلفة معًا على الأكثر: شبكة من ستين بطاقة لا تخنق المصدر.
+ *   - عشرة أغلفة معًا على الأكثر: شبكة من ستين بطاقة لا تخنق المصدر. وما يراه المستخدم الآن (`urgent`) يسبق ما ينتظر من شاشة قبلها.
  */
 
 import engine from '../lib/extension-engine.js';
@@ -19,7 +19,7 @@ import { normalizeTitle } from '../lib/catalog.js';
 
 const INDEX_KEY = 'vantara.covers.v1';
 const MAX_INDEX = 3000;
-const MAX_PARALLEL = 6;
+const MAX_PARALLEL = 10;
 
 let index = (() => {
   try {
@@ -75,22 +75,22 @@ export function forgetCover(url) {
   save();
 }
 
-/** طابور بحد توازٍ: ستة للطلب العادي، واثنان للمحاولة الصبورة (لا تزاحم حدّ سرعة الإضافة نفسه). */
+/** طابور بحد توازٍ: عشرة للطلب العادي، واثنان للمحاولة الصبورة (لا تزاحم حدّ سرعة الإضافة نفسه). `urgent` بترتيبه قبل غيره. */
 function queue(max) {
   let active = 0;
-  const waiting = [];
-  return (task) => new Promise((resolve, reject) => {
+  const waiting = [], first = [];
+  return (task, urgent = false) => new Promise((resolve, reject) => {
     const run = () => {
       active += 1;
       task()
         .then(resolve, reject)
         .finally(() => {
           active -= 1;
-          waiting.shift()?.();
+          (first.shift() ?? waiting.shift())?.();
         });
     };
     if (active < max) run();
-    else waiting.push(run);
+    else (urgent ? first : waiting).push(run);
   });
 }
 const limited = queue(MAX_PARALLEL);
@@ -104,7 +104,7 @@ const inflight = new Map();
  * الناجح محفوظ في الفهرس (يُعاد منه فورًا)، والفاشل قد ينجح لاحقًا (#311 D-004، D-020: كانت الخريطة بلا حد
  * ومفتاحها الرابط وحده، فرابط واحد من مصدرين بترويسات مختلفة يأخذ نتيجة الأول).
  */
-export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0, section = 'manga' } = {}) {
+export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0, section = 'manga', urgent = false } = {}) {
   if (typeof url !== 'string' || !url || !/^https?:\/\//i.test(url)) return Promise.resolve(null);
   if (!engine.isAvailable()) return Promise.resolve(null);
   if (Object.hasOwn(index, url) && index[url]) return Promise.resolve(index[url]);
@@ -122,7 +122,7 @@ export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0, sec
         (e) => { clearTimeout(timer); if (!settled) { settled = true; reject(e); } },
       );
     });
-  })
+  }, urgent)
     .then((src) => {
       if (src) { index[url] = src; save(); }
       return src ?? null;

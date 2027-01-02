@@ -64,8 +64,6 @@ export function createEnglishShell(ctx) {
     start, open: () => page.open(),
     /** الباب ظاهر دائمًا: كان يختفي حتى يكتمل أربعة أعمال، فيُحدَّث التطبيق ويُبحث عنه ولا يُوجد. وما يجري تقوله الصفحة نفسها. */
     card: () => (available() ? page.card() : null),
-    /** لصف الرئيسية: لا صف حتى يجتمع ما يستحقه. */
-    row: () => { const list = service.items(); return list.length >= ENOUGH ? [...list].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)) : []; },
     destroy() { dead = true; clearTimeout(timer); off?.(); offArabic(); page.destroy(); },
   };
 }

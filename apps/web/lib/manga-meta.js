@@ -190,8 +190,9 @@ export async function fetchMangaMatches(titles, { fetchImpl = anilistFetch, time
   if (!names.length) return output;
   const variables = Object.fromEntries(names.map((name, i) => [`q${i}`, name]));
   const args = names.map((_, i) => `$q${i}: String!`).join(', ');
+  // AniList يرفض ما كلفته فوق 500 حقل (400 بلا رد): 20 عنوانًا × 25 حقلًا = 500 بالضبط. حقل واحد زائد أسقط أغلفة كل دفعة كاملة (2 يناير 2027)
   // بلا isAdult:false: عمل للكبار يجب أن يُعرف فيُحجب، لا أن يختفي من البحث فيبقى في القائمة
-  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres tags { name rank } coverImage { extraLarge large color } bannerImage relations { edges { relationType node { type bannerImage } } } } }`).join(' ');
+  const pages = names.map((_, i) => `p${i}: Page(perPage: 5) { media(search: $q${i}, type: MANGA) { id format title { romaji english native } synonyms averageScore isAdult genres tags { name rank } coverImage { extraLarge color } bannerImage relations { edges { relationType node { type bannerImage } } } } }`).join(' ');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

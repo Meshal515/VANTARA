@@ -11,7 +11,7 @@ import { fieldFor, planSync } from './extension-sync.js';
 import { adultSource } from './adult-filter.js';
 import { MIXED, _resetSourceTiers, isEnrichOnlySource, isLatestSafeSource, noteSourceTiers, searchable, sourceTier, tierOf } from './source-policy.js';
 import { connectLocalTimeline } from './update-engine.js';
-import { groupEvents, latestGroups, mountTimeline } from '../v35/updates-view.js';
+import { groupEvents, latestGroups, mountTimeline, followWorks } from '../v35/updates-view.js';
 import { orderUserSources } from '../v35/latest-hub.js';
 import { isNonLatestSource, mangaProviders } from '../addons/latest-providers.js';
 import { createNativeCatalog } from '../addons/native-catalog.js';
@@ -319,13 +319,18 @@ describe('THE GREAT STABILIZATION — Behavioral & Integration Verification', ()
     expect((await store.timeline('manga', { limit: 10 })).events).toEqual([]);
   });
 
-  it('#18 English SAFE source tiers persist across cold boot so groupEvents retains English SAFE works', () => {
+  // تغيّر عن قصد (المالك، 2 يناير 2027: «الإنجليزي الآمن فقط في البحث»): كان كل عمل إنجليزي يبقى في القائمة العامة
+  it('#18 English SAFE source tiers persist across cold boot; the public list keeps only the English works in his library', () => {
     const enId = 'eu.kanade.tachiyomi.extension.en.asurascans#99';
     noteSourceTiers([{ id: enId, lang: 'en', warning: 'SAFE', user: true, filler: true }]);
     expect(isLatestSafeSource(enId)).toBe(true);
-    const grouped = groupEvents([
+    const list = () => groupEvents([
       { id: 'en-1', work: 'ext:nano machine', section: 'manga', kind: 'chapter', number: 220, title: 'Nano Machine', at: 5000, sources: [{ s: enId }] },
     ]);
+    expect(list()).toHaveLength(0);
+    followWorks((ref) => ref === 'ext:nano machine');
+    const grouped = list();
+    followWorks(null);
     expect(grouped).toHaveLength(1);
     expect(grouped[0].work).toBe('ext:nano machine');
   });

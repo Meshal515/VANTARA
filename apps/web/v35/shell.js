@@ -98,7 +98,7 @@ import { migrateLatest, mirrorServer } from '../lib/latest-migrate.js';
 import { startLatestRunner } from '../lib/latest-runner.js';
 import { noteRefAliases, refsOf } from '../lib/manga-alias-store.js';
 import { connectSourceReports } from '../lib/source-report.js';
-import { latestGroups, mountTimeline } from './updates-view.js';
+import { followWorks, latestGroups, mountTimeline, shownSources } from './updates-view.js';
 import { isEnrichOnlySource } from '../lib/source-policy.js';
 import { onChapters, wake as wakeMangaEngine } from '../lib/extension-engine.js';
 import { enterVisitor, visitorReady, visitorState } from './visitor.js';
@@ -840,7 +840,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get libraryWorks() { return libraryWorks; },
       get handsDown() { return handsDown; },
       get handsAt() { return handsAt; },
-      get englishRow() { return englishRow; },
       get titleOf() { return titleOf; },
       get genreAr() { return genreAr; },
       get skeletonCards() { return skeletonCards; },
@@ -2127,8 +2126,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; }, get workFromRef() { return workFromRef; },
     }));
   }
-  /** صف «إنجليزي فقط» في الرئيسيتين: ما اكتمل حكمه، ويبدأ مراجعته حين تُفتح إحداهما. */
-  function englishRow() { const english = discoverShell()?.english; english?.start(); return english?.row() ?? []; }
   // كتالوجات الشخص على رئيسياته: أعمال مكتبته، وصفحة الكتالوج (home-catalogs.js)
   const catalogWorks = (spec) => discoverShell()?.libraryItems(spec) ?? [];
   const openCatalog = (spec) => (discoverShell() ? discoverShell().catalog(spec) : toast('صفحة الكتالوج تحتاج «اكتشف» الجديد'));
@@ -2220,7 +2217,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     if (kind === 'recent') return openUpdates('manga');
-    if (kind === 'english') return discoverShell()?.english.open();
     q('collectionGrid').classList.remove('up-feed');
     const c = collectionsSection().COLLECTIONS[kind] || collectionsSection().COLLECTIONS.trending;
     const initial = kind === 'sourcesNow'
@@ -2309,11 +2305,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let updatesAskedAt = 0;
   let updatesAccount = null;
   /** حساب جديد في القشرة (الإقلاع، أو خادم آخر): ما عُرض له آخر مرة يحل فورًا، ولا يبقى ما عُرض لغيره. */
+  // جديد عمل إنجليزي في مكتبته يظهر في «آخر التحديثات» العربية (updates-view.js)
+  followWorks((ref) => sync.rows('library', (r) => r.user_id === me() && !r.removed && String(r.series_ref) === String(ref)).length > 0);
   function adoptSavedUpdates() {
     const account = latestAccountKey();
     if (updatesAccount === account) return false;
     updatesAccount = account;
-    state.home.updates = readSavedUpdates(account).map(workOfEvent);
+    state.home.updates = readSavedUpdates(account).filter((g) => shownSources(g).length).map(workOfEvent);
     return true;
   }
   /** أعمال المستخدم كما في رئيسياته الآن: صور الإعدادات ومعاينة «رئيسيتي» منها (settings/own-art.js). */
@@ -4425,14 +4423,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       animeArt: (id) => import('../lib/anime-art.js').then(({ loadAnimeArt }) => loadAnimeArt(id)),
       episodeStill: (...a) => artMod?.episodeStill(...a) ?? null,
       mangaRecent: () => (state.home.recent ?? []).map(mangaView).filter(Boolean),
-      mangaEnglish: () => englishRow().map(mangaView).filter(Boolean),
       mangaPopular: () => uniqueById([...(state.home.trending ?? []), ...(state.home.popular ?? [])]).map(mangaView).filter(Boolean),
     },
     open: {
       item: (it) => openUnified(it),
       catalog: openCatalog,
       manga: openManga,
-      english: () => { suspendUnifiedOrigin(); return discoverShell()?.english.open(); },
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
       // عمل من إضافة أنمي: صفحته بمعرّف AniList حين يُربط

@@ -10,10 +10,19 @@ import { timeline } from '../lib/update-engine.js';
 import { decodeEntities, normalizeTitle } from '../lib/catalog.js';
 import { loadAliases } from '../lib/manga-alias-store.js';
 import { adultSource, adultTitle, isBlockedKey } from '../lib/adult-filter.js';
-import { isLatestSafeSource } from '../lib/source-policy.js';
+import { buildsLibrary, isLatestSafeSource } from '../lib/source-policy.js';
 
-/** مصدر يبني «آخر التحديثات» العامة: عربي SAFE أولًا أو إنجليزي SAFE فقط (MIXED وBLOCKED ممنوعان). */
-const publicMangaSource = (id) => isLatestSafeSource(id) && !adultSource({ id });
+/**
+ * «آخر التحديثات» عربية، ومعها جديد عمل إنجليزي في مكتبته هو (المالك، 2 يناير 2027: «الإنجليزي الآمن فقط في البحث»). كان كل إنجليزي آمن يمر خلاف القرار
+ * المكتوب في groupEvents، فتظهر أغلفة لم يطلبها أحد. المكتبة تعرفها القشرة (`followWorks`).
+ */
+let followed = () => false;
+export const followWorks = (fn) => { followed = typeof fn === 'function' ? fn : () => false; };
+/** مصادر حدث مانجا التي تُعرض هنا، أو قائمة فارغة: لا يُعرض. */
+export const shownSources = (e, same = null) => {
+  const mine = followed(e.work) || Boolean(same && followed(same));
+  return (e.sources ?? []).filter((x) => (buildsLibrary(x?.s) || (mine && isLatestSafeSource(x?.s))) && !adultSource({ id: x.s }));
+};
 import { tagWork } from '../lib/removed-works.js';
 import { cardWork } from './card-life.js';
 import { episodeUnit, freshLabel, wideCards } from './plural.js';
@@ -139,7 +148,7 @@ export function groupEvents(events, canonical = null) {
     // قرار المالك (22 نوفمبر): نسخ الإنجليزي والمختلط لا تبني الخط العام، وحدث بلا مصدر عربي آمن لا يظهر (حماية ثانية
     // فوق الخادم، ولأحداث خادم أقدم من القاعدة)
     if (e.section === 'manga') {
-      const sources = (e.sources ?? []).filter((x) => publicMangaSource(x?.s));
+      const sources = shownSources(e, canonical?.get(e.work));
       if (!sources.length) continue;
       if (sources.length !== (e.sources ?? []).length) e = { ...e, sources };
     }

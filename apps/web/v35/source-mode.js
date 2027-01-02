@@ -2,7 +2,7 @@ import { glyph, glyphNode } from './icons.js';
 import { publicUrl } from "../addons/manifest.js";
 import { isSourceChallenge, onSourceVerified, verificationCovers } from "../lib/source-verification.js";
 import { pulseView } from "../addons/source-pulse.js";
-import { adultManga } from "../lib/adult-filter.js";
+import { adultManga, ecchiManga } from "../lib/adult-filter.js";
 import { isNudeWork } from "../lib/nudity-gate.js";
 import { nativeCover } from "./covers.js";
 import { imageLoadingNode, imageFallbackNode } from "./image-loading.js";
@@ -437,8 +437,11 @@ export function renderSourceMode({
       const sent = out.mangas ?? out.items ?? (Array.isArray(out) ? out : []);
       // صفحة المصدر أو الكتالوج نفسه: ما في سجل العري لا يظهر فيها أيضًا
       // والمانجا: ما يصنّفه الموقع نفسه إباحيًا لا يظهر من أي مصدر (22 نوفمبر)، وبقية المصدر الآمن كما هي (المالك، 2 يناير 2027: «عادي آمن»)
-      let items = kind === "manga" ? sent.filter((w) => !adultManga(w)) : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      let items = kind === "manga" ? sent.filter((w) => !adultManga(w) && !ecchiManga(w)) : sent.filter((w) => !isNudeWork(w, { animated: kind === "anime" }));
+      // الأغلفة تُطلب والفحص جارٍ، فتكون وصلت حين تُرسم البطاقات
+      const viaEngine = Boolean(addon.sourceId && (addon.bundled || addon.protocol === "native") && (addon.contentTypes ?? []).includes("manga"));
       if (kind === "manga" && clean) {
+        if (viaEngine) for (const w of items.slice(0, 12)) { const src = w.thumbnail ?? w.thumbnailUrl ?? w.poster; if (src) void nativeCover(src, addon.sourceId, { urgent: true }); }
         items = await clean(items, (gone) => { for (const w of gone) cards.get(w)?.remove(); });
         if (run !== generation || activeController.signal.aborted) return;
       }
@@ -533,7 +536,7 @@ export function renderSourceMode({
               direct = false;
               // غلاف فشل في الدفعة الأولى (مهلة ست ثوانٍ وشبكة كاملة تُطلب معًا) يُعاد مرة بصبر قبل «—»: كان يبقى
               // فارغًا للأبد في صفحة المصدر وهو يظهر في Mihon (بلاغ المالك: أغلفة أغلب إضافات المانجا فارغة)
-              void nativeCover(url, addon.sourceId)
+              void nativeCover(url, addon.sourceId, { urgent: true })
                 .then((local) => local || (closed || !root.contains(art) ? null : nativeCover(url, addon.sourceId, { patient: true })))
                 .then(local => {
                   if (closed || !root.contains(art)) return;

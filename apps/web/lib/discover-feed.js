@@ -6,6 +6,7 @@
  */
 import { anilistFetch } from './anilist.js';
 import { adultGenre, adultMedia, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
+import { unreachable } from './reach.js';
 import { isNudeWork } from './nudity-gate.js';
 import { searchSecond } from './second-index.js';
 import { imdbBackdrop, officialArt } from './official-art.js';
@@ -293,7 +294,11 @@ export function kindScenes({ storage = storageFor(KIND_KEY), now = Date.now(), .
 export function worldOf(feed, world) {
   const f = (k) => feed?.[k] ?? [];
   if (world === 'anime') return { hero: f('aTrend'), top: f('aTop'), latest: f('aired'), pool: unique([...f('aTrend'), ...f('aTop'), ...f('aSeason'), ...f('aGems'), ...f('aFilm'), ...f('aShort')]) };
-  if (world === 'manga') return { hero: f('mTrend'), top: f('mTop'), latest: [], pool: unique([...f('mTrend'), ...f('mTop'), ...f('mKr'), ...f('mDone'), ...f('mGems')]) };
+  if (world === 'manga') {
+    // AniList لا يعرف مصادرك: ما سُئلت عنه ولم تجده لا يُعرض (lib/reach.js)
+    const g = (k) => f(k).filter((x) => !unreachable(x.ref));
+    return { hero: g('mTrend'), top: g('mTop'), latest: [], pool: unique([...g('mTrend'), ...g('mTop'), ...g('mKr'), ...g('mDone'), ...g('mGems')]) };
+  }
   if (world === 'cinema') return { hero: weave(f('movies'), f('series')), top: byScore([...f('topMovies'), ...f('topSeries')]), latest: [], pool: unique([...weave(f('movies'), f('series')), ...weave(f('topMovies'), f('topSeries'))]) };
   const w = ['cinema', 'anime', 'manga'].map((k) => worldOf(feed, k));
   return { hero: weave(w[1].hero, w[0].hero, w[2].hero), top: weave(w[0].top, w[1].top, w[2].top).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)), latest: f('aired'), pool: weave(...w.map((x) => x.pool)) };

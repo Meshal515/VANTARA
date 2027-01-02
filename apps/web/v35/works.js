@@ -792,17 +792,35 @@ const listingSources = async ({ query = '' } = {}) => {
 };
 
 /**
- * بوابة العرض الأخيرة لكل بطاقة في قائمة أو بحث، فوق اختيار المصادر (بطاقة من الفهرس المحفوظ قد تحمل نسخًا قديمة):
- * - المكتبة: نسخة عربية آمنة واحدة على الأقل، ولا إيتشي (الإيتشي للبحث المقصود وحده).
- * - البحث: نسخة آمنة (عربية أو أجنبية). وعمل بلا نسخة عربية لا يظهر حتى يحكم له AniList بالنظافة (المجهول لا يُعرض).
+ * بوابة العرض الأخيرة لكل بطاقة في قائمة أو بحث، فوق اختيار المصادر (بطاقة من الفهرس المحفوظ قد تحمل نسخًا قديمة). الإيتشي محجوب في الاثنين
+ * (المالك، 2 يناير 2027؛ كان البحث يعرضه):
+ * - المكتبة: نسخة عربية آمنة واحدة على الأقل.
+ * - البحث: نسخة آمنة. وعمل بلا نسخة عربية يظهر إن شهد له AniList بالنظافة، أو كتب الباحث اسمه وشهدت له صفحته في مصدره (vouchNamed). فكلمة عامة لا
+ *   تأتي بمجهول، واسم عمل مشهور لا يعرفه AniList لا يختفي (The Beginning After the End).
  */
 export function surfaceAllows(work, { search = false } = {}) {
   const editions = work?.editions ?? [];
-  if (!search) return editions.some((e) => buildsLibrary(e.sourceId)) && !editions.some((e) => ecchiManga(e.manga));
+  if (editions.some((e) => ecchiManga(e.manga))) return false;
+  if (!search) return editions.some((e) => buildsLibrary(e.sourceId));
   if (!editions.some((e) => searchable(e.sourceId))) return false;
   if (editions.some((e) => buildsLibrary(e.sourceId))) return true;
   const verdict = workVerdict(editions.map((e) => e.manga?.title).filter(Boolean));
-  return verdict === 'clean' || verdict === 'ecchi';
+  return verdict === 'clean' || (verdict !== 'adult' && verdict !== 'ecchi' && vouched.get(work.key) === true);
+}
+/** مفتاح العمل ⇐ هل شهدت له صفحته في مصدره. للجلسة. */
+const vouched = new Map();
+const named = (work, query) => { const s = searchScore(work, query); return s >= 3 || (s === 2 && normalizeTitle(query).split(' ').length > 1); };
+/** أعمال إنجليزية كُتب اسمها ولا يعرفها AniList: تُقرأ صفحتها في مصدرها، وتصنيفاتها تحكم. أربعة على الأكثر لكل بحث. */
+export async function vouchNamed(works, query, { limit = 4 } = {}) {
+  const ask = works.filter((w) => foreignOnly(w) && !vouched.has(w.key) && !['clean', 'ecchi', 'adult'].includes(workVerdict((w.editions ?? []).map((e) => e.manga?.title).filter(Boolean))) && named(w, query)).slice(0, limit);
+  await Promise.all(ask.map(async (w) => {
+    const edition = w.editions.find((e) => searchable(e.sourceId));
+    const page = edition && await withTimeout(engine.series(edition.sourceId, edition.manga), SEARCH_TIMEOUT_MS).catch(() => null);
+    if (!page?.manga) return; // لم تُقرأ: لا شهادة، ويُسأل عنها في البحث التالي
+    const seen = { ...edition.manga, ...page.manga, title: edition.manga.title };
+    if (adultManga(seen)) for (const k of [w.key, ...(w.keys ?? [])]) blockKey(k);
+    vouched.set(w.key, !adultManga(seen) && !ecchiManga(seen));
+  }));
 }
 /**
  * المختلط يكمل فصول عمل له مصدر آمن، ولا يفتح عملًا وحده (قرار المالك، 22 نوفمبر). كانت صفحة المصدر تطبّقه وحدها، فأعمال من «توب 10» والبحث لا
@@ -817,14 +835,13 @@ const foreignOnly = (work) => !(work?.editions ?? []).some((e) => buildsLibrary(
  */
 export async function verifyForeignWorks(works, { fetchMatches = fetchMangaMatches, limit = 40 } = {}) {
   const titles = [...new Set(works.filter(foreignOnly).flatMap((w) => (w.editions ?? []).map((e) => e.manga?.title)).filter((t) => t && needsVerdict(t)))].slice(0, limit);
-  for (let i = 0; i < titles.length; i += 20) {
-    let found;
-    try { found = await fetchMatches(titles.slice(i, i + 20)); } catch { return; }
-    noteVerdicts([...found].map(([title, m]) => [title, m?.verdict ?? 'unknown']));
-  }
+  await Promise.all([0, 20].filter((i) => i < titles.length).map(async (i) => {
+    const found = await fetchMatches(titles.slice(i, i + 20)).catch(() => null);
+    if (found) noteVerdicts([...found].map(([title, m]) => [title, m?.verdict ?? 'unknown']));
+  }));
   for (const w of works) if (workVerdict((w.editions ?? []).map((e) => e.manga?.title).filter(Boolean)) === 'adult') for (const k of [w.key, ...(w.keys ?? [])]) blockKey(k);
 }
-const PAGE_WAIT_MS = 2500;
+const PAGE_WAIT_MS = 1500;
 /**
  * أعمال صفحة مصدر: ما عُرف أنه وسخ لا يظهر فيها، ولو سكت عنه الموقع. العربي بالمحفوظ وحده. والإنجليزي يُسأل AniList عن عناوينه قبل الرسم بمهلة
  * قصيرة، ولا إيتشي فيه؛ وما حُكم عليه بعدها يُبلَّغ به (`late`) فيُرفع. المجهول يبقى: المصدر آمن، فلا يُضيَّق عليه (المالك، 2 يناير 2027).
@@ -952,7 +969,7 @@ export async function browse({ kind = 'catalogue', page = 1, query = '', genre =
     }
   }
   // البحث: الأعمال الأجنبية تنتظر حكم AniList قبل أن تظهر (المجهول لا يُعرض)
-  if (query) await verifyForeignWorks(index.list());
+  if (query) { await verifyForeignWorks(index.list()); await vouchNamed(index.list(), query); }
   return { items: ranked(index, positions, query || genre ? 'search' : kind, { keepWestern, query, also }).map(toV35Work), hasNextPage, page };
 }
 
@@ -987,14 +1004,15 @@ export async function englishDetails(v35work) {
   throw last ?? new Error('no_details');
 }
 /**
- * هل له نسخة في مصادرك العربية؟ يُسأل كل أربعة معًا ويقف عند أول نسخة: أشهر الأعمال مترجم فيكفيه سؤال. `sure`: ردّ أكثرها، فصمت مصدر
+ * هل له نسخة في مصادرك العربية؟ (`any`: في أي مصدر آمن) يُسأل كل أربعة معًا ويقف عند أول نسخة: أشهر الأعمال مترجم فيكفيه سؤال. `sure`: ردّ أكثرها، فصمت مصدر
  * متعطل ليس «لا عربي له».
  */
-export async function arabicEditionOf(v35work) {
-  const list = await arabicSources();
+export async function arabicEditionOf(v35work, { any = false } = {}) {
+  const list = any ? collapseMirrors((await sources()).filter((s) => searchable(s.id))).sort((a, b) => sourceRank(a.id) - sourceRank(b.id)) : await arabicSources();
+  if (!list.length) return { found: false, sure: false };
   let answered = 0;
   for (let i = 0; i < list.length; i += 4) {
-    const found = await discoverEditions(v35work, { arabicOnly: true, only: new Set(list.slice(i, i + 4).map((s) => String(s.id))) });
+    const found = await discoverEditions(v35work, { arabicOnly: !any, only: new Set(list.slice(i, i + 4).map((s) => String(s.id))) });
     if (found.length) return { found: true, sure: true };
     answered += found.answered?.length ?? 0;
   }
@@ -1305,6 +1323,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
       new Promise((r) => setTimeout(r, 3500)),
     ]);
     flush();
+    if (shouldContinue()) { await Promise.race([vouchNamed(index.list(), query).catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); flush(); }
   }
   return {
     // البحث يحكم على الأجنبي بعد وصوله (AniList)، فيُعاد؛ والقائمة كما رُسمت آخر مرة

@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '5450395457fd4ecfb511a0eaf76ad8c1ebefac3db8c15f92f69c4992a66bbd97';
+const SHELL_DIGEST = 'ed04770594fbb45e9c00d04ecc22282e1c7167c07d44f59ba8c8eda37151d382';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -623,6 +623,7 @@ const SHELL = [
   '/lib/update-mark.js',
   '/lib/spotless.js',
   '/lib/letter-hand.js',
+  '/lib/reach.js',
   '/lib/link/clients.js',
   '/lib/link/index.js',
   '/lib/link/mine.js',

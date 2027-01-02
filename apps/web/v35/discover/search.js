@@ -114,7 +114,11 @@ export function createSearchPage(ctx) {
     let own = null, listed = quiet ? groups.manga : undefined;
     if (!quiet) langs = new Map();
     // مصادرك تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا بترتيبها، والعمل الواحد بطاقة واحدة
-    const manga = () => (own?.length ? rankResults(q0, withSources(listed ?? [], own)) : own && listed === null ? [] : listed);
+    // بطاقة AniList التي لم تجدها مصادرك لا تظهر، ولا يظهر شيء قبل أن يرد مصدر (المالك، 2 يناير 2027: «أعمال مصادرك وحدها»). كانت تُفتح على «لا
+    // فصول». وبلا مصادر مركّبة: كما كان
+    let alone = Boolean(ctx.sourceManga);
+    const joined = () => (own?.length ? rankResults(q0, withSources(listed ?? [], own)) : own && listed === null ? [] : listed);
+    const manga = () => (!alone ? joined() : own ? (joined() ?? own).filter((x) => x.work) : undefined);
     const put = (w, list) => {
       if (!live() || (list === null && groups[w]?.length && quiet)) return;
       if (w === 'manga') listed = list;
@@ -126,7 +130,7 @@ export function createSearchPage(ctx) {
     /** اسم قريب من عمل رسمي في القائمة: يُتأكد من صفحة المصدر، فإن كانا واحدًا بقيت بطاقة واحدة. */
     const join = () => { for (const [x, s] of almostSame(groups.manga)) if (!asked.has(s.ref)) { asked.add(s.ref); void ctx.confirmSame?.(x, s).then((yes) => { if (yes && live()) { groups.manga = manga(); paintResults(); } }, () => {}); } };
     const fromSources = (list, all = false) => { if (!live() || !list) return; own = list; groups.manga = manga(); if (all) langs = new Map(groups.manga.map((x) => [x.ref, x.work?.foreignLang])); paintResults(); };
-    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then((list) => fromSources(list, true)).then(() => live() && join()).catch(() => {});
+    if (ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq, fromSources).then((list) => { if (!list && live()) { alone = false; groups.manga = manga(); paintResults(); } fromSources(list, true); }).then(() => live() && join()).catch(() => {});
     if (!quiet) saying = setTimeout(() => { if (!live()) return; for (const w of Object.keys(groups)) groups[w] ??= null; paintResults(); }, SAY_MS);
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
     if (live()) { clearTimeout(saying); join(); }

@@ -14,7 +14,8 @@ import { canonicalRefOf } from '../../lib/manga-alias-store.js';
 import { awayFrom } from '../arrival.js';
 import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
-import { noteSourceTiers } from '../../lib/source-policy.js';
+import { buildsLibrary, noteSourceTiers } from '../../lib/source-policy.js';
+import { unreachable } from '../../lib/reach.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { mangaWork } from '../../lib/discover-feed.js';
 import { createHomeCatalogs } from '../home-catalogs.js';
@@ -47,7 +48,6 @@ export function createHome(ctx) {
     history: { kicker: '', layout: 'resume', limit: 12 },
     libraryReading: { kicker: '', layout: 'covers', limit: 14 },
     friends: { kicker: '', layout: 'covers', limit: 14 },
-    english: { kicker: '', layout: 'covers', limit: 14 },
     trending: { kicker: '', layout: 'chart', limit: 12 },
     recent: { kicker: '', layout: 'grid', limit: 5 },
     sourcesNow: { kicker: '', layout: 'grid', limit: 5 },
@@ -214,16 +214,18 @@ export function createHome(ctx) {
   const feedTouchedAt = new Map();
 
   async function globalPopular(page) {
+    // عمل سُئلت عنه مصادرك ولم تجده لا يُعرض في «الأكثر قراءة» (lib/reach.js)
+    const mine = (r) => ({ ...r, items: r.items.filter((w) => !unreachable(w.id)) });
     const key = `manga.global-popular.${page}`;
     const cached = (await readKv(key))?.value;
-    if (cached?.items?.length && Date.now() - cached.at < 6 * 60 * 60_000) return cached;
+    if (cached?.items?.length && Date.now() - cached.at < 6 * 60 * 60_000) return mine(cached);
     try {
       const result = await fetchMangaPopular({ page });
       const ranked = { ...result, at: Date.now() };
       void writeKv(key, ranked);
-      return ranked;
+      return mine(ranked);
     } catch (error) {
-      if (cached?.items?.length) return cached;
+      if (cached?.items?.length) return mine(cached);
       throw error;
     }
   }
@@ -276,12 +278,12 @@ export function createHome(ctx) {
     return latestJob;
   }
 
-  /** قراءة المصادر الآمنة للمانجا بترتيب مدير الإضافات الفعلي (عربي SAFE + إنجليزي SAFE فقط، ومصادر Latest فقط). */
+  /** مصادر أقسام رئيسية المانجا بترتيب مدير الإضافات: العربي الآمن وحده. الإنجليزي يُبحث عنه أو يُتصفح من صفحته (المالك، 2 يناير 2027). */
   async function orderedSafeMangaSources() {
     const list = await engine.sources().catch(() => []);
     noteSourceTiers(list);
     const mapped = [...(list ?? [])]
-      .filter((s) => s?.id && !s.disabled && !(s.filler && !s.user) && !isNonLatestSource(s))
+      .filter((s) => s?.id && !s.disabled && buildsLibrary(s.id) && !isNonLatestSource(s))
       .map((s) => {
         const domain = s.domain ?? s.baseUrl ?? null;
         return {
@@ -373,7 +375,7 @@ export function createHome(ctx) {
     }
   }
 
-  const HOME_ORDER = ['browse', 'history', 'libraryReading', 'friends', 'pick', 'trending', 'recent', 'english', 'mangaSources'];
+  const HOME_ORDER = ['browse', 'history', 'libraryReading', 'friends', 'pick', 'trending', 'recent', 'mangaSources'];
   let lastHomeRenderSig = '';
   function computeHomeSig(specs, sourcesSec) {
     const parts = [
@@ -413,8 +415,6 @@ export function createHome(ctx) {
     if (ctx.state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', ctx.state.home.trending]);
     // قسم «آخر التحديثات» الأصلي من محرك VANTARA 600 + SQLite فقط (5 أعمال، دون السقوط إلى «في المصادر الآن»)
     if (ctx.state.home.updates?.length) specs.push(['آخر التحديثات', 'recent', ctx.state.home.updates]);
-    const english = ctx.englishRow();
-    if (english.length) specs.push(['إنجليزي فقط', 'english', english]);
     const plan = planOf();
     const sourcesSec = plan.shows('mangaSources') ? ensureMangaSourcesSection() : null;
     if (!specs.length && !sourcesSec) return;

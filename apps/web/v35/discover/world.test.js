@@ -266,7 +266,7 @@ describe('«اكتشف» الواحد', () => {
   });
   it('عمل من مصدرك يطابق اسم البحث: يأتي بترتيبه، لا يختفي خلف «الكل» في آخر القائمة', async () => {
     const { ctx } = setup();
-    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', names: undefined, synonyms: undefined, score: null, popularity: undefined })];
+    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', work: { title: { english: 'Hidden Work' } }, names: undefined, synonyms: undefined, score: null, popularity: undefined })];
     const search = createSearchPage(ctx);
     search.open({ focus: false });
     net.search = async (_q, o) => { o.onWorld('anime', []); o.onWorld('manga', many('manga', 900, 9)); o.onWorld('cinema', []); };
@@ -277,7 +277,7 @@ describe('«اكتشف» الواحد', () => {
   });
   it('نتائج مصادرك تظهر مع أول مصدر يرد، لا بعد أبطئها، وAniList لم يرد أصلًا', async () => {
     const { ctx } = setup();
-    ctx.sourceManga = (_q, _alive, onPart) => { onPart([item('manga', 950, { title: 'Hidden Work' })]); return new Promise(() => {}); }; // مصدر ثانٍ معلّق
+    ctx.sourceManga = (_q, _alive, onPart) => { onPart([item('manga', 950, { title: 'Hidden Work', work: { title: { english: 'Hidden Work' } } })]); return new Promise(() => {}); }; // مصدر ثانٍ معلّق
     ctx.currentPage = () => 'search';
     const search = createSearchPage(ctx);
     search.open({ world: 'manga', focus: false });
@@ -285,6 +285,25 @@ describe('«اكتشف» الواحد', () => {
     const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input');
     input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
     await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
+    search.destroy();
+  });
+  // «أعمال مصادرك وحدها» (المالك، 2 يناير 2027): بطاقات AniList كانت تظهر في البحث وتُفتح على «لا فصول»
+  it('عمل يعرفه AniList ولا تعرفه مصادرك لا يظهر، ولا لحظة قبل أن ترد', async () => {
+    const { ctx } = setup();
+    let finish;
+    ctx.sourceManga = () => new Promise((r) => { finish = r; });
+    ctx.currentPage = () => 'search';
+    const search = createSearchPage(ctx);
+    search.open({ world: 'manga', focus: false });
+    net.search = async (_q, o) => { o.onWorld('anime', []); o.onWorld('manga', [item('manga', 950, { title: 'Hidden Work' }), item('manga', 960, { title: 'Hidden Elsewhere' })]); o.onWorld('cinema', []); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input'), said = () => root.querySelector('.dw-results').textContent;
+    input.value = 'hidden'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'), { timeout: 2000 });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(said()).not.toContain('Hidden');
+    finish([item('manga', 950, { title: 'Hidden Work', work: { title: { english: 'Hidden Work' } } })]);
+    await vi.waitFor(() => expect(said()).toContain('Hidden Work'), { timeout: 2000 });
+    expect(said()).not.toContain('Hidden Elsewhere');
     search.destroy();
   });
   // «نبحث ويجي بكل بساطة. هل في وسوم؟» (المالك، 2 يناير 2027): الوسم كان في بطاقات المانجا وضاع في صفحة البحث الواحدة
@@ -331,7 +350,7 @@ describe('«اكتشف» الواحد', () => {
     vi.useFakeTimers();
     const { ctx } = setup();
     ctx.currentPage = () => 'search';
-    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', names: undefined, synonyms: undefined, score: null, popularity: undefined })];
+    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', work: { title: { english: 'Hidden Work' } }, names: undefined, synonyms: undefined, score: null, popularity: undefined })];
     const search = createSearchPage(ctx);
     search.open({ focus: false });
     let answer;

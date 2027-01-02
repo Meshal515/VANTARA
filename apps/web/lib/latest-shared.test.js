@@ -307,6 +307,9 @@ describe('السجل المشترك', () => {
     reader.close();
     pass(40 * DAY);
     const later = await who.open({ sources: INSTALLED });
+    // تغيّر عن قصد (المالك، 2 يناير 2027): المصدر إنجليزي، فيظهر جديده لمن في مكتبته هذا العمل
+    expect((await all(later, 'manga')).map((g) => g.title)).toEqual(['work 2']);
+    later.follow((ref) => ref === 'ext:work 1');
     expect((await all(later, 'manga')).map((g) => [g.title, g.at])).toEqual([['work 1', at], ['work 2', at - HOUR]]);
     later.close(); finder.close();
   });
